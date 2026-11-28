@@ -1,0 +1,8 @@
+[package]
+name = "mpf-d3dx9_35"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "d3dx9_35 subset for MPF: Wine @ stub records and D3DXCheckVersion"
+
+[dependencies]

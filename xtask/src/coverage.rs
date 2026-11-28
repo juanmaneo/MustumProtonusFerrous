@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 275] = [
+const NO_CODE_FILES: [&str; 277] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -78,6 +78,8 @@ const NO_CODE_FILES: [&str; 275] = [
     "crates/mpf-d3dx9_27/src/lib.rs",
     "crates/mpf-d3dx9_28/src/lib.rs",
     "crates/mpf-d3dx9_29/src/lib.rs",
+    "crates/mpf-d3dx9_39/src/lib.rs",
+    "crates/mpf-d3dx9_40/src/lib.rs",
     "crates/mpf-dataexchange/src/lib.rs",
     "crates/mpf-dbgeng/src/lib.rs",
     "crates/mpf-dciman32/src/lib.rs",

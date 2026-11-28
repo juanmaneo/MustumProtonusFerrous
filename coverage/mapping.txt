@@ -556,3 +556,13 @@ dlls/d3dx9_26            mpf-d3dx9_26             partial
 dlls/d3dx9_27            mpf-d3dx9_27             partial
 dlls/d3dx9_28            mpf-d3dx9_28             partial
 dlls/d3dx9_29            mpf-d3dx9_29             partial
+dlls/d3dx9_30            mpf-d3dx9_30             partial
+dlls/d3dx9_31            mpf-d3dx9_31             partial
+dlls/d3dx9_32            mpf-d3dx9_32             partial
+dlls/d3dx9_33            mpf-d3dx9_33             partial
+dlls/d3dx9_34            mpf-d3dx9_34             partial
+dlls/d3dx9_35            mpf-d3dx9_35             partial
+dlls/d3dx9_37            mpf-d3dx9_37             partial
+dlls/d3dx9_38            mpf-d3dx9_38             partial
+dlls/d3dx9_39            mpf-d3dx9_39             partial
+dlls/d3dx9_40            mpf-d3dx9_40             partial
