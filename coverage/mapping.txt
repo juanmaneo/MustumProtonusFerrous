@@ -566,3 +566,9 @@ dlls/d3dx9_37            mpf-d3dx9_37             partial
 dlls/d3dx9_38            mpf-d3dx9_38             partial
 dlls/d3dx9_39            mpf-d3dx9_39             partial
 dlls/d3dx9_40            mpf-d3dx9_40             partial
+
+dlls/dmband            mpf-dmband             partial
+dlls/dmscript            mpf-dmscript             partial
+dlls/dswave            mpf-dswave             partial
+dlls/mfasfsrcsnk            mpf-mfasfsrcsnk             partial
+dlls/mfmp4srcsnk            mpf-mfmp4srcsnk             partial
