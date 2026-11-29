@@ -572,3 +572,12 @@ dlls/dmscript            mpf-dmscript             partial
 dlls/dswave            mpf-dswave             partial
 dlls/mfasfsrcsnk            mpf-mfasfsrcsnk             partial
 dlls/mfmp4srcsnk            mpf-mfmp4srcsnk             partial
+dlls/win32u          mpf-win32u      partial
+dlls/jscript         mpf-jscript     partial
+dlls/msvcp140        mpf-msvcp140    partial
+dlls/msmpeg2vdec     mpf-msmpeg2vdec partial
+dlls/mshtml          mpf-mshtml      partial
+dlls/wined3d         mpf-wined3d     partial
+dlls/opengl32        mpf-opengl32    partial
+dlls/winsock.dll16   mpf-winsock_dll16 partial
+dlls/winevulkan      mpf-winevulkan  partial

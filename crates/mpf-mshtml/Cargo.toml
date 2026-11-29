@@ -1,0 +1,8 @@
+[package]
+name = "mpf-mshtml"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "MSHTML class routing and registration sequencing from Wine"
+
+[dependencies]

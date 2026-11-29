@@ -152,24 +152,12 @@ fn oracle_stub_rows() {
     // row 22
     assert_eq!(
         stub_fields(slp_get_genuine_blob()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpGetGenuineBlob"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpGetGenuineBlob")
     );
     // row 23
     assert_eq!(
         stub_fields(slp_get_genuine_local()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpGetGenuineLocal"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpGetGenuineLocal")
     );
     // row 24
     assert_eq!(
@@ -185,24 +173,12 @@ fn oracle_stub_rows() {
     // row 25
     assert_eq!(
         stub_fields(slp_get_ms_pid_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpGetMSPidInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpGetMSPidInformation")
     );
     // row 26
     assert_eq!(
         stub_fields(slp_get_machine_uguid()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpGetMachineUGUID"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpGetMachineUGUID")
     );
     // row 27
     assert_eq!(
@@ -218,13 +194,7 @@ fn oracle_stub_rows() {
     // row 28
     assert_eq!(
         stub_fields(slp_ia_activate_product()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpIAActivateProduct"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpIAActivateProduct")
     );
     // row 29
     assert_eq!(
@@ -240,13 +210,7 @@ fn oracle_stub_rows() {
     // row 30
     assert_eq!(
         stub_fields(slp_process_vm_pipe_message()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpProcessVMPipeMessage"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpProcessVMPipeMessage")
     );
     // row 31
     assert_eq!(
@@ -262,24 +226,12 @@ fn oracle_stub_rows() {
     // row 32
     assert_eq!(
         stub_fields(slp_trigger_service_worker()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpTriggerServiceWorker"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpTriggerServiceWorker")
     );
     // row 33
     assert_eq!(
         stub_fields(slp_vl_activate_product()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLpVLActivateProduct"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLpVLActivateProduct")
     );
     // row 34
     assert_eq!(
@@ -289,13 +241,7 @@ fn oracle_stub_rows() {
     // row 35
     assert_eq!(
         stub_fields(sl_deposit_migration_blob()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLDepositMigrationBlob"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLDepositMigrationBlob")
     );
     // row 36
     assert_eq!(
@@ -322,13 +268,7 @@ fn oracle_stub_rows() {
     // row 38
     assert_eq!(
         stub_fields(sl_deposit_store_token()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLDepositStoreToken"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLDepositStoreToken")
     );
     // row 39
     assert_eq!(
@@ -338,24 +278,12 @@ fn oracle_stub_rows() {
     // row 40
     assert_eq!(
         stub_fields(sl_gather_migration_blob()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGatherMigrationBlob"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGatherMigrationBlob")
     );
     // row 41
     assert_eq!(
         stub_fields(sl_gather_migration_blob_ex()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGatherMigrationBlobEx"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGatherMigrationBlobEx")
     );
     // row 42
     assert_eq!(
@@ -382,13 +310,7 @@ fn oracle_stub_rows() {
     // row 44
     assert_eq!(
         stub_fields(sl_get_active_license_info()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetActiveLicenseInfo"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetActiveLicenseInfo")
     );
     // row 45
     assert_eq!(
@@ -404,46 +326,22 @@ fn oracle_stub_rows() {
     // row 46
     assert_eq!(
         stub_fields(sl_get_application_policy()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetApplicationPolicy"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetApplicationPolicy")
     );
     // row 47
     assert_eq!(
         stub_fields(sl_get_authentication_result()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetAuthenticationResult"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetAuthenticationResult")
     );
     // row 48
     assert_eq!(
         stub_fields(sl_get_encrypted_pid_ex()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetEncryptedPIDEx"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetEncryptedPIDEx")
     );
     // row 49
     assert_eq!(
         stub_fields(sl_get_genuine_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetGenuineInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetGenuineInformation")
     );
     // row 50
     assert_eq!(
@@ -464,24 +362,12 @@ fn oracle_stub_rows() {
     // row 52
     assert_eq!(
         stub_fields(sl_get_license_file_id()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetLicenseFileId"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetLicenseFileId")
     );
     // row 53
     assert_eq!(
         stub_fields(sl_get_license_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetLicenseInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetLicenseInformation")
     );
     // row 54
     assert_eq!(
@@ -491,24 +377,12 @@ fn oracle_stub_rows() {
     // row 55
     assert_eq!(
         stub_fields(sl_get_p_key_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetPKeyInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetPKeyInformation")
     );
     // row 56
     assert_eq!(
         stub_fields(sl_get_policy_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetPolicyInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetPolicyInformation")
     );
     // row 57
     assert_eq!(
@@ -540,35 +414,17 @@ fn oracle_stub_rows() {
     // row 60
     assert_eq!(
         stub_fields(sl_get_service_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLGetServiceInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLGetServiceInformation")
     );
     // row 61
     assert_eq!(
         stub_fields(sl_install_license()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLInstallLicense"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLInstallLicense")
     );
     // row 62
     assert_eq!(
         stub_fields(sl_install_proof_of_purchase()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLInstallProofOfPurchase"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLInstallProofOfPurchase")
     );
     // row 63
     assert_eq!(
@@ -584,24 +440,12 @@ fn oracle_stub_rows() {
     // row 64
     assert_eq!(
         stub_fields(sl_is_genuine_local_ex()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLIsGenuineLocalEx"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLIsGenuineLocalEx")
     );
     // row 65
     assert_eq!(
         stub_fields(sl_load_application_policies()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLLoadApplicationPolicies"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLLoadApplicationPolicies")
     );
     // row 66
     assert_eq!(
@@ -627,57 +471,27 @@ fn oracle_stub_rows() {
     // row 69
     assert_eq!(
         stub_fields(sl_register_plugin()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLRegisterPlugin"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLRegisterPlugin")
     );
     // row 70
     assert_eq!(
         stub_fields(sl_set_authentication_data()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLSetAuthenticationData"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLSetAuthenticationData")
     );
     // row 71
     assert_eq!(
         stub_fields(sl_set_current_product_key()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLSetCurrentProductKey"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLSetCurrentProductKey")
     );
     // row 72
     assert_eq!(
         stub_fields(sl_set_genuine_information()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLSetGenuineInformation"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLSetGenuineInformation")
     );
     // row 73
     assert_eq!(
         stub_fields(sl_uninstall_license()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLUninstallLicense"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLUninstallLicense")
     );
     // row 74
     assert_eq!(
@@ -704,23 +518,11 @@ fn oracle_stub_rows() {
     // row 76
     assert_eq!(
         stub_fields(sl_unregister_event()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLUnregisterEvent"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLUnregisterEvent")
     );
     // row 77
     assert_eq!(
         stub_fields(sl_unregister_plugin()),
-        (
-            0x8000_0100,
-            0x1,
-            2,
-            "sppc.dll",
-            "SLUnregisterPlugin"
-        )
+        (0x8000_0100, 0x1, 2, "sppc.dll", "SLUnregisterPlugin")
     );
 }

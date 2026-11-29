@@ -17,16 +17,58 @@ pub struct Guid {
     pub data4: [u8; 8],
 }
 
-pub const IID_IUNKNOWN: Guid = Guid { data1: 0, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
-pub const IID_ICLASSFACTORY: Guid = Guid { data1: 1, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
-pub const CLSID_MPEG4_BYTE_STREAM_HANDLER: Guid = Guid { data1: 0x271c_3902, data2: 0x6095, data3: 0x4c45, data4: [0xa2, 0x2f, 0x20, 0x09, 0x18, 0x16, 0xee, 0x9e] };
-pub const CLSID_MP3_SINK_CLASS_FACTORY: Guid = Guid { data1: 0x1127_5a82, data2: 0x5e5a, data3: 0x47fd, data4: [0xa0, 0x1c, 0x36, 0x83, 0xc1, 0x2f, 0xb1, 0x96] };
-pub const CLSID_MPEG4_SINK_CLASS_FACTORY: Guid = Guid { data1: 0xa22c_4fc7, data2: 0x6e91, data3: 0x4e1d, data4: [0x89, 0xe9, 0x53, 0xb2, 0x66, 0x7b, 0x72, 0xba] };
+pub const IID_IUNKNOWN: Guid = Guid {
+    data1: 0,
+    data2: 0,
+    data3: 0,
+    data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
+};
+pub const IID_ICLASSFACTORY: Guid = Guid {
+    data1: 1,
+    data2: 0,
+    data3: 0,
+    data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
+};
+pub const CLSID_MPEG4_BYTE_STREAM_HANDLER: Guid = Guid {
+    data1: 0x271c_3902,
+    data2: 0x6095,
+    data3: 0x4c45,
+    data4: [0xa2, 0x2f, 0x20, 0x09, 0x18, 0x16, 0xee, 0x9e],
+};
+pub const CLSID_MP3_SINK_CLASS_FACTORY: Guid = Guid {
+    data1: 0x1127_5a82,
+    data2: 0x5e5a,
+    data3: 0x47fd,
+    data4: [0xa0, 0x1c, 0x36, 0x83, 0xc1, 0x2f, 0xb1, 0x96],
+};
+pub const CLSID_MPEG4_SINK_CLASS_FACTORY: Guid = Guid {
+    data1: 0xa22c_4fc7,
+    data2: 0x6e91,
+    data3: 0x4e1d,
+    data4: [0x89, 0xe9, 0x53, 0xb2, 0x66, 0x7b, 0x72, 0xba],
+};
 
 pub const BYTE_STREAM_HANDLER_KEYS: [&str; 20] = [
-    ".3g2", ".3gp", ".3gp2", ".3gpp", ".m4a", ".m4v", ".mov", ".mp4", ".mp4v", ".uvu",
-    "audio/3gpp", "audio/3gpp2", "audio/mp4", "audio/MP4A-LATM", "audio/x-m4a",
-    "video/3gpp", "video/3gpp2", "video/mp4", "video/vnd.dece.mp4", "video/x-m4v",
+    ".3g2",
+    ".3gp",
+    ".3gp2",
+    ".3gpp",
+    ".m4a",
+    ".m4v",
+    ".mov",
+    ".mp4",
+    ".mp4v",
+    ".uvu",
+    "audio/3gpp",
+    "audio/3gpp2",
+    "audio/mp4",
+    "audio/MP4A-LATM",
+    "audio/x-m4a",
+    "video/3gpp",
+    "video/3gpp2",
+    "video/mp4",
+    "video/vnd.dece.mp4",
+    "video/x-m4v",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

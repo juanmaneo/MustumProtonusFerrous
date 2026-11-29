@@ -4,7 +4,12 @@ use super::*;
 
 #[test]
 fn factory_query_rejects_unknown_iids_with_failure_severity() {
-    let unknown = Guid { data1: u32::MAX, data2: u16::MAX, data3: u16::MAX, data4: [u8::MAX; 8] };
+    let unknown = Guid {
+        data1: u32::MAX,
+        data2: u16::MAX,
+        data3: u16::MAX,
+        data4: [u8::MAX; 8],
+    };
     assert_eq!(factory_query_interface(&unknown), E_NOINTERFACE);
     assert_eq!((E_NOINTERFACE as u32) & 0x8000_0000, 0x8000_0000);
 }

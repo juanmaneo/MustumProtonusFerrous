@@ -1,0 +1,8 @@
+[package]
+name = "mpf-msmpeg2vdec"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "msmpeg2vdec port for MPF: DllGetClassObject H.264 decoder class factory, DllRegisterServer/DllUnregisterServer MFT tables, DllCanUnloadNow, spec exports and stubs"
+
+[dependencies]

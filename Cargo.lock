@@ -951,6 +951,10 @@ name = "mpf-joy_cpl"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-jscript"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-jsproxy"
 version = "0.1.0"
 
@@ -1219,6 +1223,10 @@ name = "mpf-msgsm32_acm"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-mshtml"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-mshtml_tlb"
 version = "0.1.0"
 
@@ -1252,6 +1260,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-msls31"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msmpeg2vdec"
 version = "0.1.0"
 
 [[package]]
@@ -1304,6 +1316,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-msvcp120_app"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp140"
 version = "0.1.0"
 
 [[package]]
@@ -1527,6 +1543,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-opencl"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-opengl32"
 version = "0.1.0"
 
 [[package]]
@@ -2025,6 +2045,10 @@ name = "mpf-wimgapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-win32u"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winbrand"
 version = "0.1.0"
 
@@ -2052,6 +2076,10 @@ name = "mpf-winebus_sys"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wined3d"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winedmo"
 version = "0.1.0"
 
@@ -2069,6 +2097,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-wineusb_sys"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winevulkan"
 version = "0.1.0"
 
 [[package]]
@@ -2105,6 +2137,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-winscard"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winsock_dll16"
 version = "0.1.0"
 
 [[package]]

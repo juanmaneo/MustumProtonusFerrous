@@ -1,0 +1,8 @@
+[package]
+name = "mpf-jscript"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "JScript class factory and module lifetime logic from Wine"
+
+[dependencies]

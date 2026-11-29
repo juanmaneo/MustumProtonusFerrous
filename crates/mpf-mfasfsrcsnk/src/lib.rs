@@ -17,9 +17,24 @@ pub struct Guid {
     pub data4: [u8; 8],
 }
 
-pub const IID_IUNKNOWN: Guid = Guid { data1: 0, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
-pub const IID_ICLASSFACTORY: Guid = Guid { data1: 1, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
-pub const CLSID_ASF_BYTE_STREAM_PLUGIN: Guid = Guid { data1: 0x4145_7294, data2: 0x644c, data3: 0x4298, data4: [0xa2, 0x8a, 0xbd, 0x69, 0xf2, 0xc0, 0xcf, 0x3b] };
+pub const IID_IUNKNOWN: Guid = Guid {
+    data1: 0,
+    data2: 0,
+    data3: 0,
+    data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
+};
+pub const IID_ICLASSFACTORY: Guid = Guid {
+    data1: 1,
+    data2: 0,
+    data3: 0,
+    data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
+};
+pub const CLSID_ASF_BYTE_STREAM_PLUGIN: Guid = Guid {
+    data1: 0x4145_7294,
+    data2: 0x644c,
+    data3: 0x4298,
+    data4: [0xa2, 0x8a, 0xbd, 0x69, 0xf2, 0xc0, 0xcf, 0x3b],
+};
 
 pub const BYTE_STREAM_HANDLER_KEYS: [&str; 8] = [
     ".asf",

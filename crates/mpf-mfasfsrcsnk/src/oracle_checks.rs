@@ -2,15 +2,32 @@ use super::*;
 
 #[test]
 fn dll_get_class_object_resolves_the_asf_plugin_factory() {
-    assert_eq!(dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &IID_ICLASSFACTORY), Ok(Factory::AsfByteStreamHandler));
-    assert_eq!(dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &IID_IUNKNOWN), Ok(Factory::AsfByteStreamHandler));
+    assert_eq!(
+        dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &IID_ICLASSFACTORY),
+        Ok(Factory::AsfByteStreamHandler)
+    );
+    assert_eq!(
+        dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &IID_IUNKNOWN),
+        Ok(Factory::AsfByteStreamHandler)
+    );
 }
 
 #[test]
 fn dll_get_class_object_rejects_unknown_class_and_interface() {
-    let unknown = Guid { data1: u32::MAX, data2: u16::MAX, data3: u16::MAX, data4: [u8::MAX; 8] };
-    assert_eq!(dll_get_class_object(&unknown, &IID_ICLASSFACTORY), Err(CLASS_E_CLASSNOTAVAILABLE));
-    assert_eq!(dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &unknown), Err(E_NOINTERFACE));
+    let unknown = Guid {
+        data1: u32::MAX,
+        data2: u16::MAX,
+        data3: u16::MAX,
+        data4: [u8::MAX; 8],
+    };
+    assert_eq!(
+        dll_get_class_object(&unknown, &IID_ICLASSFACTORY),
+        Err(CLASS_E_CLASSNOTAVAILABLE)
+    );
+    assert_eq!(
+        dll_get_class_object(&CLSID_ASF_BYTE_STREAM_PLUGIN, &unknown),
+        Err(E_NOINTERFACE)
+    );
 }
 
 #[test]

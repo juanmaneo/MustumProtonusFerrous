@@ -1,0 +1,8 @@
+[package]
+name = "mpf-win32u"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Win32u GDI affine transform inversion from Wine"
+
+[dependencies]

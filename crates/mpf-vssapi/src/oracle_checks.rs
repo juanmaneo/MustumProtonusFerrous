@@ -7,13 +7,7 @@ use super::*;
 #[test]
 fn oracle_stub_rows() {
     const ROWS: &[(&str, u32, u32, u32, &str)] = &[
-        (
-            "IsVolumeSnapshotted",
-            0x8000_0100,
-            0x1,
-            2,
-            "vssapi.dll",
-        ),
+        ("IsVolumeSnapshotted", 0x8000_0100, 0x1, 2, "vssapi.dll"),
         (
             "VssFreeSnapshotProperties",
             0x8000_0100,
@@ -21,13 +15,7 @@ fn oracle_stub_rows() {
             2,
             "vssapi.dll",
         ),
-        (
-            "ShouldBlockRevert",
-            0x8000_0100,
-            0x1,
-            2,
-            "vssapi.dll",
-        ),
+        ("ShouldBlockRevert", 0x8000_0100, 0x1, 2, "vssapi.dll"),
         (
             "??0CVssJetWriter@@QAA@XZ",
             0x8000_0100,
@@ -1331,20 +1319,8 @@ fn oracle_stub_rows() {
             "vssapi.dll",
         ),
         ("CreateWriter", 0x8000_0100, 0x1, 2, "vssapi.dll"),
-        (
-            "CreateWriterEx",
-            0x8000_0100,
-            0x1,
-            2,
-            "vssapi.dll",
-        ),
-        (
-            "DllGetClassObject",
-            0x8000_0100,
-            0x1,
-            2,
-            "vssapi.dll",
-        ),
+        ("CreateWriterEx", 0x8000_0100, 0x1, 2, "vssapi.dll"),
+        ("DllGetClassObject", 0x8000_0100, 0x1, 2, "vssapi.dll"),
         (
             "GetProviderMgmtInterface",
             0x8000_0100,
