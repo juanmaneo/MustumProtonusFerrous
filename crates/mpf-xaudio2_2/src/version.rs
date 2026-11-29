@@ -1,0 +1,3 @@
+pub const XAUDIO2_VER: u32 = 2;
+pub const XAUDIO2_MAX_LOOP_COUNT: u32 = 254;
+pub const XAUDIO2_LOOP_INFINITE: u32 = 255;

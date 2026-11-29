@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 288] = [
+const NO_CODE_FILES: [&str; 305] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -302,7 +302,24 @@ const NO_CODE_FILES: [&str; 288] = [
     "crates/mpf-wpc/src/lib.rs",
     "crates/mpf-wpnapps/src/lib.rs",
     "crates/mpf-wsnmp32/src/lib.rs",
+    "crates/mpf-xapofx1_1/src/lib.rs",
+    "crates/mpf-xapofx1_2/src/lib.rs",
+    "crates/mpf-xapofx1_3/src/lib.rs",
+    "crates/mpf-xapofx1_4/src/lib.rs",
+    "crates/mpf-xapofx1_5/src/lib.rs",
+    "crates/mpf-xaudio2_0/src/lib.rs",
+    "crates/mpf-xaudio2_0/src/version.rs",
+    "crates/mpf-xaudio2_1/src/lib.rs",
+    "crates/mpf-xaudio2_1/src/version.rs",
+    "crates/mpf-xaudio2_2/src/lib.rs",
+    "crates/mpf-xaudio2_2/src/version.rs",
+    "crates/mpf-xaudio2_3/src/lib.rs",
+    "crates/mpf-xaudio2_4/src/lib.rs",
+    "crates/mpf-xaudio2_5/src/lib.rs",
+    "crates/mpf-xaudio2_6/src/lib.rs",
     "crates/mpf-xaudio2_7/src/lib.rs",
+    "crates/mpf-xaudio2_8/src/lib.rs",
+    "crates/mpf-xaudio2_9/src/lib.rs",
     "crates/mpf-xinput1_1/src/lib.rs",
     "crates/mpf-xinput1_2/src/lib.rs",
     "crates/mpf-xinput1_4/src/lib.rs",

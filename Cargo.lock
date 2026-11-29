@@ -2300,7 +2300,63 @@ name = "mpf-xactengine3_7"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-xapofx1_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xapofx1_2"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xapofx1_3"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xapofx1_4"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xapofx1_5"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_0"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_2"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_3"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_4"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_5"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_6"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-xaudio2_7"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_8"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xaudio2_9"
 version = "0.1.0"
 
 [[package]]
