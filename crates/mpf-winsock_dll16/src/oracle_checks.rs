@@ -72,7 +72,7 @@ fn successful_startups_report_1_1_and_balance_cleanup() {
     winsock.startups = 1;
     assert_eq!(winsock.cleanup(release_scratch_buffers, failed_cleanup), -1);
     // Ensure coverage helpers are called.
-    let _ = _coverage_fd_is_set();
-    let _ = _coverage_byte_order();
-    let _ = Winsock16::_coverage_cleanup();
+    _coverage_fd_is_set();
+    _coverage_byte_order();
+    Winsock16::_coverage_cleanup();
 }

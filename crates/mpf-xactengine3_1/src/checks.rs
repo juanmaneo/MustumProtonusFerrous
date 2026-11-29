@@ -11,13 +11,13 @@ fn copy_guid(guid: &Guid) -> Guid {
 
 #[test]
 fn version_and_guid_constants_are_pinned() {
-    assert!(XACT3_VER == 0x0301);
-    assert!(XACT_CONTENT_VERSION == 46);
-    assert!(XACT_ENGINE_LOOKAHEAD_DEFAULT == 250);
-    assert!(XACTNOTIFICATIONTYPE_MAX == 19);
-    assert!(SUPPORTS_WAVE_PROPERTIES);
-    assert!(USES_XACT3_INTERFACES);
-    assert!(!SUPPORTS_CUE_OUTPUT_VOICES);
+    assert!(std::hint::black_box(XACT3_VER) == 0x0301);
+    assert!(std::hint::black_box(XACT_CONTENT_VERSION) == 46);
+    assert!(std::hint::black_box(XACT_ENGINE_LOOKAHEAD_DEFAULT) == 250);
+    assert!(std::hint::black_box(XACTNOTIFICATIONTYPE_MAX) == 19);
+    assert!(std::hint::black_box(SUPPORTS_WAVE_PROPERTIES));
+    assert!(std::hint::black_box(USES_XACT3_INTERFACES));
+    assert!(!std::hint::black_box(SUPPORTS_CUE_OUTPUT_VOICES));
 
     assert!(
         CLSID_XACTENGINE
@@ -56,13 +56,13 @@ fn version_and_guid_constants_are_pinned() {
             }
     );
 
-    assert!(S_OK == 0);
-    assert!(E_NOTIMPL == 0x8000_4001);
-    assert!(E_NOINTERFACE == 0x8000_4002);
-    assert!(E_FAIL == 0x8000_4005);
-    assert!(E_INVALIDARG == 0x8007_0057);
-    assert!(CLASS_E_NOAGGREGATION == 0x8004_0110);
-    assert!(CLASS_E_CLASSNOTAVAILABLE == 0x8004_0111);
+    assert!(std::hint::black_box(S_OK) == 0);
+    assert!(std::hint::black_box(E_NOTIMPL) == 0x8000_4001);
+    assert!(std::hint::black_box(E_NOINTERFACE) == 0x8000_4002);
+    assert!(std::hint::black_box(E_FAIL) == 0x8000_4005);
+    assert!(std::hint::black_box(E_INVALIDARG) == 0x8007_0057);
+    assert!(std::hint::black_box(CLASS_E_NOAGGREGATION) == 0x8004_0110);
+    assert!(std::hint::black_box(CLASS_E_CLASSNOTAVAILABLE) == 0x8004_0111);
 }
 
 #[test]
@@ -158,7 +158,9 @@ fn callback_payload_and_notification_contexts_behave_as_expected() {
 
     let mut contexts = NotificationContexts::new();
     let other = NotificationContexts::new();
+    let defaulted = NotificationContexts::default();
     assert!(contexts == other);
+    assert!(defaulted == other);
     assert!(contexts.register(0, Some(10)) == E_INVALIDARG);
     assert!(contexts.register(19, Some(10)) == E_INVALIDARG);
     assert!(contexts.register(1, Some(0x1234)) == S_OK);

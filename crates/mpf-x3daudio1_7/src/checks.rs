@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn version_constants_are_pinned() {
-    assert!(X3DAUDIO1_VER == 7);
-    assert!(XAUDIO2_VER == 7);
-    assert!(X3DAUDIO_HANDLE_BYTESIZE == 20);
+    assert_eq!(std::hint::black_box(X3DAUDIO1_VER), 7);
+    assert_eq!(std::hint::black_box(XAUDIO2_VER), 7);
+    assert_eq!(std::hint::black_box(X3DAUDIO_HANDLE_BYTESIZE), 20);
     let handle: X3dAudioHandle = [0; X3DAUDIO_HANDLE_BYTESIZE];
     assert!(core::mem::size_of_val(&handle) == 20);
 }
@@ -14,8 +14,12 @@ fn calling_conventions_are_cdecl() {
     assert!(LEGACY_INITIALIZE_CALLING_CONVENTION == CallingConvention::Cdecl);
     assert!(CALCULATE_CALLING_CONVENTION == CallingConvention::Cdecl);
     assert!(CallingConvention::Cdecl != CallingConvention::Stdcall);
+    fn cloned<T: Clone>(value: &T) -> T {
+        T::clone(value)
+    }
+
     let copied = LEGACY_INITIALIZE_CALLING_CONVENTION;
-    assert!(copied.clone() == CallingConvention::Cdecl);
+    assert!(cloned(&copied) == CallingConvention::Cdecl);
 }
 
 #[test]
@@ -51,8 +55,12 @@ fn initialize_forwards_to_f3daudio_initialize() {
         }
     );
     assert!(call.target_name() == "F3DAudioInitialize");
+    fn cloned<T: Clone>(value: &T) -> T {
+        T::clone(value)
+    }
+
     let copy = call;
-    assert!(copy.clone() == call);
+    assert!(cloned(&copy) == call);
 }
 
 #[test]

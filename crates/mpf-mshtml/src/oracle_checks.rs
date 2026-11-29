@@ -36,8 +36,8 @@ fn exported_return_values() {
     assert_eq!(run_html_application(), 0);
     assert_eq!(show_html_dialog(), 0x8000_4001u32 as i32);
     // Ensure coverage helpers are called.
-    let _ = _coverage_dll_get_class_object();
-    let _ = _coverage_update_registration();
+    _coverage_dll_get_class_object();
+    _coverage_update_registration();
 }
 
 #[test]

@@ -97,25 +97,22 @@ pub fn dll_get_class_object(clsid: &Guid, iid: &Guid) -> Result<Factory, Hresult
     if *iid != IID_ICLASSFACTORY {
         return Err(CLASS_E_CLASSNOTAVAILABLE);
     }
-    let factory = if *clsid == CLSID_SCRIPT_AUTO_IMP_SEGMENT {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_TRACK {
+    let factory = if *clsid == CLSID_SCRIPT_TRACK {
         Factory::ScriptTrack
     } else if *clsid == CLSID_SCRIPT {
         Factory::Script
-    } else if *clsid == CLSID_SCRIPT_AUTO_IMP_PERFORMANCE {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_SOURCE_CODE_LOADER {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_AUTO_IMP_SEGMENT_STATE {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_AUTO_IMP_AUDIO_PATH_CONFIG {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_AUTO_IMP_AUDIO_PATH {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_SCRIPT_AUTO_IMP_SONG {
-        Factory::Unimplemented
-    } else if *clsid == CLSID_AUDIO_VB_SCRIPT {
+    } else if [
+        CLSID_SCRIPT_AUTO_IMP_SEGMENT,
+        CLSID_SCRIPT_AUTO_IMP_PERFORMANCE,
+        CLSID_SCRIPT_SOURCE_CODE_LOADER,
+        CLSID_SCRIPT_AUTO_IMP_SEGMENT_STATE,
+        CLSID_SCRIPT_AUTO_IMP_AUDIO_PATH_CONFIG,
+        CLSID_SCRIPT_AUTO_IMP_AUDIO_PATH,
+        CLSID_SCRIPT_AUTO_IMP_SONG,
+        CLSID_AUDIO_VB_SCRIPT,
+    ]
+    .contains(clsid)
+    {
         Factory::Unimplemented
     } else {
         return Err(CLASS_E_CLASSNOTAVAILABLE);

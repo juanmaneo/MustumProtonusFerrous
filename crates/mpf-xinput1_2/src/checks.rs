@@ -32,7 +32,7 @@ fn exports_match_spec() {
 fn mask_guide_button_clears_only_guide_bit() {
     assert_eq!(mask_guide_button(0), 0);
     assert_eq!(mask_guide_button(XINPUT_GAMEPAD_GUIDE), 0);
-    assert_eq!(mask_guide_button(0xFFFF), 0xFFFF & !XINPUT_GAMEPAD_GUIDE);
+    assert_eq!(mask_guide_button(0xFFFF), !XINPUT_GAMEPAD_GUIDE);
     assert_eq!(mask_guide_button(0x1001), 0x1001);
 }
 

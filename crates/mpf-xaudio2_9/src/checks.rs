@@ -263,32 +263,32 @@ fn engine_callback_registration_and_removal_cover_slot_shapes() {
     assert!(!engine.mastering_in_use());
 
     assert_eq!(engine.register_for_callbacks(Some(1)), S_OK);
-    assert!(engine.callbacks() == &[Some(1)]);
+    assert!(engine.callbacks() == [Some(1)]);
     assert_eq!(engine.register_for_callbacks(Some(2)), S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2)]);
+    assert!(engine.callbacks() == [Some(1), Some(2)]);
     assert_eq!(engine.register_for_callbacks(Some(1)), S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2)]);
+    assert!(engine.callbacks() == [Some(1), Some(2)]);
     assert_eq!(engine.register_for_callbacks(None), S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2), None]);
+    assert!(engine.callbacks() == [Some(1), Some(2), None]);
     assert_eq!(engine.register_for_callbacks(Some(3)), S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2), Some(3)]);
+    assert!(engine.callbacks() == [Some(1), Some(2), Some(3)]);
 
     engine.unregister_for_callbacks(Some(1));
-    assert!(engine.callbacks() == &[Some(2), Some(3), None]);
+    assert!(engine.callbacks() == [Some(2), Some(3), None]);
     engine.unregister_for_callbacks(Some(9));
-    assert!(engine.callbacks() == &[Some(2), Some(3), None]);
+    assert!(engine.callbacks() == [Some(2), Some(3), None]);
     assert_eq!(engine.register_for_callbacks(Some(4)), S_OK);
-    assert!(engine.callbacks() == &[Some(2), Some(3), Some(4)]);
+    assert!(engine.callbacks() == [Some(2), Some(3), Some(4)]);
     engine.unregister_for_callbacks(Some(3));
-    assert!(engine.callbacks() == &[Some(2), Some(4), None]);
+    assert!(engine.callbacks() == [Some(2), Some(4), None]);
     engine.unregister_for_callbacks(Some(4));
-    assert!(engine.callbacks() == &[Some(2), None, None]);
+    assert!(engine.callbacks() == [Some(2), None, None]);
     engine.unregister_for_callbacks(Some(2));
-    assert!(engine.callbacks() == &[None, None, None]);
+    assert!(engine.callbacks() == [None, None, None]);
     engine.unregister_for_callbacks(Some(2));
-    assert!(engine.callbacks() == &[None, None, None]);
+    assert!(engine.callbacks() == [None, None, None]);
     engine.unregister_for_callbacks(None);
-    assert!(engine.callbacks() == &[None, None, None]);
+    assert!(engine.callbacks() == [None, None, None]);
 
     let mut empty = Engine::default();
     empty.unregister_for_callbacks(Some(7));
@@ -301,17 +301,17 @@ fn engine_registers_null_and_unregisters_the_null_tail() {
     let mut engine = Engine::default();
     engine.register_for_callbacks(Some(1));
     engine.register_for_callbacks(None);
-    assert!(engine.callbacks() == &[Some(1), None]);
+    assert!(engine.callbacks() == [Some(1), None]);
     engine.register_for_callbacks(None);
-    assert!(engine.callbacks() == &[Some(1), None]);
+    assert!(engine.callbacks() == [Some(1), None]);
     engine.unregister_for_callbacks(None);
-    assert!(engine.callbacks() == &[Some(1), None]);
+    assert!(engine.callbacks() == [Some(1), None]);
 
     engine.register_for_callbacks(Some(2));
     engine.register_for_callbacks(Some(3));
     engine.register_for_callbacks(Some(4));
     engine.unregister_for_callbacks(Some(2));
-    assert!(engine.callbacks() == &[Some(1), Some(3), Some(4), None]);
+    assert!(engine.callbacks() == [Some(1), Some(3), Some(4), None]);
 }
 
 #[test]

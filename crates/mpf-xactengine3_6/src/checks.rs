@@ -18,10 +18,10 @@ fn copy_guid(guid: &Guid) -> Guid {
 
 #[test]
 fn version_and_guid_constants_are_pinned() {
-    assert!(XACT3_VER == 0x0306);
-    assert!(XACTNOTIFICATIONTYPE_MAX == 19);
-    assert!(HAS_CUE_OUTPUT_VOICES);
-    assert!(CUE_VTBL_METHOD_COUNT == 12);
+    assert!(std::hint::black_box(XACT3_VER) == 0x0306);
+    assert!(std::hint::black_box(XACTNOTIFICATIONTYPE_MAX) == 19);
+    assert!(std::hint::black_box(HAS_CUE_OUTPUT_VOICES));
+    assert!(std::hint::black_box(CUE_VTBL_METHOD_COUNT) == 12);
 
     assert!(
         CLSID_XACTENGINE
@@ -136,7 +136,7 @@ fn guid_equality_compares_every_field() {
 
 #[test]
 fn notify_bits_are_distinct_and_cover_six_bits() {
-    assert!(ALL_NOTIFY == 0x3f);
+    assert!(std::hint::black_box(ALL_NOTIFY) == 0x3f);
     assert!(NOTIFY_SOUND_BANK.count_ones() == 1);
     assert!(NOTIFY_WAVE_BANK.count_ones() == 1);
     assert!(NOTIFY_CUE.count_ones() == 1);

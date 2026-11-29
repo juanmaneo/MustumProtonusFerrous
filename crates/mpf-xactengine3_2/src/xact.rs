@@ -183,6 +183,12 @@ impl NotificationContexts {
     }
 }
 
+impl Default for NotificationContexts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Port of the type-range gate in `IXACT3EngineImpl_UnRegisterNotification`.
 ///
 /// Returns `true` when the notification should be forwarded to FACT; `false` means the C

@@ -13,22 +13,22 @@ fn copy_entry(entry: &ExportEntry) -> ExportEntry {
 
 #[test]
 fn version_and_abi_constants_are_pinned() {
-    assert!(X3DAUDIO1_VER == 3);
-    assert!(XAUDIO2_VER == 3);
-    assert!(X3DAUDIO_HANDLE_BYTESIZE == 20);
-    assert!(X3DAUDIO_SPEED_OF_SOUND == 343.5);
+    assert!(std::hint::black_box(X3DAUDIO1_VER) == 3);
+    assert!(std::hint::black_box(XAUDIO2_VER) == 3);
+    assert!(std::hint::black_box(X3DAUDIO_HANDLE_BYTESIZE) == 20);
+    assert!(std::hint::black_box(X3DAUDIO_SPEED_OF_SOUND) == 343.5);
     assert!(std::mem::size_of::<X3daudioHandle>() == 20);
     assert!(INITIALIZE_SYMBOL == "LEGACY_X3DAudioInitialize");
 
-    assert!(X3DAUDIO_CALCULATE_MATRIX == 0x0000_0001);
-    assert!(X3DAUDIO_CALCULATE_DELAY == 0x0000_0002);
-    assert!(X3DAUDIO_CALCULATE_LPF_DIRECT == 0x0000_0004);
-    assert!(X3DAUDIO_CALCULATE_LPF_REVERB == 0x0000_0008);
-    assert!(X3DAUDIO_CALCULATE_REVERB == 0x0000_0010);
-    assert!(X3DAUDIO_CALCULATE_DOPPLER == 0x0000_0020);
-    assert!(X3DAUDIO_CALCULATE_EMITTER_ANGLE == 0x0000_0040);
-    assert!(X3DAUDIO_CALCULATE_ZEROCENTER == 0x0001_0000);
-    assert!(X3DAUDIO_CALCULATE_REDIRECT_TO_LFE == 0x0002_0000);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_MATRIX) == 0x0000_0001);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_DELAY) == 0x0000_0002);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_LPF_DIRECT) == 0x0000_0004);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_LPF_REVERB) == 0x0000_0008);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_REVERB) == 0x0000_0010);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_DOPPLER) == 0x0000_0020);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_EMITTER_ANGLE) == 0x0000_0040);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_ZEROCENTER) == 0x0001_0000);
+    assert!(std::hint::black_box(X3DAUDIO_CALCULATE_REDIRECT_TO_LFE) == 0x0002_0000);
 }
 
 #[test]

@@ -11,9 +11,9 @@ fn copy_guid(guid: &Guid) -> Guid {
 
 #[test]
 fn version_and_guid_constants_are_pinned() {
-    assert!(XAUDIO2_VER == 3);
-    assert!(XAUDIO2_MAX_LOOP_COUNT == 254);
-    assert!(XAUDIO2_LOOP_INFINITE == 255);
+    assert!(std::hint::black_box(XAUDIO2_VER) == 3);
+    assert!(std::hint::black_box(XAUDIO2_MAX_LOOP_COUNT) == 254);
+    assert!(std::hint::black_box(XAUDIO2_LOOP_INFINITE) == 255);
 
     assert!(
         CLSID_XAUDIO2
@@ -198,14 +198,14 @@ fn query_interface_dispatch_matches_supported_iids() {
 
 #[test]
 fn hresult_helpers_cover_success_and_failure_values() {
-    assert!(S_OK == 0);
-    assert!(S_FALSE == 1);
-    assert!(E_NOTIMPL == 0x8000_4001);
-    assert!(E_NOINTERFACE == 0x8000_4002);
-    assert!(E_INVALIDARG == 0x8007_0057);
-    assert!(CLASS_E_NOAGGREGATION == 0x8004_0110);
-    assert!(CLASS_E_CLASSNOTAVAILABLE == 0x8004_0111);
-    assert!(XAUDIO2_E_INVALID_CALL == 0x8896_0001);
+    assert!(std::hint::black_box(S_OK) == 0);
+    assert!(std::hint::black_box(S_FALSE) == 1);
+    assert!(std::hint::black_box(E_NOTIMPL) == 0x8000_4001);
+    assert!(std::hint::black_box(E_NOINTERFACE) == 0x8000_4002);
+    assert!(std::hint::black_box(E_INVALIDARG) == 0x8007_0057);
+    assert!(std::hint::black_box(CLASS_E_NOAGGREGATION) == 0x8004_0110);
+    assert!(std::hint::black_box(CLASS_E_CLASSNOTAVAILABLE) == 0x8004_0111);
+    assert!(std::hint::black_box(XAUDIO2_E_INVALID_CALL) == 0x8896_0001);
     assert!(!failed(S_OK));
     assert!(!failed(S_FALSE));
     assert!(!failed(0x7fff_ffff));
@@ -237,26 +237,26 @@ fn engine_callback_registration_and_removal_cover_table_shapes() {
     assert!(!engine.mastering_in_use());
 
     assert!(engine.register_for_callbacks(Some(1)) == S_OK);
-    assert!(engine.callbacks() == &[Some(1)]);
+    assert!(engine.callbacks() == [Some(1)]);
     assert!(engine.register_for_callbacks(Some(2)) == S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2)]);
+    assert!(engine.callbacks() == [Some(1), Some(2)]);
     assert!(engine.register_for_callbacks(Some(1)) == S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2)]);
+    assert!(engine.callbacks() == [Some(1), Some(2)]);
     assert!(engine.register_for_callbacks(None) == S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2), None]);
+    assert!(engine.callbacks() == [Some(1), Some(2), None]);
     assert!(engine.register_for_callbacks(Some(3)) == S_OK);
-    assert!(engine.callbacks() == &[Some(1), Some(2), Some(3)]);
+    assert!(engine.callbacks() == [Some(1), Some(2), Some(3)]);
 
     engine.unregister_for_callbacks(Some(2));
-    assert!(engine.callbacks() == &[Some(1), Some(3), None]);
+    assert!(engine.callbacks() == [Some(1), Some(3), None]);
     engine.unregister_for_callbacks(Some(99));
-    assert!(engine.callbacks() == &[Some(1), Some(3), None]);
+    assert!(engine.callbacks() == [Some(1), Some(3), None]);
     engine.unregister_for_callbacks(None);
-    assert!(engine.callbacks() == &[Some(1), Some(3), None]);
+    assert!(engine.callbacks() == [Some(1), Some(3), None]);
     engine.unregister_for_callbacks(Some(3));
-    assert!(engine.callbacks() == &[Some(1), None, None]);
+    assert!(engine.callbacks() == [Some(1), None, None]);
     engine.unregister_for_callbacks(None);
-    assert!(engine.callbacks() == &[Some(1), None, None]);
+    assert!(engine.callbacks() == [Some(1), None, None]);
 
     let mut empty = Engine::default();
     empty.unregister_for_callbacks(Some(1));

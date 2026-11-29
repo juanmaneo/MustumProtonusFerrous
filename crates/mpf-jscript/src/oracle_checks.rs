@@ -30,6 +30,6 @@ fn unload_tracks_all_locks() {
     assert_eq!(module.lock_server(false), 0);
     assert_eq!(module.dll_can_unload_now(), 0);
     // Ensure coverage helpers are called.
-    let _ = Module::_coverage_lock_server();
-    let _ = ClassFactory::_coverage_create_instance();
+    Module::_coverage_lock_server();
+    ClassFactory::_coverage_create_instance();
 }

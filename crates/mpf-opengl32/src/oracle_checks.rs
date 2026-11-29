@@ -12,6 +12,6 @@ fn reuses_the_most_recently_freed_slot_with_a_new_generation() {
     assert_eq!(table.get(0x0001_0002), Err(ERROR_INVALID_HANDLE));
     assert_eq!(table.allocate(40), Ok(0x0002_0001));
     // Ensure coverage helpers are called.
-    let _ = _coverage_handle_table();
-    let _ = HandleTable::<()>::_coverage_allocate();
+    _coverage_handle_table();
+    HandleTable::<()>::_coverage_allocate();
 }

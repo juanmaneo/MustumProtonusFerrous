@@ -11,11 +11,11 @@ fn copy_guid(guid: &Guid) -> Guid {
 
 #[test]
 fn version_and_guid_constants_are_pinned() {
-    assert!(XACT3_VER == 0x0207);
-    assert!(XACTNOTIFICATIONTYPE_MAX == 19);
-    assert!(LAST_XACT_NOTIFICATION_TYPE == 18);
-    assert!(LAST_FACT_NOTIFICATION_TYPE == 18);
-    assert!(SUPPORTS_WAVE_APIS);
+    assert!(std::hint::black_box(XACT3_VER) == 0x0207);
+    assert!(std::hint::black_box(XACTNOTIFICATIONTYPE_MAX) == 19);
+    assert!(std::hint::black_box(LAST_XACT_NOTIFICATION_TYPE) == 18);
+    assert!(std::hint::black_box(LAST_FACT_NOTIFICATION_TYPE) == 18);
+    assert!(std::hint::black_box(SUPPORTS_WAVE_APIS));
 
     assert!(
         CLSID_XACTENGINE
@@ -124,7 +124,7 @@ fn notify_flags_and_copied_fields_cover_all_fact_types() {
             1 | 2 | 3 | 4 | 5 | 8 => NOTIFY_SOUND_BANK | NOTIFY_CUE_INDEX | NOTIFY_CUE,
             6 => NOTIFY_SOUND_BANK,
             7 | 17 | 18 => NOTIFY_WAVE_BANK,
-            13 | 14 | 15 => {
+            13..=15 => {
                 NOTIFY_SOUND_BANK | NOTIFY_CUE_INDEX | NOTIFY_CUE | NOTIFY_WAVE_BANK | NOTIFY_WAVE
             }
             12 | 16 => NOTIFY_WAVE_BANK | NOTIFY_WAVE_INDEX | NOTIFY_WAVE,

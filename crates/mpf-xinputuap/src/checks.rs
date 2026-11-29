@@ -46,7 +46,7 @@ fn stub_record_matches_module_and_name() {
 
 #[test]
 fn portable_validation_and_masking() {
-    assert_eq!(mask_guide_button(0xFFFF), 0xFFFF & !XINPUT_GAMEPAD_GUIDE);
+    assert_eq!(mask_guide_button(0xFFFF), !XINPUT_GAMEPAD_GUIDE);
     assert_eq!(mask_guide_button(XINPUT_GAMEPAD_GUIDE), 0);
 
     for i in 0..XUSER_MAX_COUNT {
