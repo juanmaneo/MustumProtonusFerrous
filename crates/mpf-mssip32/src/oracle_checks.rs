@@ -10,7 +10,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 in=mssip32.dll,CryptSIPGetInfo out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetInfo
+    // row 01 in=mssip32.dll,CryptSIPGetInfo out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetInfo
     assert_eq!(
         crypt_sip_get_info(),
         StubException {
@@ -22,7 +22,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 in=mssip32.dll,CryptSIPGetRegWorkingFlags out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetRegWorkingFlags
+    // row 02 in=mssip32.dll,CryptSIPGetRegWorkingFlags out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetRegWorkingFlags
     assert_eq!(
         crypt_sip_get_reg_working_flags(),
         StubException {
@@ -34,7 +34,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 in=mssip32.dll,CryptSIPCreateIndirectData out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPCreateIndirectData
+    // row 03 in=mssip32.dll,CryptSIPCreateIndirectData out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPCreateIndirectData
     assert_eq!(
         crypt_sip_create_indirect_data(),
         StubException {
@@ -46,7 +46,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 in=mssip32.dll,CryptSIPGetSignedDataMsg out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetSignedDataMsg
+    // row 04 in=mssip32.dll,CryptSIPGetSignedDataMsg out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPGetSignedDataMsg
     assert_eq!(
         crypt_sip_get_signed_data_msg(),
         StubException {
@@ -58,7 +58,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 in=mssip32.dll,CryptSIPPutSignedDataMsg out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPPutSignedDataMsg
+    // row 05 in=mssip32.dll,CryptSIPPutSignedDataMsg out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPPutSignedDataMsg
     assert_eq!(
         crypt_sip_put_signed_data_msg(),
         StubException {
@@ -70,7 +70,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 in=mssip32.dll,CryptSIPRemoveSignedDataMsg out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPRemoveSignedDataMsg
+    // row 06 in=mssip32.dll,CryptSIPRemoveSignedDataMsg out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPRemoveSignedDataMsg
     assert_eq!(
         crypt_sip_remove_signed_data_msg(),
         StubException {
@@ -82,7 +82,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 in=mssip32.dll,CryptSIPVerifyIndirectData out=raise code=0x80000100 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPVerifyIndirectData
+    // row 07 in=mssip32.dll,CryptSIPVerifyIndirectData out=raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssip32.dll p1=CryptSIPVerifyIndirectData
     assert_eq!(
         crypt_sip_verify_indirect_data(),
         StubException {

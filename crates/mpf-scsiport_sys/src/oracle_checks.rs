@@ -13,7 +13,7 @@ use super::*;
 const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     (
         "DllInitialize",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -21,7 +21,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "PortNotification",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -29,7 +29,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiDebugPrint",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -37,7 +37,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortCompleteRequest",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -45,7 +45,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortConvertPhysicalAddressToUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -53,7 +53,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortConvertUlongToPhysicalAddress",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -61,7 +61,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortFlushDma",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -69,7 +69,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortFreeDeviceBase",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -77,7 +77,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetBusData",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -85,7 +85,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetDeviceBase",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -93,7 +93,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetLogicalUnit",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -101,7 +101,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetPhysicalAddress",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -109,7 +109,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetSrb",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -117,7 +117,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetUncachedExtension",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -125,7 +125,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortGetVirtualAddress",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -133,7 +133,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortInitialize",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -141,7 +141,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortIoMapTransfer",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -149,7 +149,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortLogError",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -157,7 +157,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortMoveMemory",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -165,7 +165,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortNotification",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -173,7 +173,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortQuerySystemTime",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -181,7 +181,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortBufferUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -189,7 +189,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortBufferUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -197,7 +197,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortBufferUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -205,7 +205,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -213,7 +213,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -221,7 +221,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadPortUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -229,7 +229,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterBufferUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -237,7 +237,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterBufferUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -245,7 +245,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterBufferUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -253,7 +253,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -261,7 +261,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -269,7 +269,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortReadRegisterUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -277,7 +277,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortSetBusDataByOffset",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -285,7 +285,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortStallExecution",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -293,7 +293,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortValidateRange",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -301,7 +301,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortBufferUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -309,7 +309,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortBufferUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -317,7 +317,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortBufferUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -325,7 +325,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -333,7 +333,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -341,7 +341,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWritePortUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -349,7 +349,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterBufferUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -357,7 +357,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterBufferUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -365,7 +365,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterBufferUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -373,7 +373,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterUchar",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -381,7 +381,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterUlong",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",
@@ -389,7 +389,7 @@ const ORACLE_STUB_ROWS: [(&str, u32, u32, u32, &str, &str); 48] = [
     ),
     (
         "ScsiPortWriteRegisterUshort",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "scsiport.sys",

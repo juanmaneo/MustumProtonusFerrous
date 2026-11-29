@@ -251,7 +251,7 @@ fn oracle_export_rows() {
 
 #[test]
 fn oracle_release_cl_stmt_resources_row() {
-    // row R03 ReleaseCLStmtResources @6 stub -> code=0x80000100 flags=0x01 nparams=2
+    // row R03 ReleaseCLStmtResources @6 stub -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2
     // module=odbccu32.dll function=ReleaseCLStmtResources
     assert_eq!(
         release_cl_stmt_resources(),

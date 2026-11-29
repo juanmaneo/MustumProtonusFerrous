@@ -10,7 +10,7 @@ use super::*;
 
 #[test]
 fn oracle_dll_get_class_object_row() {
-    // row 01 DllGetClassObject -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=DllGetClassObject
+    // row 01 DllGetClassObject -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=DllGetClassObject
     assert_eq!(
         dll_get_class_object(),
         StubException {
@@ -25,7 +25,7 @@ fn oracle_dll_get_class_object_row() {
 
 #[test]
 fn oracle_ks_get_media_type_row() {
-    // row 02 KsGetMediaType -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMediaType
+    // row 02 KsGetMediaType -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMediaType
     assert_eq!(
         ks_get_media_type(),
         StubException {
@@ -40,7 +40,7 @@ fn oracle_ks_get_media_type_row() {
 
 #[test]
 fn oracle_ks_get_media_type_count_row() {
-    // row 03 KsGetMediaTypeCount -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMediaTypeCount
+    // row 03 KsGetMediaTypeCount -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMediaTypeCount
     assert_eq!(
         ks_get_media_type_count(),
         StubException {
@@ -55,7 +55,7 @@ fn oracle_ks_get_media_type_count_row() {
 
 #[test]
 fn oracle_ks_get_multiple_pin_factory_items_row() {
-    // row 04 KsGetMultiplePinFactoryItems -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMultiplePinFactoryItems
+    // row 04 KsGetMultiplePinFactoryItems -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsGetMultiplePinFactoryItems
     assert_eq!(
         ks_get_multiple_pin_factory_items(),
         StubException {
@@ -70,7 +70,7 @@ fn oracle_ks_get_multiple_pin_factory_items_row() {
 
 #[test]
 fn oracle_ks_open_default_device_row() {
-    // row 05 KsOpenDefaultDevice -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsOpenDefaultDevice
+    // row 05 KsOpenDefaultDevice -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsOpenDefaultDevice
     assert_eq!(
         ks_open_default_device(),
         StubException {
@@ -85,7 +85,7 @@ fn oracle_ks_open_default_device_row() {
 
 #[test]
 fn oracle_ks_resolve_required_attributes_row() {
-    // row 06 KsResolveRequiredAttributes -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsResolveRequiredAttributes
+    // row 06 KsResolveRequiredAttributes -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsResolveRequiredAttributes
     assert_eq!(
         ks_resolve_required_attributes(),
         StubException {
@@ -100,7 +100,7 @@ fn oracle_ks_resolve_required_attributes_row() {
 
 #[test]
 fn oracle_ks_synchronous_device_control_row() {
-    // row 07 KsSynchronousDeviceControl -> code=0x80000100 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsSynchronousDeviceControl
+    // row 07 KsSynchronousDeviceControl -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ksproxy.ax p1=KsSynchronousDeviceControl
     assert_eq!(
         ks_synchronous_device_control(),
         StubException {

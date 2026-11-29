@@ -1,27 +1,23 @@
-//! Oracle checks for `dswave.dll` — every export resolves and returns the documented stub record.
-
 use super::*;
 
 #[test]
-fn dll_can_unload_now_returns_s_false() {
-    let hr = dll_can_unload_now();
-    assert_eq!(hr, S_FALSE);
+fn dll_get_class_object_resolves_the_direct_sound_wave_factory() {
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_SOUND_WAVE, &IID_ICLASSFACTORY), Ok(Factory::DirectSoundWave));
+    assert_eq!(factory_query_interface(&IID_IUNKNOWN), S_OK);
+    assert_eq!(factory_query_interface(&IID_ICLASSFACTORY), S_OK);
 }
 
 #[test]
-fn dll_register_server_returns_s_ok() {
-    let hr = dll_register_server();
-    assert_eq!(hr, S_OK);
+fn dll_get_class_object_and_factory_reject_unknown_values() {
+    let unknown = Guid { data1: u32::MAX, data2: u16::MAX, data3: u16::MAX, data4: [u8::MAX; 8] };
+    assert_eq!(dll_get_class_object(&unknown, &IID_ICLASSFACTORY), Err(CLASS_E_CLASSNOTAVAILABLE));
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_SOUND_WAVE, &unknown), Err(CLASS_E_CLASSNOTAVAILABLE));
+    assert_eq!(factory_query_interface(&unknown), E_NOINTERFACE);
 }
 
 #[test]
-fn dll_unregister_server_returns_s_ok() {
-    let hr = dll_unregister_server();
-    assert_eq!(hr, S_OK);
-}
-
-#[test]
-fn dll_get_class_object_returns_exception_wine_stub() {
-    let hr = dll_get_class_object();
-    assert_eq!(hr, 0x8000_0100u32 as i32);
+fn winecrt0_and_registration_results_match_the_reference() {
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
 }

@@ -13,7 +13,7 @@ use super::*;
 /// `alloc_units=10`.
 const WORKGROUP_UTF16: [u16; 10] = [0x57, 0x6f, 0x72, 0x6b, 0x67, 0x72, 0x6f, 0x75, 0x70, 0];
 
-/// The record the harness printed for an `@ stub` row: code `0x80000100`, flags `0x1`, two
+/// The record the harness printed for an `@ stub` row: code `0x8000_0100u32 as i32`, flags `0x1`, two
 /// parameters, module `wkscli.dll`, and the export name as the function.
 fn printed_stub(function: &'static str) -> StubException {
     StubException {

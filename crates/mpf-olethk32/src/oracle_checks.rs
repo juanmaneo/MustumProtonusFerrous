@@ -11,7 +11,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 call=InvokeOn32 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=InvokeOn32
+    // row 01 call=InvokeOn32 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=InvokeOn32
     assert_eq!(
         invoke_on_32(),
         StubException {
@@ -23,7 +23,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 call=IntOpInitialize -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=IntOpInitialize
+    // row 02 call=IntOpInitialize -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=IntOpInitialize
     assert_eq!(
         int_op_initialize(),
         StubException {
@@ -35,7 +35,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 call=CallbackProcessing_3216 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=CallbackProcessing_3216
+    // row 03 call=CallbackProcessing_3216 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=CallbackProcessing_3216
     assert_eq!(
         callback_processing_3216(),
         StubException {
@@ -47,7 +47,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 call=IUnknownObj32 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=IUnknownObj32
+    // row 04 call=IUnknownObj32 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=IUnknownObj32
     assert_eq!(
         i_unknown_obj32(),
         StubException {
@@ -59,7 +59,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 call=CSm16ReleaseHandler_Release32 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=CSm16ReleaseHandler_Release32
+    // row 05 call=CSm16ReleaseHandler_Release32 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=CSm16ReleaseHandler_Release32
     assert_eq!(
         c_sm16_release_handler_release32(),
         StubException {
@@ -71,7 +71,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 call=ThkMgrInitialize -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkMgrInitialize
+    // row 06 call=ThkMgrInitialize -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkMgrInitialize
     assert_eq!(
         thk_mgr_initialize(),
         StubException {
@@ -83,7 +83,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 call=ThkMgrUninitialize -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkMgrUninitialize
+    // row 07 call=ThkMgrUninitialize -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkMgrUninitialize
     assert_eq!(
         thk_mgr_uninitialize(),
         StubException {
@@ -95,7 +95,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 call=TransformHRESULT_1632 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=TransformHRESULT_1632
+    // row 08 call=TransformHRESULT_1632 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=TransformHRESULT_1632
     assert_eq!(
         transform_hresult_1632(),
         StubException {
@@ -107,7 +107,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 call=TransformHRESULT_3216 -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=TransformHRESULT_3216
+    // row 09 call=TransformHRESULT_3216 -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=TransformHRESULT_3216
     assert_eq!(
         transform_hresult_3216(),
         StubException {
@@ -119,7 +119,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 call=ConvertObjDescriptor -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertObjDescriptor
+    // row 10 call=ConvertObjDescriptor -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertObjDescriptor
     assert_eq!(
         convert_obj_descriptor(),
         StubException {
@@ -131,7 +131,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 call=ConvertHr1632Thunk -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertHr1632Thunk
+    // row 11 call=ConvertHr1632Thunk -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertHr1632Thunk
     assert_eq!(
         convert_hr1632_thunk(),
         StubException {
@@ -143,7 +143,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 call=ConvertHr3216Thunk -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertHr3216Thunk
+    // row 12 call=ConvertHr3216Thunk -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ConvertHr3216Thunk
     assert_eq!(
         convert_hr3216_thunk(),
         StubException {
@@ -155,7 +155,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 call=IntOpUninitialize -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=IntOpUninitialize
+    // row 13 call=IntOpUninitialize -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=IntOpUninitialize
     assert_eq!(
         int_op_uninitialize(),
         StubException {
@@ -167,7 +167,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 call=ThkAddAppCompatFlag -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkAddAppCompatFlag
+    // row 14 call=ThkAddAppCompatFlag -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=ThkAddAppCompatFlag
     assert_eq!(
         thk_add_app_compat_flag(),
         StubException {
@@ -179,7 +179,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 call=empty_name -> code=0x80000100 flags=0x1 nparams=2 p0=olethk32.dll p1=
+    // row 15 call=empty_name -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=olethk32.dll p1=
     assert_eq!(
         wine_spec_unimplemented_stub("olethk32.dll", ""),
         StubException {

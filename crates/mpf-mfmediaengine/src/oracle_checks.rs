@@ -168,7 +168,7 @@ fn oracle_media_engine_factory_rows() {
 
 #[test]
 fn oracle_dll_get_activation_factory_row() {
-    // row 25 DllGetActivationFactory -> raise code=0x80000100 flags=0x1 nargs=2 p0=mfmediaengine.dll p1=DllGetActivationFactory
+    // row 25 DllGetActivationFactory -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mfmediaengine.dll p1=DllGetActivationFactory
     assert_eq!(
         dll_get_activation_factory(),
         StubException {

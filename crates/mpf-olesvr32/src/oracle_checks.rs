@@ -72,7 +72,7 @@ fn oracle_document_and_revoke_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 14 WEP() -> raise code=0x80000100 flags=0x1 nargs=2 p0=olesvr32.dll p1=WEP raises=1
+    // row 14 WEP() -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=olesvr32.dll p1=WEP raises=1
     assert_eq!(
         wep(),
         StubException {
@@ -84,7 +84,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 OleRevokeObject() -> raise code=0x80000100 flags=0x1 nargs=2 p0=olesvr32.dll p1=OleRevokeObject raises=1
+    // row 15 OleRevokeObject() -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=olesvr32.dll p1=OleRevokeObject raises=1
     assert_eq!(
         ole_revoke_object(),
         StubException {
@@ -96,7 +96,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 OleQueryServerVersion() -> raise code=0x80000100 flags=0x1 nargs=2 p0=olesvr32.dll p1=OleQueryServerVersion raises=1
+    // row 16 OleQueryServerVersion() -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=olesvr32.dll p1=OleQueryServerVersion raises=1
     assert_eq!(
         ole_query_server_version(),
         StubException {

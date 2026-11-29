@@ -27,7 +27,7 @@ const IID_IDISPATCH: Guid = Guid {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 export 3000 | code=0x80000100 flags=0x1 nparams=2 module=wmp.dll function=3000(ordinal)
+    // row 01 export 3000 | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=wmp.dll function=3000(ordinal)
     assert_eq!(
         ordinal_3000(),
         StubException {
@@ -38,7 +38,7 @@ fn oracle_stub_rows() {
             function: "3000",
         }
     );
-    // row 02 export 3002 | code=0x80000100 flags=0x1 nparams=2 module=wmp.dll function=3002(ordinal)
+    // row 02 export 3002 | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=wmp.dll function=3002(ordinal)
     assert_eq!(
         ordinal_3002(),
         StubException {
@@ -49,7 +49,7 @@ fn oracle_stub_rows() {
             function: "3002",
         }
     );
-    // row 03 export 3003 | code=0x80000100 flags=0x1 nparams=2 module=wmp.dll function=3003(ordinal)
+    // row 03 export 3003 | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=wmp.dll function=3003(ordinal)
     assert_eq!(
         ordinal_3003(),
         StubException {
@@ -60,7 +60,7 @@ fn oracle_stub_rows() {
             function: "3003",
         }
     );
-    // row 04 export 3004 | code=0x80000100 flags=0x1 nparams=2 module=wmp.dll function=3004(ordinal)
+    // row 04 export 3004 | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=wmp.dll function=3004(ordinal)
     assert_eq!(
         ordinal_3004(),
         StubException {

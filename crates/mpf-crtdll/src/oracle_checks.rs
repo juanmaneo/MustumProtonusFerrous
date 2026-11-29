@@ -11,7 +11,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 _getsystime -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_getsystime
+    // row 01 _getsystime -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_getsystime
     assert_eq!(
         getsystime(),
         StubException {
@@ -23,7 +23,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 _setsystime -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_setsystime
+    // row 02 _setsystime -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_setsystime
     assert_eq!(
         setsystime(),
         StubException {
@@ -35,7 +35,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 _ismbbalnum -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbalnum
+    // row 03 _ismbbalnum -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbalnum
     assert_eq!(
         ismbbalnum(),
         StubException {
@@ -47,7 +47,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 _ismbbalpha -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbalpha
+    // row 04 _ismbbalpha -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbalpha
     assert_eq!(
         ismbbalpha(),
         StubException {
@@ -59,7 +59,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 _ismbbgraph -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbgraph
+    // row 05 _ismbbgraph -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbgraph
     assert_eq!(
         ismbbgraph(),
         StubException {
@@ -71,7 +71,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 _ismbbkalnum -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbkalnum
+    // row 06 _ismbbkalnum -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbkalnum
     assert_eq!(
         ismbbkalnum(),
         StubException {
@@ -83,7 +83,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 _ismbbkpunct -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbkpunct
+    // row 07 _ismbbkpunct -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbkpunct
     assert_eq!(
         ismbbkpunct(),
         StubException {
@@ -95,7 +95,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 _ismbbprint -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbprint
+    // row 08 _ismbbprint -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbprint
     assert_eq!(
         ismbbprint(),
         StubException {
@@ -107,7 +107,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 _ismbbpunct -> raised=1 code=0x80000100 flags=0x1 params=2 module=crtdll.dll function=_ismbbpunct
+    // row 09 _ismbbpunct -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 params=2 module=crtdll.dll function=_ismbbpunct
     assert_eq!(
         ismbbpunct(),
         StubException {

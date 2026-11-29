@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 #[test]
 fn constants_are_pinned() {
-    // Oracle-derived: the harness raised code 0x80000100 with flags 0x1.
+    // Oracle-derived: the harness raised code 0x8000_0100u32 as i32 with flags 0x1.
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
 }

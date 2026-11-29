@@ -327,53 +327,53 @@ type StubRow = (&'static str, fn() -> StubException);
 
 /// The `@ stub` oracle: each export and its helper, with the printed row.
 const STUB_ROWS: [StubRow; 21] = [
-    // stub 01 name=ConnectToPrinterDlg code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConnectToPrinterDlg"
+    // stub 01 name=ConnectToPrinterDlg code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConnectToPrinterDlg"
     ("ConnectToPrinterDlg", connect_to_printer_dlg),
-    // stub 02 name=ConnectToPrinterPropertyPage code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConnectToPrinterPropertyPage"
+    // stub 02 name=ConnectToPrinterPropertyPage code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConnectToPrinterPropertyPage"
     (
         "ConnectToPrinterPropertyPage",
         connect_to_printer_property_page,
     ),
-    // stub 03 name=ConstructPrinterFriendlyName code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConstructPrinterFriendlyName"
+    // stub 03 name=ConstructPrinterFriendlyName code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ConstructPrinterFriendlyName"
     (
         "ConstructPrinterFriendlyName",
         construct_printer_friendly_name,
     ),
-    // stub 04 name=DllGetClassObject code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="DllGetClassObject"
+    // stub 04 name=DllGetClassObject code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="DllGetClassObject"
     ("DllGetClassObject", dll_get_class_object),
-    // stub 05 name=DocumentPropertiesWrap code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="DocumentPropertiesWrap"
+    // stub 05 name=DocumentPropertiesWrap code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="DocumentPropertiesWrap"
     ("DocumentPropertiesWrap", document_properties_wrap),
-    // stub 06 name=PnPInterface code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PnPInterface"
+    // stub 06 name=PnPInterface code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PnPInterface"
     ("PnPInterface", pnp_interface),
-    // stub 07 name=PrintNotifyTray_Exit code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrintNotifyTray_Exit"
+    // stub 07 name=PrintNotifyTray_Exit code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrintNotifyTray_Exit"
     ("PrintNotifyTray_Exit", print_notify_tray_exit),
-    // stub 08 name=PrintNotifyTray_Init code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrintNotifyTray_Init"
+    // stub 08 name=PrintNotifyTray_Init code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrintNotifyTray_Init"
     ("PrintNotifyTray_Init", print_notify_tray_init),
-    // stub 09 name=PrinterPropPageProvider code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrinterPropPageProvider"
+    // stub 09 name=PrinterPropPageProvider code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="PrinterPropPageProvider"
     ("PrinterPropPageProvider", printer_prop_page_provider),
-    // stub 10 name=RegisterPrintNotify code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="RegisterPrintNotify"
+    // stub 10 name=RegisterPrintNotify code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="RegisterPrintNotify"
     ("RegisterPrintNotify", register_print_notify),
-    // stub 11 name=ShowErrorMessageHR code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ShowErrorMessageHR"
+    // stub 11 name=ShowErrorMessageHR code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ShowErrorMessageHR"
     ("ShowErrorMessageHR", show_error_message_hr),
-    // stub 12 name=ShowErrorMessageSC code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ShowErrorMessageSC"
+    // stub 12 name=ShowErrorMessageSC code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="ShowErrorMessageSC"
     ("ShowErrorMessageSC", show_error_message_sc),
-    // stub 13 name=UnregisterPrintNotify code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="UnregisterPrintNotify"
+    // stub 13 name=UnregisterPrintNotify code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="UnregisterPrintNotify"
     ("UnregisterPrintNotify", unregister_print_notify),
-    // stub 14 name=bFolderEnumPrinters code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderEnumPrinters"
+    // stub 14 name=bFolderEnumPrinters code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderEnumPrinters"
     ("bFolderEnumPrinters", b_folder_enum_printers),
-    // stub 15 name=bFolderGetPrinter code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderGetPrinter"
+    // stub 15 name=bFolderGetPrinter code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderGetPrinter"
     ("bFolderGetPrinter", b_folder_get_printer),
-    // stub 16 name=bFolderRefresh code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderRefresh"
+    // stub 16 name=bFolderRefresh code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bFolderRefresh"
     ("bFolderRefresh", b_folder_refresh),
-    // stub 17 name=bPrinterSetup code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bPrinterSetup"
+    // stub 17 name=bPrinterSetup code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="bPrinterSetup"
     ("bPrinterSetup", b_printer_setup),
-    // stub 18 name=vDocumentDefaults code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vDocumentDefaults"
+    // stub 18 name=vDocumentDefaults code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vDocumentDefaults"
     ("vDocumentDefaults", v_document_defaults),
-    // stub 19 name=vPrinterPropPages code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vPrinterPropPages"
+    // stub 19 name=vPrinterPropPages code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vPrinterPropPages"
     ("vPrinterPropPages", v_printer_prop_pages),
-    // stub 20 name=vQueueCreate code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vQueueCreate"
+    // stub 20 name=vQueueCreate code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vQueueCreate"
     ("vQueueCreate", v_queue_create),
-    // stub 21 name=vServerPropPages code=0x80000100 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vServerPropPages"
+    // stub 21 name=vServerPropPages code=0x8000_0100u32 as i32 flags=0x1 nparams=2 raises=1 module="printui.dll" function="vServerPropPages"
     ("vServerPropPages", v_server_prop_pages),
 ];
 

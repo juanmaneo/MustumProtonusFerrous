@@ -121,7 +121,7 @@ fn oracle_calais_main_effect_rows() {
 
 #[test]
 fn oracle_init_smart_card_service_row() {
-    // row 23 stub InitSmartCardService -> raised=1 code=0x80000100 flags=0x1 nargs=2 p0=scardsvr.dll p1=InitSmartCardService
+    // row 23 stub InitSmartCardService -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=scardsvr.dll p1=InitSmartCardService
     assert_eq!(
         init_smart_card_service(),
         StubException {

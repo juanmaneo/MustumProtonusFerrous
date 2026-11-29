@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn constants_are_pinned() {
-    // Oracle-derived: rows 01-15 of oracle_checks.rs print code=0x80000100 and flags=0x1.
+    // Oracle-derived: rows 01-15 of oracle_checks.rs print code=0x8000_0100u32 as i32 and flags=0x1.
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
 }

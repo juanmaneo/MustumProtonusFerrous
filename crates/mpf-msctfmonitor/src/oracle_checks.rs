@@ -64,7 +64,7 @@ fn oracle_register_rows() {
 /// Rows 14-16: each `@ stub` export raises `EXCEPTION_WINE_STUB` with the module and export name.
 #[test]
 fn oracle_stub_rows() {
-    // row 14 DllGetClassObject -> code=0x80000100 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=DllGetClassObject
+    // row 14 DllGetClassObject -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=DllGetClassObject
     assert_eq!(
         dll_get_class_object(),
         StubException {
@@ -75,7 +75,7 @@ fn oracle_stub_rows() {
             function: "DllGetClassObject",
         }
     );
-    // row 15 DoMsCtfMonitor -> code=0x80000100 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=DoMsCtfMonitor
+    // row 15 DoMsCtfMonitor -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=DoMsCtfMonitor
     assert_eq!(
         do_ms_ctf_monitor(),
         StubException {
@@ -86,7 +86,7 @@ fn oracle_stub_rows() {
             function: "DoMsCtfMonitor",
         }
     );
-    // row 16 UnInitLocalMsCtfMonitor -> code=0x80000100 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=UnInitLocalMsCtfMonitor
+    // row 16 UnInitLocalMsCtfMonitor -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msctfmonitor.dll p1=UnInitLocalMsCtfMonitor
     assert_eq!(
         un_init_local_ms_ctf_monitor(),
         StubException {

@@ -62,7 +62,7 @@ fn oracle_export_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 03 export=D3DDisassembleEffect kind=stub -> code=0x80000100 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=D3DDisassembleEffect raises=1
+    // row 03 export=D3DDisassembleEffect kind=stub -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=D3DDisassembleEffect raises=1
     assert_eq!(
         d3d_disassemble_effect(),
         StubException {
@@ -73,7 +73,7 @@ fn oracle_stub_rows() {
             function: "D3DDisassembleEffect",
         }
     );
-    // row 10 export=D3DReturnFailure1 kind=stub -> code=0x80000100 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=D3DReturnFailure1 raises=1
+    // row 10 export=D3DReturnFailure1 kind=stub -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=D3DReturnFailure1 raises=1
     assert_eq!(
         d3d_return_failure1(),
         StubException {
@@ -84,7 +84,7 @@ fn oracle_stub_rows() {
             function: "D3DReturnFailure1",
         }
     );
-    // row 11 export=DebugSetMute kind=stub -> code=0x80000100 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=DebugSetMute raises=1
+    // row 11 export=DebugSetMute kind=stub -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1=DebugSetMute raises=1
     assert_eq!(
         debug_set_mute(),
         StubException {
@@ -99,7 +99,7 @@ fn oracle_stub_rows() {
 
 #[test]
 fn oracle_stub_variant_rows() {
-    // row 12 variant module=d3dcompiler_38.dll function="" -> code=0x80000100 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1= raises=1
+    // row 12 variant module=d3dcompiler_38.dll function="" -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=d3dcompiler_38.dll p1= raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("d3dcompiler_38.dll", ""),
         StubException {
@@ -110,7 +110,7 @@ fn oracle_stub_variant_rows() {
             function: "",
         }
     );
-    // row 13 variant module="" function="" -> code=0x80000100 flags=0x1 nargs=2 p0= p1= raises=1
+    // row 13 variant module="" function="" -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0= p1= raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("", ""),
         StubException {
@@ -121,7 +121,7 @@ fn oracle_stub_variant_rows() {
             function: "",
         }
     );
-    // row 14 variant module=other.dll function=Foo -> code=0x80000100 flags=0x1 nargs=2 p0=other.dll p1=Foo raises=1
+    // row 14 variant module=other.dll function=Foo -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=other.dll p1=Foo raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("other.dll", "Foo"),
         StubException {
@@ -132,7 +132,7 @@ fn oracle_stub_variant_rows() {
             function: "Foo",
         }
     );
-    // row 15 variant module=d3dcompiler_43.dll function=D3DCompile -> code=0x80000100 flags=0x1 nargs=2 p0=d3dcompiler_43.dll p1=D3DCompile raises=1
+    // row 15 variant module=d3dcompiler_43.dll function=D3DCompile -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=d3dcompiler_43.dll p1=D3DCompile raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("d3dcompiler_43.dll", "D3DCompile"),
         StubException {

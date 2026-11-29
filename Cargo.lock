@@ -580,11 +580,19 @@ name = "mpf-dispex"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-dmband"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-dmime"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-dmloader"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-dmscript"
 version = "0.1.0"
 
 [[package]]
@@ -665,6 +673,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-dsuiext"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-dswave"
 version = "0.1.0"
 
 [[package]]
@@ -1043,6 +1055,10 @@ name = "mpf-mf"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-mfasfsrcsnk"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-mferror"
 version = "0.1.0"
 
@@ -1052,6 +1068,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-mfmediaengine"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-mfmp4srcsnk"
 version = "0.1.0"
 
 [[package]]

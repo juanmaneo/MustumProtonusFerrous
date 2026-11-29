@@ -93,7 +93,7 @@ fn only_create(nt: &FakeNt) -> &CreateCall {
     &nt.create_calls[0]
 }
 
-/// The record that the harness prints for an `@ stub` export: `code=0x80000100 flags=0x1 nparams=2`
+/// The record that the harness prints for an `@ stub` export: `code=0x8000_0100u32 as i32 flags=0x1 nparams=2`
 /// and `module=ktmw32.dll`, with `function` set to the export name.
 fn oracle_stub(function: &'static str) -> StubException {
     StubException {

@@ -16,7 +16,7 @@ use std::cell::{Cell, RefCell};
 const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     (
         "_NLG_Dispatch2",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -24,7 +24,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_NLG_Return",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -32,7 +32,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_NLG_Return2",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -40,7 +40,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__BuildCatchObject",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -48,7 +48,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__BuildCatchObjectHelper",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -56,7 +56,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__C_specific_handler_noexcept",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -64,7 +64,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__FrameUnwindFilter",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -72,7 +72,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__GetPlatformExceptionInfo",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -80,7 +80,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__NLG_Dispatch2",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -88,7 +88,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__NLG_Return2",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -96,7 +96,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__TypeMatch",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -104,7 +104,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__report_gsfailure",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -112,7 +112,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__vcrt_GetModuleFileNameW",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -120,7 +120,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__vcrt_GetModuleHandleW",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -128,7 +128,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "__vcrt_LoadLibraryExW",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -136,7 +136,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_is_exception_typeof",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",
@@ -144,7 +144,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "unexpected",
-        0x80000100,
+        0x8000_0100,
         1,
         2,
         "vcruntime140.dll",

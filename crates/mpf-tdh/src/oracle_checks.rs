@@ -108,7 +108,7 @@ fn oracle_manifest_loader_rows() {
 #[test]
 fn oracle_stub_rows() {
     // rows 15 to 45: __wine_spec_unimplemented_stub("tdh.dll", name) raises
-    // code=0x80000100 flags=0x1 nparams=2 p0=tdh.dll p1=name, for each @ stub export.
+    // code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tdh.dll p1=name, for each @ stub export.
     type StubFn = fn() -> StubException;
     let rows: [(StubFn, &str); 31] = [
         (tdh_aggregate_payload_filters, "TdhAggregatePayloadFilters"),

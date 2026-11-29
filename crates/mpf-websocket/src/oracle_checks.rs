@@ -24,43 +24,43 @@ fn stub_row(got: StubException, function: &'static str) {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 WebSocketBeginClientHandshake -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketBeginClientHandshake
+    // row 01 WebSocketBeginClientHandshake -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketBeginClientHandshake
     stub_row(
         web_socket_begin_client_handshake(),
         "WebSocketBeginClientHandshake",
     );
-    // row 02 WebSocketBeginServerHandshake -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketBeginServerHandshake
+    // row 02 WebSocketBeginServerHandshake -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketBeginServerHandshake
     stub_row(
         web_socket_begin_server_handshake(),
         "WebSocketBeginServerHandshake",
     );
-    // row 03 WebSocketCompleteAction -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketCompleteAction
+    // row 03 WebSocketCompleteAction -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketCompleteAction
     stub_row(web_socket_complete_action(), "WebSocketCompleteAction");
-    // row 04 WebSocketCreateServerHandle -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketCreateServerHandle
+    // row 04 WebSocketCreateServerHandle -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketCreateServerHandle
     stub_row(
         web_socket_create_server_handle(),
         "WebSocketCreateServerHandle",
     );
-    // row 05 WebSocketEndClientHandshake -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketEndClientHandshake
+    // row 05 WebSocketEndClientHandshake -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketEndClientHandshake
     stub_row(
         web_socket_end_client_handshake(),
         "WebSocketEndClientHandshake",
     );
-    // row 06 WebSocketEndServerHandshake -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketEndServerHandshake
+    // row 06 WebSocketEndServerHandshake -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketEndServerHandshake
     stub_row(
         web_socket_end_server_handshake(),
         "WebSocketEndServerHandshake",
     );
-    // row 07 WebSocketGetAction -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketGetAction
+    // row 07 WebSocketGetAction -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketGetAction
     stub_row(web_socket_get_action(), "WebSocketGetAction");
-    // row 08 WebSocketGetGlobalProperty -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketGetGlobalProperty
+    // row 08 WebSocketGetGlobalProperty -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketGetGlobalProperty
     stub_row(
         web_socket_get_global_property(),
         "WebSocketGetGlobalProperty",
     );
-    // row 09 WebSocketReceive -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketReceive
+    // row 09 WebSocketReceive -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketReceive
     stub_row(web_socket_receive(), "WebSocketReceive");
-    // row 10 WebSocketSend -> raise=1 code=0x80000100 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketSend
+    // row 10 WebSocketSend -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=websocket.dll p1=WebSocketSend
     stub_row(web_socket_send(), "WebSocketSend");
 }
 

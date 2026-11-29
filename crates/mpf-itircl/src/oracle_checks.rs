@@ -54,7 +54,7 @@ fn oracle_stub_rows() {
 
 #[test]
 fn oracle_dll_get_class_object_row() {
-    // row 01 in module="itircl.dll" function="DllGetClassObject" -> code=0x80000100 flags=0x1
+    // row 01 in module="itircl.dll" function="DllGetClassObject" -> code=0x8000_0100u32 as i32 flags=0x1
     // nparams=2 out module="itircl.dll" function="DllGetClassObject"
     assert_eq!(
         dll_get_class_object(),

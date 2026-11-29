@@ -29,7 +29,7 @@ fn hr<T>(result: &Result<T, HResult>) -> HResult {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 CheckForVersionConflict -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=CheckForVersionConflict
+    // row 01 CheckForVersionConflict -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=CheckForVersionConflict
     assert_eq!(
         check_for_version_conflict(),
         StubException {
@@ -40,7 +40,7 @@ fn oracle_stub_rows() {
             function: "CheckForVersionConflict",
         }
     );
-    // row 02 CheckTrust -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=CheckTrust
+    // row 02 CheckTrust -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=CheckTrust
     assert_eq!(
         check_trust(),
         StubException {
@@ -51,7 +51,7 @@ fn oracle_stub_rows() {
             function: "CheckTrust",
         }
     );
-    // row 03 DownloadFile -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=DownloadFile
+    // row 03 DownloadFile -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=DownloadFile
     assert_eq!(
         download_file(),
         StubException {
@@ -62,7 +62,7 @@ fn oracle_stub_rows() {
             function: "DownloadFile",
         }
     );
-    // row 04 GetICifFileFromFile -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=GetICifFileFromFile
+    // row 04 GetICifFileFromFile -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=GetICifFileFromFile
     assert_eq!(
         get_icif_file_from_file(),
         StubException {
@@ -73,7 +73,7 @@ fn oracle_stub_rows() {
             function: "GetICifFileFromFile",
         }
     );
-    // row 05 GetICifRWFileFromFile -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=GetICifRWFileFromFile
+    // row 05 GetICifRWFileFromFile -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=GetICifRWFileFromFile
     assert_eq!(
         get_icif_rw_file_from_file(),
         StubException {
@@ -84,7 +84,7 @@ fn oracle_stub_rows() {
             function: "GetICifRWFileFromFile",
         }
     );
-    // row 06 PurgeDownloadDirectory -> code=0x80000100 flags=0x1 nargs=2 module=inseng.dll function=PurgeDownloadDirectory
+    // row 06 PurgeDownloadDirectory -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=inseng.dll function=PurgeDownloadDirectory
     assert_eq!(
         purge_download_directory(),
         StubException {

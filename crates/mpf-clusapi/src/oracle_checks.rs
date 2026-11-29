@@ -80,7 +80,7 @@ fn oracle_cluster_enum_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // stub CloseClusterGroup -> raised=1 code=0x80000100 flags=0x1 nparams=2 module=clusapi function=CloseClusterGroup
+    // stub CloseClusterGroup -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=clusapi function=CloseClusterGroup
     assert!(is_spec_stub("CloseClusterGroup"));
     assert_eq!(
         unimplemented_stub_exception(),
@@ -90,7 +90,7 @@ fn oracle_stub_rows() {
             number_parameters: 2,
         }
     );
-    // stub SetClusterServiceAccountPassword -> raised=1 code=0x80000100 flags=0x1 nparams=2 module=clusapi function=SetClusterServiceAccountPassword
+    // stub SetClusterServiceAccountPassword -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=clusapi function=SetClusterServiceAccountPassword
     assert!(is_spec_stub("SetClusterServiceAccountPassword"));
     assert_eq!(
         unimplemented_stub_exception(),
@@ -104,7 +104,7 @@ fn oracle_stub_rows() {
 
 #[test]
 fn oracle_stub_all_rows() {
-    // stub_all count=108 mismatches=0 code=0x80000100 flags=0x1 nparams=2
+    // stub_all count=108 mismatches=0 code=0x8000_0100u32 as i32 flags=0x1 nparams=2
     assert_eq!(SPEC_STUBS.len(), 108);
     for name in SPEC_STUBS {
         assert!(is_spec_stub(name), "{name}");

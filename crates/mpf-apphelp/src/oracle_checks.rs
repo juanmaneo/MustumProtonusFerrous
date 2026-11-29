@@ -133,7 +133,7 @@ fn oracle_app_patch_dir_rows() {
 
 #[test]
 fn oracle_stub_exception_rows() {
-    // D1 __wine_spec_unimplemented_stub("apphelp","SdbGetNextChild") code=0x80000100 flags=0x1 nargs=2
+    // D1 __wine_spec_unimplemented_stub("apphelp","SdbGetNextChild") code=0x8000_0100u32 as i32 flags=0x1 nargs=2
     assert_eq!(
         unimplemented_stub("apphelp", "SdbGetNextChild"),
         StubException {
@@ -143,7 +143,7 @@ fn oracle_stub_exception_rows() {
             function: "SdbGetNextChild",
         }
     );
-    // D2 __wine_spec_unimplemented_stub("apphelp","SetPermLayers") code=0x80000100 flags=0x1 nargs=2
+    // D2 __wine_spec_unimplemented_stub("apphelp","SetPermLayers") code=0x8000_0100u32 as i32 flags=0x1 nargs=2
     assert_eq!(
         unimplemented_stub("apphelp", "SetPermLayers"),
         StubException {
@@ -153,7 +153,7 @@ fn oracle_stub_exception_rows() {
             function: "SetPermLayers",
         }
     );
-    // D3 __wine_spec_unimplemented_stub("apphelp","SdbApphelpNotifyExSdbApphelpNotifyEx") code=0x80000100 flags=0x1 nargs=2
+    // D3 __wine_spec_unimplemented_stub("apphelp","SdbApphelpNotifyExSdbApphelpNotifyEx") code=0x8000_0100u32 as i32 flags=0x1 nargs=2
     assert_eq!(
         unimplemented_stub("apphelp", "SdbApphelpNotifyExSdbApphelpNotifyEx"),
         StubException {

@@ -10,7 +10,7 @@
 use super::*;
 
 /// The `@ stub` rows: the helper the port maps each export to, and the export name the harness
-/// passed to `__wine_spec_unimplemented_stub`. Every printed row has code `0x80000100`, flags
+/// passed to `__wine_spec_unimplemented_stub`. Every printed row has code `0x8000_0100u32 as i32`, flags
 /// `0x1`, 2 parameters and module `msvcm80.dll`.
 type StubRow = (fn() -> StubException, &'static str);
 

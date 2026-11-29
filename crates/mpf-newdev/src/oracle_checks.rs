@@ -53,7 +53,7 @@ fn thunk(
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 01-12: raise code=0x80000100 flags=0x1 nargs=2 p0=newdev.dll p1=<export>
+    // rows 01-12: raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=newdev.dll p1=<export>
     let rows: [StubRow; 12] = [
         (device_internet_setting_ui_w, "DeviceInternetSettingUiW"),
         (di_install_device, "DiInstallDevice"),

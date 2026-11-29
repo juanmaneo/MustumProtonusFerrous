@@ -11,7 +11,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_rows_01_to_11() {
-    // row 01 CDBuildIntegrityVect -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDBuildIntegrityVect
+    // row 01 CDBuildIntegrityVect -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDBuildIntegrityVect
     assert_eq!(
         cd_build_integrity_vect(),
         StubException {
@@ -23,7 +23,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 02 CDBuildVect -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDBuildVect
+    // row 02 CDBuildVect -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDBuildVect
     assert_eq!(
         cd_build_vect(),
         StubException {
@@ -35,7 +35,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 03 CDFindCommonCSystem -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDFindCommonCSystem
+    // row 03 CDFindCommonCSystem -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDFindCommonCSystem
     assert_eq!(
         cd_find_common_csystem(),
         StubException {
@@ -47,7 +47,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 04 CDFindCommonCSystemWithKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDFindCommonCSystemWithKey
+    // row 04 CDFindCommonCSystemWithKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDFindCommonCSystemWithKey
     assert_eq!(
         cd_find_common_csystem_with_key(),
         StubException {
@@ -59,7 +59,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 05 CDGenerateRandomBits -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDGenerateRandomBits
+    // row 05 CDGenerateRandomBits -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDGenerateRandomBits
     assert_eq!(
         cd_generate_random_bits(),
         StubException {
@@ -71,7 +71,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 06 CDLocateCSystem -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateCSystem
+    // row 06 CDLocateCSystem -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateCSystem
     assert_eq!(
         cd_locate_csystem(),
         StubException {
@@ -83,7 +83,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 07 CDLocateCheckSum -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateCheckSum
+    // row 07 CDLocateCheckSum -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateCheckSum
     assert_eq!(
         cd_locate_check_sum(),
         StubException {
@@ -95,7 +95,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 08 CDLocateRng -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateRng
+    // row 08 CDLocateRng -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDLocateRng
     assert_eq!(
         cd_locate_rng(),
         StubException {
@@ -107,7 +107,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 09 CDRegisterCSystem -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterCSystem
+    // row 09 CDRegisterCSystem -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterCSystem
     assert_eq!(
         cd_register_csystem(),
         StubException {
@@ -119,7 +119,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 10 CDRegisterCheckSum -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterCheckSum
+    // row 10 CDRegisterCheckSum -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterCheckSum
     assert_eq!(
         cd_register_check_sum(),
         StubException {
@@ -131,7 +131,7 @@ fn oracle_stub_rows_01_to_11() {
         }
     );
 
-    // row 11 CDRegisterRng -> raise code=0x80000100 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterRng
+    // row 11 CDRegisterRng -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=cryptdll.dll p1=CDRegisterRng
     assert_eq!(
         cd_register_rng(),
         StubException {

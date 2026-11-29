@@ -176,7 +176,7 @@ fn oracle_dll_main_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 11 SetCustomTextOutHandlerEx -> code=0x80000100 flags=0x1 nparams=2 p0=msftedit.dll p1=SetCustomTextOutHandlerEx
+    // row 11 SetCustomTextOutHandlerEx -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=msftedit.dll p1=SetCustomTextOutHandlerEx
     assert_eq!(
         set_custom_text_out_handler_ex(),
         StubException {
@@ -188,7 +188,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 RichEditWndProc -> code=0x80000100 flags=0x1 nparams=2 p0=msftedit.dll p1=RichEditWndProc
+    // row 12 RichEditWndProc -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=msftedit.dll p1=RichEditWndProc
     assert_eq!(
         rich_edit_wnd_proc(),
         StubException {
@@ -200,7 +200,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 RichListBoxWndProc -> code=0x80000100 flags=0x1 nparams=2 p0=msftedit.dll p1=RichListBoxWndProc
+    // row 13 RichListBoxWndProc -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=msftedit.dll p1=RichListBoxWndProc
     assert_eq!(
         rich_list_box_wnd_proc(),
         StubException {
@@ -212,7 +212,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 RichComboBoxWndProc -> code=0x80000100 flags=0x1 nparams=2 p0=msftedit.dll p1=RichComboBoxWndProc
+    // row 14 RichComboBoxWndProc -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=msftedit.dll p1=RichComboBoxWndProc
     assert_eq!(
         rich_combo_box_wnd_proc(),
         StubException {

@@ -20,7 +20,7 @@ const DATA: &[u8] = &[0; 32];
 
 #[test]
 fn oracle_stubs() {
-    // row 01 stub D3DDisassembleEffect -> raise=1 code=0x80000100 flags=0x1 nargs=2 module=d3dcompiler_36.dll function=D3DDisassembleEffect
+    // row 01 stub D3DDisassembleEffect -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=d3dcompiler_36.dll function=D3DDisassembleEffect
     assert_eq!(
         d3d_disassemble_effect(),
         StubException {
@@ -32,7 +32,7 @@ fn oracle_stubs() {
         }
     );
 
-    // row 02 stub DebugSetMute -> raise=1 code=0x80000100 flags=0x1 nargs=2 module=d3dcompiler_36.dll function=DebugSetMute
+    // row 02 stub DebugSetMute -> raise=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=d3dcompiler_36.dll function=DebugSetMute
     assert_eq!(
         debug_set_mute(),
         StubException {

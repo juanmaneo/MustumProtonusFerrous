@@ -10,7 +10,7 @@ use super::*;
 
 #[test]
 fn oracle_profapi_stub_rows() {
-    // row 01 ordinal=101 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=101
+    // row 01 ordinal=101 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=101
     assert_eq!(
         ordinal_101(),
         StubException {
@@ -22,7 +22,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 02 ordinal=102 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=102
+    // row 02 ordinal=102 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=102
     assert_eq!(
         ordinal_102(),
         StubException {
@@ -34,7 +34,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 03 ordinal=103 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=103
+    // row 03 ordinal=103 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=103
     assert_eq!(
         ordinal_103(),
         StubException {
@@ -46,7 +46,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 04 ordinal=104 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=104
+    // row 04 ordinal=104 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=104
     assert_eq!(
         ordinal_104(),
         StubException {
@@ -58,7 +58,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 05 ordinal=105 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=105
+    // row 05 ordinal=105 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=105
     assert_eq!(
         ordinal_105(),
         StubException {
@@ -70,7 +70,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 06 ordinal=106 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=106
+    // row 06 ordinal=106 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=106
     assert_eq!(
         ordinal_106(),
         StubException {
@@ -82,7 +82,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 07 ordinal=107 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=107
+    // row 07 ordinal=107 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=107
     assert_eq!(
         ordinal_107(),
         StubException {
@@ -94,7 +94,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 08 ordinal=108 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=108
+    // row 08 ordinal=108 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=108
     assert_eq!(
         ordinal_108(),
         StubException {
@@ -106,7 +106,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 09 ordinal=109 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=109
+    // row 09 ordinal=109 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=109
     assert_eq!(
         ordinal_109(),
         StubException {
@@ -118,7 +118,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 10 ordinal=110 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=110
+    // row 10 ordinal=110 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=110
     assert_eq!(
         ordinal_110(),
         StubException {
@@ -130,7 +130,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 11 ordinal=111 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=111
+    // row 11 ordinal=111 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=111
     assert_eq!(
         ordinal_111(),
         StubException {
@@ -142,7 +142,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 12 ordinal=112 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=112
+    // row 12 ordinal=112 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=112
     assert_eq!(
         ordinal_112(),
         StubException {
@@ -154,7 +154,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 13 ordinal=113 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=113
+    // row 13 ordinal=113 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=113
     assert_eq!(
         ordinal_113(),
         StubException {
@@ -166,7 +166,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 14 ordinal=114 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=114
+    // row 14 ordinal=114 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=114
     assert_eq!(
         ordinal_114(),
         StubException {
@@ -178,7 +178,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 15 ordinal=115 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=115
+    // row 15 ordinal=115 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=115
     assert_eq!(
         ordinal_115(),
         StubException {
@@ -190,7 +190,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 16 ordinal=116 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=116
+    // row 16 ordinal=116 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=116
     assert_eq!(
         ordinal_116(),
         StubException {
@@ -202,7 +202,7 @@ fn oracle_profapi_stub_rows() {
         }
     );
 
-    // row 17 ordinal=117 -> code=0x80000100 flags=0x1 nargs=2 p0=profapi.dll p1=117
+    // row 17 ordinal=117 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=profapi.dll p1=117
     assert_eq!(
         ordinal_117(),
         StubException {

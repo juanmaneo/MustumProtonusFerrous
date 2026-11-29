@@ -164,7 +164,7 @@ fn oracle_dll_get_class_object_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 46 AdviseHook -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=AdviseHook raises=1
+    // row 46 AdviseHook -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=AdviseHook raises=1
     assert_eq!(
         advise_hook(),
         StubException {
@@ -175,7 +175,7 @@ fn oracle_stub_rows() {
             function: "AdviseHook",
         }
     );
-    // row 47 EndCaretTracking -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=EndCaretTracking raises=1
+    // row 47 EndCaretTracking -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=EndCaretTracking raises=1
     assert_eq!(
         end_caret_tracking(),
         StubException {
@@ -186,7 +186,7 @@ fn oracle_stub_rows() {
             function: "EndCaretTracking",
         }
     );
-    // row 48 ProcessCaretEvents -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=ProcessCaretEvents raises=1
+    // row 48 ProcessCaretEvents -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=ProcessCaretEvents raises=1
     assert_eq!(
         process_caret_events(),
         StubException {
@@ -197,7 +197,7 @@ fn oracle_stub_rows() {
             function: "ProcessCaretEvents",
         }
     );
-    // row 49 ProcessCiceroCaretEvent -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=ProcessCiceroCaretEvent raises=1
+    // row 49 ProcessCiceroCaretEvent -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=ProcessCiceroCaretEvent raises=1
     assert_eq!(
         process_cicero_caret_event(),
         StubException {
@@ -208,7 +208,7 @@ fn oracle_stub_rows() {
             function: "ProcessCiceroCaretEvent",
         }
     );
-    // row 50 RestrictedModeMsgWndProc -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=RestrictedModeMsgWndProc raises=1
+    // row 50 RestrictedModeMsgWndProc -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=RestrictedModeMsgWndProc raises=1
     assert_eq!(
         restricted_mode_msg_wnd_proc(),
         StubException {
@@ -219,7 +219,7 @@ fn oracle_stub_rows() {
             function: "RestrictedModeMsgWndProc",
         }
     );
-    // row 51 StartCaretTracking -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=StartCaretTracking raises=1
+    // row 51 StartCaretTracking -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=StartCaretTracking raises=1
     assert_eq!(
         start_caret_tracking(),
         StubException {
@@ -230,7 +230,7 @@ fn oracle_stub_rows() {
             function: "StartCaretTracking",
         }
     );
-    // row 52 UnadviseHook -> code=0x80000100 flags=0x1 nparams=2 p0=tiptsf.dll p1=UnadviseHook raises=1
+    // row 52 UnadviseHook -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=tiptsf.dll p1=UnadviseHook raises=1
     assert_eq!(
         unadvise_hook(),
         StubException {

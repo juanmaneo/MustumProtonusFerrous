@@ -132,7 +132,7 @@ fn oracle_not_implemented_row() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 15 GetPStoreProvider -> code=0x80000100 flags=0x01 nargs=2 p0=pstorec.dll p1=GetPStoreProvider
+    // row 15 GetPStoreProvider -> code=0x8000_0100u32 as i32 flags=0x01 nargs=2 p0=pstorec.dll p1=GetPStoreProvider
     assert_eq!(
         get_pstore_provider(),
         StubException {
@@ -144,7 +144,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 PStoreEnumProviders -> code=0x80000100 flags=0x01 nargs=2 p0=pstorec.dll p1=PStoreEnumProviders
+    // row 16 PStoreEnumProviders -> code=0x8000_0100u32 as i32 flags=0x01 nargs=2 p0=pstorec.dll p1=PStoreEnumProviders
     assert_eq!(
         pstore_enum_providers(),
         StubException {

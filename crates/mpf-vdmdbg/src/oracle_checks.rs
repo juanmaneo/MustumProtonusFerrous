@@ -10,7 +10,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 stub VDMBreakThread: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMBreakThread
+    // row 01 stub VDMBreakThread: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMBreakThread
     assert_eq!(
         vdm_break_thread(),
         StubException {
@@ -22,7 +22,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 stub VDMDetectWOW: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMDetectWOW
+    // row 02 stub VDMDetectWOW: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMDetectWOW
     assert_eq!(
         vdm_detect_wow(),
         StubException {
@@ -34,7 +34,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 stub VDMEnumTaskWOWEx: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMEnumTaskWOWEx
+    // row 03 stub VDMEnumTaskWOWEx: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMEnumTaskWOWEx
     assert_eq!(
         vdm_enum_task_wow_ex(),
         StubException {
@@ -46,7 +46,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 stub VDMGetModuleSelector: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetModuleSelector
+    // row 04 stub VDMGetModuleSelector: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetModuleSelector
     assert_eq!(
         vdm_get_module_selector(),
         StubException {
@@ -58,7 +58,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 stub VDMGetPointer: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetPointer
+    // row 05 stub VDMGetPointer: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetPointer
     assert_eq!(
         vdm_get_pointer(),
         StubException {
@@ -70,7 +70,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 stub VDMGetSelectorModule: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetSelectorModule
+    // row 06 stub VDMGetSelectorModule: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetSelectorModule
     assert_eq!(
         vdm_get_selector_module(),
         StubException {
@@ -82,7 +82,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 stub VDMGetThreadContext: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetThreadContext
+    // row 07 stub VDMGetThreadContext: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetThreadContext
     assert_eq!(
         vdm_get_thread_context(),
         StubException {
@@ -94,7 +94,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 stub VDMGetThreadSelectorEntry: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetThreadSelectorEntry
+    // row 08 stub VDMGetThreadSelectorEntry: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGetThreadSelectorEntry
     assert_eq!(
         vdm_get_thread_selector_entry(),
         StubException {
@@ -106,7 +106,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 stub VDMGlobalFirst: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGlobalFirst
+    // row 09 stub VDMGlobalFirst: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGlobalFirst
     assert_eq!(
         vdm_global_first(),
         StubException {
@@ -118,7 +118,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 stub VDMGlobalNext: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGlobalNext
+    // row 10 stub VDMGlobalNext: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMGlobalNext
     assert_eq!(
         vdm_global_next(),
         StubException {
@@ -130,7 +130,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 stub VDMKillWOW: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMKillWOW
+    // row 11 stub VDMKillWOW: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMKillWOW
     assert_eq!(
         vdm_kill_wow(),
         StubException {
@@ -142,7 +142,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 stub VDMModuleFirst: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMModuleFirst
+    // row 12 stub VDMModuleFirst: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMModuleFirst
     assert_eq!(
         vdm_module_first(),
         StubException {
@@ -154,7 +154,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 stub VDMModuleNext: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMModuleNext
+    // row 13 stub VDMModuleNext: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMModuleNext
     assert_eq!(
         vdm_module_next(),
         StubException {
@@ -166,7 +166,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 stub VDMProcessException: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMProcessException
+    // row 14 stub VDMProcessException: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMProcessException
     assert_eq!(
         vdm_process_exception(),
         StubException {
@@ -178,7 +178,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 stub VDMSetThreadContext: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMSetThreadContext
+    // row 15 stub VDMSetThreadContext: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMSetThreadContext
     assert_eq!(
         vdm_set_thread_context(),
         StubException {
@@ -190,7 +190,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 stub VDMStartTaskInWOW: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMStartTaskInWOW
+    // row 16 stub VDMStartTaskInWOW: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMStartTaskInWOW
     assert_eq!(
         vdm_start_task_in_wow(),
         StubException {
@@ -202,7 +202,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 17 stub VDMTerminateTaskWOW: raised=1 code=0x80000100 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMTerminateTaskWOW
+    // row 17 stub VDMTerminateTaskWOW: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=vdmdbg.dll function=VDMTerminateTaskWOW
     assert_eq!(
         vdm_terminate_task_wow(),
         StubException {

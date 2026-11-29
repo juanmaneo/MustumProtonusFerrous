@@ -79,7 +79,7 @@ fn oracle_e05_dll_can_unload_now() {
 
 #[test]
 fn oracle_e06_dll_install_stub() {
-    // E06 DllInstall -> raised=0x80000100 flags=0x01 nargs=2 module=dsuiext function=DllInstall
+    // E06 DllInstall -> raised=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=dsuiext function=DllInstall
     assert_eq!(
         dll_install(),
         StubException {
@@ -93,7 +93,7 @@ fn oracle_e06_dll_install_stub() {
 
 #[test]
 fn oracle_e07_ds_browse_for_container_a_stub() {
-    // E07 DsBrowseForContainerA -> raised=0x80000100 flags=0x01 nargs=2 module=dsuiext function=DsBrowseForContainerA
+    // E07 DsBrowseForContainerA -> raised=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=dsuiext function=DsBrowseForContainerA
     assert_eq!(
         ds_browse_for_container_a(),
         StubException {
@@ -107,7 +107,7 @@ fn oracle_e07_ds_browse_for_container_a_stub() {
 
 #[test]
 fn oracle_e08_ds_browse_for_container_w_stub() {
-    // E08 DsBrowseForContainerW -> raised=0x80000100 flags=0x01 nargs=2 module=dsuiext function=DsBrowseForContainerW
+    // E08 DsBrowseForContainerW -> raised=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=dsuiext function=DsBrowseForContainerW
     assert_eq!(
         ds_browse_for_container_w(),
         StubException {
@@ -121,7 +121,7 @@ fn oracle_e08_ds_browse_for_container_w_stub() {
 
 #[test]
 fn oracle_e09_ds_get_friendly_class_name_stub() {
-    // E09 DsGetFriendlyClassName -> raised=0x80000100 flags=0x01 nargs=2 module=dsuiext function=DsGetFriendlyClassName
+    // E09 DsGetFriendlyClassName -> raised=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=dsuiext function=DsGetFriendlyClassName
     assert_eq!(
         ds_get_friendly_class_name(),
         StubException {
@@ -135,7 +135,7 @@ fn oracle_e09_ds_get_friendly_class_name_stub() {
 
 #[test]
 fn oracle_e10_ds_get_icon_stub() {
-    // E10 DsGetIcon -> raised=0x80000100 flags=0x01 nargs=2 module=dsuiext function=DsGetIcon
+    // E10 DsGetIcon -> raised=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=dsuiext function=DsGetIcon
     assert_eq!(
         ds_get_icon(),
         StubException {

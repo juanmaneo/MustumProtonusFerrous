@@ -13,7 +13,7 @@ use super::*;
 type StubRow = (usize, fn() -> StubException, &'static str);
 
 /// The 19 stub rows: the row number the harness printed, the helper, and the export name. Each
-/// row raised `code=0x80000100 flags=0x1 nargs=2 p0=magnification.dll p1=<name> raises=1`.
+/// row raised `code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=magnification.dll p1=<name> raises=1`.
 const STUB_ROWS: [StubRow; 19] = [
     (
         1,

@@ -9,7 +9,7 @@
 
 use super::*;
 
-/// The record the harness prints for a stub row: code `0x80000100`, flags `0x1`, two parameters,
+/// The record the harness prints for a stub row: code `0x8000_0100u32 as i32`, flags `0x1`, two parameters,
 /// `mssign32.dll` as the module and the export name as the function.
 fn raised(function: &'static str) -> StubException {
     StubException {
@@ -39,7 +39,7 @@ fn oracle_explicit_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 1 FreeCryptProvFromCert -> raise code=0x80000100 flags=0x1 nargs=2 p0=mssign32.dll p1=FreeCryptProvFromCert
+    // row 1 FreeCryptProvFromCert -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mssign32.dll p1=FreeCryptProvFromCert
     assert_eq!(free_crypt_prov_from_cert(), raised("FreeCryptProvFromCert"));
     // row 2 GetCryptProvFromCert
     assert_eq!(get_crypt_prov_from_cert(), raised("GetCryptProvFromCert"));

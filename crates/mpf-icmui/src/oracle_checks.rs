@@ -42,7 +42,7 @@ fn oracle_setup_color_matching_w_rows() {
 
 #[test]
 fn oracle_setup_color_matching_a_stub_rows() {
-    // Each row printed raised=1 code=0x80000100 flags=0x1 nparams=2 record_nested=1
+    // Each row printed raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 record_nested=1
     // addr_set=1 module=icmui.dll function=SetupColorMatchingA.
     for (row, prev_error) in SETUP_COLOR_MATCHING_A_ROWS {
         assert_eq!(

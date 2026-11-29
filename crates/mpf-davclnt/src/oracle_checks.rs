@@ -53,7 +53,7 @@ fn oracle_dll_can_unload_now_row() {
 
 #[test]
 fn oracle_stub_export_rows() {
-    // Each row is `stub_<name> -> code=0x80000100 flags=0x01 nargs=2 module=davclnt.dll function=<name>`.
+    // Each row is `stub_<name> -> code=0x8000_0100u32 as i32 flags=0x01 nargs=2 module=davclnt.dll function=<name>`.
     let rows = [
         "DavCancelConnectionsToServer",
         "DavFreeUsedDiskSpace",

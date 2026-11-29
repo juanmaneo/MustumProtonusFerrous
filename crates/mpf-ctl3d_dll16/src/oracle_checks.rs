@@ -78,7 +78,7 @@ fn oracle_rows_in_spec_order() {
     assert_eq!(ctl3d_ctl_color_ex(0x0138, 1, 0x1234), 0);
     assert!(ctl.is_auto_subclass());
 
-    // row 17 ord=19 Ctl3dSetStyle() stub raises=1 code=0x80000100 flags=0x1 nparams=2
+    // row 17 ord=19 Ctl3dSetStyle() stub raises=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2
     //               module=ctl3d.dll16 function=Ctl3dSetStyle
     assert_eq!(
         ctl3d_set_style(),

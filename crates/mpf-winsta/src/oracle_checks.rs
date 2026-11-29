@@ -12,7 +12,7 @@ use super::*;
 const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     (
         "LogonIdFromWinStationNameA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -20,7 +20,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "LogonIdFromWinStationNameW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -28,7 +28,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "RemoteAssistancePrepareSystemRestore",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -36,7 +36,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerGetInternetConnectorStatus",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -44,7 +44,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingClose",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -52,7 +52,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingDeactivateCurrentPolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -60,7 +60,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingFreePolicyInformation",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -68,7 +68,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingGetAvailablePolicyIds",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -76,7 +76,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingGetPolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -84,7 +84,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingGetPolicyInformationA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -92,7 +92,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingGetPolicyInformationW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -100,7 +100,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingLoadPolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -108,7 +108,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingOpenA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -116,7 +116,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingOpenW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -124,7 +124,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingSetPolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -132,7 +132,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerLicensingUnloadPolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -140,7 +140,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerQueryInetConnectorInformationA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -148,7 +148,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerQueryInetConnectorInformationW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -156,7 +156,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "ServerSetInternetConnectorStatus",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -164,7 +164,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationActivateLicense",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -172,7 +172,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationAutoReconnect",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -180,7 +180,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationBroadcastSystemMessage",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -188,7 +188,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationCheckLoopBack",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -196,7 +196,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationCloseServer",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -204,7 +204,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationConnectA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -212,7 +212,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationConnectCallback",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -220,7 +220,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationConnectW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -228,7 +228,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationDisconnect",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -236,7 +236,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationEnumerateA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -244,7 +244,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationEnumerateLicenses",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -252,7 +252,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationEnumerateProcesses",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -260,7 +260,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationEnumerate_IndexedA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -268,7 +268,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationEnumerate_IndexedW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -276,7 +276,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationFreeGAPMemory",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -284,7 +284,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationFreeMemory",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -292,7 +292,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationGenerateLicense",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -300,7 +300,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationGetLanAdapterNameA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -308,7 +308,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationGetLanAdapterNameW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -316,7 +316,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationGetMachinePolicy",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -324,7 +324,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationGetTermSrvCountersValue",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -332,7 +332,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationInstallLicense",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -340,7 +340,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationIsHelpAssistantSession",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -348,7 +348,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationNameFromLogonIdA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -356,7 +356,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationNameFromLogonIdW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -364,7 +364,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationNtsdDebug",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -372,7 +372,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationOpenServerA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -380,7 +380,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationOpenServerW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -388,7 +388,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationQueryLicense",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -396,7 +396,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationQueryLogonCredentialsW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -404,7 +404,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationQueryUpdateRequired",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -412,7 +412,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationRemoveLicense",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -420,7 +420,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationRenameA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -428,7 +428,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationRenameW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -436,7 +436,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationReset",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -444,7 +444,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSendMessageA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -452,7 +452,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSendMessageW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -460,7 +460,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSendWindowMessage",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -468,7 +468,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationServerPing",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -476,7 +476,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSetInformationA",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -484,7 +484,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSetInformationW",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -492,7 +492,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationSetPoolCount",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -500,7 +500,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationShadow",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -508,7 +508,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationShadowStop",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -516,7 +516,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationShutdownSystem",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -524,7 +524,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationTerminateProcess",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -532,7 +532,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "WinStationWaitSystemEvent",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -540,7 +540,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_NWLogonQueryAdmin",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -548,7 +548,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_NWLogonSetAdmin",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -556,7 +556,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationAnnoyancePopup",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -564,7 +564,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationBeepOpen",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -572,7 +572,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationBreakPoint",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -580,7 +580,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationCallback",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -588,7 +588,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationCheckForApplicationName",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -596,7 +596,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationFUSCanRemoteUserDisconnect",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -604,7 +604,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationGetApplicationInfo",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -612,7 +612,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationNotifyDisconnectPipe",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -620,7 +620,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationNotifyLogoff",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -628,7 +628,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationNotifyLogon",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -636,7 +636,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationNotifyNewSession",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -644,7 +644,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationReInitializeSecurity",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -652,7 +652,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationReadRegistry",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -660,7 +660,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationShadowTarget",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -668,7 +668,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationShadowTargetSetup",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -676,7 +676,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationUpdateClientCachedCredentials",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -684,7 +684,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationUpdateSettings",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -692,7 +692,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationUpdateUserConfig",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",
@@ -700,7 +700,7 @@ const STUB_ROWS: &[(&str, u32, u32, u32, &str, &str)] = &[
     ),
     (
         "_WinStationWaitForConnect",
-        0x80000100,
+        0x8000_0100,
         0x1,
         2,
         "winsta.dll",

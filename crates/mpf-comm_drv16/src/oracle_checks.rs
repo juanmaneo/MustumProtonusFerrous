@@ -12,7 +12,7 @@ use crate::stub::*;
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 ordinal 1 INICOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=INICOM
+    // row 01 ordinal 1 INICOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=INICOM
     assert_eq!(
         inicom(),
         StubException {
@@ -24,7 +24,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 ordinal 2 SETCOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=SETCOM
+    // row 02 ordinal 2 SETCOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=SETCOM
     assert_eq!(
         setcom(),
         StubException {
@@ -36,7 +36,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 ordinal 3 SETQUE | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=SETQUE
+    // row 03 ordinal 3 SETQUE | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=SETQUE
     assert_eq!(
         setque(),
         StubException {
@@ -48,7 +48,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 ordinal 4 RECCOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=RECCOM
+    // row 04 ordinal 4 RECCOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=RECCOM
     assert_eq!(
         reccom(),
         StubException {
@@ -60,7 +60,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 ordinal 5 SNDCOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=SNDCOM
+    // row 05 ordinal 5 SNDCOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=SNDCOM
     assert_eq!(
         sndcom(),
         StubException {
@@ -72,7 +72,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 ordinal 6 CTX | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CTX
+    // row 06 ordinal 6 CTX | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CTX
     assert_eq!(
         ctx(),
         StubException {
@@ -84,7 +84,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 ordinal 7 TRMCOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=TRMCOM
+    // row 07 ordinal 7 TRMCOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=TRMCOM
     assert_eq!(
         trmcom(),
         StubException {
@@ -96,7 +96,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 ordinal 8 STACOM | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=STACOM
+    // row 08 ordinal 8 STACOM | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=STACOM
     assert_eq!(
         stacom(),
         StubException {
@@ -108,7 +108,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 ordinal 9 CEXTFCN | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CEXTFCN
+    // row 09 ordinal 9 CEXTFCN | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CEXTFCN
     assert_eq!(
         cextfcn(),
         StubException {
@@ -120,7 +120,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 ordinal 10 CFLUSH | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CFLUSH
+    // row 10 ordinal 10 CFLUSH | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CFLUSH
     assert_eq!(
         cflush(),
         StubException {
@@ -132,7 +132,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 ordinal 11 CEVT | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CEVT
+    // row 11 ordinal 11 CEVT | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CEVT
     assert_eq!(
         cevt(),
         StubException {
@@ -144,7 +144,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 ordinal 12 CEVTGET | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CEVTGET
+    // row 12 ordinal 12 CEVTGET | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CEVTGET
     assert_eq!(
         cevtget(),
         StubException {
@@ -156,7 +156,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 ordinal 13 CSETBRK | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CSETBRK
+    // row 13 ordinal 13 CSETBRK | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CSETBRK
     assert_eq!(
         csetbrk(),
         StubException {
@@ -168,7 +168,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 ordinal 14 CCLRBRK | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=CCLRBRK
+    // row 14 ordinal 14 CCLRBRK | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=CCLRBRK
     assert_eq!(
         cclrbrk(),
         StubException {
@@ -180,7 +180,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 ordinal 15 GETDCB | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=GETDCB
+    // row 15 ordinal 15 GETDCB | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=GETDCB
     assert_eq!(
         getdcb(),
         StubException {
@@ -192,7 +192,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 ordinal 17 SUSPENDOPENCOMMPORTS | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=SUSPENDOPENCOMMPORTS
+    // row 16 ordinal 17 SUSPENDOPENCOMMPORTS | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=SUSPENDOPENCOMMPORTS
     assert_eq!(
         suspend_open_comm_ports(),
         StubException {
@@ -204,7 +204,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 17 ordinal 18 REACTIVATEOPENCOMMPORTS | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=REACTIVATEOPENCOMMPORTS
+    // row 17 ordinal 18 REACTIVATEOPENCOMMPORTS | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=REACTIVATEOPENCOMMPORTS
     assert_eq!(
         reactivate_open_comm_ports(),
         StubException {
@@ -216,7 +216,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 18 ordinal 19 COMMWRITESTRING | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=COMMWRITESTRING
+    // row 18 ordinal 19 COMMWRITESTRING | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=COMMWRITESTRING
     assert_eq!(
         comm_write_string(),
         StubException {
@@ -228,7 +228,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 ordinal 20 READCOMMSTRING | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=READCOMMSTRING
+    // row 19 ordinal 20 READCOMMSTRING | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=READCOMMSTRING
     assert_eq!(
         read_comm_string(),
         StubException {
@@ -240,7 +240,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 20 ordinal 100 ENABLENOTIFICATION | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=ENABLENOTIFICATION
+    // row 20 ordinal 100 ENABLENOTIFICATION | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=ENABLENOTIFICATION
     assert_eq!(
         enable_notification(),
         StubException {
@@ -252,7 +252,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 21 ordinal 101 ordinal_only__win31 | code=0x80000100 flags=0x1 nparams=2 module=comm.drv16 function=ordinal_only__win31
+    // row 21 ordinal 101 ordinal_only__win31 | code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=comm.drv16 function=ordinal_only__win31
     assert_eq!(
         ordinal_only_win31(),
         StubException {

@@ -268,7 +268,7 @@ fn oracle_stub_tapi_request_drop() {
     assert_eq!(
         tapi_request_drop(),
         StubException {
-            code: 0x80000100,
+            code: 0x8000_0100,
             flags: 1,
             number_parameters: 2,
             module: "tapi32.dll",
@@ -282,7 +282,7 @@ fn oracle_stub_tapi_request_media_call() {
     assert_eq!(
         tapi_request_media_call(),
         StubException {
-            code: 0x80000100,
+            code: 0x8000_0100,
             flags: 1,
             number_parameters: 2,
             module: "tapi32.dll",

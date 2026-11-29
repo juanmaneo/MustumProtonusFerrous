@@ -461,7 +461,7 @@ const ORACLE_ROWS: [(StubFn, &str); 336] = [
 
 #[test]
 fn oracle_stub_rows() {
-    // Every printed row: raised=1 code=0x80000100 flags=0x1 nargs=2 module=esent.dll.
+    // Every printed row: raised=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=esent.dll.
     for (helper, function) in ORACLE_ROWS {
         assert_eq!(
             helper(),

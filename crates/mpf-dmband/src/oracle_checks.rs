@@ -1,27 +1,23 @@
-//! Oracle checks for `dmband.dll` — every export resolves and returns the documented stub record.
-
 use super::*;
 
 #[test]
-fn dll_can_unload_now_returns_s_false() {
-    let hr = dll_can_unload_now();
-    assert_eq!(hr, S_FALSE);
+fn dll_get_class_object_selects_each_band_factory() {
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_MUSIC_BAND, &IID_ICLASSFACTORY), Ok(Factory::Band));
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_MUSIC_BAND_TRACK, &IID_ICLASSFACTORY), Ok(Factory::BandTrack));
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_MUSIC_BAND, &IID_IUNKNOWN), Ok(Factory::Band));
 }
 
 #[test]
-fn dll_register_server_returns_s_ok() {
-    let hr = dll_register_server();
-    assert_eq!(hr, S_OK);
+fn dll_get_class_object_returns_the_reference_errors() {
+    let unsupported_iid = Guid { data1: u32::MAX, data2: u16::MAX, data3: u16::MAX, data4: [u8::MAX; 8] };
+    let unknown_clsid = Guid { data1: u32::MAX, data2: u16::MAX, data3: u16::MAX, data4: [u8::MAX; 8] };
+    assert_eq!(dll_get_class_object(&CLSID_DIRECT_MUSIC_BAND, &unsupported_iid), Err(E_NOINTERFACE));
+    assert_eq!(dll_get_class_object(&unknown_clsid, &IID_ICLASSFACTORY), Err(CLASS_E_CLASSNOTAVAILABLE));
 }
 
 #[test]
-fn dll_unregister_server_returns_s_ok() {
-    let hr = dll_unregister_server();
-    assert_eq!(hr, S_OK);
-}
-
-#[test]
-fn dll_get_class_object_returns_exception_wine_stub() {
-    let hr = dll_get_class_object();
-    assert_eq!(hr, 0x8000_0100u32 as i32);
+fn winecrt0_and_registration_results_match_the_reference() {
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
 }

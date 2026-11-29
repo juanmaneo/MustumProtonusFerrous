@@ -37,7 +37,7 @@ fn oracle_dll_get_class_object_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 03 HrDiAddComponentToINetCfg: code=0x80000100 flags=0x1 params=2
+    // row 03 HrDiAddComponentToINetCfg: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         hr_di_add_component_to_inet_cfg(),
         StubException {
@@ -49,7 +49,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 04 LanaCfgFromCommandArgs: code=0x80000100 flags=0x1 params=2
+    // row 04 LanaCfgFromCommandArgs: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         lana_cfg_from_command_args(),
         StubException {
@@ -61,7 +61,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 ModemClassCoInstaller: code=0x80000100 flags=0x1 params=2
+    // row 05 ModemClassCoInstaller: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         modem_class_co_installer(),
         StubException {
@@ -73,7 +73,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 06 NetCfgDiagFromCommandArgs: code=0x80000100 flags=0x1 params=2
+    // row 06 NetCfgDiagFromCommandArgs: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         net_cfg_diag_from_command_args(),
         StubException {
@@ -85,7 +85,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 NetCfgDiagRepairRegistryBindings: code=0x80000100 flags=0x1 params=2
+    // row 07 NetCfgDiagRepairRegistryBindings: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         net_cfg_diag_repair_registry_bindings(),
         StubException {
@@ -97,7 +97,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 NetClassInstaller: code=0x80000100 flags=0x1 params=2
+    // row 08 NetClassInstaller: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         net_class_installer(),
         StubException {
@@ -109,7 +109,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 NetPropPageProvider: code=0x80000100 flags=0x1 params=2
+    // row 09 NetPropPageProvider: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         net_prop_page_provider(),
         StubException {
@@ -121,7 +121,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 RasAddBindings: code=0x80000100 flags=0x1 params=2
+    // row 10 RasAddBindings: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         ras_add_bindings(),
         StubException {
@@ -133,7 +133,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 RasCountBindings: code=0x80000100 flags=0x1 params=2
+    // row 11 RasCountBindings: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         ras_count_bindings(),
         StubException {
@@ -145,7 +145,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 RasRemoveBindings: code=0x80000100 flags=0x1 params=2
+    // row 12 RasRemoveBindings: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         ras_remove_bindings(),
         StubException {
@@ -157,7 +157,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 SvchostChangeSvchostGroup: code=0x80000100 flags=0x1 params=2
+    // row 13 SvchostChangeSvchostGroup: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         svchost_change_svchost_group(),
         StubException {
@@ -169,7 +169,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 UpdateLanaConfigUsingAnswerfile: code=0x80000100 flags=0x1 params=2
+    // row 14 UpdateLanaConfigUsingAnswerfile: code=0x8000_0100u32 as i32 flags=0x1 params=2
     assert_eq!(
         update_lana_config_using_answerfile(),
         StubException {

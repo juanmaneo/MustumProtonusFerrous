@@ -237,7 +237,7 @@ fn oracle_atl_com_module_register_server_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 17 AtlSetErrorInfo -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlSetErrorInfo"
+    // row 17 AtlSetErrorInfo -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlSetErrorInfo"
     assert_eq!(
         atl_set_error_info(),
         StubException {
@@ -249,7 +249,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 18 AtlDevModeW2A -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlDevModeW2A"
+    // row 18 AtlDevModeW2A -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlDevModeW2A"
     assert_eq!(
         atl_dev_mode_w2a(),
         StubException {
@@ -261,7 +261,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 AtlWinModuleRegisterWndClassInfoW -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterWndClassInfoW"
+    // row 19 AtlWinModuleRegisterWndClassInfoW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterWndClassInfoW"
     assert_eq!(
         atl_win_module_register_wnd_class_info_w(),
         StubException {
@@ -273,7 +273,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 20 AtlWinModuleRegisterWndClassInfoA -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterWndClassInfoA"
+    // row 20 AtlWinModuleRegisterWndClassInfoA -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterWndClassInfoA"
     assert_eq!(
         atl_win_module_register_wnd_class_info_a(),
         StubException {
@@ -285,7 +285,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 21 AtlUnRegisterTypeLib -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlUnRegisterTypeLib"
+    // row 21 AtlUnRegisterTypeLib -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlUnRegisterTypeLib"
     assert_eq!(
         atl_un_register_type_lib(),
         StubException {
@@ -297,7 +297,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 22 AtlWinModuleRegisterClassExW -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterClassExW"
+    // row 22 AtlWinModuleRegisterClassExW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterClassExW"
     assert_eq!(
         atl_win_module_register_class_ex_w(),
         StubException {
@@ -309,7 +309,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 23 AtlWinModuleRegisterClassExA -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterClassExA"
+    // row 23 AtlWinModuleRegisterClassExA -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleRegisterClassExA"
     assert_eq!(
         atl_win_module_register_class_ex_a(),
         StubException {
@@ -321,7 +321,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 24 AtlWinModuleTerm -> code=0x80000100 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleTerm"
+    // row 24 AtlWinModuleTerm -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module="atl80.dll" function="AtlWinModuleTerm"
     assert_eq!(
         atl_win_module_term(),
         StubException {

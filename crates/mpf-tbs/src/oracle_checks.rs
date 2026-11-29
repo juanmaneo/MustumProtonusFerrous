@@ -23,7 +23,7 @@ fn oracle_explicit_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 Tbsi_Create_Attestation_From_Log -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Create_Attestation_From_Log
+    // row 01 Tbsi_Create_Attestation_From_Log -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Create_Attestation_From_Log
     assert_eq!(
         tbsi_create_attestation_from_log(),
         StubException {
@@ -35,7 +35,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 Tbsi_Get_TCG_Logs -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Logs
+    // row 02 Tbsi_Get_TCG_Logs -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Logs
     assert_eq!(
         tbsi_get_tcg_logs(),
         StubException {
@@ -47,7 +47,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 03 GetDeviceID -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=GetDeviceID
+    // row 03 GetDeviceID -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=GetDeviceID
     assert_eq!(
         get_device_id(),
         StubException {
@@ -59,7 +59,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 05 GetDeviceIDWithTimeout -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=GetDeviceIDWithTimeout
+    // row 05 GetDeviceIDWithTimeout -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=GetDeviceIDWithTimeout
     assert_eq!(
         get_device_id_with_timeout(),
         StubException {
@@ -71,7 +71,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 07 Tbsi_Create_Windows_Key -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Create_Windows_Key
+    // row 07 Tbsi_Create_Windows_Key -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Create_Windows_Key
     assert_eq!(
         tbsi_create_windows_key(),
         StubException {
@@ -83,7 +83,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 08 Tbsi_FilterLog -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_FilterLog
+    // row 08 Tbsi_FilterLog -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_FilterLog
     assert_eq!(
         tbsi_filter_log(),
         StubException {
@@ -95,7 +95,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 Tbsi_Get_OwnerAuth -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_OwnerAuth
+    // row 10 Tbsi_Get_OwnerAuth -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_OwnerAuth
     assert_eq!(
         tbsi_get_owner_auth(),
         StubException {
@@ -107,7 +107,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 Tbsi_Get_TCG_Log -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Log
+    // row 11 Tbsi_Get_TCG_Log -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Log
     assert_eq!(
         tbsi_get_tcg_log(),
         StubException {
@@ -119,7 +119,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 Tbsi_Get_TCG_Log_Ex -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Log_Ex
+    // row 12 Tbsi_Get_TCG_Log_Ex -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Get_TCG_Log_Ex
     assert_eq!(
         tbsi_get_tcg_log_ex(),
         StubException {
@@ -131,7 +131,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 Tbsi_Physical_Presence_Command -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Physical_Presence_Command
+    // row 13 Tbsi_Physical_Presence_Command -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Physical_Presence_Command
     assert_eq!(
         tbsi_physical_presence_command(),
         StubException {
@@ -143,7 +143,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 Tbsi_Revoke_Attestation -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Revoke_Attestation
+    // row 14 Tbsi_Revoke_Attestation -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_Revoke_Attestation
     assert_eq!(
         tbsi_revoke_attestation(),
         StubException {
@@ -155,7 +155,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 Tbsi_ShaHash -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_ShaHash
+    // row 15 Tbsi_ShaHash -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsi_ShaHash
     assert_eq!(
         tbsi_sha_hash(),
         StubException {
@@ -167,7 +167,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 Tbsip_Cancel_Commands -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Cancel_Commands
+    // row 16 Tbsip_Cancel_Commands -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Cancel_Commands
     assert_eq!(
         tbsip_cancel_commands(),
         StubException {
@@ -179,7 +179,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 17 Tbsip_Context_Close -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Context_Close
+    // row 17 Tbsip_Context_Close -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Context_Close
     assert_eq!(
         tbsip_context_close(),
         StubException {
@@ -191,7 +191,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 18 Tbsip_Submit_Command -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Submit_Command
+    // row 18 Tbsip_Submit_Command -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Submit_Command
     assert_eq!(
         tbsip_submit_command(),
         StubException {
@@ -203,7 +203,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 Tbsip_Submit_Command_NonBlocking -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Submit_Command_NonBlocking
+    // row 19 Tbsip_Submit_Command_NonBlocking -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_Submit_Command_NonBlocking
     assert_eq!(
         tbsip_submit_command_non_blocking(),
         StubException {
@@ -215,7 +215,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 20 Tbsip_TestInterruptInformation -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_TestInterruptInformation
+    // row 20 Tbsip_TestInterruptInformation -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_TestInterruptInformation
     assert_eq!(
         tbsip_test_interrupt_information(),
         StubException {
@@ -227,7 +227,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 21 Tbsip_TestMorBit -> raised=1 count=1 code=0x80000100 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_TestMorBit
+    // row 21 Tbsip_TestMorBit -> raised=1 count=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=tbs.dll function=Tbsip_TestMorBit
     assert_eq!(
         tbsip_test_mor_bit(),
         StubException {

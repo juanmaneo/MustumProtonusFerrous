@@ -2,7 +2,7 @@
 //!
 //! The stub rows are the `StubException` fields that `__wine_spec_unimplemented_stub`
 //! (`dlls/ntdll/exception.c`) raises for each `@ stub` export of `w32skrnl.spec`:
-//! code `0x80000100`, flags `0x1`, two parameters, module `w32skrnl.dll`, and the export
+//! code `0x8000_0100u32 as i32`, flags `0x1`, two parameters, module `w32skrnl.dll`, and the export
 //! name. The `GetWin32sDirectory` row is the concatenation of the system directory with
 //! `\\win32s` from `dlls/w32skernel.c`.
 

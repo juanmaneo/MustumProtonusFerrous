@@ -12,7 +12,7 @@ use super::*;
 
 #[test]
 fn oracle_export_stub_rows() {
-    // row 01 D3DFree -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DFree
+    // row 01 D3DFree -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DFree
     assert_eq!(
         d3d_free(),
         StubException {
@@ -24,7 +24,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 02 D3DMalloc -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DMalloc
+    // row 02 D3DMalloc -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DMalloc
     assert_eq!(
         d3d_malloc(),
         StubException {
@@ -36,7 +36,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 03 D3DRealloc -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DRealloc
+    // row 03 D3DRealloc -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=D3DRealloc
     assert_eq!(
         d3d_realloc(),
         StubException {
@@ -48,7 +48,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 04 Direct3DCreate -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreate
+    // row 04 Direct3DCreate -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreate
     assert_eq!(
         direct3d_create(),
         StubException {
@@ -60,7 +60,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 05 Direct3DCreateDevice -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreateDevice
+    // row 05 Direct3DCreateDevice -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreateDevice
     assert_eq!(
         direct3d_create_device(),
         StubException {
@@ -72,7 +72,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 06 Direct3DCreateTexture -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreateTexture
+    // row 06 Direct3DCreateTexture -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DCreateTexture
     assert_eq!(
         direct3d_create_texture(),
         StubException {
@@ -84,7 +84,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 07 Direct3DGetSWRastZPixFmts -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DGetSWRastZPixFmts
+    // row 07 Direct3DGetSWRastZPixFmts -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3DGetSWRastZPixFmts
     assert_eq!(
         direct3d_get_sw_rast_zpix_fmts(),
         StubException {
@@ -96,7 +96,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 08 Direct3D_HALCleanUp -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3D_HALCleanUp
+    // row 08 Direct3D_HALCleanUp -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=Direct3D_HALCleanUp
     assert_eq!(
         direct3d_hal_clean_up(),
         StubException {
@@ -108,7 +108,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 09 FlushD3DDevices2 -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=FlushD3DDevices2
+    // row 09 FlushD3DDevices2 -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=FlushD3DDevices2
     assert_eq!(
         flush_d3d_devices2(),
         StubException {
@@ -120,7 +120,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 10 FlushD3DDevices -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=FlushD3DDevices
+    // row 10 FlushD3DDevices -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=FlushD3DDevices
     assert_eq!(
         flush_d3d_devices(),
         StubException {
@@ -132,7 +132,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 11 PaletteAssociateNotify -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=PaletteAssociateNotify
+    // row 11 PaletteAssociateNotify -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=PaletteAssociateNotify
     assert_eq!(
         palette_associate_notify(),
         StubException {
@@ -144,7 +144,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 12 PaletteUpdateNotify -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=PaletteUpdateNotify
+    // row 12 PaletteUpdateNotify -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=PaletteUpdateNotify
     assert_eq!(
         palette_update_notify(),
         StubException {
@@ -156,7 +156,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 13 SurfaceFlipNotify -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=SurfaceFlipNotify
+    // row 13 SurfaceFlipNotify -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=SurfaceFlipNotify
     assert_eq!(
         surface_flip_notify(),
         StubException {
@@ -171,7 +171,7 @@ fn oracle_export_stub_rows() {
 
 #[test]
 fn oracle_pass_through_rows() {
-    // row 14 p0=d3dim.dll p1="" -> code=0x80000100 flags=0x01 nparams=2 p0=d3dim.dll p1=
+    // row 14 p0=d3dim.dll p1="" -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=d3dim.dll p1=
     assert_eq!(
         wine_spec_unimplemented_stub("d3dim.dll", ""),
         StubException {
@@ -183,7 +183,7 @@ fn oracle_pass_through_rows() {
         }
     );
 
-    // row 15 p0="" p1="" -> code=0x80000100 flags=0x01 nparams=2 p0= p1=
+    // row 15 p0="" p1="" -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0= p1=
     assert_eq!(
         wine_spec_unimplemented_stub("", ""),
         StubException {
@@ -195,7 +195,7 @@ fn oracle_pass_through_rows() {
         }
     );
 
-    // row 16 p0=other.dll p1=NotAnExport -> code=0x80000100 flags=0x01 nparams=2 p0=other.dll p1=NotAnExport
+    // row 16 p0=other.dll p1=NotAnExport -> code=0x8000_0100u32 as i32 flags=0x01 nparams=2 p0=other.dll p1=NotAnExport
     assert_eq!(
         wine_spec_unimplemented_stub("other.dll", "NotAnExport"),
         StubException {

@@ -82,10 +82,10 @@ fn oracle_scan_string_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // 17 AmsiUacInitialize() -> raise code=0x80000100 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacInitialize"
-    // 18 AmsiUacScan() -> raise code=0x80000100 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacScan"
-    // 19 AmsiUacUninitialize() -> raise code=0x80000100 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacUninitialize"
-    // 20 DllGetClassObject() -> raise code=0x80000100 flags=0x01 nargs=2 module="amsi.dll" function="DllGetClassObject"
+    // 17 AmsiUacInitialize() -> raise code=0x8000_0100u32 as i32 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacInitialize"
+    // 18 AmsiUacScan() -> raise code=0x8000_0100u32 as i32 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacScan"
+    // 19 AmsiUacUninitialize() -> raise code=0x8000_0100u32 as i32 flags=0x01 nargs=2 module="amsi.dll" function="AmsiUacUninitialize"
+    // 20 DllGetClassObject() -> raise code=0x8000_0100u32 as i32 flags=0x01 nargs=2 module="amsi.dll" function="DllGetClassObject"
     for function in [
         "AmsiUacInitialize",
         "AmsiUacScan",

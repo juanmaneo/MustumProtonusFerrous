@@ -117,7 +117,7 @@ fn oracle_query_type_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 19-59: each `@ stub` export raises code=0x80000100 flags=0x01 nparams=2
+    // rows 19-59: each `@ stub` export raises code=0x8000_0100u32 as i32 flags=0x01 nparams=2
     // module=olecli32.dll function=<export name>. The harness records RtlRaiseException and
     // longjmps out, because the verbatim C loop never returns.
     type StubFn = fn() -> StubException;

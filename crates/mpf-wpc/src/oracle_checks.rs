@@ -174,7 +174,7 @@ fn oracle_windows_parental_controls_rows() {
 
 #[test]
 fn oracle_apply_parental_controls_w_row() {
-    // row 24 ApplyParentalControlsW (@ stub) -> raised=1 code=0x80000100 flags=0x1 nargs=2 p0=wpc.dll p1=ApplyParentalControlsW
+    // row 24 ApplyParentalControlsW (@ stub) -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=wpc.dll p1=ApplyParentalControlsW
     assert_eq!(
         apply_parental_controls_w(),
         StubException {

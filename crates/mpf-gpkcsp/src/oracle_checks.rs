@@ -20,7 +20,7 @@ type StubRow = (
 );
 
 const STUB_ROWS: [StubRow; 23] = [
-    // row 01 CPAcquireContext -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPAcquireContext
+    // row 01 CPAcquireContext -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPAcquireContext
     (
         cp_acquire_context,
         0x8000_0100,
@@ -29,7 +29,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPAcquireContext",
     ),
-    // row 02 CPCreateHash -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPCreateHash
+    // row 02 CPCreateHash -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPCreateHash
     (
         cp_create_hash,
         0x8000_0100,
@@ -38,9 +38,9 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPCreateHash",
     ),
-    // row 03 CPDecrypt -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDecrypt
+    // row 03 CPDecrypt -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDecrypt
     (cp_decrypt, 0x8000_0100, 0x01, 2, "gpkcsp.dll", "CPDecrypt"),
-    // row 04 CPDeriveKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDeriveKey
+    // row 04 CPDeriveKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDeriveKey
     (
         cp_derive_key,
         0x8000_0100,
@@ -49,7 +49,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPDeriveKey",
     ),
-    // row 05 CPDestroyHash -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDestroyHash
+    // row 05 CPDestroyHash -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDestroyHash
     (
         cp_destroy_hash,
         0x8000_0100,
@@ -58,7 +58,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPDestroyHash",
     ),
-    // row 06 CPDestroyKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDestroyKey
+    // row 06 CPDestroyKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPDestroyKey
     (
         cp_destroy_key,
         0x8000_0100,
@@ -67,9 +67,9 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPDestroyKey",
     ),
-    // row 07 CPEncrypt -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPEncrypt
+    // row 07 CPEncrypt -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPEncrypt
     (cp_encrypt, 0x8000_0100, 0x01, 2, "gpkcsp.dll", "CPEncrypt"),
-    // row 08 CPExportKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPExportKey
+    // row 08 CPExportKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPExportKey
     (
         cp_export_key,
         0x8000_0100,
@@ -78,9 +78,9 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPExportKey",
     ),
-    // row 09 CPGenKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGenKey
+    // row 09 CPGenKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGenKey
     (cp_gen_key, 0x8000_0100, 0x01, 2, "gpkcsp.dll", "CPGenKey"),
-    // row 10 CPGenRandom -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGenRandom
+    // row 10 CPGenRandom -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGenRandom
     (
         cp_gen_random,
         0x8000_0100,
@@ -89,7 +89,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPGenRandom",
     ),
-    // row 11 CPGetHashParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetHashParam
+    // row 11 CPGetHashParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetHashParam
     (
         cp_get_hash_param,
         0x8000_0100,
@@ -98,7 +98,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPGetHashParam",
     ),
-    // row 12 CPGetKeyParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetKeyParam
+    // row 12 CPGetKeyParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetKeyParam
     (
         cp_get_key_param,
         0x8000_0100,
@@ -107,7 +107,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPGetKeyParam",
     ),
-    // row 13 CPGetProvParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetProvParam
+    // row 13 CPGetProvParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetProvParam
     (
         cp_get_prov_param,
         0x8000_0100,
@@ -116,7 +116,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPGetProvParam",
     ),
-    // row 14 CPGetUserKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetUserKey
+    // row 14 CPGetUserKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPGetUserKey
     (
         cp_get_user_key,
         0x8000_0100,
@@ -125,7 +125,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPGetUserKey",
     ),
-    // row 15 CPHashData -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPHashData
+    // row 15 CPHashData -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPHashData
     (
         cp_hash_data,
         0x8000_0100,
@@ -134,7 +134,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPHashData",
     ),
-    // row 16 CPHashSessionKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPHashSessionKey
+    // row 16 CPHashSessionKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPHashSessionKey
     (
         cp_hash_session_key,
         0x8000_0100,
@@ -143,7 +143,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPHashSessionKey",
     ),
-    // row 17 CPImportKey -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPImportKey
+    // row 17 CPImportKey -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPImportKey
     (
         cp_import_key,
         0x8000_0100,
@@ -152,7 +152,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPImportKey",
     ),
-    // row 18 CPReleaseContext -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPReleaseContext
+    // row 18 CPReleaseContext -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPReleaseContext
     (
         cp_release_context,
         0x8000_0100,
@@ -161,7 +161,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPReleaseContext",
     ),
-    // row 19 CPSetHashParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetHashParam
+    // row 19 CPSetHashParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetHashParam
     (
         cp_set_hash_param,
         0x8000_0100,
@@ -170,7 +170,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPSetHashParam",
     ),
-    // row 20 CPSetKeyParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetKeyParam
+    // row 20 CPSetKeyParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetKeyParam
     (
         cp_set_key_param,
         0x8000_0100,
@@ -179,7 +179,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPSetKeyParam",
     ),
-    // row 21 CPSetProvParam -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetProvParam
+    // row 21 CPSetProvParam -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSetProvParam
     (
         cp_set_prov_param,
         0x8000_0100,
@@ -188,7 +188,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPSetProvParam",
     ),
-    // row 22 CPSignHash -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSignHash
+    // row 22 CPSignHash -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPSignHash
     (
         cp_sign_hash,
         0x8000_0100,
@@ -197,7 +197,7 @@ const STUB_ROWS: [StubRow; 23] = [
         "gpkcsp.dll",
         "CPSignHash",
     ),
-    // row 23 CPVerifySignature -> raise code=0x80000100 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPVerifySignature
+    // row 23 CPVerifySignature -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=gpkcsp.dll p1=CPVerifySignature
     (
         cp_verify_signature,
         0x8000_0100,

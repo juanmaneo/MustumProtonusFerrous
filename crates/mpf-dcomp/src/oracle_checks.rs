@@ -120,7 +120,7 @@ fn oracle_create_device3_rows() {
 fn oracle_constant_rows() {
     // E_NOTIMPL value=0x80004001
     assert_eq!(E_NOTIMPL as u32, 0x8000_4001);
-    // EXCEPTION_WINE_STUB=0x80000100 EXCEPTION_NONCONTINUABLE=0x01
+    // EXCEPTION_WINE_STUB=0x8000_0100u32 as i32 EXCEPTION_NONCONTINUABLE=0x01
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
 }

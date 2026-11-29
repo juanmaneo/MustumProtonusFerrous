@@ -1,33 +1,64 @@
-//! Port of the portable logic in Wine's `dlls/mfmp4srcsnk/mfmp4srcsnk.c`.
+//! Partial port of Wine's `dlls/mfmp4srcsnk/mfmp4srcsnk.c` and its registry resource.
 //!
-//! Reference: `dlls/mfmp4srcsnk/mfmp4srcsnk.spec` + `mfmp4srcsnk.c`.
-//!
-//! Ported:
-//! - `DllGetClassObject`: [`dll_get_class_object`], [`STUB_EXCEPTION`]
-//! - `DllRegisterServer`: [`dll_register_server`], [`S_OK`] (winecrt0 default)
-//! - `DllUnregisterServer`: [`dll_unregister_server`], [`S_OK`] (winecrt0 default)
-//!
-//! Note: `DllCanUnloadNow` is NOT exported by mfmp4srcsnk.spec.
+//! Models class-factory lookup and the registry keys for MPEG-4 byte-stream
+//! handlers. Sink and source factories delegate into Wine's shared
+//! `mfsrcsnk` implementations and are not fully ported here yet.
 
-/// `HRESULT` type used by mfmp4srcsnk exports.
 pub type Hresult = i32;
-
-/// `S_OK` from `include/winerror.h`.
 pub const S_OK: Hresult = 0;
+pub const E_NOINTERFACE: Hresult = 0x8000_4002u32 as i32;
+pub const CLASS_E_CLASSNOTAVAILABLE: Hresult = 0x8004_0111u32 as i32;
 
-/// `DllGetClassObject` from `mfmp4srcsnk.spec` as `-private` stub.
-pub fn dll_get_class_object() -> Hresult {
-    0x8000_0100u32 as i32 // EXCEPTION_WINE_STUB
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Guid {
+    pub data1: u32,
+    pub data2: u16,
+    pub data3: u16,
+    pub data4: [u8; 8],
 }
 
-/// `DllRegisterServer` from `libs/winecrt0/dll_register.c`: returns `S_OK`
-/// when no `WINE_REGISTRY` resources (no `RC_SRCS`).
+pub const IID_IUNKNOWN: Guid = Guid { data1: 0, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
+pub const IID_ICLASSFACTORY: Guid = Guid { data1: 1, data2: 0, data3: 0, data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46] };
+pub const CLSID_MPEG4_BYTE_STREAM_HANDLER: Guid = Guid { data1: 0x271c_3902, data2: 0x6095, data3: 0x4c45, data4: [0xa2, 0x2f, 0x20, 0x09, 0x18, 0x16, 0xee, 0x9e] };
+pub const CLSID_MP3_SINK_CLASS_FACTORY: Guid = Guid { data1: 0x1127_5a82, data2: 0x5e5a, data3: 0x47fd, data4: [0xa0, 0x1c, 0x36, 0x83, 0xc1, 0x2f, 0xb1, 0x96] };
+pub const CLSID_MPEG4_SINK_CLASS_FACTORY: Guid = Guid { data1: 0xa22c_4fc7, data2: 0x6e91, data3: 0x4e1d, data4: [0x89, 0xe9, 0x53, 0xb2, 0x66, 0x7b, 0x72, 0xba] };
+
+pub const BYTE_STREAM_HANDLER_KEYS: [&str; 20] = [
+    ".3g2", ".3gp", ".3gp2", ".3gpp", ".m4a", ".m4v", ".mov", ".mp4", ".mp4v", ".uvu",
+    "audio/3gpp", "audio/3gpp2", "audio/mp4", "audio/MP4A-LATM", "audio/x-m4a",
+    "video/3gpp", "video/3gpp2", "video/mp4", "video/vnd.dece.mp4", "video/x-m4v",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Factory {
+    Mpeg4ByteStreamHandler,
+    Mp3Sink,
+    Mpeg4Sink,
+}
+
+/// `DllGetClassObject` clears its output before lookup, then queries one of the
+/// three static factories for the requested interface.
+pub fn dll_get_class_object(clsid: &Guid, iid: &Guid) -> Result<Factory, Hresult> {
+    let factory = if *clsid == CLSID_MPEG4_BYTE_STREAM_HANDLER {
+        Factory::Mpeg4ByteStreamHandler
+    } else if *clsid == CLSID_MP3_SINK_CLASS_FACTORY {
+        Factory::Mp3Sink
+    } else if *clsid == CLSID_MPEG4_SINK_CLASS_FACTORY {
+        Factory::Mpeg4Sink
+    } else {
+        return Err(CLASS_E_CLASSNOTAVAILABLE);
+    };
+    if *iid == IID_IUNKNOWN || *iid == IID_ICLASSFACTORY {
+        Ok(factory)
+    } else {
+        Err(E_NOINTERFACE)
+    }
+}
+
 pub fn dll_register_server() -> Hresult {
     S_OK
 }
 
-/// `DllUnregisterServer` from `libs/winecrt0/dll_register.c`: returns `S_OK`
-/// when no `WINE_REGISTRY` resources (no `RC_SRCS`).
 pub fn dll_unregister_server() -> Hresult {
     S_OK
 }

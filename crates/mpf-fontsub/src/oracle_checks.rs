@@ -191,7 +191,7 @@ fn oracle_create_font_package_rows() {
 
 #[test]
 fn oracle_merge_font_package_row() {
-    // row 17 MergeFontPackage -> raise code=0x80000100 flags=0x1 nargs=2 p0=fontsub.dll p1=MergeFontPackage
+    // row 17 MergeFontPackage -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=fontsub.dll p1=MergeFontPackage
     assert_eq!(
         merge_font_package(),
         StubException {

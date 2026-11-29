@@ -63,21 +63,21 @@ fn oracle_upd_sp_set_dynamic_string_a_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 13 stub UpdSpSetDynamicStringExA -> raise code=0x80000100 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringExA" raised=1
+    // row 13 stub UpdSpSetDynamicStringExA -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringExA" raised=1
     assert_eq!(
         upd_sp_set_dynamic_string_ex_a(),
         stub("UpdSpSetDynamicStringExA")
     );
-    // row 14 stub UpdSpSetDynamicStringExW -> raise code=0x80000100 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringExW" raised=1
+    // row 14 stub UpdSpSetDynamicStringExW -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringExW" raised=1
     assert_eq!(
         upd_sp_set_dynamic_string_ex_w(),
         stub("UpdSpSetDynamicStringExW")
     );
-    // row 15 stub UpdSpSetDynamicStringW -> raise code=0x80000100 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringW" raised=1
+    // row 15 stub UpdSpSetDynamicStringW -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpSetDynamicStringW" raised=1
     assert_eq!(
         upd_sp_set_dynamic_string_w(),
         stub("UpdSpSetDynamicStringW")
     );
-    // row 16 stub UpdSpStringTableEnum -> raise code=0x80000100 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpStringTableEnum" raised=1
+    // row 16 stub UpdSpStringTableEnum -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0="updspapi.dll" p1="UpdSpStringTableEnum" raised=1
     assert_eq!(upd_sp_string_table_enum(), stub("UpdSpStringTableEnum"));
 }

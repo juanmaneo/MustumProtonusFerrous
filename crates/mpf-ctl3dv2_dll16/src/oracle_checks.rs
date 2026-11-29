@@ -48,7 +48,7 @@ fn oracle_rows() {
     assert_eq!(dlg_proc(0x1234, 0x0110, 0x0001, 0x2), 0);
     // row 16 Ctl3dCtlColorEx(0x0111,0x0000,0x0) -> ret=0
     assert_eq!(ctl_color_ex(0x0111, 0x0000, 0), 0);
-    // row 17 Ctl3dSetStyle() -> raise code=0x80000100 flags=0x1 nargs=2 p0=ctl3dv2.dll16 p1=Ctl3dSetStyle
+    // row 17 Ctl3dSetStyle() -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=ctl3dv2.dll16 p1=Ctl3dSetStyle
     assert_eq!(
         set_style(),
         StubException {

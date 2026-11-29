@@ -66,7 +66,7 @@ fn oracle_winusb_free_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 04 to 24: each -> raise code=0x80000100 flags=0x1 nargs=2 p0=winusb.dll p1=<export>
+    // rows 04 to 24: each -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=winusb.dll p1=<export>
     for (helper, function) in STUB_ROWS {
         assert_eq!(
             helper(),

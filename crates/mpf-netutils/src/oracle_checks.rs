@@ -148,7 +148,7 @@ fn oracle_buffer_rows() {
 type StubHelper = fn() -> StubException;
 
 /// Rows 09 to 25. Each row is the `@ stub` helper that models the export, and the `function`
-/// string the harness passed to `__wine_spec_unimplemented_stub`. Every row has code `0x80000100`,
+/// string the harness passed to `__wine_spec_unimplemented_stub`. Every row has code `0x8000_0100u32 as i32`,
 /// flags `0x1`, two parameters, and module `netutils.dll`.
 pub(super) const STUB_ROWS: [(StubHelper, &str); 17] = [
     (net_remote_computer_supports, "NetRemoteComputerSupports"), // row 09

@@ -81,7 +81,7 @@ fn oracle_cf_get_platform_info_rows() {
 #[test]
 fn oracle_wine_spec_unimplemented_stub_rows() {
     // (id, export name). Rows S01 to S49 of target/canon/cldapi/out.txt. The C stub never
-    // returns, so each row checks the one RaiseException it makes: code 0x80000100, flags 0x1,
+    // returns, so each row checks the one RaiseException it makes: code 0x8000_0100u32 as i32, flags 0x1,
     // and two arguments: module "cldapi.dll", then the export name.
     let rows: [(&str, &str); 49] = [
         ("S01", "CfAbortOperation"),

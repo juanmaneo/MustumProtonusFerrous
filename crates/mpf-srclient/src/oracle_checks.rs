@@ -56,7 +56,7 @@ fn oracle_export_rows_01_to_13() {
 
 #[test]
 fn oracle_stub_rows_14_to_24() {
-    // row 14 SysprepCleanup -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SysprepCleanup
+    // row 14 SysprepCleanup -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SysprepCleanup
     assert_eq!(
         sysprep_cleanup(),
         StubException {
@@ -68,7 +68,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 15 SysprepGeneralize -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SysprepGeneralize
+    // row 15 SysprepGeneralize -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SysprepGeneralize
     assert_eq!(
         sysprep_generalize(),
         StubException {
@@ -80,7 +80,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 16 DisableSR -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=DisableSR
+    // row 16 DisableSR -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=DisableSR
     assert_eq!(
         disable_sr(),
         StubException {
@@ -92,7 +92,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 17 DisableSRInternal -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=DisableSRInternal
+    // row 17 DisableSRInternal -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=DisableSRInternal
     assert_eq!(
         disable_sr_internal(),
         StubException {
@@ -104,7 +104,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 18 EnableSR -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSR
+    // row 18 EnableSR -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSR
     assert_eq!(
         enable_sr(),
         StubException {
@@ -116,7 +116,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 19 EnableSREx -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSREx
+    // row 19 EnableSREx -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSREx
     assert_eq!(
         enable_sr_ex(),
         StubException {
@@ -128,7 +128,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 20 EnableSRInternal -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSRInternal
+    // row 20 EnableSRInternal -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=EnableSRInternal
     assert_eq!(
         enable_sr_internal(),
         StubException {
@@ -140,7 +140,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 21 SRNewSystemId -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SRNewSystemId
+    // row 21 SRNewSystemId -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SRNewSystemId
     assert_eq!(
         sr_new_system_id(),
         StubException {
@@ -152,7 +152,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 22 SRRemoveRestorePoint -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SRRemoveRestorePoint
+    // row 22 SRRemoveRestorePoint -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SRRemoveRestorePoint
     assert_eq!(
         sr_remove_restore_point(),
         StubException {
@@ -164,7 +164,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 23 SRSetRestorePointInternal -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SRSetRestorePointInternal
+    // row 23 SRSetRestorePointInternal -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SRSetRestorePointInternal
     assert_eq!(
         sr_set_restore_point_internal(),
         StubException {
@@ -176,7 +176,7 @@ fn oracle_stub_rows_14_to_24() {
         }
     );
 
-    // row 24 SetSRStateAfterSetup -> raise code=0x80000100 flags=0x1 nargs=2 p0=srclient.dll p1=SetSRStateAfterSetup
+    // row 24 SetSRStateAfterSetup -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=srclient.dll p1=SetSRStateAfterSetup
     assert_eq!(
         set_sr_state_after_setup(),
         StubException {

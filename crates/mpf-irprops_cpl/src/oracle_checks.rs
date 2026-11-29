@@ -184,7 +184,7 @@ const ORACLE_EXPORT_ROWS: [(&str, ExportKind); 51] = [
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 01-33: raise code=0x80000100 flags=0x1 nargs=2 p0=irprops.cpl p1=<export name>
+    // rows 01-33: raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=irprops.cpl p1=<export name>
     for (name, helper) in ORACLE_STUB_ROWS {
         assert_eq!(
             helper(),

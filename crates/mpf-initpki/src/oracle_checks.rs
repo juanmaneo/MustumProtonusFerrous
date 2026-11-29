@@ -15,7 +15,7 @@ use super::*;
 
 #[test]
 fn oracle_stub_export_rows() {
-    // row 01 DllInstall -> raise code=0x80000100 flags=0x1 nargs=2 p0=initpki.dll p1=DllInstall
+    // row 01 DllInstall -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=initpki.dll p1=DllInstall
     assert_eq!(
         dll_install(),
         StubException {
@@ -27,7 +27,7 @@ fn oracle_stub_export_rows() {
         }
     );
 
-    // row 02 InitializePKI -> raise code=0x80000100 flags=0x1 nargs=2 p0=initpki.dll p1=InitializePKI
+    // row 02 InitializePKI -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=initpki.dll p1=InitializePKI
     assert_eq!(
         initialize_pki(),
         StubException {

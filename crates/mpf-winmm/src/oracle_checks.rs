@@ -385,21 +385,21 @@ const FOURCC_W_ROWS: &[(&[u16], u32, u32)] = &[
 
 const STUB_ROWS: &[StubException] = &[
     StubException {
-        code: 0x80000100,
+        code: 0x8000_0100u32,
         flags: 1,
         number_parameters: 2,
         module: "winmm.dll",
         function: StubFunction::Name("mmioInstallIOProc16"),
     },
     StubException {
-        code: 0x80000100,
+        code: 0x8000_0100u32,
         flags: 1,
         number_parameters: 2,
         module: "winmm.dll",
         function: StubFunction::Ordinal(3),
     },
     StubException {
-        code: 0x80000100,
+        code: 0x8000_0100u32,
         flags: 1,
         number_parameters: 2,
         module: "winmm.dll",

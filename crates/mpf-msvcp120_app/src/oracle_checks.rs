@@ -35,7 +35,7 @@ const ORACLE_MODULE: &str = "msvcp120_app.dll";
 /// `__wine_spec_unimplemented_stub`, and the `-arch=` value on its spec line.
 type StubRow = (fn() -> StubException, &'static str, Option<Arch>);
 
-/// One row per `@ stub` line, in spec order. Every printed row has code `0x80000100`, flags `0x1`,
+/// One row per `@ stub` line, in spec order. Every printed row has code `0x8000_0100u32 as i32`, flags `0x1`,
 /// 2 parameters and module `msvcp120_app.dll`.
 pub(crate) const STUB_ROWS: &[StubRow] = &[
     // row 001

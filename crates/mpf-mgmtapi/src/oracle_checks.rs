@@ -46,25 +46,25 @@ fn oracle_snmp_mgr_trap_listen_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 10 SnmpMgrClose -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrClose
+    // row 10 SnmpMgrClose -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrClose
     assert_eq!(snmp_mgr_close(), raised("mgmtapi.dll", "SnmpMgrClose"));
-    // row 11 SnmpMgrCtl -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrCtl
+    // row 11 SnmpMgrCtl -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrCtl
     assert_eq!(snmp_mgr_ctl(), raised("mgmtapi.dll", "SnmpMgrCtl"));
-    // row 12 SnmpMgrGetTrap -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrGetTrap
+    // row 12 SnmpMgrGetTrap -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrGetTrap
     assert_eq!(snmp_mgr_get_trap(), raised("mgmtapi.dll", "SnmpMgrGetTrap"));
-    // row 13 SnmpMgrGetTrapEx -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrGetTrapEx
+    // row 13 SnmpMgrGetTrapEx -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrGetTrapEx
     assert_eq!(
         snmp_mgr_get_trap_ex(),
         raised("mgmtapi.dll", "SnmpMgrGetTrapEx")
     );
-    // row 14 SnmpMgrOidToStr -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrOidToStr
+    // row 14 SnmpMgrOidToStr -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrOidToStr
     assert_eq!(
         snmp_mgr_oid_to_str(),
         raised("mgmtapi.dll", "SnmpMgrOidToStr")
     );
-    // row 15 SnmpMgrRequest -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrRequest
+    // row 15 SnmpMgrRequest -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrRequest
     assert_eq!(snmp_mgr_request(), raised("mgmtapi.dll", "SnmpMgrRequest"));
-    // row 16 SnmpMgrStrToOid -> raise code=0x80000100 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrStrToOid
+    // row 16 SnmpMgrStrToOid -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mgmtapi.dll p1=SnmpMgrStrToOid
     assert_eq!(
         snmp_mgr_str_to_oid(),
         raised("mgmtapi.dll", "SnmpMgrStrToOid")

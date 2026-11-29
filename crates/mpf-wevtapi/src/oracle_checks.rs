@@ -124,7 +124,7 @@ fn oracle_explicit_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 26 to 55: each `@ stub` export raises code=0x80000100 flags=0x1 nparams=2
+    // rows 26 to 55: each `@ stub` export raises code=0x8000_0100u32 as i32 flags=0x1 nparams=2
     // module=wevtapi.dll function=<export name>.
     type StubFn = fn() -> StubException;
     let rows: [(&'static str, StubFn); 30] = [

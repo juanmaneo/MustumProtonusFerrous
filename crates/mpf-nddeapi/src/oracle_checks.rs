@@ -133,7 +133,7 @@ fn oracle_is_valid_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 27 __wine_spec_unimplemented_stub("nddeapi.dll", "NDdeSpecialCommandA") -> code=0x80000100 flags=0x1 nargs=2 p0=nddeapi.dll p1=NDdeSpecialCommandA raises=1
+    // row 27 __wine_spec_unimplemented_stub("nddeapi.dll", "NDdeSpecialCommandA") -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=nddeapi.dll p1=NDdeSpecialCommandA raises=1
     assert_eq!(
         ndde_special_command_a(),
         StubException {
@@ -145,7 +145,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 28 __wine_spec_unimplemented_stub("nddeapi.dll", "NDdeSpecialCommandW") -> code=0x80000100 flags=0x1 nargs=2 p0=nddeapi.dll p1=NDdeSpecialCommandW raises=1
+    // row 28 __wine_spec_unimplemented_stub("nddeapi.dll", "NDdeSpecialCommandW") -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=nddeapi.dll p1=NDdeSpecialCommandW raises=1
     assert_eq!(
         ndde_special_command_w(),
         StubException {

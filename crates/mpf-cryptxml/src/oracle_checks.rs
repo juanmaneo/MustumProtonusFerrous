@@ -216,7 +216,7 @@ fn oracle_close_doc() {
 
 #[test]
 fn oracle_stub_rows() {
-    // stub export=<name> code=0x80000100 flags=0x1 params=2 module=cryptxml function=<name>
+    // stub export=<name> code=0x8000_0100u32 as i32 flags=0x1 params=2 module=cryptxml function=<name>
     //   returned=0
     // params=2 is implied by StubFault carrying exactly two ExceptionInformation values.
     // returned=0: the stub raises and never returns normally.

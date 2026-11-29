@@ -123,7 +123,7 @@ fn oracle_dll_get_class_object_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 23 stub CreateExecutivePlatform -> code=0x80000100 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=CreateExecutivePlatform
+    // row 23 stub CreateExecutivePlatform -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=CreateExecutivePlatform
     assert_eq!(
         create_executive_platform(),
         StubException {
@@ -134,7 +134,7 @@ fn oracle_stub_rows() {
             function: "CreateExecutivePlatform",
         }
     );
-    // row 24 stub _GetAllocCounters@0 -> code=0x80000100 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=_GetAllocCounters@0
+    // row 24 stub _GetAllocCounters@0 -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=_GetAllocCounters@0
     assert_eq!(
         get_alloc_counters_win32(),
         StubException {
@@ -145,7 +145,7 @@ fn oracle_stub_rows() {
             function: "_GetAllocCounters@0",
         }
     );
-    // row 25 stub GetAllocCounters -> code=0x80000100 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=GetAllocCounters
+    // row 25 stub GetAllocCounters -> code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=mmcndmgr.dll p1=GetAllocCounters
     assert_eq!(
         get_alloc_counters_win64(),
         StubException {

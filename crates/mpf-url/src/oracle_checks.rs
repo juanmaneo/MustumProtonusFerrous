@@ -62,7 +62,7 @@ fn oracle_rows_explicit_functions() {
 #[test]
 fn oracle_rows_stub_exports() {
     // rows 13 to 25: the record the harness saw when each `@ stub` export was called. The
-    // module is `url.dll`, the stub raised 0x80000100 with flags 0x01 and two parameters.
+    // module is `url.dll`, the stub raised 0x8000_0100u32 as i32 with flags 0x01 and two parameters.
     let rows: [(StubFn, &str); 13] = [
         (autodial_hook_callback, "AutodialHookCallback"),
         (dummy_entry_point, "DummyEntryPoint"),

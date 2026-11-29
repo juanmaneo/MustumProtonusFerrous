@@ -26,7 +26,7 @@ fn oracle_dll_can_unload_now_row() {
 
 #[test]
 fn oracle_stub_rows() {
-    // export=<name> code=0x80000100 flags=0x01 params=2 module=connect function=<name>
+    // export=<name> code=0x8000_0100u32 as i32 flags=0x01 params=2 module=connect function=<name>
     // params=2 is implied by StubFault carrying exactly two ExceptionInformation values.
     let names = [
         "AddConnectionOptionListEntries",

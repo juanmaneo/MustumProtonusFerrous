@@ -167,7 +167,7 @@ fn oracle_unload_perf_counter_text_strings_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 18 stub BackupPerfRegistryToFileW -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=BackupPerfRegistryToFileW
+    // row 18 stub BackupPerfRegistryToFileW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=BackupPerfRegistryToFileW
     assert_eq!(
         backup_perf_registry_to_file_w(),
         StubException {
@@ -179,7 +179,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 stub LoadMofFromInstalledServiceA -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=LoadMofFromInstalledServiceA
+    // row 19 stub LoadMofFromInstalledServiceA -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=LoadMofFromInstalledServiceA
     assert_eq!(
         load_mof_from_installed_service_a(),
         StubException {
@@ -191,7 +191,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 20 stub LoadMofFromInstalledServiceW -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=LoadMofFromInstalledServiceW
+    // row 20 stub LoadMofFromInstalledServiceW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=LoadMofFromInstalledServiceW
     assert_eq!(
         load_mof_from_installed_service_w(),
         StubException {
@@ -203,7 +203,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 21 stub RestorePerfRegistryFromFileW -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=RestorePerfRegistryFromFileW
+    // row 21 stub RestorePerfRegistryFromFileW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=RestorePerfRegistryFromFileW
     assert_eq!(
         restore_perf_registry_from_file_w(),
         StubException {
@@ -215,7 +215,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 22 stub SetServiceAsTrustedA -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=SetServiceAsTrustedA
+    // row 22 stub SetServiceAsTrustedA -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=SetServiceAsTrustedA
     assert_eq!(
         set_service_as_trusted_a(),
         StubException {
@@ -227,7 +227,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 23 stub SetServiceAsTrustedW -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=SetServiceAsTrustedW
+    // row 23 stub SetServiceAsTrustedW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=SetServiceAsTrustedW
     assert_eq!(
         set_service_as_trusted_w(),
         StubException {
@@ -239,7 +239,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 24 stub UpdatePerfNameFilesA -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=UpdatePerfNameFilesA
+    // row 24 stub UpdatePerfNameFilesA -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=UpdatePerfNameFilesA
     assert_eq!(
         update_perf_name_files_a(),
         StubException {
@@ -251,7 +251,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 25 stub UpdatePerfNameFilesW -> code=0x80000100 flags=0x1 nparams=2 module=loadperf.dll function=UpdatePerfNameFilesW
+    // row 25 stub UpdatePerfNameFilesW -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=loadperf.dll function=UpdatePerfNameFilesW
     assert_eq!(
         update_perf_name_files_w(),
         StubException {

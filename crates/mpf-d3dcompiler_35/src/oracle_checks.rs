@@ -13,7 +13,7 @@ const GATE_SIZES: [usize; 8] = [0, 1, 2, 3, 4, 16, 65536, usize::MAX];
 
 #[test]
 fn oracle_stub_rows() {
-    // row 01 stub export=D3DDisassembleEffect -> raised=1 code=0x80000100 flags=0x1 nparams=2 p0=d3dcompiler_35.dll p1=D3DDisassembleEffect
+    // row 01 stub export=D3DDisassembleEffect -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=d3dcompiler_35.dll p1=D3DDisassembleEffect
     assert_eq!(
         d3d_disassemble_effect(),
         StubException {
@@ -25,7 +25,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 02 stub export=DebugSetMute -> raised=1 code=0x80000100 flags=0x1 nparams=2 p0=d3dcompiler_35.dll p1=DebugSetMute
+    // row 02 stub export=DebugSetMute -> raised=1 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 p0=d3dcompiler_35.dll p1=DebugSetMute
     assert_eq!(
         debug_set_mute(),
         StubException {

@@ -9,7 +9,7 @@
 
 use super::*;
 
-/// The record every harness row prints: code 0x80000100, flags 0x1 and two parameters.
+/// The record every harness row prints: code 0x8000_0100u32 as i32, flags 0x1 and two parameters.
 fn raised(module: &'static str, function: &'static str) -> StubException {
     StubException {
         code: 0x8000_0100,

@@ -173,7 +173,7 @@ fn oracle_export_table_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // stub 05 code=0x80000100 flags=0x1 nparams=2 module=softpub.dll function=SoftpubFreeDefUsageCallData raises=1
+    // stub 05 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=softpub.dll function=SoftpubFreeDefUsageCallData raises=1
     assert_eq!(
         softpub_free_def_usage_call_data(),
         StubException {
@@ -185,7 +185,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // stub 06 code=0x80000100 flags=0x1 nparams=2 module=softpub.dll function=SoftpubLoadDefUsageCallData raises=1
+    // stub 06 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=softpub.dll function=SoftpubLoadDefUsageCallData raises=1
     assert_eq!(
         softpub_load_def_usage_call_data(),
         StubException {
@@ -197,7 +197,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // stub 07 code=0x80000100 flags=0x1 nparams=2 module=softpub.dll function=AddPersonalTrustDBPages raises=1
+    // stub 07 code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=softpub.dll function=AddPersonalTrustDBPages raises=1
     assert_eq!(
         add_personal_trust_db_pages(),
         StubException {

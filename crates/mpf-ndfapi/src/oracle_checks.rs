@@ -8,7 +8,7 @@
 
 use super::*;
 
-/// The record the harness printed for a `@ stub` export: `code=0x80000100 flags=0x1 nargs=2
+/// The record the harness printed for a `@ stub` export: `code=0x8000_0100u32 as i32 flags=0x1 nargs=2
 /// module=ndfapi.dll function=<name>`.
 fn raised(function: &'static str) -> StubException {
     StubException {

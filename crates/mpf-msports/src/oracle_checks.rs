@@ -38,7 +38,7 @@ fn oracle_com_db_open_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 08 ComDBClaimNextFreePort -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ComDBClaimNextFreePort
+    // row 08 ComDBClaimNextFreePort -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ComDBClaimNextFreePort
     assert_eq!(
         com_db_claim_next_free_port(),
         StubException {
@@ -50,7 +50,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 09 ComDBClaimPort -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ComDBClaimPort
+    // row 09 ComDBClaimPort -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ComDBClaimPort
     assert_eq!(
         com_db_claim_port(),
         StubException {
@@ -62,7 +62,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 10 ComDBGetCurrentPortUsage -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ComDBGetCurrentPortUsage
+    // row 10 ComDBGetCurrentPortUsage -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ComDBGetCurrentPortUsage
     assert_eq!(
         com_db_get_current_port_usage(),
         StubException {
@@ -74,7 +74,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 11 ComDBReleasePort -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ComDBReleasePort
+    // row 11 ComDBReleasePort -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ComDBReleasePort
     assert_eq!(
         com_db_release_port(),
         StubException {
@@ -86,7 +86,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 12 ComDBResizeDatabase -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ComDBResizeDatabase
+    // row 12 ComDBResizeDatabase -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ComDBResizeDatabase
     assert_eq!(
         com_db_resize_database(),
         StubException {
@@ -98,7 +98,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 13 ParallelPortPropPageProvider -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=ParallelPortPropPageProvider
+    // row 13 ParallelPortPropPageProvider -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=ParallelPortPropPageProvider
     assert_eq!(
         parallel_port_prop_page_provider(),
         StubException {
@@ -110,7 +110,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 14 PortsClassInstaller -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=PortsClassInstaller
+    // row 14 PortsClassInstaller -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=PortsClassInstaller
     assert_eq!(
         ports_class_installer(),
         StubException {
@@ -122,7 +122,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 15 SerialDisplayAdvancedSettings -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=SerialDisplayAdvancedSettings
+    // row 15 SerialDisplayAdvancedSettings -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=SerialDisplayAdvancedSettings
     assert_eq!(
         serial_display_advanced_settings(),
         StubException {
@@ -134,7 +134,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 SerialPortPropPageProvider -> raise code=0x80000100 flags=0x1 nargs=2 p0=msports.dll p1=SerialPortPropPageProvider
+    // row 16 SerialPortPropPageProvider -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msports.dll p1=SerialPortPropPageProvider
     assert_eq!(
         serial_port_prop_page_provider(),
         StubException {

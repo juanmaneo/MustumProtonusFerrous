@@ -9,7 +9,7 @@
 use super::*;
 
 /// One row per export, in spec order, as the harness printed them:
-/// `row N <name> -> raise x1 code=0x80000100 flags=0x1 nargs=2 p0=msdelta.dll p1=<name>`.
+/// `row N <name> -> raise x1 code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msdelta.dll p1=<name>`.
 /// Fields: export name, code, flags, number of parameters, module, function.
 const ORACLE_ROWS: [(&str, u32, u32, u32, &str, &str); 15] = [
     (

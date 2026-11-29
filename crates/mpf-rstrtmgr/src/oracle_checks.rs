@@ -66,7 +66,7 @@ fn oracle_explicit_function_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 15 RmCancelCurrentTask -> raise code=0x80000100 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmCancelCurrentTask
+    // row 15 RmCancelCurrentTask -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmCancelCurrentTask
     assert_eq!(
         rm_cancel_current_task(),
         StubException {
@@ -78,7 +78,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 16 RmGetFilterList -> raise code=0x80000100 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmGetFilterList
+    // row 16 RmGetFilterList -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmGetFilterList
     assert_eq!(
         rm_get_filter_list(),
         StubException {
@@ -90,7 +90,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 17 RmJoinSession -> raise code=0x80000100 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmJoinSession
+    // row 17 RmJoinSession -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmJoinSession
     assert_eq!(
         rm_join_session(),
         StubException {
@@ -102,7 +102,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 18 RmReserveHeap -> raise code=0x80000100 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmReserveHeap
+    // row 18 RmReserveHeap -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=rstrtmgr.dll p1=RmReserveHeap
     assert_eq!(
         rm_reserve_heap(),
         StubException {

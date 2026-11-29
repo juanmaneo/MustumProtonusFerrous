@@ -4,7 +4,7 @@
 //! `__wine_spec_unimplemented_stub` body from `dlls/ntdll/exception.c` through the nine `@ stub`
 //! export records in `dlls/d3dcompiler_46/d3dcompiler_46.spec`. The harness uses Windows record
 //! shims and `longjmp` to escape the stub's exception loop, and was run with
-//! `gcc -fsanitize=address,undefined -g`. All nine rows recorded code `0x80000100`, flags `1`,
+//! `gcc -fsanitize=address,undefined -g`. All nine rows recorded code `0x8000_0100u32 as i32`, flags `1`,
 //! and two parameters; ASan and UBSan reported no findings.
 
 use super::*;

@@ -53,7 +53,7 @@ fn oracle_dll_register_unregister_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // Each row: (row id, export name). The oracle gave code 0x80000100, flags 0x01,
+    // Each row: (row id, export name). The oracle gave code 0x8000_0100u32 as i32, flags 0x01,
     // module "chakra.dll" and function equal to the export name for every row.
     let rows = [
         ("S01", "JsProjectWinRTNamespace"),

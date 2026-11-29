@@ -128,7 +128,7 @@ fn oracle_matherr_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 18 ??_EIostream_init@@QAEPAXI@Z -> raise code=0x80000100 flags=0x1 nargs=2 p0=msvcrt20.dll p1=??_EIostream_init@@QAEPAXI@Z
+    // row 18 ??_EIostream_init@@QAEPAXI@Z -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msvcrt20.dll p1=??_EIostream_init@@QAEPAXI@Z
     assert_eq!(
         vector_deleting_dtor_iostream_init(),
         StubException {
@@ -140,7 +140,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 ??_GIostream_init@@QAEPAXI@Z -> raise code=0x80000100 flags=0x1 nargs=2 p0=msvcrt20.dll p1=??_GIostream_init@@QAEPAXI@Z
+    // row 19 ??_GIostream_init@@QAEPAXI@Z -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=msvcrt20.dll p1=??_GIostream_init@@QAEPAXI@Z
     assert_eq!(
         scalar_deleting_dtor_iostream_init(),
         StubException {

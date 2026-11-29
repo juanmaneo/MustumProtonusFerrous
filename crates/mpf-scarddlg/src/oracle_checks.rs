@@ -12,7 +12,7 @@ use super::*;
 
 #[test]
 fn oracle_export_stub_rows() {
-    // row 01 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[GetOpenCardNameA] raises=1
+    // row 01 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[GetOpenCardNameA] raises=1
     assert_eq!(
         get_open_card_name_a(),
         StubException {
@@ -24,7 +24,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 02 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[GetOpenCardNameW] raises=1
+    // row 02 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[GetOpenCardNameW] raises=1
     assert_eq!(
         get_open_card_name_w(),
         StubException {
@@ -36,7 +36,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 03 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardDlgExtendedError] raises=1
+    // row 03 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardDlgExtendedError] raises=1
     assert_eq!(
         scard_dlg_extended_error(),
         StubException {
@@ -48,7 +48,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 04 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardUIDlgSelectCardA] raises=1
+    // row 04 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardUIDlgSelectCardA] raises=1
     assert_eq!(
         scard_ui_dlg_select_card_a(),
         StubException {
@@ -60,7 +60,7 @@ fn oracle_export_stub_rows() {
         }
     );
 
-    // row 05 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardUIDlgSelectCardW] raises=1
+    // row 05 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[SCardUIDlgSelectCardW] raises=1
     assert_eq!(
         scard_ui_dlg_select_card_w(),
         StubException {
@@ -75,7 +75,7 @@ fn oracle_export_stub_rows() {
 
 #[test]
 fn oracle_direct_stub_rows() {
-    // row 06 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[] p1=[] raises=1
+    // row 06 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[] p1=[] raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("", ""),
         StubException {
@@ -87,7 +87,7 @@ fn oracle_direct_stub_rows() {
         }
     );
 
-    // row 07 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[] raises=1
+    // row 07 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[] raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("scarddlg.dll", ""),
         StubException {
@@ -99,7 +99,7 @@ fn oracle_direct_stub_rows() {
         }
     );
 
-    // row 08 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[] p1=[X] raises=1
+    // row 08 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[] p1=[X] raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("", "X"),
         StubException {
@@ -111,7 +111,7 @@ fn oracle_direct_stub_rows() {
         }
     );
 
-    // row 09 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[other.dll] p1=[Foo] raises=1
+    // row 09 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[other.dll] p1=[Foo] raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("other.dll", "Foo"),
         StubException {
@@ -123,7 +123,7 @@ fn oracle_direct_stub_rows() {
         }
     );
 
-    // row 10 raise code=0x80000100 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[getopencardnamea] raises=1
+    // row 10 raise code=0x8000_0100u32 as i32 flags=0x1 rec_null=1 nargs=2 p0=[scarddlg.dll] p1=[getopencardnamea] raises=1
     assert_eq!(
         wine_spec_unimplemented_stub("scarddlg.dll", "getopencardnamea"),
         StubException {

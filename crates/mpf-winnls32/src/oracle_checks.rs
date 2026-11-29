@@ -47,7 +47,7 @@ fn oracle_enable_ime_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 12 stub WINNLS32GetIMEHotKey -> code=0x80000100 flags=0x1 nparams=2 module=winnls32.dll function=WINNLS32GetIMEHotKey
+    // row 12 stub WINNLS32GetIMEHotKey -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=winnls32.dll function=WINNLS32GetIMEHotKey
     assert_eq!(
         winnls32_get_ime_hot_key(),
         StubException {
@@ -58,7 +58,7 @@ fn oracle_stub_rows() {
             function: "WINNLS32GetIMEHotKey",
         }
     );
-    // row 13 stub IMP32GetIME -> code=0x80000100 flags=0x1 nparams=2 module=winnls32.dll function=IMP32GetIME
+    // row 13 stub IMP32GetIME -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=winnls32.dll function=IMP32GetIME
     assert_eq!(
         imp32_get_ime(),
         StubException {
@@ -69,7 +69,7 @@ fn oracle_stub_rows() {
             function: "IMP32GetIME",
         }
     );
-    // row 14 stub IMP32QueryIME -> code=0x80000100 flags=0x1 nparams=2 module=winnls32.dll function=IMP32QueryIME
+    // row 14 stub IMP32QueryIME -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=winnls32.dll function=IMP32QueryIME
     assert_eq!(
         imp32_query_ime(),
         StubException {
@@ -80,7 +80,7 @@ fn oracle_stub_rows() {
             function: "IMP32QueryIME",
         }
     );
-    // row 15 stub IMP32SetIME -> code=0x80000100 flags=0x1 nparams=2 module=winnls32.dll function=IMP32SetIME
+    // row 15 stub IMP32SetIME -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=winnls32.dll function=IMP32SetIME
     assert_eq!(
         imp32_set_ime(),
         StubException {
@@ -91,7 +91,7 @@ fn oracle_stub_rows() {
             function: "IMP32SetIME",
         }
     );
-    // row 16 stub IME32SendIMEMessageEx -> code=0x80000100 flags=0x1 nparams=2 module=winnls32.dll function=IME32SendIMEMessageEx
+    // row 16 stub IME32SendIMEMessageEx -> code=0x8000_0100u32 as i32 flags=0x1 nparams=2 module=winnls32.dll function=IME32SendIMEMessageEx
     assert_eq!(
         ime32_send_ime_message_ex(),
         StubException {

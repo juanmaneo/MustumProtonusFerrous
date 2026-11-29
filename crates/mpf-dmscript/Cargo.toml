@@ -3,6 +3,6 @@ name = "mpf-dmscript"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Wine dmscript.dll port (stub exports + winecrt0 defaults)"
+description = "Partial port of Wine dmscript.dll class-factory dispatch"
 
 [dependencies]

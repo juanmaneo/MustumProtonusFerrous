@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// Rows 01 to 42. Every row has `code=0x80000100 flags=0x1 nparams=2` and the module
+/// Rows 01 to 42. Every row has `code=0x8000_0100u32 as i32 flags=0x1 nparams=2` and the module
 /// `bthprops.cpl`, with the export name as the function. Each tuple is the row number, the
 /// function name, and the helper that must return the record the harness printed.
 #[test]

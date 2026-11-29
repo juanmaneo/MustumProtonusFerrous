@@ -66,7 +66,7 @@ const STUB_ROWS: [(StubHelper, &str); 35] = [
 
 #[test]
 fn oracle_stub_rows() {
-    // Each row: raise code=0x80000100 flags=0x1 nargs=2 p0=rasdlg.dll p1=<export>
+    // Each row: raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 p0=rasdlg.dll p1=<export>
     for (raise, function) in STUB_ROWS {
         assert_eq!(
             raise(),

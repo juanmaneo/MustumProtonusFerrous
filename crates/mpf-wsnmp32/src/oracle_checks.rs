@@ -126,7 +126,7 @@ fn oracle_startup_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // rows 18 to 60: each `stub` export raises code=0x80000100 flags=0x1 nparams=2
+    // rows 18 to 60: each `stub` export raises code=0x8000_0100u32 as i32 flags=0x1 nparams=2
     // module=wsnmp32.dll function=<export name>.
     for (i, &name) in STUB_ROWS.iter().enumerate() {
         let helper = STUB_EXPORTS

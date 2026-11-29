@@ -92,7 +92,7 @@ fn oracle_pid_gen_simp_w_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // row 17 PIDGenA -> raise code=0x80000100 flags=0x1 nargs=2 module=pidgen.dll function=PIDGenA
+    // row 17 PIDGenA -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=pidgen.dll function=PIDGenA
     assert_eq!(
         pid_gen_a(),
         StubException {
@@ -104,7 +104,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 18 PIDGenW -> raise code=0x80000100 flags=0x1 nargs=2 module=pidgen.dll function=PIDGenW
+    // row 18 PIDGenW -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=pidgen.dll function=PIDGenW
     assert_eq!(
         pid_gen_w(),
         StubException {
@@ -116,7 +116,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 19 SetupPIDGenA -> raise code=0x80000100 flags=0x1 nargs=2 module=pidgen.dll function=SetupPIDGenA
+    // row 19 SetupPIDGenA -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=pidgen.dll function=SetupPIDGenA
     assert_eq!(
         setup_pid_gen_a(),
         StubException {
@@ -128,7 +128,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 20 SetupPIDGenW -> raise code=0x80000100 flags=0x1 nargs=2 module=pidgen.dll function=SetupPIDGenW
+    // row 20 SetupPIDGenW -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=pidgen.dll function=SetupPIDGenW
     assert_eq!(
         setup_pid_gen_w(),
         StubException {
@@ -140,7 +140,7 @@ fn oracle_stub_rows() {
         }
     );
 
-    // row 21 VerifyPIDSequenceW -> raise code=0x80000100 flags=0x1 nargs=2 module=pidgen.dll function=VerifyPIDSequenceW
+    // row 21 VerifyPIDSequenceW -> raise code=0x8000_0100u32 as i32 flags=0x1 nargs=2 module=pidgen.dll function=VerifyPIDSequenceW
     assert_eq!(
         verify_pid_sequence_w(),
         StubException {

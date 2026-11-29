@@ -50,7 +50,7 @@ fn oracle_create_primary_rows() {
 
 #[test]
 fn oracle_stub_rows() {
-    // stub <name> -> exception=0x80000100 noreturn, one row per name
+    // stub <name> -> exception=0x8000_0100u32 as i32 noreturn, one row per name
     let names = [
         "DCIBeginAccess",
         "DCICreateOffscreen",

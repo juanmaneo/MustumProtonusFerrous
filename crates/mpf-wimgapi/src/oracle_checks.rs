@@ -55,7 +55,7 @@ fn oracle_explicit_function_rows() {
     assert_eq!(w.last_error(), 120);
 }
 
-/// Rows 07 to 43: `code=0x80000100 flags=0x1 nparams=2` for every row, then the module and the
+/// Rows 07 to 43: `code=0x8000_0100u32 as i32 flags=0x1 nparams=2` for every row, then the module and the
 /// function. Each tuple is the row number, the module, the function, and the helper's result.
 #[test]
 fn oracle_stub_rows() {

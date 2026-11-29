@@ -479,7 +479,7 @@ fn oracle_request_success_rows() {
 
 #[test]
 fn oracle_stub_row() {
-    // Row 24: stub_dhcp_free_mem code=0x80000100 flags=1 nparams=2 module=dhcpcsvc.dll
+    // Row 24: stub_dhcp_free_mem code=0x8000_0100u32 as i32 flags=1 nparams=2 module=dhcpcsvc.dll
     //   function=DhcpFreeMem addr_is_stub=1 nested_null=1
     // The harness reads `ExceptionAddress` and `ExceptionRecord`, which the port does not model.
     assert_eq!(
