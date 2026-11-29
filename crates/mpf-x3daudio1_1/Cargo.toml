@@ -1,0 +1,8 @@
+[package]
+name = "mpf-x3daudio1_1"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Partial Rust port of Wine x3daudio1_1.dll"
+
+[dependencies]

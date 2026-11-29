@@ -1,0 +1,8 @@
+[package]
+name = "mpf-xactengine2_4"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "xactengine2_4 subset for MPF: spec exports, GUIDs, class factory, notification maps, and field selection"
+
+[dependencies]

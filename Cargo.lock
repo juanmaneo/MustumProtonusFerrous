@@ -2296,6 +2296,82 @@ name = "mpf-wuapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-x3daudio1_0"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_2"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_3"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_4"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_5"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_6"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-x3daudio1_7"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine2_0"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine2_4"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine2_7"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine2_9"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_0"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_2"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_3"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_4"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_5"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xactengine3_6"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-xactengine3_7"
 version = "0.1.0"
 
