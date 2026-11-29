@@ -328,6 +328,10 @@ name = "mpf-d3d8thk"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-d3dcompiler_33"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-d3dcompiler_34"
 version = "0.1.0"
 
@@ -345,6 +349,14 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-d3dcompiler_38"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-d3dcompiler_39"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-d3dcompiler_40"
 version = "0.1.0"
 
 [[package]]
@@ -497,6 +509,18 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-d3dx9_40"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-d3dx9_41"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-d3dx9_42"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-d3dx9_43"
 version = "0.1.0"
 
 [[package]]
@@ -2280,11 +2304,27 @@ name = "mpf-xaudio2_7"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-xinput1_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xinput1_2"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-xinput1_3"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-xinput1_4"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-xinput9_1_0"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xinputuap"
 version = "0.1.0"
 
 [[package]]

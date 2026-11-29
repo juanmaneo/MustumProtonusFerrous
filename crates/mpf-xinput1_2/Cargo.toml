@@ -1,0 +1,8 @@
+[package]
+name = "mpf-xinput1_2"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "xinput1_2 partial port for MPF: xinput1_2.spec export table and portable validation/masking logic inherited from xinput1_3"
+
+[dependencies]

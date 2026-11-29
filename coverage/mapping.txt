@@ -581,3 +581,13 @@ dlls/wined3d         mpf-wined3d     partial
 dlls/opengl32        mpf-opengl32    partial
 dlls/winsock.dll16   mpf-winsock_dll16 partial
 dlls/winevulkan      mpf-winevulkan  partial
+dlls/d3dx9_41        mpf-d3dx9_41    partial
+dlls/d3dx9_42        mpf-d3dx9_42    partial
+dlls/d3dx9_43        mpf-d3dx9_43    partial
+dlls/d3dcompiler_33  mpf-d3dcompiler_33 partial
+dlls/d3dcompiler_39  mpf-d3dcompiler_39 partial
+dlls/d3dcompiler_40  mpf-d3dcompiler_40 partial
+dlls/xinput1_1       mpf-xinput1_1   partial
+dlls/xinput1_2       mpf-xinput1_2   partial
+dlls/xinput1_4       mpf-xinput1_4   partial
+dlls/xinputuap       mpf-xinputuap   partial

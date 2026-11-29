@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 278] = [
+const NO_CODE_FILES: [&str; 288] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -51,11 +51,14 @@ const NO_CODE_FILES: [&str; 278] = [
     "crates/mpf-ctl3dv2_dll16/src/lib.rs",
     "crates/mpf-d3d12core/src/lib.rs",
     "crates/mpf-d3d8thk/src/lib.rs",
+    "crates/mpf-d3dcompiler_33/src/lib.rs",
     "crates/mpf-d3dcompiler_34/src/lib.rs",
     "crates/mpf-d3dcompiler_35/src/lib.rs",
     "crates/mpf-d3dcompiler_36/src/lib.rs",
     "crates/mpf-d3dcompiler_37/src/lib.rs",
     "crates/mpf-d3dcompiler_38/src/lib.rs",
+    "crates/mpf-d3dcompiler_39/src/lib.rs",
+    "crates/mpf-d3dcompiler_40/src/lib.rs",
     "crates/mpf-d3dcompiler_41/src/lib.rs",
     "crates/mpf-d3dcompiler_42/src/lib.rs",
     "crates/mpf-d3dcompiler_46/src/lib.rs",
@@ -80,6 +83,9 @@ const NO_CODE_FILES: [&str; 278] = [
     "crates/mpf-d3dx9_29/src/lib.rs",
     "crates/mpf-d3dx9_39/src/lib.rs",
     "crates/mpf-d3dx9_40/src/lib.rs",
+    "crates/mpf-d3dx9_41/src/lib.rs",
+    "crates/mpf-d3dx9_42/src/lib.rs",
+    "crates/mpf-d3dx9_43/src/lib.rs",
     "crates/mpf-dataexchange/src/lib.rs",
     "crates/mpf-dbgeng/src/lib.rs",
     "crates/mpf-dciman32/src/lib.rs",
@@ -297,7 +303,11 @@ const NO_CODE_FILES: [&str; 278] = [
     "crates/mpf-wpnapps/src/lib.rs",
     "crates/mpf-wsnmp32/src/lib.rs",
     "crates/mpf-xaudio2_7/src/lib.rs",
+    "crates/mpf-xinput1_1/src/lib.rs",
+    "crates/mpf-xinput1_2/src/lib.rs",
+    "crates/mpf-xinput1_4/src/lib.rs",
     "crates/mpf-xinput9_1_0/src/lib.rs",
+    "crates/mpf-xinputuap/src/lib.rs",
 ];
 
 /// Runs the workspace tests under coverage and prints the usual table.
