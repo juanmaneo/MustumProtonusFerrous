@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 
 pub mod path;
 pub mod schema;
+pub mod schema_parser;
 
 /// An HRESULT, as a `u32` throughout the crate.
 pub type HResult = u32;

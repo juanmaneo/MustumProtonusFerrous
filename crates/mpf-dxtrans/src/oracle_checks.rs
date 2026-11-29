@@ -53,13 +53,8 @@ fn oracle_dll_get_class_object_rows() {
 
 #[test]
 fn oracle_unimplemented_stub_rows() {
-    // row 09 stub_DllEnumClassObjects
-    assert_eq!(
-        unimplemented_stub("dxtrans.dll", "DllEnumClassObjects"),
-        stub_row("DllEnumClassObjects")
-    );
-    // rows 10-15 stub_?DX*
-    for (row, name) in STUB_EXPORTS.iter().enumerate().skip(1) {
+    // rows 09-27, one per `@ stub` export in dxtrans.spec order
+    for (row, name) in STUB_EXPORTS.iter().enumerate() {
         assert_eq!(
             unimplemented_stub("dxtrans.dll", name),
             stub_row(name),
@@ -67,4 +62,13 @@ fn oracle_unimplemented_stub_rows() {
             row + 9
         );
     }
+}
+
+#[test]
+fn oracle_winecrt0_default_rows() {
+    // Not oracle-derived: the winecrt0 defaults are constant returns; the
+    // values are pinned by the constants test in edge_checks.
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
 }

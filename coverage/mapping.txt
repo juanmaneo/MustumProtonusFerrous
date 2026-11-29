@@ -299,7 +299,7 @@ dlls/dmusic32           mpf-dmusic32        partial
 dlls/dpnhupnp           mpf-dpnhupnp        partial
 dlls/dsrole             mpf-dsrole          partial
 dlls/dx8vb              mpf-dx8vb           partial
-dlls/dxtrans            mpf-dxtrans         partial
+dlls/dxtrans            mpf-dxtrans         ported
 dlls/explorerframe      mpf-explorerframe   partial
 dlls/fltlib             mpf-fltlib          partial
 dlls/fltmgr.sys         mpf-fltmgr_sys      partial
@@ -316,7 +316,7 @@ dlls/cdosys             mpf-cdosys          partial
 dlls/chakra             mpf-chakra          partial
 dlls/cldapi             mpf-cldapi          partial
 dlls/clusapi            mpf-clusapi         partial
-dlls/connect            mpf-connect         partial
+dlls/connect            mpf-connect         ported
 dlls/capabilityaccessmanagerclient mpf-capabilityaccessmanagerclient partial
 dlls/bcryptprimitives mpf-bcryptprimitives ported
 dlls/cng.sys            mpf-cng_sys         partial
@@ -349,13 +349,13 @@ dlls/loadperf           mpf-loadperf         partial
 dlls/magnification      mpf-magnification    ported
 dlls/mfh264enc          mpf-mfh264enc        ported
 dlls/mfmediaengine      mpf-mfmediaengine    partial
-dlls/mgmtapi            mpf-mgmtapi          partial
+dlls/mgmtapi            mpf-mgmtapi          ported
 dlls/mmcndmgr           mpf-mmcndmgr         partial
 dlls/mprapi             mpf-mprapi           partial
 dlls/msauddecmft        mpf-msauddecmft      ported
-dlls/msctfmonitor       mpf-msctfmonitor     partial
+dlls/msctfmonitor       mpf-msctfmonitor     ported
 dlls/msdaps             mpf-msdaps           partial
-dlls/msdrm              mpf-msdrm            partial
+dlls/msdrm              mpf-msdrm            ported
 dlls/msftedit           mpf-msftedit         partial
 dlls/msident            mpf-msident          partial
 dlls/msimg32            mpf-msimg32          partial

@@ -10,8 +10,24 @@ use super::*;
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/winerror.h, include/winternl.h and include/winnt.h.
     assert_eq!(S_OK, 0);
+    assert_eq!(S_FALSE, 1);
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
+}
+
+#[test]
+fn winecrt0_defaults_match_their_bodies() {
+    // Not oracle-derived: DllCanUnloadNow (libs/winecrt0/dll_canunload.c)
+    // returns S_FALSE; DllRegisterServer and DllUnregisterServer
+    // (libs/winecrt0/dll_register.c) return the initial S_OK of
+    // __wine_register_resources, because msdrm has no WINE_REGISTRY
+    // resources (no RC_SRCS in its Makefile.in).
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
+    // Not oracle-derived: an HRESULT success has the severity bit clear.
+    assert_eq!((S_OK as u32) & 0x8000_0000, 0);
+    assert_eq!((S_FALSE as u32) & 0x8000_0000, 0);
 }
 
 #[test]

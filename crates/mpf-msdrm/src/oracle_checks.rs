@@ -191,3 +191,12 @@ fn oracle_stub_rows() {
         assert_eq!(export(), stub_row(function), "row {:02}", row + 6);
     }
 }
+
+#[test]
+fn oracle_winecrt0_default_rows() {
+    // Not oracle-derived: the winecrt0 defaults are constant returns; the
+    // values are pinned by the constants test in edge_checks.
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
+}
