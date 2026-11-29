@@ -1,0 +1,8 @@
+[package]
+name = "mpf-mfasfsrcsnk"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Wine mfasfsrcsnk.dll port (stub exports + winecrt0 defaults)"
+
+[dependencies]
