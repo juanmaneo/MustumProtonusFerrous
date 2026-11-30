@@ -19,6 +19,7 @@ pub const DSERR_OUTOFMEMORY: Hresult = E_OUTOFMEMORY;
 pub const DSERR_NOAGGREGATION: Hresult = CLASS_E_NOAGGREGATION;
 pub const DSERR_ALREADYINITIALIZED: Hresult = make_dshresult(130);
 pub const DSERR_UNINITIALIZED: Hresult = make_dshresult(170);
+pub const DSERR_PRIOLEVELNEEDED: Hresult = make_dshresult(70);
 
 /// _FACDS from the DirectSound private header.
 const FACILITY_DS: u32 = 0x878;

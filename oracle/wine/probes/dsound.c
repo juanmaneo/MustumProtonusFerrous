@@ -124,6 +124,8 @@ int main(void)
            (unsigned long)certification_status, certified == 0xdeadbeef);
     certification_status = IDirectSound8_VerifyCertification(sound8, NULL);
     printf("certification_null_uninitialized=0x%08lx\n", (unsigned long)certification_status);
+    hr = IDirectSound8_Compact(sound8);
+    printf("compact_uninitialized=0x%08lx\n", (unsigned long)hr);
 
     IDirectSound8_Release(sound8);
     IClassFactory_Release(factory8);

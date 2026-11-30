@@ -420,6 +420,14 @@ fn verify_certification_checks_initialization_and_capability_flag() {
 }
 
 #[test]
+fn compact_requires_initialization_and_priority_cooperative_level() {
+    assert_eq!(compact(None), DSERR_UNINITIALIZED);
+    assert_eq!(compact(Some(1)), DSERR_PRIOLEVELNEEDED);
+    assert_eq!(compact(Some(DSSCL_PRIORITY)), DS_OK);
+    assert_eq!(compact(Some(u32::MAX)), DS_OK);
+}
+
+#[test]
 fn export_table_lookups() {
     // Not oracle-derived: lookups by name and by ordinal over dsound.spec.
     let create8 = export("DirectSoundCreate8").unwrap();
