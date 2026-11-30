@@ -112,6 +112,18 @@ fn guid_helpers_build_the_base_layouts() {
     assert!(mf_guid(0x3231_564e) == MF_VIDEO_FORMAT_NV12);
     assert!(dmo_guid(22) == dmo_base);
     assert!(dmo_guid(0xe436_eb7e) == MEDIASUBTYPE_RGB32);
+
+    // Not oracle-derived: msvdsp.c defines MFVideoFormat_ABGR32 from D3DFMT_A8B8G8R8 (32).
+    assert!(MF_VIDEO_FORMAT_ABGR32 == mf_guid(32));
+}
+
+#[test]
+fn oracle_output_matches_the_ported_class_object_exports() {
+    // The output values are computed by the same Rust entry points used by the port.
+    assert_eq!(
+        oracle_expected_output(),
+        "class_object=0x80040111\ncan_unload=0x00000001"
+    );
 }
 
 #[test]

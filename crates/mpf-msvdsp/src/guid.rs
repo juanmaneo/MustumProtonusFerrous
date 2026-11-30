@@ -84,6 +84,10 @@ pub const MF_VIDEO_FORMAT_Y41T: Guid = mf_guid(u32::from_le_bytes(*b"Y41T"));
 pub const MF_VIDEO_FORMAT_Y42T: Guid = mf_guid(u32::from_le_bytes(*b"Y42T"));
 pub const MF_VIDEO_FORMAT_YVU9: Guid = mf_guid(u32::from_le_bytes(*b"YVU9"));
 
+/// `MFVideoFormat_ABGR32` defined by msvdsp.c for `DllRegisterServer`'s video format GUIDs.
+/// The C definition uses `D3DFMT_A8B8G8R8` (32) with the MF media-type GUID layout.
+pub const MF_VIDEO_FORMAT_ABGR32: Guid = mf_guid(32);
+
 /// `DMOVideoFormat_RGB*` used by the MFT tables. `data1` is the D3DFMT code (include/d3d9types.h).
 pub const DMO_VIDEO_FORMAT_RGB32: Guid = dmo_guid(22);
 pub const DMO_VIDEO_FORMAT_RGB565: Guid = dmo_guid(23);

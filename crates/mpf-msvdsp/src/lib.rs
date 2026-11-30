@@ -29,7 +29,7 @@ mod register;
 pub use class_object::{dll_can_unload_now, dll_get_class_object};
 pub use guid::{
     Guid, CLSID_C_COLOR_CONTROL_DMO, CLSID_C_FRAME_RATE_CONVERT_DMO, DMOCATEGORY_VIDEO_EFFECT,
-    MFT_CATEGORY_VIDEO_EFFECT,
+    MFT_CATEGORY_VIDEO_EFFECT, MF_VIDEO_FORMAT_ABGR32,
 };
 pub use hresult::{
     failed, HResult, CLASS_E_CLASSNOTAVAILABLE, E_ACCESSDENIED, E_FAIL, E_OUTOFMEMORY, S_FALSE,
@@ -38,6 +38,18 @@ pub use hresult::{
 pub use register::{
     dll_register_server, dll_unregister_server, DmoPartialMediaType, MftRegisterTypeInfo, Registrar,
 };
+
+/// Returns the deterministic observations printed by the msvdsp Wine probe.
+///
+/// Mirrors `DllGetClassObject` and `DllCanUnloadNow` in msvdsp.c and its spec export.
+pub fn oracle_expected_output() -> String {
+    let clsid = CLSID_C_FRAME_RATE_CONVERT_DMO;
+    let riid = CLSID_C_COLOR_CONTROL_DMO;
+    let mut out = Some(());
+    let class_object = dll_get_class_object(&clsid, &riid, &mut out);
+    let can_unload = dll_can_unload_now();
+    format!("class_object=0x{class_object:08x}\ncan_unload=0x{can_unload:08x}")
+}
 
 #[cfg(test)]
 mod oracle_checks;
