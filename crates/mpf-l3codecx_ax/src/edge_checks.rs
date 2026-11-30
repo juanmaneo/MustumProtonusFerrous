@@ -181,6 +181,29 @@ fn dll_get_class_object_refuses_other_classes() {
 }
 
 #[test]
+fn oracle_output_matches_the_headless_factory_surface() {
+    assert_eq!(
+        oracle_expected_output(),
+        concat!(
+            "get_factory_hr=00000000\n",
+            "factory_nonnull=1\n",
+            "query_iunknown_hr=00000000\n",
+            "query_iunknown_nonnull=1\n",
+            "query_unsupported_hr=80004002\n",
+            "query_unsupported_null=1\n",
+            "addref=2\n",
+            "release=1\n",
+            "lock_true_hr=00000000\n",
+            "lock_false_hr=00000000\n",
+            "unknown_clsid_hr=80040111\n",
+            "unknown_clsid_null=1\n",
+            "known_unsupported_iid_hr=80004002\n",
+            "known_unsupported_iid_null=1"
+        )
+    );
+}
+
+#[test]
 fn export_table_matches_the_spec_file() {
     // Not oracle-derived: lines 1 to 3 of dlls/l3codecx.ax/l3codecx.ax.spec.
     assert_eq!(EXPORTS.len(), 3);

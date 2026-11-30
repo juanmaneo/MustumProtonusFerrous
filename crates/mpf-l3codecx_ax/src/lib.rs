@@ -42,6 +42,56 @@ pub use registration::{
     REG_PINFLAG_B_OUTPUT,
 };
 
+/// Builds the deterministic output of the headless class-factory probe.
+///
+/// This mirrors `DllGetClassObject`, `class_factory_QueryInterface`, `class_factory_AddRef`,
+/// `class_factory_Release`, and `class_factory_LockServer` in `l3codecx.c`. It deliberately excludes
+/// `CreateInstance`, which delegates to COM activation, and registration, which depends on COM and
+/// registry/resource services.
+pub fn oracle_expected_output() -> String {
+    let (factory_hr, factory) =
+        dll_get_class_object(&CLSID_MPEG_LAYER3_DECODER, &IID_ICLASS_FACTORY);
+    let (unknown_iid_hr, unknown_iid) = factory
+        .expect("the known class and IClassFactory IID must be served")
+        .query_interface(&IID_IUNKNOWN);
+    let (unsupported_iid_hr, unsupported_iid) = factory
+        .expect("the known class and IClassFactory IID must be served")
+        .query_interface(&CLSID_WG_MP3_DECODER);
+    let (unknown_class_hr, unknown_class) =
+        dll_get_class_object(&CLSID_WG_MP3_DECODER, &IID_ICLASS_FACTORY);
+    let (known_class_unknown_iid_hr, known_class_unknown_iid) =
+        dll_get_class_object(&CLSID_MPEG_LAYER3_DECODER, &CLSID_WG_MP3_DECODER);
+    let factory_nonnull = factory.is_some();
+    let factory = factory.expect("the known class and IClassFactory IID must be served");
+
+    [
+        format!("get_factory_hr={:08x}", factory_hr as u32),
+        format!("factory_nonnull={}", u8::from(factory_nonnull)),
+        format!("query_iunknown_hr={:08x}", unknown_iid_hr as u32),
+        format!("query_iunknown_nonnull={}", u8::from(unknown_iid.is_some())),
+        format!("query_unsupported_hr={:08x}", unsupported_iid_hr as u32),
+        format!(
+            "query_unsupported_null={}",
+            u8::from(unsupported_iid.is_none())
+        ),
+        format!("addref={}", factory.add_ref()),
+        format!("release={}", factory.release()),
+        format!("lock_true_hr={:08x}", factory.lock_server(true) as u32),
+        format!("lock_false_hr={:08x}", factory.lock_server(false) as u32),
+        format!("unknown_clsid_hr={:08x}", unknown_class_hr as u32),
+        format!("unknown_clsid_null={}", u8::from(unknown_class.is_none())),
+        format!(
+            "known_unsupported_iid_hr={:08x}",
+            known_class_unknown_iid_hr as u32
+        ),
+        format!(
+            "known_unsupported_iid_null={}",
+            u8::from(known_class_unknown_iid.is_none())
+        ),
+    ]
+    .join("\n")
+}
+
 #[cfg(test)]
 mod oracle_checks;
 
