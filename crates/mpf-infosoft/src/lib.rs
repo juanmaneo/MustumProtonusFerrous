@@ -5,10 +5,10 @@
 //! - `call_sink`, which emits one word and advances the cursor (used by [`break_text`])
 //! - The separator test `!ch || iswpunct(ch) || iswspace(ch)` for the C locale:
 //!   [`is_c_locale_separator`]
+//! - `wb_Init`'s deterministic license result: [`init_requires_license`]
 //!
 //! Skipped:
 //! - COM plumbing: `wb_QueryInterface`, `wb_AddRef`, `wb_Release`, `wb_Constructor` and the vtable.
-//! - `wb_Init`, which only sets `*pfLicense = FALSE`.
 //! - `wb_ComposePhrase` and `wb_GetLicenseToUse`: `FIXME` stubs.
 //! - `IWordSink::PutWord` and `IPhraseSink`: the port passes words to a closure, and the COM
 //!   wrapper owns the sinks. `wb_BreakText` ignores the `PutWord` result, so the port has none.
@@ -80,6 +80,20 @@ pub fn is_c_locale_separator(ch: u16) -> bool {
         Ok(b) => b == 0 || b.is_ascii_punctuation() || matches!(b, 0x09..=0x0D | 0x20),
         Err(_) => false,
     }
+}
+
+/// Mirrors `wb_Init`: the word breaker never requires a license, regardless of query mode or
+/// maximum token size. Wine returns `S_OK`; this function returns the output license flag.
+pub fn init_requires_license(_query: bool, _max_token_size: u32) -> bool {
+    false
+}
+
+/// Returns the deterministic key/value output of the `infosoft` Wine probe.
+pub fn oracle_expected_output() -> String {
+    format!(
+        "license_required={}",
+        u8::from(init_requires_license(true, 16))
+    )
 }
 
 #[cfg(test)]

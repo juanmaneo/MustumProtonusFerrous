@@ -175,3 +175,17 @@ fn code_units_above_0x7f_are_not_separators() {
         assert!(!is_c_locale_separator(ch), "{ch:#x}");
     }
 }
+
+#[test]
+fn init_never_requires_a_license() {
+    for query in [false, true] {
+        for max_token_size in [0, 1, 16, u32::MAX] {
+            assert!(!init_requires_license(query, max_token_size));
+        }
+    }
+}
+
+#[test]
+fn oracle_output_reports_the_license_flag() {
+    assert_eq!(oracle_expected_output(), "license_required=0");
+}
