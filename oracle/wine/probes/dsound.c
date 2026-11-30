@@ -12,6 +12,9 @@ int main(void)
     static const CLSID clsid_directsound = {
         0x47d4d946, 0x62e8, 0x11cf, {0x93, 0xbc, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}
     };
+    static const CLSID clsid_directsound8 = {
+        0x3901cc3f, 0x84b5, 0x4fa4, {0xba, 0x35, 0xaa, 0x81, 0x72, 0xb8, 0xa0, 0x9b}
+    };
     static const IID iid_class_factory = {
         1, 0, 0, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
     };
@@ -21,18 +24,22 @@ int main(void)
     static const IID iid_directsound = {
         0x279afa83, 0x4981, 0x11ce, {0xa5, 0x21, 0x00, 0x20, 0xaf, 0x0b, 0xe5, 0x60}
     };
+    static const IID iid_directsound8 = {
+        0xc50a7e93, 0xf395, 0x4834, {0x9e, 0xf6, 0x7f, 0xa9, 0x9d, 0xe5, 0x09, 0x66}
+    };
     static const IID iid_unsupported = {0xdeadbeef, 0, 0, {0}};
     union {
         FARPROC proc;
         dll_get_class_object_fn fn;
     } entry;
     HMODULE dsound;
-    IClassFactory *factory;
+    IClassFactory *factory, *factory8;
     IUnknown *unknown;
     IDirectSound *sound;
+    IDirectSound8 *sound8;
     LPVOID ppv;
-    DWORD config;
-    HRESULT hr, get_status, null_status, set_status;
+    DWORD config, certified;
+    HRESULT hr, get_status, null_status, set_status, certification_status;
 
     hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 1;
@@ -88,6 +95,38 @@ int main(void)
     set_status = IDirectSound_SetSpeakerConfig(sound, DSSPEAKER_STEREO);
     printf("speaker_set_uninitialized=0x%08lx\n", (unsigned long)set_status);
 
+    factory8 = NULL;
+    hr = entry.fn(&clsid_directsound8, &iid_class_factory, (LPVOID *)&factory8);
+    if (FAILED(hr) || !factory8) {
+        IDirectSound_Release(sound);
+        if (unknown) IUnknown_Release(unknown);
+        IClassFactory_Release(factory);
+        FreeLibrary(dsound);
+        CoUninitialize();
+        return 1;
+    }
+
+    sound8 = NULL;
+    hr = IClassFactory_CreateInstance(factory8, NULL, &iid_directsound8, (LPVOID *)&sound8);
+    if (FAILED(hr) || !sound8) {
+        IClassFactory_Release(factory8);
+        IDirectSound_Release(sound);
+        if (unknown) IUnknown_Release(unknown);
+        IClassFactory_Release(factory);
+        FreeLibrary(dsound);
+        CoUninitialize();
+        return 1;
+    }
+
+    certified = 0xdeadbeef;
+    certification_status = IDirectSound8_VerifyCertification(sound8, &certified);
+    printf("certification_uninitialized=0x%08lx,unchanged=%d\n",
+           (unsigned long)certification_status, certified == 0xdeadbeef);
+    certification_status = IDirectSound8_VerifyCertification(sound8, NULL);
+    printf("certification_null_uninitialized=0x%08lx\n", (unsigned long)certification_status);
+
+    IDirectSound8_Release(sound8);
+    IClassFactory_Release(factory8);
     IDirectSound_Release(sound);
     if (unknown) IUnknown_Release(unknown);
     IClassFactory_Release(factory);

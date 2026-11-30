@@ -279,7 +279,7 @@ srclient	partial	srclient.spec export table and stub model (partial)
 srvcli	partial	export table, netapi32 forwards and @ stub records
 comctl32	partial	DPA/DSA pointer and item arrays, Str_GetPtr/SetPtr, export table, stubs
 winmm	partial	error text, callback/driver checks, timer table, fourcc, spec export table and stub record
-dsound	partial	export table, create paths, class object, volume/pan, sample readers, vector math, speaker mask
+dsound	partial	export table, create paths, class object, volume/pan, sample readers, vector math, speaker mask, Get/SetSpeakerConfig, VerifyCertification
 gdiplus	partial	GpMatrix affine functions, arc/spline/color helpers, 630-row export table
 setupapi	partial	INF parser, fixed returns, export table, stubs
 actxprxy	partial	IEnumShellItems/IEnumObjects Next out-parameters and DllCanUnloadNow gate

@@ -401,6 +401,25 @@ fn speaker_config_methods_match_initialization_and_pointer_order() {
 }
 
 #[test]
+fn verify_certification_checks_initialization_and_capability_flag() {
+    let mut certified = 0xdead_beef;
+    assert_eq!(
+        verify_certification(None, &mut certified),
+        DSERR_UNINITIALIZED
+    );
+    assert_eq!(certified, 0xdead_beef);
+
+    assert_eq!(
+        verify_certification(Some(DSCAPS_CERTIFIED), &mut certified),
+        DS_OK
+    );
+    assert_eq!(certified, DS_CERTIFIED);
+
+    assert_eq!(verify_certification(Some(0), &mut certified), DS_OK);
+    assert_eq!(certified, DS_UNCERTIFIED);
+}
+
+#[test]
 fn export_table_lookups() {
     // Not oracle-derived: lookups by name and by ordinal over dsound.spec.
     let create8 = export("DirectSoundCreate8").unwrap();
