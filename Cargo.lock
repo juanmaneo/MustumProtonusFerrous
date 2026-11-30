@@ -2305,7 +2305,19 @@ name = "mpf-vcomp140"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-vcomp90"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-vcruntime140"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vcruntime140_1"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vdhcp_vxd"
 version = "0.1.0"
 
 [[package]]
@@ -2313,7 +2325,19 @@ name = "mpf-vdmdbg"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-ver_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-version"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vga"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vidreszr"
 version = "0.1.0"
 
 [[package]]
@@ -2321,7 +2345,23 @@ name = "mpf-virtdisk"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-vmm_vxd"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vnbt_vxd"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vnetbios_vxd"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-vssapi"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vtdapi_vxd"
 version = "0.1.0"
 
 [[package]]
@@ -2329,7 +2369,15 @@ name = "mpf-vulkan_1"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-vwin32_vxd"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-w32skrnl"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-w32sys_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -2338,6 +2386,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-wbemprox"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wdscore"
 version = "0.1.0"
 
 [[package]]
@@ -2369,11 +2421,39 @@ name = "mpf-wimgapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-win32s16_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-win32u"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-win87em_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winaspi_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winbio"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winbrand"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windebug_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_applicationmodel"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_devices_bluetooth"
 version = "0.1.0"
 
 [[package]]

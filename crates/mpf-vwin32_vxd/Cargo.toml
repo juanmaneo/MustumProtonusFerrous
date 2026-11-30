@@ -1,0 +1,8 @@
+[package]
+name = "mpf-vwin32_vxd"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "vwin32.vxd build contract"
+
+[dependencies]
