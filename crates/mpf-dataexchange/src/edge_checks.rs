@@ -12,6 +12,11 @@ fn manager() -> CoreDragDropManager {
 }
 
 #[test]
+fn oracle_expected_output_matches_class_object_result() {
+    assert_eq!(oracle_expected_output(), "class_object=0x80040111");
+}
+
+#[test]
 fn hresult_from_win32_passes_zero_and_negative_through() {
     // Not oracle-derived: HRESULT_FROM_WIN32 passes values <= 0 through unchanged.
     assert_eq!(hresult_from_win32(0), 0);

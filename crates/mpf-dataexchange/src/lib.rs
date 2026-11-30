@@ -43,6 +43,11 @@ pub use hresult::{
 pub use iid::{factory_interface, FactoryInterface, Iid};
 pub use manager::{create_core_dragdrop_manager, CoreDragDropManager, Window};
 
+/// Builds the expected output for the headless probe of Wine's `DllGetClassObject`.
+pub fn oracle_expected_output() -> String {
+    format!("class_object=0x{:08x}", dll_get_class_object() as u32)
+}
+
 #[cfg(test)]
 mod oracle_checks;
 
