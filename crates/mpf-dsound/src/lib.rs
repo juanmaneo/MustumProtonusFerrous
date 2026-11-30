@@ -13,7 +13,8 @@
 //!   [`amp_factor_to_vol_pan`], [`buf_ptr_diff`], [`VolumePan`]
 //! - The sample readers get8, get16, get24, get32 and getieee32 from mixer.c
 //! - The 3D vector helpers from sound3d.c: [`Vector`] and the functions beside it
-//! - speaker_config_to_channel_mask from primary.c: [`speaker_config_to_channel_mask`]
+//! - speaker_config_to_channel_mask and DSOUND_ParseSpeakerConfig from primary.c/dsound.c:
+//!   [`speaker_config_to_channel_mask`], [`parse_speaker_config`], [`SpeakerLayout`]
 //! - The initialization and output behavior of IDirectSound::GetCaps,
 //!   IDirectSound::SetCooperativeLevel, IDirectSound::GetSpeakerConfig,
 //!   IDirectSound::SetSpeakerConfig, IDirectSound8::VerifyCertification and
@@ -72,9 +73,10 @@ pub use mixer::{
     VolumePan, DSBVOLUME_MIN, DS_MAX_CHANNELS,
 };
 pub use speaker::{
-    speaker_config_to_channel_mask, DSSPEAKER_5POINT1_BACK, DSSPEAKER_7POINT1_SURROUND,
-    DSSPEAKER_7POINT1_WIDE, DSSPEAKER_HEADPHONE, DSSPEAKER_MONO, DSSPEAKER_QUAD, DSSPEAKER_STEREO,
-    DSSPEAKER_SURROUND, KSAUDIO_SPEAKER_5POINT1,
+    parse_speaker_config, speaker_config_to_channel_mask, SpeakerLayout, DSSPEAKER_5POINT1_BACK,
+    DSSPEAKER_5POINT1_SURROUND, DSSPEAKER_7POINT1_SURROUND, DSSPEAKER_7POINT1_WIDE,
+    DSSPEAKER_HEADPHONE, DSSPEAKER_MONO, DSSPEAKER_QUAD, DSSPEAKER_STEREO, DSSPEAKER_SURROUND,
+    KSAUDIO_SPEAKER_5POINT1,
 };
 pub use vector::{
     angle_between_vectors_deg, angle_between_vectors_rad, project_vector, rad_to_deg,

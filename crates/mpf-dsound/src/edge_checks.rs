@@ -374,6 +374,80 @@ fn speaker_mask_uses_low_byte_only() {
 }
 
 #[test]
+fn parse_speaker_config_matches_wine_layouts() {
+    // Source-derived from DSOUND_ParseSpeakerConfig in target/wine/dlls/dsound/dsound.c.
+    let cases = [
+        (DSSPEAKER_MONO, &[0.0][..], &[0][..], 1, -1),
+        (DSSPEAKER_STEREO, &[-90.0, 90.0][..], &[0, 1][..], 2, -1),
+        (DSSPEAKER_HEADPHONE, &[-90.0, 90.0][..], &[0, 1][..], 2, -1),
+        (
+            DSSPEAKER_QUAD,
+            &[-135.0, -45.0, 45.0, 135.0][..],
+            &[2, 0, 1, 3][..],
+            4,
+            -1,
+        ),
+        (
+            DSSPEAKER_5POINT1_BACK,
+            &[-135.0, -45.0, 0.0, 45.0, 135.0, 9999.0][..],
+            &[4, 0, 2, 1, 5, 3][..],
+            6,
+            3,
+        ),
+        (
+            DSSPEAKER_5POINT1_SURROUND,
+            &[-90.0, -30.0, 0.0, 30.0, 90.0, 9999.0][..],
+            &[4, 0, 2, 1, 5, 3][..],
+            6,
+            3,
+        ),
+        (
+            DSSPEAKER_7POINT1_WIDE,
+            &[-135.0, -45.0, 0.0, 45.0, 135.0, -10.0, 10.0, 9999.0][..],
+            &[4, 0, 2, 1, 5, 6, 7, 3][..],
+            8,
+            3,
+        ),
+        (
+            DSSPEAKER_7POINT1_SURROUND,
+            &[-135.0, -45.0, 0.0, 45.0, 135.0, -90.0, 90.0, 9999.0][..],
+            &[4, 0, 2, 1, 5, 6, 7, 3][..],
+            8,
+            3,
+        ),
+    ];
+
+    for (config, degrees, channels, num_speakers, lfe_channel) in cases {
+        let layout = parse_speaker_config(config | 0xabcd_0000).unwrap();
+        assert_eq!(layout.num_speakers, num_speakers, "config {config}");
+        assert_eq!(layout.lfe_channel, lfe_channel, "config {config}");
+        assert_eq!(
+            &layout.channels[..channels.len()],
+            channels,
+            "config {config}"
+        );
+        for (actual, degrees) in layout.angles.iter().zip(degrees) {
+            let expected = if *degrees == 9999.0 {
+                9999.0
+            } else {
+                (std::f64::consts::PI / 180.0 * degrees) as f32
+            };
+            assert_eq!(actual.to_bits(), expected.to_bits(), "config {config}");
+        }
+        assert!(layout.channels[channels.len()..]
+            .iter()
+            .all(|channel| *channel == 0));
+    }
+}
+
+#[test]
+fn parse_speaker_config_leaves_unknown_layout_unmodeled() {
+    // Wine's switch default only warns and does not mutate any device layout fields.
+    assert_eq!(parse_speaker_config(DSSPEAKER_SURROUND), None);
+    assert_eq!(parse_speaker_config(0), None);
+}
+
+#[test]
 fn get_caps_checks_initialization_pointer_and_size_before_copying() {
     let device_caps = DirectSoundCaps {
         flags: 1,
