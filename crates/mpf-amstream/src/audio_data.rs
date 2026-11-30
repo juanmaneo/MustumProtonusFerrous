@@ -78,7 +78,7 @@ impl<'a> AudioData<'a> {
         &mut self,
         size: u32,
         data: Option<&'a mut [u8]>,
-        allocate: impl FnOnce(usize) -> Result<Vec<u8>, Hresult>,
+        allocate: fn(usize) -> Result<Vec<u8>, Hresult>,
     ) -> Hresult {
         if size == 0 {
             return E_INVALIDARG;

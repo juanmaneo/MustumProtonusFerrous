@@ -248,6 +248,7 @@ fn derived_impls_are_exercised() {
         Status::Success,
         Status::NotImplemented,
         Status::InvalidParameter,
+        Status::InvalidHandle,
         Status::BufferTooSmall,
         Status::NotSupported,
     ] {

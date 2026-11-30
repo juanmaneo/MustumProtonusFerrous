@@ -9,11 +9,13 @@
 //!   algorithms (`get_alg_property`, `set_alg_property`).
 //! - [`key`]: the AES key length check and the derived key copy
 //!   (`validate_len_aes`, `derive_key_raw`).
+//! - [`rng`]: the handle, buffer, and zero-length checks of `BCryptGenRandom`;
+//!   the platform random source is supplied by the caller.
 //! - [`blob`]: the ECC magic numbers, the curve mapping of an ECC key blob and
 //!   the blob type resolution (`ecc_magic`, `ecc_blob_curve`,
 //!   `resolve_blob_type`).
 //!
-//! Skipped: hashing, cipher and RNG operations; RSA, DSA, DH and ECC key
+//! Skipped: random-byte generation, hashing and cipher operations; RSA, DSA, DH and ECC key
 //! generation, import and export; signing and verification; the SymCrypt-backed
 //! key derivation; pseudo-handles and the secret object; RSA header parsing;
 //! and the handle out-parameter of the open call, which here returns an
@@ -42,6 +44,7 @@ pub mod algorithm;
 pub mod blob;
 pub mod key;
 pub mod property;
+pub mod rng;
 mod wide;
 
 #[cfg(test)]
@@ -58,6 +61,8 @@ pub enum Status {
     NotImplemented,
     /// `STATUS_INVALID_PARAMETER`.
     InvalidParameter,
+    /// `STATUS_INVALID_HANDLE`.
+    InvalidHandle,
     /// `STATUS_BUFFER_TOO_SMALL`.
     BufferTooSmall,
     /// `STATUS_NOT_SUPPORTED`.
@@ -71,6 +76,7 @@ impl Status {
             Status::Success => 0x0000_0000,
             Status::NotImplemented => 0xC000_0002,
             Status::InvalidParameter => 0xC000_000D,
+            Status::InvalidHandle => 0xC000_0008,
             Status::BufferTooSmall => 0xC000_0023,
             Status::NotSupported => 0xC000_00BB,
         }
