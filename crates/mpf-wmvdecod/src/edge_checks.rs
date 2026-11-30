@@ -8,6 +8,14 @@ use super::*;
 use crate::oracle_checks::{full_register_calls, full_unregister_calls, mft_call, Call, Recorder};
 
 #[test]
+fn oracle_output_matches_factory_and_unload_results() {
+    assert_eq!(
+        oracle_expected_output(),
+        "wmv_classfactory=0x00000000\nwmv_iunknown=0x00000000\nwmv_idispatch=0x80004002\nunknown_clsid=0x80040111\ncan_unload_now=0x00000001"
+    );
+}
+
+#[test]
 fn failed_boundaries() {
     // Not oracle-derived: `FAILED` is a sign test, so only the sign bit decides.
     assert!(!failed(i32::MAX));

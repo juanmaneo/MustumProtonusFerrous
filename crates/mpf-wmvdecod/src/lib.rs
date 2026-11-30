@@ -27,6 +27,7 @@
 mod class_object;
 mod guid;
 mod hresult;
+mod oracle_output;
 mod register;
 
 pub use class_object::{
@@ -48,6 +49,7 @@ pub use hresult::{
     failed, Hresult, CLASS_E_CLASSNOTAVAILABLE, E_FAIL, E_NOINTERFACE, E_OUTOFMEMORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+pub use oracle_output::oracle_expected_output;
 pub use register::{
     dll_register_server, dll_unregister_server, DmoMediaType, MediaType, Registrar,
     DMO_INPUT_TYPES, DMO_NAME, DMO_OUTPUT_TYPES, MFT_ENUM_FLAG_SYNCMFT, MFT_INPUT_TYPES, MFT_NAME,
