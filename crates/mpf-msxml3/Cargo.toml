@@ -1,0 +1,8 @@
+[package]
+name = "mpf-msxml3"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "MSXML3 build contract"
+
+[dependencies]

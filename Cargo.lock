@@ -1515,6 +1515,22 @@ name = "mpf-msvcr120_app"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msvcr70"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr71"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr80"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr90"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msvcrt"
 version = "0.1.0"
 
@@ -1527,6 +1543,10 @@ name = "mpf-msvcrt40"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msvcrtd"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msvdsp"
 version = "0.1.0"
 
@@ -1536,6 +1556,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-msvidc32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvideo_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -1552,6 +1576,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-msxml2"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msxml3"
 version = "0.1.0"
 
 [[package]]
@@ -1576,6 +1604,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-ndfapi"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ndis_sys"
 version = "0.1.0"
 
 [[package]]
@@ -1663,6 +1695,30 @@ name = "mpf-odbccu32"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-ole2_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ole2conv_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ole2disp_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ole2nls_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ole2prox_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-ole2thk_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-ole32"
 version = "0.1.0"
 dependencies = [
@@ -1682,6 +1738,10 @@ name = "mpf-olecli32"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-olecli_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-oledb32"
 version = "0.1.0"
 
@@ -1695,6 +1755,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-olesvr32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-olesvr_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -1815,6 +1879,10 @@ name = "mpf-qwave"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-rasapi16_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-rasapi32"
 version = "0.1.0"
 
@@ -1876,6 +1944,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-samlib"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-sane_ds"
 version = "0.1.0"
 
 [[package]]
@@ -1943,6 +2015,10 @@ name = "mpf-setupapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-setupx_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-sfc"
 version = "0.1.0"
 
@@ -1964,6 +2040,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-shell32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-shell_dll16"
 version = "0.1.0"
 
 [[package]]
