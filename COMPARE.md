@@ -35,6 +35,26 @@ raw diffs, and ends with totals. Rows whose reference dir or port crate is
 missing are listed as skipped; a `diff` that itself fails (exit above 1)
 makes the command exit 1 after writing the report.
 
+## Behavioral oracle
+
+The opt-in oracle runs a real Wine executable inside Docker or Podman; it does
+not use source diffs as behavioral evidence. Build the isolated image (the build
+context is only `oracle/wine`, so `target/wine` is neither copied nor modified):
+
+```sh
+docker build -t mpf-wine-oracle:bookworm oracle/wine
+# or: podman build -t mpf-wine-oracle:bookworm oracle/wine
+cargo run -p mpf-conformance -- --oracle shlwapi
+# choose Podman with: MPF_CONTAINER_RUNTIME=podman cargo run -p mpf-conformance -- --oracle shlwapi
+```
+
+The probe prints the Wine version from the image and compares deterministic API observations for
+`shlwapi`, `shell32`, `dsound`, `winhttp`, `wininet`, `bcrypt`, `version`, and `advapi32` against their Rust ports. Debian Bookworm currently
+provides Wine 8.0; this is a real Wine runtime, but it is not the pinned Wine
+11.22 source in `target/wine`, so version-sensitive results must be checked
+against the pinned source before being treated as final. The default seeded
+conformance suite remains container-independent.
+
 ## The dlls inventory
 
 ```sh

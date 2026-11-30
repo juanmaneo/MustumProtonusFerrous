@@ -247,6 +247,8 @@ name = "mpf-conformance"
 version = "0.1.0"
 dependencies = [
  "mpf-advapi32",
+ "mpf-bcrypt",
+ "mpf-dsound",
  "mpf-kernel32",
  "mpf-kernelbase",
  "mpf-loader",
@@ -259,7 +261,10 @@ dependencies = [
  "mpf-shell32",
  "mpf-shlwapi",
  "mpf-ucrtbase",
+ "mpf-version",
  "mpf-wineboot",
+ "mpf-winhttp",
+ "mpf-wininet",
  "mpf-winnt",
 ]
 

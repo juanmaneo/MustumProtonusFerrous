@@ -4,6 +4,7 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let (_passed, failed) = mpf_conformance::run(&mpf_conformance::cases::all());
-    mpf_conformance::exit_code(failed)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let runtime = mpf_conformance::oracle::Runtime::from_env();
+    ExitCode::from(mpf_conformance::cli(&args, &runtime))
 }

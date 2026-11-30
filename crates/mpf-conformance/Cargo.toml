@@ -6,8 +6,10 @@ license.workspace = true
 description = "Conformance harness: runs MPF API cases derived from wine's dlls/*/tests expectations"
 
 [dependencies]
+mpf-bcrypt = { path = "../mpf-bcrypt" }
 mpf-advapi32 = { path = "../mpf-advapi32" }
 mpf-kernel32 = { path = "../mpf-kernel32" }
+mpf-dsound = { path = "../mpf-dsound" }
 mpf-kernelbase = { path = "../mpf-kernelbase" }
 mpf-loader = { path = "../mpf-loader" }
 mpf-msvcrt = { path = "../mpf-msvcrt" }
@@ -21,3 +23,6 @@ mpf-shell32 = { path = "../mpf-shell32" }
 mpf-ucrtbase = { path = "../mpf-ucrtbase" }
 mpf-wineboot = { path = "../mpf-wineboot" }
 mpf-winnt = { path = "../mpf-winnt" }
+mpf-winhttp = { path = "../mpf-winhttp" }
+mpf-wininet = { path = "../mpf-wininet" }
+mpf-version = { path = "../mpf-version" }

@@ -14,6 +14,7 @@ pub struct Case {
 }
 
 pub mod cases;
+pub mod oracle;
 
 /// Runs all cases, printing `ok`/`not ok` TAP lines. A case that panics
 /// fails with the panic message. Returns (passed, failed).
@@ -50,6 +51,22 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
 /// The process exit code for a run: 0 when nothing failed, 1 otherwise.
 pub fn exit_code(failed: usize) -> ExitCode {
     ExitCode::from(u8::from(failed > 0))
+}
+
+/// Runs the binary's command line and returns its exit code: no arguments runs every
+/// case, `--oracle <dll>` compares one probe against Wine in a container.
+pub fn cli(args: &[String], runtime: &oracle::Runtime) -> u8 {
+    match args {
+        [] => {
+            let (_passed, failed) = run(&cases::all());
+            u8::from(failed > 0)
+        }
+        [flag, dll] if flag == "--oracle" => oracle::run_named(dll, runtime),
+        _ => {
+            eprintln!("usage: mpf-conformance [--oracle shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32]");
+            2
+        }
+    }
 }
 
 #[cfg(test)]
@@ -100,5 +117,36 @@ mod tests {
         assert_eq!(exit_code(0), ExitCode::SUCCESS);
         assert_eq!(exit_code(1), ExitCode::FAILURE);
         assert_eq!(exit_code(42), ExitCode::FAILURE);
+    }
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    fn missing_runtime() -> oracle::Runtime {
+        oracle::Runtime::new(
+            "/nonexistent/mpf-oracle-runtime",
+            "mpf-wine-oracle:bookworm",
+        )
+    }
+
+    #[test]
+    fn cli_without_arguments_runs_every_case() {
+        assert_eq!(cli(&[], &missing_runtime()), 0);
+    }
+
+    #[test]
+    fn cli_rejects_unknown_arguments() {
+        assert_eq!(cli(&args(&["bogus"]), &missing_runtime()), 2);
+        assert_eq!(cli(&args(&["--oracle"]), &missing_runtime()), 2);
+    }
+
+    #[test]
+    fn cli_oracle_flag_dispatches_to_the_named_probe() {
+        assert_eq!(
+            cli(&args(&["--oracle", "no-such-probe"]), &missing_runtime()),
+            2
+        );
+        assert_eq!(cli(&args(&["--oracle", "shlwapi"]), &missing_runtime()), 1);
     }
 }
