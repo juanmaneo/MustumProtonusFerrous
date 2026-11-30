@@ -42,10 +42,10 @@ impl From<Rect16> for Rect32 {
 impl From<Rect32> for Rect16 {
     fn from(value: Rect32) -> Self {
         Self {
-            left: value.left as i16,
-            top: value.top as i16,
-            right: value.right as i16,
-            bottom: value.bottom as i16,
+            left: low_word_as_i16(value.left),
+            top: low_word_as_i16(value.top),
+            right: low_word_as_i16(value.right),
+            bottom: low_word_as_i16(value.bottom),
         }
     }
 }
@@ -102,9 +102,15 @@ fn point16_to_32(value: Point16) -> Point32 {
 
 fn point32_to_16(value: Point32) -> Point16 {
     Point16 {
-        x: value.x as i16,
-        y: value.y as i16,
+        x: low_word_as_i16(value.x),
+        y: low_word_as_i16(value.y),
     }
+}
+
+fn low_word_as_i16(value: i32) -> i16 {
+    let bytes = value.to_ne_bytes();
+    let low_word = u16::from_ne_bytes([bytes[0], bytes[1]]);
+    i16::from_ne_bytes(low_word.to_ne_bytes())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -16,9 +16,11 @@
 //! - `__wine_spec_unimplemented_stub`: `cdosys.spec` has no `stub` entries.
 
 mod class_object;
+mod exports;
 mod registration;
 
 pub use class_object::{dll_get_class_object, Hresult, CLASS_E_CLASSNOTAVAILABLE};
+pub use exports::{CallingConvention, DllExport, CDOSYS_EXPORTS};
 pub use registration::{
     dll_can_unload_now, dll_register_server, dll_unregister_server, S_FALSE, S_OK,
 };

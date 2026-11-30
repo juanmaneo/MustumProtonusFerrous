@@ -5,6 +5,7 @@
 //! - `button_centers_text`: [`button_centers_text`].
 //! - `BUTTON_BStoDT`: [`bs_to_dt`]. It maps button styles to DrawText flags.
 //! - `BUTTON_ILStoBS`: [`il_align_to_bs`]. It maps an image list alignment to button alignment.
+//! - `WM_GETDLGCODE`: [`button_dialog_code`]. It maps button types to dialog navigation flags.
 //!
 //! Skipped: the window procedures, painting, sizing and ideal-size code, the themed paths, and
 //! the custom draw and notification code. They need window state, device contexts, theme handles
@@ -46,6 +47,33 @@ const BUTTON_IMAGELIST_ALIGN_TOP: u32 = 2;
 const BUTTON_IMAGELIST_ALIGN_BOTTOM: u32 = 3;
 const BUTTON_IMAGELIST_ALIGN_CENTER: u32 = 4;
 
+/// Dialog navigation code flags returned for a button type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialogCode(u32);
+
+impl DialogCode {
+    /// The control is a button.
+    pub const BUTTON: Self = Self(0x2000);
+    /// The control is a static control rather than an interactive button.
+    pub const STATIC: Self = Self(0x0100);
+    /// The button is not the dialog's default push button.
+    pub const UNDEF_PUSH_BUTTON: Self = Self(0x0020);
+    /// The button is the dialog's default push button.
+    pub const DEF_PUSH_BUTTON: Self = Self(0x0010);
+    /// The button is a radio button.
+    pub const RADIO_BUTTON: Self = Self(0x0040);
+    /// The control wants arrow-key input.
+    pub const WANT_ARROWS: Self = Self(0x0001);
+}
+
+impl std::ops::BitOr for DialogCode {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
 /// The button type, which is the low four bits of the window style.
 pub fn button_type(window_style: i32) -> u32 {
     (window_style as u32) & BS_TYPEMASK
@@ -55,6 +83,28 @@ pub fn button_type(window_style: i32) -> u32 {
 pub fn button_centers_text(window_style: i32) -> bool {
     let kind = button_type(window_style);
     kind <= BS_DEFPUSHBUTTON || kind == BS_SPLITBUTTON || kind == BS_DEFSPLITBUTTON
+}
+
+/// Maps a button type to the dialog-code flags Wine returns for `WM_GETDLGCODE`.
+///
+/// `button_type` must be the low four-bit button type, not a complete window style.
+#[must_use]
+pub fn button_dialog_code(button_type: u32) -> DialogCode {
+    match button_type & BS_TYPEMASK {
+        // BS_PUSHBUTTON (0), BS_USERBUTTON (8), BS_COMMANDLINK (14)
+        0 | 8 | 14 => DialogCode::BUTTON | DialogCode::UNDEF_PUSH_BUTTON,
+        // BS_DEFPUSHBUTTON (1), BS_DEFCOMMANDLINK (15)
+        1 | 15 => DialogCode::BUTTON | DialogCode::DEF_PUSH_BUTTON,
+        // BS_RADIOBUTTON (4), BS_AUTORADIOBUTTON (9)
+        4 | 9 => DialogCode::BUTTON | DialogCode::RADIO_BUTTON,
+        // BS_GROUPBOX (7)
+        7 => DialogCode::STATIC,
+        // BS_SPLITBUTTON (12)
+        12 => DialogCode::BUTTON | DialogCode::UNDEF_PUSH_BUTTON | DialogCode::WANT_ARROWS,
+        // BS_DEFSPLITBUTTON (13)
+        13 => DialogCode::BUTTON | DialogCode::DEF_PUSH_BUTTON | DialogCode::WANT_ARROWS,
+        _ => DialogCode::BUTTON,
+    }
 }
 
 /// Converts button styles to DrawText flags.
@@ -111,6 +161,8 @@ pub fn il_align_to_bs(align: u32) -> u32 {
     }
 }
 
+#[cfg(test)]
+mod dlgcode_checks;
 #[cfg(test)]
 mod edge_checks;
 #[cfg(test)]

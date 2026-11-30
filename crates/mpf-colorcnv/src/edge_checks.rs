@@ -25,6 +25,39 @@ fn check_format(format_type: Guid, bytes: &[u8]) -> Result<u32, HResult> {
 }
 
 #[test]
+fn alignment_check_tests_unused_stride_slots_like_wine() {
+    let planes = [Some(0), None, None, None];
+    assert!(check_arrays_alignment(&planes, &[8, 0, 0, 0], 16, 4));
+    assert!(
+        !check_arrays_alignment(&planes, &[8, 0, 0, 2], 16, 4),
+        "all four strides must satisfy alignment even when plane four is unused"
+    );
+}
+
+#[test]
+fn alignment_check_matches_signed_negative_stride_modulo() {
+    let planes = [Some(0), None, None, None];
+    assert!(check_arrays_alignment(&planes, &[-6, 0, 0, 0], 12, 3));
+    assert!(
+        !check_arrays_alignment(&planes, &[-6, 0, 0, 0], 12, 4),
+        "a negative stride must match Wine's signed modulo alignment check"
+    );
+}
+
+#[test]
+fn alignment_check_rejects_zero_alignment_like_wine() {
+    let planes = [Some(0), None, None, None];
+    assert!(
+        !check_arrays_alignment(&planes, &[8, 0, 0, 0], 16, 0),
+        "zero alignment must be rejected rather than treated as an alignment"
+    );
+    assert!(
+        !check_arrays_alignment(&planes, &[8, 0, 0, 0], 16, 2_147_483_648),
+        "alignment outside the signed stride range must be rejected"
+    );
+}
+
+#[test]
 fn fill_rejects_layouts_it_cannot_wrap() {
     assert!(fill(&frame(MEDIASUBTYPE_V216, 3, 2, 0), 0, 4096).is_none());
     assert!(fill(&frame(MEDIASUBTYPE_Y41P, 3, 2, 0), 0, 4096).is_none());

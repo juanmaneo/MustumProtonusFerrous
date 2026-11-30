@@ -3,7 +3,7 @@
 //! Ported:
 //! - `DriverEntry` (`main.c`): always `STATUS_SUCCESS`: [`driver_entry`], [`STATUS_SUCCESS`]
 //! - The 63 entries of `cng.sys.spec`, the 35 `@ stdcall` forwards to `bcrypt.<name>` and the
-//!   28 `@ stub` exports: [`EXPORTS`], [`Export`], [`ExportKind`], [`find_export`]
+//!   28 `@ stub` exports: [`EXPORTS`], [`Export`], [`ExportKind`], [`find_export`], [`find_forward`]
 //! - `__wine_spec_unimplemented_stub` (`dlls/ntdll/exception.c`), the exception each stub raises:
 //!   [`unimplemented_stub`], [`StubException`], [`EXCEPTION_WINE_STUB`],
 //!   [`EXCEPTION_NONCONTINUABLE`], [`WINE_SPEC_FILE_NAME`]
@@ -19,7 +19,7 @@ mod exports;
 mod stubs;
 
 pub use driver::{driver_entry, NtStatus, STATUS_SUCCESS};
-pub use exports::{find_export, Export, ExportKind, EXPORTS};
+pub use exports::{find_export, find_forward, Export, ExportKind, EXPORTS};
 pub use stubs::{
     unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
     WINE_SPEC_FILE_NAME,

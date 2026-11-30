@@ -4,6 +4,7 @@
 //! formatting and clone impls. The one case Wine's C cannot run, a cabinet size
 //! with the high bit set, is checked here only.
 
+use crate::checksum::{checksum, verify_cfdata_checksum};
 use crate::header::{is_cabinet, read_header, Link, Reserve};
 use crate::huffman::{make_decode_table, TableError};
 use crate::quantum::{Model, QtmState, Sym};
@@ -23,6 +24,28 @@ fn cfheader(major: u8, minor: u8, flags: u16, cab_size: u32, tail: &[u8]) -> Vec
 
 fn cumfreqs(model: &Model) -> Vec<u16> {
     model.syms.iter().map(|s| s.cumfreq).collect()
+}
+
+#[test]
+fn cfdata_checksum_verification_includes_sizes_and_skips_zero_checksums() {
+    let payload = b"data";
+    let sizes = [4, 0, 12, 0];
+    let expected = checksum(&sizes, checksum(payload, 0));
+
+    assert!(verify_cfdata_checksum(expected, payload, sizes));
+    assert!(!verify_cfdata_checksum(expected ^ 1, payload, sizes));
+    assert!(verify_cfdata_checksum(0, payload, sizes));
+}
+
+#[test]
+fn cfdata_checksum_uses_only_the_16_bit_payload_length() {
+    let payload = vec![0x5Au8; usize::from(u16::MAX) + 1];
+    let sizes = [0, 0, 1, 0];
+    let expected = checksum(&sizes, checksum(&payload[..usize::from(u16::MAX)], 0));
+    let includes_extra_byte = checksum(&sizes, checksum(&payload, 0));
+
+    assert_ne!(expected, includes_extra_byte);
+    assert!(verify_cfdata_checksum(expected, &payload, sizes));
 }
 
 #[test]

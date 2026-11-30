@@ -47,7 +47,11 @@ fn oracle_cf_get_placeholder_info_rows() {
         let mut buf = fill.map(|byte| vec![byte; 64]);
         let before = buf.clone();
         let mut retlen = retlen_before;
-        let hr = cf_get_placeholder_info(buf.as_deref_mut(), retlen.as_mut());
+        let hr = cf_get_placeholder_info(
+            CfPlaceholderInfoClass::Basic,
+            buf.as_deref_mut(),
+            retlen.as_mut(),
+        );
         assert_eq!(hr as u32, ret, "{id}");
         assert_eq!(buf, before, "{id}");
         assert_eq!(retlen, retlen_after, "{id}");

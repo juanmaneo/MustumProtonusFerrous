@@ -50,6 +50,6 @@ pub fn cluster_close_enum() -> u32 {
 
 /// `ClusterEnum`: returns `ERROR_NO_MORE_ITEMS` and writes nothing. The C body
 /// reads `*lpcchName` in its `FIXME` trace, so the port takes it by reference.
-pub fn cluster_enum(_lpcch_name: &u32) -> u32 {
+pub fn cluster_enum(_lpdw_type: &mut u32, _lpsz_name: &mut [u16], _lpcch_name: &mut u32) -> u32 {
     ERROR_NO_MORE_ITEMS
 }

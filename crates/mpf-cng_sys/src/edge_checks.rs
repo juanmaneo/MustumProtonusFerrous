@@ -60,6 +60,32 @@ fn find_export_matches_each_entry() {
     }
 }
 
+/// Every `@ stdcall` forward is resolvable through its complete Wine spec target.
+#[test]
+fn find_forward_matches_each_target() {
+    for export in EXPORTS {
+        if let ExportKind::Forward(target) = export.kind {
+            assert_eq!(find_forward(target), Some(export));
+        }
+    }
+}
+
+/// Forward lookup rejects names that are not exact `bcrypt.<name>` targets, including stubs.
+#[test]
+fn find_forward_rejects_unknown_or_stub_targets() {
+    for target in [
+        "",
+        "BCryptCreateHash",
+        "bcrypt.BCryptCreateHash ",
+        "bcrypt.BCryptCreateHash\0",
+        "bcrypt.BCryptCreateMultiHash",
+        "other.BCryptCreateHash",
+        "bcrypt.unknown",
+    ] {
+        assert_eq!(find_forward(target), None, "{target:?}");
+    }
+}
+
 /// Not oracle-derived: case, prefix, suffix, empty and embedded-NUL names are not exports, and
 /// neither is `DriverEntry`, which the spec does not list.
 #[test]

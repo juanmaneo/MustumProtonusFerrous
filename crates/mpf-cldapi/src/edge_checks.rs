@@ -7,13 +7,36 @@
 use super::*;
 
 #[test]
+fn placeholder_info_classes_preserve_wine_stub_behavior() {
+    let mut buf = [0x5au8; 4];
+    let mut retlen = 9u32;
+
+    for info_class in [
+        CfPlaceholderInfoClass::Basic,
+        CfPlaceholderInfoClass::Standard,
+    ] {
+        assert_eq!(
+            cf_get_placeholder_info(info_class, Some(&mut buf), Some(&mut retlen)),
+            E_NOTIMPL,
+            "supported placeholder info class should return E_NOTIMPL"
+        );
+        assert_eq!(buf, [0x5a; 4], "stub should leave output buffer unchanged");
+        assert_eq!(retlen, 9, "stub should leave returned length unchanged");
+    }
+}
+
+#[test]
 fn placeholder_info_accepts_empty_buffer() {
     // Not oracle-derived: the harness never passes a zero-length slice. The C body never
     // reads buf, so this follows from C03 (non-null buf with len 0).
     let mut buf: [u8; 0] = [];
     let mut retlen = 5u32;
     assert_eq!(
-        cf_get_placeholder_info(Some(&mut buf[..]), Some(&mut retlen)),
+        cf_get_placeholder_info(
+            CfPlaceholderInfoClass::Basic,
+            Some(&mut buf[..]),
+            Some(&mut retlen)
+        ),
         E_NOTIMPL
     );
     assert_eq!(retlen, 5);
@@ -22,7 +45,10 @@ fn placeholder_info_accepts_empty_buffer() {
 #[test]
 fn placeholder_info_with_no_out_slots() {
     // Oracle-derived: C01 and C10 pass a null buf and a null retlen.
-    assert_eq!(cf_get_placeholder_info(None, None), E_NOTIMPL);
+    assert_eq!(
+        cf_get_placeholder_info(CfPlaceholderInfoClass::Basic, None, None),
+        E_NOTIMPL
+    );
 }
 
 #[test]

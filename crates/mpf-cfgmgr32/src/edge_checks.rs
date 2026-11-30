@@ -6,6 +6,7 @@
 use crate::configret::*;
 use crate::devprop::*;
 use crate::filter::*;
+use crate::select::select_properties;
 use crate::{comp_key_eq, CompKey, Filter, Property};
 
 const NONE: u32 = DEVPROP_OPERATOR_NONE;
@@ -251,9 +252,15 @@ fn filters_validate_rejects_empty_list() {
 
 #[test]
 fn filters_validate_accepts_none_and_exists_without_a_type_check() {
+    // Wine skips type validation for NONE after the operator/buffer consistency checks.
     assert!(filters_validate(&[flt(NONE, pa(1, INT32_LIST, None))]));
+    assert!(filters_validate(&[flt(NONE, pa(1, INT32, Some(&[1, 2])))]));
     assert!(filters_validate(&[flt(EXISTS, pa(1, INT32_LIST, None))]));
     assert!(filters_validate(&[flt(NOT, pa(1, INT32_LIST, None))]));
+    assert!(!filters_validate(&[flt(
+        NONE,
+        pa(1, INT32_LIST, Some(&[]))
+    )]));
 }
 
 #[test]
@@ -673,6 +680,90 @@ fn comp_key_eq_compares_each_field() {
             ..base
         }
     ));
+}
+
+#[test]
+fn select_properties_keeps_requested_keys_in_request_order() {
+    let props = [
+        pa(1, STRING, Some(AB)),
+        pa(2, STRING, Some(AC)),
+        pa(3, STRING, Some(AB)),
+    ];
+    let keys = [props[2].comp_key, props[0].comp_key];
+    assert_eq!(
+        select_properties(&keys, &props),
+        vec![props[2], props[0]],
+        "the selection should follow the request order and drop the unrequested key"
+    );
+}
+
+#[test]
+fn select_properties_skips_keys_without_a_property() {
+    let props = [pa(1, STRING, Some(AB))];
+    let missing = pa(2, STRING, Some(AB));
+    assert_eq!(
+        select_properties(&[missing.comp_key, props[0].comp_key], &props),
+        vec![props[0]],
+        "a key with no property should contribute nothing"
+    );
+    assert_eq!(
+        select_properties(&[], &props),
+        vec![],
+        "an empty request should select nothing"
+    );
+    assert_eq!(
+        select_properties(&[props[0].comp_key], &[]),
+        vec![],
+        "an empty property list should select nothing"
+    );
+}
+
+#[test]
+fn select_properties_takes_one_property_per_request() {
+    let props = [pa(1, STRING, Some(AB)), pa(1, STRING, Some(AC))];
+    let key = props[0].comp_key;
+    assert_eq!(
+        select_properties(&[key, key], &props),
+        vec![props[0], props[1]],
+        "two requests for one key should take the two distinct properties"
+    );
+    assert_eq!(
+        select_properties(&[key], &props),
+        vec![props[0]],
+        "one request should take only the first matching property"
+    );
+}
+
+#[test]
+fn select_properties_duplicate_choice_follows_the_c_swap() {
+    // Wine's select_property swaps the match with the selected slot. Here the swap moves
+    // `first` behind `second`, so the next request for pid 1 takes `second`, not `first`.
+    let first = pa(1, STRING, Some(AB));
+    let second = pa(1, STRING, Some(AC));
+    let other = pa(3, STRING, Some(AB));
+    let props = [first, second, other];
+    assert_eq!(
+        select_properties(&[other.comp_key, first.comp_key], &props),
+        vec![other, second],
+        "the C swap order decides which duplicate the later request takes"
+    );
+}
+
+#[test]
+fn select_properties_compares_locales_like_the_key() {
+    let props = [prop(FMT_A, 1, 0, Some("en-US"), STRING, Some(AB))];
+    let same_ignoring_case = prop(FMT_A, 1, 0, Some("EN-us"), STRING, Some(AB));
+    let null_locale = prop(FMT_A, 1, 0, None, STRING, Some(AB));
+    assert_eq!(
+        select_properties(&[same_ignoring_case.comp_key], &props),
+        vec![props[0]],
+        "locales should match ignoring ASCII case"
+    );
+    assert_eq!(
+        select_properties(&[null_locale.comp_key], &props),
+        vec![],
+        "a NULL locale should not match a named locale"
+    );
 }
 
 #[test]

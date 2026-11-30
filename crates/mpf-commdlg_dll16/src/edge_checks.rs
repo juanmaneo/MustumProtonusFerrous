@@ -63,6 +63,65 @@ fn fixed_stub_procedures_and_font_enumerators_keep_their_c_returns() {
 }
 
 #[test]
+fn rect32_to_16_preserves_win16_low_word_truncation_for_each_coordinate() {
+    let converted = Rect16::from(Rect32 {
+        left: 0x1_8001,
+        top: -0x1_8002,
+        right: i32::MAX,
+        bottom: i32::MIN,
+    });
+
+    assert_eq!(
+        converted,
+        Rect16 {
+            left: -32767,
+            top: 32766,
+            right: -1,
+            bottom: 0,
+        },
+        "RECT32 coordinates should truncate to their Win16 low-word representation"
+    );
+}
+
+#[test]
+fn minmaxinfo32_to_16_truncates_each_point_coordinate() {
+    let converted = MinMaxInfo16::from(MinMaxInfo32 {
+        reserved: Point32 {
+            x: 0x1_0001,
+            y: -0x1_0002,
+        },
+        max_size: Point32 {
+            x: i32::MAX,
+            y: i32::MIN,
+        },
+        max_position: Point32 {
+            x: 0x7fff,
+            y: -0x8000,
+        },
+        min_track_size: Point32 {
+            x: 0x1_ffff,
+            y: -0x1_0001,
+        },
+        max_track_size: Point32 { x: -1, y: 0 },
+    });
+
+    assert_eq!(
+        converted,
+        MinMaxInfo16 {
+            reserved: Point16 { x: 1, y: -2 },
+            max_size: Point16 { x: -1, y: 0 },
+            max_position: Point16 {
+                x: i16::MAX,
+                y: i16::MIN
+            },
+            min_track_size: Point16 { x: -1, y: -1 },
+            max_track_size: Point16 { x: -1, y: 0 },
+        },
+        "MINMAXINFO point coordinates should truncate independently to Win16 widths"
+    );
+}
+
+#[test]
 fn print_dialog_invalid_size_subtraction_uses_dword_wrapping() {
     assert_eq!(print_dialog_struct_size(0, 1, 0), u32::MAX);
 }

@@ -276,3 +276,14 @@ pub const EXPORTS: &[Export] = &[
 pub fn find_export(name: &str) -> Option<&'static Export> {
     EXPORTS.iter().find(|export| export.name == name)
 }
+
+/// The export forwarded to `target`, or `None` if it is not an exact forward target.
+///
+/// Matching includes the DLL prefix (for example, `bcrypt.BCryptCreateHash`) and is
+/// case-sensitive. Stub exports do not have forward targets.
+pub fn find_forward(target: &str) -> Option<&'static Export> {
+    EXPORTS.iter().find(|export| match export.kind {
+        ExportKind::Forward(export_target) => export_target == target,
+        ExportKind::Stub => false,
+    })
+}

@@ -5,6 +5,40 @@
 use super::*;
 
 #[test]
+fn cdosys_spec_exports_are_private_stdcall_with_correct_arity() {
+    assert_eq!(
+        CDOSYS_EXPORTS,
+        [
+            DllExport {
+                name: "DllCanUnloadNow",
+                calling_convention: CallingConvention::Stdcall,
+                argument_count: 0,
+                private: true,
+            },
+            DllExport {
+                name: "DllGetClassObject",
+                calling_convention: CallingConvention::Stdcall,
+                argument_count: 3,
+                private: true,
+            },
+            DllExport {
+                name: "DllRegisterServer",
+                calling_convention: CallingConvention::Stdcall,
+                argument_count: 0,
+                private: true,
+            },
+            DllExport {
+                name: "DllUnregisterServer",
+                calling_convention: CallingConvention::Stdcall,
+                argument_count: 0,
+                private: true,
+            },
+        ],
+        "the cdosys export metadata should match cdosys.spec"
+    );
+}
+
+#[test]
 fn class_not_available_constant_matches_winerror() {
     // Oracle-derived: CLASS_E_CLASSNOTAVAILABLE is 0x80040111 in the harness.
     assert_eq!(CLASS_E_CLASSNOTAVAILABLE as u32, 0x8004_0111);

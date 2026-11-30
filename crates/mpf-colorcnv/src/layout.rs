@@ -94,12 +94,14 @@ pub fn check_arrays_alignment(
     if align == 0 {
         return false;
     }
+    let stride_alignment = match i32::try_from(align) {
+        Ok(alignment) => alignment,
+        Err(_) => return false,
+    };
     size.is_multiple_of(align)
         && planes
             .iter()
             .flatten()
             .all(|plane| plane.is_multiple_of(align))
-        && strides
-            .iter()
-            .all(|stride| (stride.unsigned_abs() as usize).is_multiple_of(align))
+        && strides.iter().all(|&stride| stride % stride_alignment == 0)
 }

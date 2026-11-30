@@ -11,6 +11,7 @@
 
 mod exports;
 mod guid;
+mod malloc;
 mod state;
 
 pub use exports::{
@@ -20,6 +21,7 @@ pub use guid::{
     clsid_from_string, is_equal_guid, string_from_clsid, string_from_guid2, Guid, CHARS_IN_GUID,
     CO_E_CLASSSTRING, E_OUTOFMEMORY, S_OK,
 };
+pub use malloc::{Allocation, MallocAllocator, MallocState};
 pub use state::{
     call_object_in_wow, co_create_instance, co_disconnect_object, co_get_state,
     co_lock_object_external, co_register_class_object, co_register_message_filter,

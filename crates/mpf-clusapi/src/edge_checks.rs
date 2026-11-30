@@ -57,9 +57,32 @@ fn stub_handle_is_the_clusapi_c_literal() {
 #[test]
 fn cluster_enum_reports_no_more_items_for_any_length() {
     // Not oracle-derived: the C body ignores the length it reads for its trace.
-    for cch in [0, 260, u32::MAX] {
-        assert_eq!(cluster_enum(&cch), ERROR_NO_MORE_ITEMS);
+    for old_length in [0, 260, u32::MAX] {
+        let mut item_type = 0;
+        let mut name = [];
+        let mut name_length = old_length;
+        assert_eq!(
+            cluster_enum(&mut item_type, &mut name, &mut name_length),
+            ERROR_NO_MORE_ITEMS
+        );
+        assert_eq!(name_length, old_length);
     }
+}
+
+#[test]
+fn cluster_enum_preserves_all_output_parameters() {
+    let mut item_type = 0xfeed_beef;
+    let mut name = [0x5a_u16; 4];
+    let mut name_length = 3;
+
+    assert_eq!(
+        cluster_enum(&mut item_type, &mut name, &mut name_length),
+        ERROR_NO_MORE_ITEMS,
+        "empty enumeration should report no more items"
+    );
+    assert_eq!(item_type, 0xfeed_beef, "item type should remain untouched");
+    assert_eq!(name, [0x5a; 4], "name buffer should remain untouched");
+    assert_eq!(name_length, 3, "name length should remain untouched");
 }
 
 #[test]

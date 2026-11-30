@@ -30,6 +30,16 @@ pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 /// The spec file name that winebuild passes to every stub (`-Wb,-F,cldapi.dll` in `tools/makedep.c`).
 pub const MODULE_NAME: &str = "cldapi.dll";
 
+/// The `CF_PLACEHOLDER_INFO_CLASS` values from `include/cfapi.h`.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CfPlaceholderInfoClass {
+    /// Basic placeholder metadata.
+    Basic = 0,
+    /// Standard placeholder metadata.
+    Standard = 1,
+}
+
 /// The `CF_PLATFORM_INFO` layout from `include/cfapi.h`.
 #[repr(C)]
 pub struct CfPlatformInfo {
@@ -92,7 +102,11 @@ pub const STUB_EXPORTS: [&str; 49] = [
 ];
 
 /// `CfGetPlaceholderInfo`: returns `E_NOTIMPL` and leaves `buf` and `retlen` unchanged, null or not.
-pub fn cf_get_placeholder_info(_buf: Option<&mut [u8]>, _retlen: Option<&mut u32>) -> i32 {
+pub fn cf_get_placeholder_info(
+    _info_class: CfPlaceholderInfoClass,
+    _buf: Option<&mut [u8]>,
+    _retlen: Option<&mut u32>,
+) -> i32 {
     E_NOTIMPL
 }
 

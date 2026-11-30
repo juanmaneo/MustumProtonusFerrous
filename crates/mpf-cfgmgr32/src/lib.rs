@@ -13,6 +13,8 @@
 //!   the group nesting.
 //! - `comp_key_eq`: the key identity that `devproperty_compare` induces. It is the
 //!   only part of `devproperty_compare` that the filter engine needs.
+//! - `select`: `select_properties` of `devobject.c`, which shrinks a property list to
+//!   the requested keys after the filters are evaluated.
 //!
 //! Divergences from the C bodies:
 //! - Only equality of keys is ported. The C `bsearch` over sorted properties becomes a
@@ -24,6 +26,10 @@
 //!   `LSTATUS` as its `u32` bit pattern.
 //! - Where C reads past a buffer, the port does not. A string without a NUL unit ends
 //!   at the end of its buffer. A trailing odd byte of a string is ignored.
+//! - `select_properties` returns the selection in a new `Vec` and leaves its input
+//!   untouched. The C body permutes the caller's array in place and frees the buffers of
+//!   the properties it drops. The swap order is still reproduced, because it decides
+//!   which of several properties with the same key a later key takes.
 //! - `filters_match` only evaluates. The caller validates with `filters_validate`
 //!   first, as `devobject.c` does for non-NULL filter lists. An empty list matches
 //!   everything, as a NULL list does. For a list that fails validation the result is
@@ -45,12 +51,13 @@
 //!   `swscanf`. `guid_string` and `propkey_string` call `swprintf`, which the oracle
 //!   does not reproduce.
 //! - All registry, device enumeration, interface, notification (`notification.c`),
-//!   machine connection and handle code, including the `copy_*` and `select_*`
-//!   helpers that allocate and read the registry.
+//!   machine connection and handle code, including the `copy_*` helpers that allocate
+//!   and read the registry.
 
 pub mod configret;
 pub mod devprop;
 pub mod filter;
+pub mod select;
 
 #[cfg(test)]
 mod edge_checks;

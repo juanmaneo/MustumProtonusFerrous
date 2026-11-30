@@ -72,10 +72,29 @@ fn oracle_cluster_close_enum_rows() {
 #[test]
 fn oracle_cluster_enum_rows() {
     // ClusterEnum henum=0xdeadbeef index=0 cch_in=260 -> ret=259 cch_out=260
-    // (cch_out is unchanged; the port takes `&u32`, so it cannot be written.)
-    assert_eq!(cluster_enum(&260), ERROR_NO_MORE_ITEMS);
+    // (all outputs are unchanged because the C body only reads the name length).
+    let mut item_type = 0;
+    let mut name = [0_u16; 260];
+    let mut name_length = 260;
+    assert_eq!(
+        cluster_enum(&mut item_type, &mut name, &mut name_length),
+        ERROR_NO_MORE_ITEMS
+    );
+    assert_eq!(item_type, 0);
+    assert_eq!(name, [0; 260]);
+    assert_eq!(name_length, 260);
+
     // ClusterEnum henum=NULL index=0xffffffff cch_in=0 -> ret=259 cch_out=0
-    assert_eq!(cluster_enum(&0), ERROR_NO_MORE_ITEMS);
+    let mut item_type = 0;
+    let mut name = [];
+    let mut name_length = 0;
+    assert_eq!(
+        cluster_enum(&mut item_type, &mut name, &mut name_length),
+        ERROR_NO_MORE_ITEMS
+    );
+    assert_eq!(item_type, 0);
+    assert_eq!(name, []);
+    assert_eq!(name_length, 0);
 }
 
 #[test]

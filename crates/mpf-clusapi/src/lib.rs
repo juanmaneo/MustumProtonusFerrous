@@ -17,7 +17,7 @@
 //!
 //! Skipped:
 //! - Arguments that the C bodies never read or write (`hCluster`, `lpszClusterName`,
-//!   `lpClusterInfo`, `lpszNodeName`, `dwType`, `hEnum`, `dwIndex`, `lpdwType`, `lpszName`).
+//!   `lpClusterInfo`, `lpszNodeName`, `dwType`, `hEnum`, `dwIndex`).
 //! - `FIXME` logging, `WINE_DEFAULT_DEBUG_CHANNEL`, `debugstr_w`, and the `stdcall`
 //!   wrappers.
 //! - NULL out-pointers. `GetClusterInformation` and `GetNodeClusterState` write through
