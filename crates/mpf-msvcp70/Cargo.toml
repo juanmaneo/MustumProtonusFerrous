@@ -1,0 +1,8 @@
+[package]
+name = "mpf-msvcp70"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "MSVCP70 module and shared-source build contract"
+
+[dependencies]

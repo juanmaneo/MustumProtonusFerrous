@@ -1,0 +1,8 @@
+[package]
+name = "mpf-mmsystem_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Win16 MCI packed-time and resource ABI helpers from Wine's mmsystem.h subset"
+
+[dependencies]

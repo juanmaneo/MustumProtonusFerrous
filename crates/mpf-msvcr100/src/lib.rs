@@ -1,0 +1,30 @@
+//! Build-contract subset of Wine's `dlls/msvcr100`.
+//!
+//! The runtime implementation is shared from `../msvcrt`; this module captures
+//! the versioned DLL identity and its export/stub inventory from Wine's inputs.
+
+/// Module name from `Makefile.in`.
+pub const MODULE: &str = "msvcr100.dll";
+/// Shared runtime source directory from `PARENTSRC`.
+pub const PARENT_SOURCE: &str = "../msvcrt";
+/// Product version from `VER_PRODUCTVERSION`.
+pub const PRODUCT_VERSION: (u16, u16, u16, u16) = (10, 0, 40219, 0);
+/// Non-comment, non-blank declarations in `msvcr100.spec`.
+pub const SPEC_EXPORT_DECLARATIONS: usize = 2066;
+/// Stub declarations in the spec.
+pub const SPEC_STUB_DECLARATIONS: usize = 313;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_version_and_spec_inventory_are_pinned() {
+        assert_eq!(MODULE, "msvcr100.dll");
+        assert_eq!(PARENT_SOURCE, "../msvcrt");
+        assert_eq!(PRODUCT_VERSION, (10, 0, 40219, 0));
+        assert_eq!(SPEC_EXPORT_DECLARATIONS, 2066);
+        assert_eq!(SPEC_STUB_DECLARATIONS, 313);
+        assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+    }
+}

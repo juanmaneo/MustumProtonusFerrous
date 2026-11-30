@@ -1,0 +1,8 @@
+[package]
+name = "mpf-krnl386_exe16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable subset of Wine krnl386.exe16: version, WinFlags, PDB, and local notify logic"
+
+[dependencies]

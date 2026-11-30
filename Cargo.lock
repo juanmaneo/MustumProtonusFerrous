@@ -1060,6 +1060,14 @@ name = "mpf-kernelbase"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-keyboard_drv16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-krnl386_exe16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-ksecdd_sys"
 version = "0.1.0"
 
@@ -1107,6 +1115,10 @@ name = "mpf-lz32"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-lzexpand_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-magnification"
 version = "0.1.0"
 
@@ -1140,6 +1152,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-mf"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-mf3216"
 version = "0.1.0"
 
 [[package]]
@@ -1203,11 +1219,27 @@ name = "mpf-mmdevapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-mmdevldr_vxd"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-mmsystem_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-monodebg_vxd"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-mouhid_sys"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-mountmgr_sys"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-mouse_drv16"
 version = "0.1.0"
 
 [[package]]
@@ -1228,6 +1260,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-msacm32_drv"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msacm_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -1399,11 +1435,31 @@ name = "mpf-msvcm80"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msvcm90"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp100"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp110"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp120"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msvcp120_app"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-msvcp140"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp140_1"
 version = "0.1.0"
 
 [[package]]
@@ -1423,11 +1479,35 @@ name = "mpf-msvcp60"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msvcp70"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp71"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcp80"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msvcp90"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-msvcp_win"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr100"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr110"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-msvcr120"
 version = "0.1.0"
 
 [[package]]

@@ -1,0 +1,8 @@
+[package]
+name = "mpf-msvcp120"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable subset of Wine msvcp120: _Yarn<char> export table and string behavior"
+
+[dependencies]

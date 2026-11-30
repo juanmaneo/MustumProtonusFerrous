@@ -640,3 +640,24 @@ dlls/gdi.exe16        mpf-gdi_exe16       partial
 dlls/gphoto2.ds       mpf-gphoto2_ds      partial
 dlls/ifsmgr.vxd       mpf-ifsmgr_vxd      partial
 dlls/imm.dll16        mpf-imm_dll16       partial
+
+dlls/keyboard.drv16   mpf-keyboard_drv16 partial
+dlls/krnl386.exe16    mpf-krnl386_exe16  partial
+dlls/lzexpand.dll16   mpf-lzexpand_dll16 partial
+dlls/mf3216            mpf-mf3216          partial
+dlls/mmdevldr.vxd     mpf-mmdevldr_vxd   partial
+dlls/mmsystem.dll16   mpf-mmsystem_dll16 partial
+dlls/monodebg.vxd     mpf-monodebg_vxd   partial
+dlls/mouse.drv16      mpf-mouse_drv16    partial
+dlls/msacm.dll16      mpf-msacm_dll16    partial
+dlls/msvcm90          mpf-msvcm90        partial
+dlls/msvcp100         mpf-msvcp100       partial
+dlls/msvcp110         mpf-msvcp110       partial
+dlls/msvcp120         mpf-msvcp120       partial
+dlls/msvcp140_1       mpf-msvcp140_1     partial
+dlls/msvcp70          mpf-msvcp70        partial
+dlls/msvcp71          mpf-msvcp71        partial
+dlls/msvcp80          mpf-msvcp80        partial
+dlls/msvcr100         mpf-msvcr100       partial
+dlls/msvcr110         mpf-msvcr110       partial
+dlls/msvcr120         mpf-msvcr120       partial

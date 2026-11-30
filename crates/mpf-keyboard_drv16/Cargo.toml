@@ -1,0 +1,8 @@
+[package]
+name = "mpf-keyboard_drv16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable subset of Wine keyboard.drv16: KBINFO inquiry and key-state initialization"
+
+[dependencies]
