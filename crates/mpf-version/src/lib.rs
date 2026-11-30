@@ -16,6 +16,7 @@
 //! - `compare_file_versions`: the version and type mismatch bits of `VerInstallFileA`.
 //! - `temp_file_tail` (the `strrchr` step): the tail of a temp path, from its last backslash.
 //! - `temp_file_outcome` (the `tmpfilelen` check): the buffer-size result for the temp name.
+//! - `ver_find_file_a` / `ver_find_file_w`: directory selection, status flags, and output-buffer sizing for `VerFindFileA/W`, with file existence and sharing facts supplied by the caller.
 //!
 //! Partial: `VerInstallFileA` and `VerInstallFileW` are not exported as functions
 //! here. What remains of them is file orchestration. A caller would combine the
@@ -30,8 +31,7 @@
 //! - `GetFileVersionInfoSizeW`: queries a file on disk; in `dlls/kernelbase`.
 //! - `GetFileVersionInfoSizeExA`: queries a file on disk; in `dlls/kernelbase`.
 //! - `GetFileVersionInfoSizeExW`: queries a file on disk; in `dlls/kernelbase`.
-//! - `VerFindFileA`: searches directories for a file; in `dlls/kernelbase`.
-//! - `VerFindFileW`: searches directories for a file; in `dlls/kernelbase`.
+//! - The actual filesystem checks inside `VerFindFileA/W` are caller-supplied facts here; the wrappers and path lookup are not performed.
 //! - `VerLanguageNameA`: needs locale data; in `dlls/kernelbase/locale.c`.
 //! - `VerLanguageNameW`: needs locale data; in `dlls/kernelbase/locale.c`.
 //! - `VerQueryValueA`: parses a version block; pure, but in `dlls/kernelbase/version.c`.
@@ -64,6 +64,15 @@ pub const VIF_OUTOFMEMORY: u32 = 0x0000_8000;
 pub const VIF_CANNOTREADSRC: u32 = 0x0001_0000;
 /// `VIF_BUFFTOOSMALL`: the caller's temp-name buffer is too small.
 pub const VIF_BUFFTOOSMALL: u32 = 0x0004_0000;
+
+/// `VFFF_ISSHAREDFILE`: install a shared file under the system directory.
+pub const VFFF_ISSHAREDFILE: u32 = 0x0001;
+/// `VFF_CURNEDEST`: the current file is not in its destination directory.
+pub const VFF_CURNEDEST: u32 = 0x0001;
+/// `VFF_FILEINUSE`: the current file could not be opened with the exclusive access requested by Wine.
+pub const VFF_FILEINUSE: u32 = 0x0002;
+/// `VFF_BUFFTOOSMALL`: an output buffer is smaller than the required path.
+pub const VFF_BUFFTOOSMALL: u32 = 0x0004;
 
 /// `VS_FFI_SIGNATURE`, the magic value of a `VS_FIXEDFILEINFO`.
 pub const VS_FFI_SIGNATURE: u32 = 0xfeef_04bd;
@@ -238,6 +247,138 @@ pub fn temp_file_outcome(tail: &[u8], tmpfilelen: u32) -> TempFile<'_> {
     }
 }
 
+/// Inputs to the pure directory-selection logic in `VerFindFileA/W`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerFindFileInput<'a> {
+    pub flags: u32,
+    pub filename_present: bool,
+    pub app_dir: Option<&'a [u8]>,
+    pub windows_dir: &'a [u8],
+    pub system_dir: &'a [u8],
+    pub file_in_app_dir: bool,
+    pub file_in_windows_dir: bool,
+    pub file_in_system_dir: bool,
+    pub current_file_exists: bool,
+    pub current_file_exclusive_open_succeeds: bool,
+}
+
+/// Directory choices and status flags returned by `VerFindFileA/W`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerFindFileOutcome<'a> {
+    pub current_dir: &'a [u8],
+    pub destination_dir: &'a [u8],
+    pub flags: u32,
+}
+
+/// Computes the A export's directory choices using precomputed filesystem facts.
+pub fn ver_find_file_a(input: VerFindFileInput<'_>) -> VerFindFileOutcome<'_> {
+    let shared = input.flags & VFFF_ISSHAREDFILE != 0;
+    let app_dir = input.app_dir.unwrap_or(b"");
+    let mut current_dir = b"".as_slice();
+    let destination_dir;
+    let mut flags = 0;
+
+    if shared {
+        destination_dir = input.system_dir;
+        if input.filename_present {
+            if input.file_in_system_dir {
+                current_dir = input.system_dir;
+            } else if input.app_dir.is_some() && input.file_in_app_dir {
+                current_dir = app_dir;
+            }
+            if !input.file_in_system_dir {
+                flags |= VFF_CURNEDEST;
+            }
+        }
+    } else {
+        destination_dir = app_dir;
+        if input.filename_present {
+            if input.file_in_app_dir {
+                current_dir = app_dir;
+            } else if input.file_in_windows_dir {
+                current_dir = input.windows_dir;
+            } else if input.file_in_system_dir {
+                current_dir = input.system_dir;
+            }
+            if !app_dir.is_empty() {
+                if !input.file_in_app_dir {
+                    flags |= VFF_CURNEDEST;
+                }
+            } else if input.file_in_app_dir {
+                flags |= VFF_CURNEDEST;
+            }
+        }
+    }
+
+    if input.filename_present
+        && input.current_file_exists
+        && !input.current_file_exclusive_open_succeeds
+    {
+        flags |= VFF_FILEINUSE;
+    }
+
+    VerFindFileOutcome {
+        current_dir,
+        destination_dir,
+        flags,
+    }
+}
+
+/// Computes the W export's directory choices using precomputed filesystem facts.
+pub fn ver_find_file_w(input: VerFindFileInput<'_>) -> VerFindFileOutcome<'_> {
+    let shared = input.flags & VFFF_ISSHAREDFILE != 0;
+    let app_dir = input.app_dir.unwrap_or(b"");
+    let mut current_dir = b"".as_slice();
+    let destination_dir;
+    let mut flags = 0;
+
+    if shared {
+        destination_dir = input.system_dir;
+        if input.filename_present {
+            if input.file_in_system_dir {
+                current_dir = input.system_dir;
+            } else if input.app_dir.is_some() && input.file_in_app_dir {
+                current_dir = app_dir;
+                flags |= VFF_CURNEDEST;
+            }
+        }
+    } else {
+        destination_dir = app_dir;
+        if input.filename_present {
+            if input.file_in_app_dir {
+                current_dir = app_dir;
+            } else if input.file_in_windows_dir {
+                current_dir = input.windows_dir;
+                flags |= VFF_CURNEDEST;
+            } else if input.file_in_system_dir {
+                current_dir = input.system_dir;
+                flags |= VFF_CURNEDEST;
+            }
+        }
+    }
+
+    if input.filename_present
+        && input.current_file_exists
+        && !input.current_file_exclusive_open_succeeds
+    {
+        flags |= VFF_FILEINUSE;
+    }
+
+    VerFindFileOutcome {
+        current_dir,
+        destination_dir,
+        flags,
+    }
+}
+
+/// Applies Wine's required-size and buffer-too-small behavior for one output path.
+/// The function reports required capacity including the NUL, but does not emulate
+/// `lstrcpyn`'s partial write into caller-owned memory.
+pub fn ver_find_file_output_size(path: &[u8], capacity: u32) -> (u32, bool) {
+    let required = path.len().saturating_add(1).min(u32::MAX as usize) as u32;
+    (required, capacity < required)
+}
+
 /// Reads a little-endian DWORD from the first four bytes of `bytes`.
 fn le_u32(bytes: &[u8]) -> u32 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
@@ -270,6 +411,48 @@ mod tests {
             block[at + 4 * i..at + 4 * i + 4].copy_from_slice(&word.to_le_bytes());
         }
         block
+    }
+
+    #[test]
+    fn ver_find_file_a_and_w_directory_selection_matches_reference_branches() {
+        let base = VerFindFileInput {
+            flags: 0,
+            filename_present: true,
+            app_dir: Some(b"app"),
+            windows_dir: b"windows",
+            system_dir: b"system",
+            file_in_app_dir: false,
+            file_in_windows_dir: true,
+            file_in_system_dir: true,
+            current_file_exists: true,
+            current_file_exclusive_open_succeeds: false,
+        };
+        let ansi = ver_find_file_a(base);
+        assert_eq!(ansi.current_dir, b"windows");
+        assert_eq!(ansi.destination_dir, b"app");
+        assert_eq!(ansi.flags, VFF_CURNEDEST | VFF_FILEINUSE);
+
+        let wide = ver_find_file_w(base);
+        assert_eq!(wide.current_dir, b"windows");
+        assert_eq!(wide.destination_dir, b"app");
+        assert_eq!(wide.flags, VFF_CURNEDEST | VFF_FILEINUSE);
+
+        let shared = VerFindFileInput {
+            flags: VFFF_ISSHAREDFILE,
+            file_in_system_dir: false,
+            current_file_exists: false,
+            current_file_exclusive_open_succeeds: true,
+            ..base
+        };
+        assert_eq!(ver_find_file_a(shared).flags, VFF_CURNEDEST);
+        assert_eq!(ver_find_file_w(shared).flags, 0);
+    }
+
+    #[test]
+    fn ver_find_file_a_and_w_output_size_includes_nul() {
+        assert_eq!(ver_find_file_output_size(b"system", 7), (7, false));
+        assert_eq!(ver_find_file_output_size(b"system", 6), (7, true));
+        assert_eq!(ver_find_file_output_size(b"", 0), (1, true));
     }
 
     #[test]
