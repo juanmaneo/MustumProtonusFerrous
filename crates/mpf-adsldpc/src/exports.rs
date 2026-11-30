@@ -778,3 +778,10 @@ pub const EXPORTS: [StubExport; 189] = [
 pub fn find_export(name: &str) -> Option<StubExport> {
     EXPORTS.iter().find(|export| export.name == name).copied()
 }
+
+/// The export named `name` when it is available on `target_arch`.
+///
+/// Exports without an `-arch=` restriction apply to every architecture.
+pub fn find_export_for_arch(name: &str, target_arch: Arch) -> Option<StubExport> {
+    find_export(name).filter(|export| export.arch.is_none() || export.arch == Some(target_arch))
+}

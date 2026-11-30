@@ -41,6 +41,30 @@ fn app_patch_dir_null_path_with_zero_size_is_a_noop() {
 }
 
 #[test]
+fn perm_layer_key_outputs_remain_untouched() {
+    // Wine's apphelp.c only sets last error and returns TRUE; it never writes either output.
+    let mut layers = [0x41_u16, 0x42, 0x43];
+    let mut size = 3;
+    assert_eq!(
+        sdb_get_perm_layer_keys(Some(&mut layers), Some(&mut size)),
+        StubResult {
+            value: true,
+            last_error: ERROR_CALL_NOT_IMPLEMENTED,
+        }
+    );
+    assert_eq!(layers, [0x41, 0x42, 0x43]);
+    assert_eq!(size, 3);
+
+    assert_eq!(
+        sdb_get_perm_layer_keys(None, None),
+        StubResult {
+            value: true,
+            last_error: ERROR_CALL_NOT_IMPLEMENTED,
+        }
+    );
+}
+
+#[test]
 fn stub_result_not_implemented_keeps_the_value() {
     // Not oracle-derived: the constructor is also used with a non-bool value.
     let r = StubResult::not_implemented(7usize);

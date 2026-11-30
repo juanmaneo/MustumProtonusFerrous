@@ -7,7 +7,8 @@
 //! - ATL COM object-map class-factory, class-object registration/revocation, and server
 //!   unregistration walks (`AtlComModuleGetClassObject`, `AtlComModuleRegisterClassObjects`,
 //!   `AtlComModuleRevokeClassObjects`, `AtlComModuleUnregisterServer`).
-//! - The `AtlInternalQueryInterface` interface-map rules.
+//! - The `AtlInternalQueryInterface` interface-map rules and connection-point advise/unadvise
+//!   callback sequencing.
 //! - ATL module termination callbacks and per-thread create-window data bookkeeping.
 //! - The direct return behavior of ATL100's explicit marshal/persistence stubs, per-user
 //!   registration exports, and winebuild `@ stub` exports.
@@ -16,11 +17,13 @@
 //! message dispatch are represented by callbacks or excluded where their behavior depends on
 //! those external APIs. This is a behavioral subset, not an ABI-compatible Windows DLL.
 
+mod connection_point;
 mod module_state;
 mod object_map;
 mod query_interface;
 mod stub;
 
+pub use connection_point::{atl_advise, atl_unadvise, ConnectionPointCallbacks};
 pub use module_state::{AtlModule, CreateWndData};
 pub use object_map::{
     atl_com_module_get_class_object, atl_com_module_register_class_objects,

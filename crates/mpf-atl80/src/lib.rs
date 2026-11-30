@@ -11,6 +11,9 @@
 //!   [`atl_un_register_type_lib`], [`atl_win_module_register_class_ex_w`],
 //!   [`atl_win_module_register_class_ex_a`] and [`atl_win_module_term`], with
 //!   [`wine_spec_unimplemented_stub`] and [`StubException`] (`stub.rs`).
+//! - The portable class-name/style contract observed for `AtlAxWinInit` (`ax_win.rs`):
+//!   [`atl_ax_win_class_specs`], [`WindowClassSpec`], [`CS_GLOBALCLASS`] and [`CS_DBLCLKS`].
+//!   The OS registration itself is not performed by this crate.
 //!
 //! Skipped:
 //! - `TRACE` output and `debugstr_guid`: diagnostics only.
@@ -18,14 +21,17 @@
 //!   `dlls/atl`, which atl80.dll compiles in through `PARENTSRC = ../atl`. The caller supplies
 //!   them as `fn` pointers.
 //! - The other exports of `atl80.spec` that are not stubs (`AtlAdvise` through `AtlGetVersion`,
-//!   `AtlAx*`, `AtlIPersist*`, and so on). Their bodies are in `dlls/atl`, not in this directory.
+//!   the remaining `AtlAx*` behavior, `AtlIPersist*`, and so on). Their bodies are in `dlls/atl`,
+//!   not in this directory.
 //! - The NULL cases that the C code dereferences without checking: `pclsid`,
 //!   `pfnUpdateRegistry` and `pfnGetCategoryMap` are non-null by type, and the object map
 //!   is a slice in place of the `first`/`last` pointer pair.
 
+mod ax_win;
 mod register;
 mod stub;
 
+pub use ax_win::{atl_ax_win_class_specs, WindowClassSpec, CS_DBLCLKS, CS_GLOBALCLASS};
 pub use register::{
     atl_com_module_register_server, failed, CatMapEntry, Guid, HInstance, Hresult, ObjMapEntry,
     S_OK,

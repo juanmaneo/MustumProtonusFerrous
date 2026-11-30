@@ -55,6 +55,172 @@ fn take_log() -> Vec<String> {
     LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
+fn query_connection_point_container(source: usize) -> (Hresult, usize) {
+    log(format!("query-container:{source}"));
+    (S_OK, 0x10)
+}
+
+fn query_connection_point_container_fail(source: usize) -> (Hresult, usize) {
+    log(format!("query-container-fail:{source}"));
+    (E_ACCESSDENIED, 0)
+}
+
+fn find_connection_point(container: usize, iid: &Guid) -> (Hresult, usize) {
+    log(format!("find-connection-point:{container}:{}", iid.data1));
+    (S_OK, 0x20)
+}
+
+fn find_connection_point_fail(container: usize, iid: &Guid) -> (Hresult, usize) {
+    log(format!(
+        "find-connection-point-fail:{container}:{}",
+        iid.data1
+    ));
+    (E_FAIL, 0)
+}
+
+fn advise(connection_point: usize, sink: Option<usize>, cookie: &mut u32) -> Hresult {
+    log(format!("advise:{connection_point}:{sink:?}"));
+    *cookie = 0xdead_beef;
+    S_OK
+}
+
+fn advise_fail(connection_point: usize, _: Option<usize>, _: &mut u32) -> Hresult {
+    log(format!("advise-fail:{connection_point}"));
+    E_ACCESSDENIED
+}
+
+fn unadvise(connection_point: usize, cookie: u32) -> Hresult {
+    log(format!("unadvise:{connection_point}:{cookie}"));
+    S_OK
+}
+
+fn unadvise_fail(connection_point: usize, cookie: u32) -> Hresult {
+    log(format!("unadvise-fail:{connection_point}:{cookie}"));
+    E_ACCESSDENIED
+}
+
+fn release_container(container: usize) {
+    log(format!("release-container:{container}"));
+}
+
+fn release_connection_point(connection_point: usize) {
+    log(format!("release-connection-point:{connection_point}"));
+}
+
+fn connection_point_callbacks() -> ConnectionPointCallbacks {
+    ConnectionPointCallbacks {
+        query_connection_point_container,
+        find_connection_point,
+        advise,
+        unadvise,
+        release_container,
+        release_connection_point,
+    }
+}
+
+#[test]
+fn advise_and_unadvise_follow_wine_connection_point_order_and_return_results() {
+    let callbacks = connection_point_callbacks();
+    let mut cookie = 0;
+    take_log();
+
+    assert_eq!(
+        atl_advise(None, Some(0x30), &IID_A, &mut cookie, &callbacks),
+        E_INVALIDARG
+    );
+    assert_eq!(
+        atl_unadvise(None, &IID_A, 0xdead_beef, &callbacks),
+        E_INVALIDARG
+    );
+    assert!(take_log().is_empty());
+
+    assert_eq!(
+        atl_advise(Some(1), Some(0x30), &IID_A, &mut cookie, &callbacks),
+        S_OK
+    );
+    assert_eq!(cookie, 0xdead_beef);
+    assert_eq!(
+        take_log(),
+        [
+            "query-container:1",
+            "find-connection-point:16:97",
+            "release-container:16",
+            "advise:32:Some(48)",
+            "release-connection-point:32",
+        ]
+    );
+
+    assert_eq!(atl_unadvise(Some(1), &IID_A, cookie, &callbacks), S_OK);
+    assert_eq!(
+        take_log(),
+        [
+            "query-container:1",
+            "find-connection-point:16:97",
+            "release-container:16",
+            "unadvise:32:3735928559",
+            "release-connection-point:32",
+        ]
+    );
+}
+
+#[test]
+fn connection_point_failures_preserve_hresult_and_release_only_acquired_objects() {
+    let mut callbacks = connection_point_callbacks();
+    let mut cookie = 0;
+    callbacks.query_connection_point_container = query_connection_point_container_fail;
+    take_log();
+    assert_eq!(
+        atl_advise(Some(1), None, &IID_A, &mut cookie, &callbacks),
+        E_ACCESSDENIED
+    );
+    assert_eq!(take_log(), ["query-container-fail:1"]);
+
+    callbacks.query_connection_point_container = query_connection_point_container;
+    callbacks.find_connection_point = find_connection_point_fail;
+    take_log();
+    assert_eq!(atl_unadvise(Some(1), &IID_A, 7, &callbacks), E_FAIL);
+    assert_eq!(
+        take_log(),
+        [
+            "query-container:1",
+            "find-connection-point-fail:16:97",
+            "release-container:16",
+        ]
+    );
+
+    callbacks.find_connection_point = find_connection_point;
+    callbacks.advise = advise_fail;
+    take_log();
+    assert_eq!(
+        atl_advise(Some(1), None, &IID_A, &mut cookie, &callbacks),
+        E_ACCESSDENIED
+    );
+    assert_eq!(
+        take_log(),
+        [
+            "query-container:1",
+            "find-connection-point:16:97",
+            "release-container:16",
+            "advise-fail:32",
+            "release-connection-point:32",
+        ]
+    );
+
+    callbacks.unadvise = unadvise_fail;
+    take_log();
+    assert_eq!(atl_unadvise(Some(1), &IID_A, 7, &callbacks), E_ACCESSDENIED);
+    assert_eq!(
+        take_log(),
+        [
+            "query-container:1",
+            "find-connection-point:16:97",
+            "release-container:16",
+            "unadvise-fail:32:7",
+            "release-connection-point:32",
+        ]
+    );
+}
+
 fn categories() -> Option<&'static [CatMapEntry]> {
     Some(&CATMAP)
 }

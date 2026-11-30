@@ -46,7 +46,7 @@ fn oracle_bool_rows() {
     // C4 SdbGetPermLayerKeys(L"p",buf,&size=4,0) BOOL=1 size=4 last_error=120
     // C5 SdbGetPermLayerKeys(NULL,NULL,NULL,0) BOOL=1 last_error=120
     assert_eq!(
-        sdb_get_perm_layer_keys(),
+        sdb_get_perm_layer_keys(None, None),
         StubResult {
             value: true,
             last_error: 120

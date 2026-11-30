@@ -22,7 +22,7 @@ impl Default for ActivationFactory {
 
 impl ActivationFactory {
     /// `factory_QueryInterface`. A successful query adds a reference.
-    pub fn query_interface(&mut self, iid: Iid) -> Result<(), HRESULT> {
+    pub fn query_interface(&self, iid: Iid) -> Result<(), HRESULT> {
         if !factory_accepts(iid) {
             return Err(E_NOINTERFACE);
         }
@@ -31,12 +31,12 @@ impl ActivationFactory {
     }
 
     /// `factory_AddRef`: returns the new count.
-    pub fn add_ref(&mut self) -> u32 {
+    pub fn add_ref(&self) -> u32 {
         self.ref_count.add_ref()
     }
 
     /// `factory_Release`: returns the new count. The static object is never freed.
-    pub fn release(&mut self) -> u32 {
+    pub fn release(&self) -> u32 {
         self.ref_count.release()
     }
 

@@ -37,6 +37,33 @@ fn export_table_matches_amsi_spec() {
 }
 
 #[test]
+fn stdcall_argument_counts_match_amsi_spec() {
+    // Parameter counts are declared by dlls/amsi/amsi.spec; @ stub entries have no signature.
+    for (name, count) in [
+        ("AmsiCloseSession", 2),
+        ("AmsiInitialize", 2),
+        ("AmsiOpenSession", 2),
+        ("AmsiScanBuffer", 6),
+        ("AmsiScanString", 5),
+        ("AmsiUninitialize", 1),
+        ("DllCanUnloadNow", 0),
+        ("DllRegisterServer", 0),
+        ("DllUnregisterServer", 0),
+    ] {
+        assert_eq!(stdcall_argument_count(name), Some(count), "{name}");
+    }
+    for name in [
+        "AmsiUacInitialize",
+        "AmsiUacScan",
+        "AmsiUacUninitialize",
+        "DllGetClassObject",
+        "not-an-export",
+    ] {
+        assert_eq!(stdcall_argument_count(name), None, "{name}");
+    }
+}
+
+#[test]
 fn export_table_rejects_unknown_and_near_miss_names() {
     // Not oracle-derived. Matching is exact and case-sensitive; DllMain is not in amsi.spec.
     for name in [

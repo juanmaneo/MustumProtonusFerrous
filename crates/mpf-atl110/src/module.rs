@@ -1,4 +1,4 @@
-use crate::{Hresult, S_OK};
+use crate::{Hresult, E_INVALIDARG, S_OK};
 
 /// `_ATL_VER_110` from Wine's `include/atlbase.h`.
 pub const ATL_VER_110: u32 = 0x0b00;
@@ -86,6 +86,22 @@ impl WinModule {
     pub fn pending_create_window_data(&self) -> usize {
         self.create_window_data.len()
     }
+}
+
+/// `AtlWinModuleInit` validates `cbSize` against the caller's ABI-specific `sizeof` value and
+/// initializes the create-window list. Supplying the expected size keeps native struct layout
+/// differences out of this portable model.
+pub fn atl_win_module_init(
+    module: &mut WinModule,
+    cb_size: usize,
+    expected_size: usize,
+) -> Hresult {
+    if cb_size != expected_size {
+        return E_INVALIDARG;
+    }
+
+    module.create_window_data.clear();
+    S_OK
 }
 
 /// `AtlWinModuleAddCreateWndData`: records the current thread and prepends to the list.

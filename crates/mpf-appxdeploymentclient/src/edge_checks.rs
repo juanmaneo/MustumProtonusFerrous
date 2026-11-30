@@ -67,7 +67,7 @@ fn factory_accepts_table() {
 #[test]
 fn factory_query_interface_accepted_iids_add_refs() {
     // Not oracle rows: the oracle queries the factory once with IActivationFactory.
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     assert_eq!(factory.query_interface(Iid::Unknown), Ok(()));
     assert_eq!(factory.query_interface(Iid::Inspectable), Ok(()));
     assert_eq!(factory.ref_count(), 3);
@@ -76,7 +76,7 @@ fn factory_query_interface_accepted_iids_add_refs() {
 #[test]
 fn package_manager_views_share_one_count() {
     // Not oracle rows: the oracle queries each fresh object once.
-    let mut pm = activated();
+    let pm = activated();
     assert_eq!(
         pm.query_interface(Iid::PackageManager2),
         Ok(View::PackageManager2)
@@ -121,7 +121,7 @@ fn class_id_edges() {
 #[test]
 fn factory_count_wraps_below_zero_and_back() {
     // Not oracle rows: the oracle stops at -1 (L12).
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     assert_eq!(factory.release(), 0);
     assert_eq!(factory.release(), 0xFFFF_FFFF);
     assert_eq!(factory.release(), 0xFFFF_FFFE);
@@ -148,7 +148,7 @@ fn repeated_activation_factory_accumulates_refs() {
 fn activated_objects_have_independent_counts() {
     // Not oracle rows: the oracle activates one object per check.
     let factory = ActivationFactory::default();
-    let mut first = factory
+    let first = factory
         .activate_instance(true)
         .expect("allocation succeeds");
     let second = factory
@@ -171,6 +171,67 @@ fn failed_activation_leaves_factory_count_unchanged() {
 fn find_packages_both_null() {
     // Not oracle rows: L22 and L23 each pass one NULL argument.
     assert_eq!(find_packages_by_name_publisher(None, None), E_INVALIDARG);
+}
+
+#[test]
+fn refcounts_are_interlocked_across_shared_references() {
+    // Wine uses InterlockedIncrement/InterlockedDecrement for both objects' LONG ref fields.
+    const THREADS: usize = 8;
+    const OPERATIONS_PER_THREAD: usize = 1_000;
+
+    let factory = ActivationFactory::default();
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            let factory = &factory;
+            scope.spawn(move || {
+                for _ in 0..OPERATIONS_PER_THREAD {
+                    factory.add_ref();
+                }
+            });
+        }
+    });
+    assert_eq!(
+        factory.ref_count(),
+        1 + (THREADS * OPERATIONS_PER_THREAD) as i32
+    );
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            let factory = &factory;
+            scope.spawn(move || {
+                for _ in 0..OPERATIONS_PER_THREAD {
+                    factory.release();
+                }
+            });
+        }
+    });
+    assert_eq!(factory.ref_count(), 1);
+
+    let manager = activated();
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            let manager = &manager;
+            scope.spawn(move || {
+                for _ in 0..OPERATIONS_PER_THREAD {
+                    manager.add_ref();
+                }
+            });
+        }
+    });
+    assert_eq!(
+        manager.ref_count(),
+        1 + (THREADS * OPERATIONS_PER_THREAD) as i32
+    );
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            let manager = &manager;
+            scope.spawn(move || {
+                for _ in 0..OPERATIONS_PER_THREAD {
+                    manager.release();
+                }
+            });
+        }
+    });
+    assert_eq!(manager.ref_count(), 1);
 }
 
 #[test]

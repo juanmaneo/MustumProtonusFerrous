@@ -488,6 +488,25 @@ fn atl110_module_version_per_user_behavior_and_term_callbacks_match_source() {
 }
 
 #[test]
+fn win_module_init_checks_cb_size_and_initializes_the_create_window_list() {
+    // Wine's AtlWinModuleInit checks `cbSize != sizeof(*winmod)` before initializing the critical
+    // section and setting `m_pCreateWndList` to NULL (atl.c:418-423; exported by atl110.spec).
+    let mut module = WinModule::new();
+    let blank = CreateWndData {
+        this_pointer: 0,
+        thread_id: 0,
+    };
+    atl_win_module_add_create_wnd_data(&mut module, blank, 42, 7);
+    assert_eq!(module.pending_create_window_data(), 1);
+
+    assert_eq!(atl_win_module_init(&mut module, 10, 11), E_INVALIDARG);
+    assert_eq!(module.pending_create_window_data(), 1);
+
+    assert_eq!(atl_win_module_init(&mut module, 11, 11), S_OK);
+    assert_eq!(module.pending_create_window_data(), 0);
+}
+
+#[test]
 fn create_window_data_is_thread_tagged_and_extracted_from_the_thread_specific_position() {
     // `AtlWinModuleAddCreateWndData` prepends and stores the current thread ID. Extraction removes
     // the first matching thread entry without removing entries for other threads.

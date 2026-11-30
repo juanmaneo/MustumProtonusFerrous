@@ -28,7 +28,7 @@ pub use api::{
     amsi_close_session, amsi_initialize, amsi_open_session, amsi_scan_buffer, amsi_scan_string,
     amsi_uninitialize, AmsiResult, Handle, Hresult, AMSI_RESULT_NOT_DETECTED, FAKE_HANDLE, S_OK,
 };
-pub use spec::{export_kind, ExportKind, AMSI_DLL_NAME};
+pub use spec::{export_kind, stdcall_argument_count, ExportKind, AMSI_DLL_NAME};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };

@@ -64,6 +64,23 @@ pub fn sid_from_ace<S>(ace: &Ace<S>) -> Option<&S> {
     }
 }
 
+/// Returns the distinct SIDs that `init_users` would offer to `add_user`, in DACL order.
+///
+/// This models the ACE-type filter and `EqualSid` duplicate check; account-name lookup and
+/// list-view insertion are outside the portable logic represented here.
+pub fn user_sids<S: PartialEq>(dacl: Option<&[Ace<S>]>) -> Vec<&S> {
+    let mut users = Vec::new();
+    for ace in dacl.unwrap_or(&[]) {
+        let Some(sid) = sid_from_ace(ace) else {
+            continue;
+        };
+        if !users.contains(&sid) {
+            users.push(sid);
+        }
+    }
+    users
+}
+
 /// `compute_access_masks`: ORs the masks of the allowed and denied ACEs that name `sid`.
 /// `dacl` is `None` when the descriptor has no DACL or the query failed; both give zero masks.
 pub fn compute_access_masks<S: PartialEq>(dacl: Option<&[Ace<S>]>, sid: &S) -> AccessMasks {

@@ -7,6 +7,8 @@
 //! - `path_Retrieve` for each format: [`Pathname::retrieve`].
 //! - `path_GetNumElements` and `path_GetElement`: [`Pathname::num_elements`] and
 //!   [`Pathname::element`].
+//! - The portable data transformation from `ADsBuildVarArrayStr` and
+//!   `ADsBuildVarArrayInt`: [`variant_array`].
 //!
 //! Skipped:
 //! - COM plumbing: the vtables, `QueryInterface`, reference counting, the class factory and
@@ -31,6 +33,8 @@
 //!   because no non-ASCII character folds to one of `L`, `D`, `A`, `P` or `:`.
 
 /// `HRESULT`, as its 32-bit pattern.
+pub mod variant_array;
+
 pub type HResult = u32;
 
 pub const S_OK: HResult = 0;

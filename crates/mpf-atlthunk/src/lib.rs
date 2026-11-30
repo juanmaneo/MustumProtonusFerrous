@@ -8,6 +8,7 @@
 //! - Slot bookkeeping of `AtlThunk_AllocateData`, `AtlThunk_FreeData` and the
 //!   `DllMain` release test: [`PoolCounters`]
 //! - `AtlThunk_DataToCode` index-to-code offset: [`thunk_code_offset`]
+//! - `AtlThunk_InitData` target and argument assignment: [`ThunkData::init_data`]
 //!
 //! Skipped:
 //! - `VirtualAlloc`, `VirtualProtect`, `VirtualFree`: OS memory management.
@@ -17,9 +18,11 @@
 //! - The `current_pool` global and `DllMain` attach/detach: process state.
 //! - `TRACE` / `FIXME` and the unsupported-architecture stubs.
 
+mod data;
 mod encode;
 mod pool;
 
+pub use data::ThunkData;
 pub use encode::{encode_aarch64, encode_i386, encode_x86_64};
 pub use pool::{pool_capacity, thunk_code_offset, PoolCounters};
 

@@ -12,12 +12,16 @@
 //! - `FIXME` traces, and the `debugstr_w` and `%08lx:%08lx` LUID formatting: diagnostics only.
 //! - Export arguments: the C stubs never read them, so the model takes only the last-error slot.
 //! - Out-parameters (`handle`, `reply`, `access_check_result`, `client_context`): the stubs never write them.
-//! - The 35 `@ stub` names in `authz.spec` that have no body in `authz.c`
-//!   (for example `AuthzCachedAccessCheck` and `AuthziSourceAudit`). Wine resolves them to
-//!   `__wine_spec_unimplemented_stub` (`libs/winecrt0/stub.c`), which raises `EXCEPTION_WINE_STUB`
-//!   and never returns, so there is no return value to model.
+//! - The per-export `@ stub` wrappers and complete `authz.spec` export list are not modelled.
+//!   Their shared Wine behavior is represented by [`authz_spec_unimplemented_stub`], which
+//!   returns the noncontinuable `EXCEPTION_WINE_STUB` record instead of raising it.
 
+mod stub;
 mod stubs;
+
+pub use stub::{
+    authz_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
+};
 
 pub use stubs::{
     authz_access_check, authz_free_context, authz_free_resource_manager,

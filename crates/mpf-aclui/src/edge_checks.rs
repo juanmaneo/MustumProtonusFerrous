@@ -46,6 +46,27 @@ fn sid_from_ace_keeps_sid_identity_at_boundaries() {
 }
 
 #[test]
+fn user_sids_are_unique_and_keep_first_dacl_order() {
+    // Derived from Wine's init_users/add_user: only allowed/denied ACEs contribute, and EqualSid
+    // prevents inserting the same SID more than once.
+    let dacl = [
+        ace(ACCESS_ALLOWED_ACE_TYPE, 9, 0),
+        ace(ACCESS_DENIED_ACE_TYPE, 2, 0),
+        ace(0x5, 7, 0),
+        ace(ACCESS_ALLOWED_ACE_TYPE, 9, 1),
+        ace(ACCESS_DENIED_ACE_TYPE, 9, 2),
+        ace(ACCESS_ALLOWED_ACE_TYPE, 4, 0),
+    ];
+    assert_eq!(user_sids(Some(&dacl)), vec![&9, &2, &4]);
+}
+
+#[test]
+fn user_sids_are_empty_without_a_dacl_or_aces() {
+    assert!(user_sids::<u32>(None).is_empty());
+    assert!(user_sids::<u32>(Some(&[])).is_empty());
+}
+
+#[test]
 fn compute_without_dacl_is_zero_for_any_sid() {
     // Not oracle-derived: the oracle run queries only SID 1 with a missing DACL.
     for sid in [0, u32::MAX] {

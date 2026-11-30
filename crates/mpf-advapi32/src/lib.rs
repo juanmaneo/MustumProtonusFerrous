@@ -66,8 +66,12 @@ fn quoted(s: &str) -> Option<(String, &str)> {
 }
 
 fn parse_value_line(line: &str) -> Option<(String, RegValue)> {
-    let (name, rest) = quoted(line)?;
-    let rest = rest.strip_prefix('=')?;
+    let (name, rest) = if let Some(rest) = line.strip_prefix("@=") {
+        (String::new(), rest)
+    } else {
+        let (name, rest) = quoted(line)?;
+        (name, rest.strip_prefix('=')?)
+    };
     let value = match rest.strip_prefix("dword:") {
         Some(hex) => RegValue::Dword(u32::from_str_radix(hex.trim(), 16).ok()?),
         None => RegValue::String(quoted(rest)?.0),
@@ -105,13 +109,14 @@ pub fn format_hive(hive: &Hive) -> String {
     for (path, values) in &hive.keys {
         out.push_str(&format!("\n[{}] 1760000000\n", escape(path)));
         for (name, value) in values {
+            let name = if name.is_empty() {
+                "@".to_string()
+            } else {
+                format!("\"{}\"", escape(name))
+            };
             match value {
-                RegValue::String(s) => {
-                    out.push_str(&format!("\"{}\"=\"{}\"\n", escape(name), escape(s)))
-                }
-                RegValue::Dword(d) => {
-                    out.push_str(&format!("\"{}\"=dword:{:08x}\n", escape(name), d))
-                }
+                RegValue::String(s) => out.push_str(&format!("{name}=\"{}\"\n", escape(s))),
+                RegValue::Dword(d) => out.push_str(&format!("{name}=dword:{:08x}\n", d)),
             }
         }
     }
@@ -385,6 +390,38 @@ mod tests {
             parse_value_line("\"a\\\"b\"=\"say \\\"hi\\\"\""),
             Some(("a\"b".into(), RegValue::String("say \"hi\"".into())))
         );
+    }
+
+    #[test]
+    fn parse_value_line_handles_default_values() {
+        assert_eq!(
+            parse_value_line("@=\"default\""),
+            Some((String::new(), RegValue::String("default".into())))
+        );
+        assert_eq!(
+            parse_value_line("@=dword:0000000a"),
+            Some((String::new(), RegValue::Dword(10)))
+        );
+    }
+
+    #[test]
+    fn format_hive_emits_default_values() {
+        let hive = Hive {
+            keys: BTreeMap::from([
+                (
+                    "\\Machine\\String".into(),
+                    BTreeMap::from([(String::new(), RegValue::String("default".into()))]),
+                ),
+                (
+                    "\\Machine\\Dword".into(),
+                    BTreeMap::from([(String::new(), RegValue::Dword(10))]),
+                ),
+            ]),
+        };
+        let text = format_hive(&hive);
+        assert!(text.contains("@=\"default\"\n"));
+        assert!(text.contains("@=dword:0000000a\n"));
+        assert_eq!(parse_hive(&text), hive);
     }
 
     #[test]

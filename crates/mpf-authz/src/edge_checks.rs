@@ -31,3 +31,23 @@ fn repeated_calls_keep_the_same_outcome() {
         assert_eq!(slot, ERROR_CALL_NOT_IMPLEMENTED);
     }
 }
+
+#[test]
+fn spec_stub_returns_wine_exception_record() {
+    // Wine's unimplemented spec stub raises EXCEPTION_WINE_STUB with the module and export
+    // names as its two exception-information parameters; this model returns that record.
+    let exception = authz_spec_unimplemented_stub("AuthzCachedAccessCheck");
+    assert_eq!(exception.code, EXCEPTION_WINE_STUB);
+    assert_eq!(exception.flags, EXCEPTION_NONCONTINUABLE);
+    assert_eq!(exception.number_parameters, 2);
+    assert_eq!(exception.module, "authz.dll");
+    assert_eq!(exception.function, "AuthzCachedAccessCheck");
+}
+
+#[test]
+fn spec_stub_preserves_export_name() {
+    // The names are passed through by the generic Wine spec-stub implementation.
+    for function in ["", "AuthziSourceAudit"] {
+        assert_eq!(authz_spec_unimplemented_stub(function).function, function);
+    }
+}

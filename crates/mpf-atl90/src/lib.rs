@@ -9,6 +9,8 @@
 //!   callback stands in for Wine's `AtlLoadTypeLib` / `UnRegisterTypeLib` platform interaction.
 //! - `AtlGetVersion`, `AtlSetPerUserRegistration`, and `AtlGetPerUserRegistration` from
 //!   `dlls/atl/atl.c` compiled with `_ATL_VER_90` (`version.rs`).
+//! - The thread-filtered pending create-window list used by
+//!   `AtlWinModuleAddCreateWndData` and `AtlWinModuleExtractCreateWndData` (`win_module.rs`).
 //! - The `@ stub` exports in `atl90.spec`, represented by the exception record that Wine's
 //!   `__wine_spec_unimplemented_stub` raises (`stub.rs`).
 //!
@@ -20,6 +22,7 @@
 mod register;
 mod stub;
 mod version;
+mod win_module;
 
 pub use register::{
     atl_com_module_unregister_server, failed, CatMapEntry, Guid, HInstance, Hresult, ObjMapEntry,
@@ -35,6 +38,9 @@ pub use stub::{
 pub use version::{
     atl_get_per_user_registration, atl_get_version, atl_set_per_user_registration, ATL_VER_90,
     E_NOTIMPL,
+};
+pub use win_module::{
+    atl_win_module_add_create_wnd_data, atl_win_module_extract_create_wnd_data, AtlWinModule,
 };
 
 #[cfg(test)]

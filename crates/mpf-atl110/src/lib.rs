@@ -6,7 +6,7 @@
 //!   `AtlComModuleGetClassObject`, `AtlComModuleRegisterClassObjects`,
 //!   `AtlComModuleRevokeClassObjects`, and `AtlComModuleUnregisterServer` (`com`).
 //! - `AtlModuleAddTermFunc` / `AtlCallTermFunc` LIFO termination callbacks and the
-//!   thread-specific create-window data stack (`module`).
+//!   thread-specific create-window data stack plus `AtlWinModuleInit` (`module`).
 //! - `AtlGetVersion`, `AtlSetPerUserRegistration`, and `AtlGetPerUserRegistration`.
 //!
 //! Windows COM, registry, resource, and window-system calls are represented by caller-supplied
@@ -26,8 +26,8 @@ pub use com::{
 pub use module::{
     atl_call_term_func, atl_get_per_user_registration, atl_get_version, atl_module_add_term_func,
     atl_set_per_user_registration, atl_win_module_add_create_wnd_data,
-    atl_win_module_extract_create_wnd_data, CreateWndData, TermCallback, TermFunc, WinModule,
-    ATL_VER_110, E_NOTIMPL,
+    atl_win_module_extract_create_wnd_data, atl_win_module_init, CreateWndData, TermCallback,
+    TermFunc, WinModule, ATL_VER_110, E_NOTIMPL,
 };
 
 #[cfg(test)]

@@ -19,19 +19,19 @@ impl PackageManager {
     }
 
     /// `package_manager_QueryInterface`. A successful query adds a reference, as `IInspectable_AddRef` does in C.
-    pub fn query_interface(&mut self, iid: Iid) -> Result<View, HRESULT> {
+    pub fn query_interface(&self, iid: Iid) -> Result<View, HRESULT> {
         let view = package_manager_view(iid).ok_or(E_NOINTERFACE)?;
         self.add_ref();
         Ok(view)
     }
 
     /// `package_manager_AddRef`: returns the new count.
-    pub fn add_ref(&mut self) -> u32 {
+    pub fn add_ref(&self) -> u32 {
         self.ref_count.add_ref()
     }
 
     /// `package_manager_Release`: returns the new count. Zero means C calls `free`; the caller drops the object.
-    pub fn release(&mut self) -> u32 {
+    pub fn release(&self) -> u32 {
         self.ref_count.release()
     }
 

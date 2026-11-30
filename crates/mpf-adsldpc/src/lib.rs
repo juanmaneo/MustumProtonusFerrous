@@ -4,7 +4,8 @@
 //! the export table, and every one of its 189 exports is `@ stub`, so the port models those stubs.
 //!
 //! Ported:
-//! - `adsldpc.spec` export table: [`EXPORTS`], [`StubExport`], [`Arch`], [`find_export`]
+//! - `adsldpc.spec` export table: [`EXPORTS`], [`StubExport`], [`Arch`], [`find_export`],
+//!   [`find_export_for_arch`]
 //! - `MODULE = adsldpc.dll` from `Makefile.in`, the module name every stub passes
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
@@ -22,7 +23,7 @@ mod exports;
 mod stub;
 mod stubs;
 
-pub use exports::{find_export, Arch, StubExport, EXPORTS};
+pub use exports::{find_export, find_export_for_arch, Arch, StubExport, EXPORTS};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };

@@ -22,6 +22,7 @@ pub struct SchemaDefinition {
 /// `X-ORDERED` are ignored along with their following value. Unknown tokens and malformed
 /// required values are rejected.
 pub fn parse_schema_definition(input: &[u16]) -> Option<SchemaDefinition> {
+    let input = crate::cstr(input);
     let mut parser = Parser { input, pos: 0 };
     parser.skip_space();
     if !parser.consume(b'(' as u16) {
@@ -272,6 +273,11 @@ mod tests {
         ] {
             assert_eq!(parse(input), None, "{input}");
         }
+    }
+
+    #[test]
+    fn quoted_values_stop_at_embedded_nul_like_wine() {
+        assert_eq!(parse("( 2.5.4.3 NAME 'x\u{0}y' )"), None);
     }
 
     #[test]

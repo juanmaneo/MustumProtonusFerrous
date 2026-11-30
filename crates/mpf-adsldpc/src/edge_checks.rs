@@ -78,3 +78,41 @@ fn every_export_resolves_to_itself() {
         assert_eq!(find_export(export.name), Some(export));
     }
 }
+
+#[test]
+fn architecture_specific_exports_are_only_available_on_their_spec_arch() {
+    // Wine adsldpc.spec assigns these CLexer constructor exports one per architecture.
+    let exports = [
+        ("??0CLexer@@QAA@XZ", Arch::Arm),
+        ("??0CLexer@@QAE@XZ", Arch::I386),
+        ("??0CLexer@@QEAA@XZ", Arch::Win64),
+    ];
+
+    for (name, available_arch) in exports {
+        let export = find_export(name).expect("CLexer constructor is in adsldpc.spec");
+        assert_eq!(export.arch, Some(available_arch));
+
+        for target_arch in [Arch::Arm, Arch::I386, Arch::Win64] {
+            assert_eq!(
+                find_export_for_arch(name, target_arch),
+                (target_arch == available_arch).then_some(export),
+                "{name} on {target_arch:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unrestricted_exports_are_available_on_every_arch_and_missing_exports_stay_missing() {
+    // ADSIPrint has no -arch= restriction in Wine adsldpc.spec.
+    for target_arch in [Arch::Arm, Arch::I386, Arch::Win64] {
+        assert_eq!(
+            find_export_for_arch("ADSIPrint", target_arch),
+            find_export("ADSIPrint")
+        );
+        assert_eq!(
+            find_export_for_arch("NotAnAdsldpcExport", target_arch),
+            None
+        );
+    }
+}

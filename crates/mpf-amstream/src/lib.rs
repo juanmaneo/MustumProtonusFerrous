@@ -4,6 +4,7 @@
 //! Ported, checked against the verbatim C source by `oracle_checks.rs`:
 //! - [`audio`]: the PCM media-type check of `audio_sink_ReceiveConnection` and the argument
 //!   check of `IAudioData::SetFormat`.
+//! - [`audio_data`]: the buffer initialization and metadata checks of `IAudioData`.
 //! - [`video`]: the pixel format to subtype mapping `subtype_from_pf`, the stream format
 //!   compatibility check `is_format_compatible`, and the decision of `ddraw_sink_QueryAccept`.
 //!
@@ -12,6 +13,7 @@
 //! negotiation through `memcmp` against the connected pin.
 
 pub mod audio;
+pub mod audio_data;
 pub mod video;
 
 #[cfg(test)]
@@ -25,7 +27,9 @@ pub type Hresult = u32;
 pub const S_OK: Hresult = 0x0000_0000;
 pub const E_POINTER: Hresult = 0x8000_4003;
 pub const E_INVALIDARG: Hresult = 0x8007_0057;
+pub const E_OUTOFMEMORY: Hresult = 0x8007_000E;
 pub const VFW_E_TYPE_NOT_ACCEPTED: Hresult = 0x8004_022A;
+pub const MS_E_NOTINIT: Hresult = 0x8004_0407;
 
 /// A `GUID`, with the fields of Wine's `guiddef.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
