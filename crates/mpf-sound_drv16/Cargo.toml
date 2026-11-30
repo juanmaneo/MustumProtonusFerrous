@@ -1,0 +1,8 @@
+[package]
+name = "mpf-sound_drv16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Sound Win16 driver build contract"
+
+[dependencies]

@@ -2074,6 +2074,10 @@ name = "mpf-softpub"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-sound_drv16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-spoolss"
 version = "0.1.0"
 
@@ -2098,11 +2102,39 @@ name = "mpf-sspicli"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-stdole2_tlb"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-stdole32_tlb"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-sti"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-storage_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-stress_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-strmdll"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-svrapi"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-sxs"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-system_drv16"
 version = "0.1.0"
 
 [[package]]
@@ -2142,7 +2174,19 @@ name = "mpf-tiptsf"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-toolhelp_dll16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-traffic"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-twain_32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-twain_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -2151,6 +2195,14 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-twinapi_appcore"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-typelib_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-tzres"
 version = "0.1.0"
 
 [[package]]
@@ -2178,6 +2230,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpf-unicows"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-updspapi"
 version = "0.1.0"
 
@@ -2201,11 +2257,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpf-user_exe16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-userenv"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-usp10"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-utildll"
 version = "0.1.0"
 
 [[package]]
@@ -2222,6 +2286,22 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-vcomp"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vcomp100"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vcomp110"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vcomp120"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-vcomp140"
 version = "0.1.0"
 
 [[package]]

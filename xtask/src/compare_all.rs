@@ -591,6 +591,30 @@ mod tests {
         assert_eq!(run(&f.root, &bare_refs, None, "diff"), ExitCode::FAILURE);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn run_once_and_watch_report_a_failing_diff() {
+        let f = fixture(
+            "dlls/a mpf-a ported\n",
+            &[("dlls/a", &["lib.rs"])],
+            &[("mpf-a", &["lib.rs"])],
+        );
+        let fake = f.tmp.0.join("fake-diff");
+        fs::write(&fake, "#!/bin/sh\nexit 2\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let report = f.tmp.0.join("failed-diff/report.txt");
+        assert_eq!(
+            run_once(&f.root, &f.refs, fake.to_str().unwrap(), &report).unwrap(),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            run(&f.root, &f.refs, Some(0), fake.to_str().unwrap()),
+            ExitCode::FAILURE
+        );
+    }
+
     #[test]
     fn watch_stops_immediately_on_a_setup_error() {
         let f = fixture("dlls/a mpf-a ported\n", &[], &[("mpf-a", &["lib.rs"])]);

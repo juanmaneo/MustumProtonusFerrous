@@ -1,0 +1,8 @@
+[package]
+name = "mpf-tzres"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Timezone resource module build contract"
+
+[dependencies]
