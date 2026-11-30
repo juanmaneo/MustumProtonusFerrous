@@ -63,7 +63,7 @@ pub fn cli(args: &[String], runtime: &oracle::Runtime) -> u8 {
         }
         [flag, dll] if flag == "--oracle" => oracle::run_named(dll, runtime),
         _ => {
-            eprintln!("usage: mpf-conformance [--oracle shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32]");
+            eprintln!("usage: mpf-conformance [--oracle shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32|amstream|atlthunk|cards|cryptxml|dataexchange|dx8vb|infosoft|l3codecx_ax|msident|msvdsp|mswsock|nddeapi|ntdsapi|wevtapi|wmvdecod]");
             2
         }
     }

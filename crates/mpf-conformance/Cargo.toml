@@ -7,13 +7,25 @@ description = "Conformance harness: runs MPF API cases derived from wine's dlls/
 
 [dependencies]
 mpf-amstream = { path = "../mpf-amstream" }
+mpf-atlthunk = { path = "../mpf-atlthunk" }
 mpf-bcrypt = { path = "../mpf-bcrypt" }
+mpf-cards = { path = "../mpf-cards" }
+mpf-cryptxml = { path = "../mpf-cryptxml" }
+mpf-dataexchange = { path = "../mpf-dataexchange" }
 mpf-advapi32 = { path = "../mpf-advapi32" }
 mpf-kernel32 = { path = "../mpf-kernel32" }
 mpf-dsound = { path = "../mpf-dsound" }
+mpf-dx8vb = { path = "../mpf-dx8vb" }
 mpf-kernelbase = { path = "../mpf-kernelbase" }
+mpf-infosoft = { path = "../mpf-infosoft" }
+mpf-l3codecx_ax = { path = "../mpf-l3codecx_ax" }
 mpf-loader = { path = "../mpf-loader" }
 mpf-msvcrt = { path = "../mpf-msvcrt" }
+mpf-msident = { path = "../mpf-msident" }
+mpf-msvdsp = { path = "../mpf-msvdsp" }
+mpf-mswsock = { path = "../mpf-mswsock" }
+mpf-nddeapi = { path = "../mpf-nddeapi" }
+mpf-ntdsapi = { path = "../mpf-ntdsapi" }
 mpf-ole32 = { path = "../mpf-ole32" }
 mpf-oleaut32 = { path = "../mpf-oleaut32" }
 mpf-ntdll = { path = "../mpf-ntdll" }
@@ -26,4 +38,6 @@ mpf-wineboot = { path = "../mpf-wineboot" }
 mpf-winnt = { path = "../mpf-winnt" }
 mpf-winhttp = { path = "../mpf-winhttp" }
 mpf-wininet = { path = "../mpf-wininet" }
+mpf-wevtapi = { path = "../mpf-wevtapi" }
+mpf-wmvdecod = { path = "../mpf-wmvdecod" }
 mpf-version = { path = "../mpf-version" }

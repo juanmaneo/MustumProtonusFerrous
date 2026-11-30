@@ -6,6 +6,8 @@
 
 static const CLSID CLSID_wb_Neutral =
     {0x369647e0, 0x17b0, 0x11ce, {0x99, 0x50, 0x00, 0xaa, 0x00, 0x4b, 0xbb, 0x1f}};
+static const IID IID_WordBreaker =
+    {0xd53552c8, 0x77e3, 0x101a, {0xb5, 0x52, 0x08, 0x00, 0x2b, 0x33, 0xb0, 0xe6}};
 
 typedef HRESULT (WINAPI *PFN_DLL_GET_CLASS_OBJECT)(REFCLSID, REFIID, LPVOID *);
 
@@ -31,7 +33,7 @@ int main(void)
     if (FAILED(hr))
         goto done;
 
-    hr = IClassFactory_CreateInstance(factory, NULL, &IID_IWordBreaker, (LPVOID *)&breaker);
+    hr = IClassFactory_CreateInstance(factory, NULL, &IID_WordBreaker, (LPVOID *)&breaker);
     if (FAILED(hr))
         goto done;
 

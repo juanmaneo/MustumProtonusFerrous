@@ -102,7 +102,7 @@ fn every_stub_export_raises_the_same_exception() {
 fn class_factory_probe_output_is_stable() {
     assert_eq!(
         oracle_expected_output(),
-        "class_factory=00000000\nquery_iunknown=00000000\nquery_ref=2\nlock_server=00000000\nrelease_unknown_ref=1\nrelease_factory_ref=0"
+        "class_factory=00000000\nquery_iunknown=00000000\nquery_ref=2\nrelease_unknown_ref=1\nlock_server=00000000\nrelease_factory_ref=0"
     );
 }
 

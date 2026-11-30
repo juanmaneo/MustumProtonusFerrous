@@ -44,7 +44,7 @@ pub fn oracle_expected_output() -> String {
     let release_factory_ref = factory.release();
 
     format!(
-        "class_factory={S_OK:08X}\nquery_iunknown={query_hr:08X}\nquery_ref={query_ref}\nlock_server={lock_hr:08X}\nrelease_unknown_ref={release_unknown_ref}\nrelease_factory_ref={release_factory_ref}"
+        "class_factory={S_OK:08X}\nquery_iunknown={query_hr:08X}\nquery_ref={query_ref}\nrelease_unknown_ref={release_unknown_ref}\nlock_server={lock_hr:08X}\nrelease_factory_ref={release_factory_ref}"
     )
 }
 

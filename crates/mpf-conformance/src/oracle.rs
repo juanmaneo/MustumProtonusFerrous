@@ -15,6 +15,20 @@ const PROBES: &[(&str, fn() -> String)] = &[
     ("version", expected_version_output),
     ("advapi32", expected_advapi32_output),
     ("amstream", expected_amstream_output),
+    ("atlthunk", mpf_atlthunk::oracle_expected_output),
+    ("cards", mpf_cards::oracle_expected_output),
+    ("cryptxml", mpf_cryptxml::oracle_expected_output),
+    ("dataexchange", mpf_dataexchange::oracle_expected_output),
+    ("dx8vb", mpf_dx8vb::oracle_expected_output),
+    ("infosoft", mpf_infosoft::oracle_expected_output),
+    ("l3codecx_ax", mpf_l3codecx_ax::oracle_expected_output),
+    ("msident", mpf_msident::oracle_expected_output),
+    ("msvdsp", mpf_msvdsp::oracle_expected_output),
+    ("mswsock", mpf_mswsock::oracle_expected_output),
+    ("nddeapi", mpf_nddeapi::oracle_expected_output),
+    ("ntdsapi", mpf_ntdsapi::oracle_expected_output),
+    ("wevtapi", mpf_wevtapi::oracle_expected_output),
+    ("wmvdecod", mpf_wmvdecod::oracle_expected_output),
 ];
 
 /// The container runtime program and the oracle image to run probes in.
@@ -430,8 +444,29 @@ mod tests {
         assert_eq!(
             names,
             [
-                "shlwapi", "shell32", "dsound", "winhttp", "wininet", "bcrypt", "version",
-                "advapi32", "amstream",
+                "shlwapi",
+                "shell32",
+                "dsound",
+                "winhttp",
+                "wininet",
+                "bcrypt",
+                "version",
+                "advapi32",
+                "amstream",
+                "atlthunk",
+                "cards",
+                "cryptxml",
+                "dataexchange",
+                "dx8vb",
+                "infosoft",
+                "l3codecx_ax",
+                "msident",
+                "msvdsp",
+                "mswsock",
+                "nddeapi",
+                "ntdsapi",
+                "wevtapi",
+                "wmvdecod",
             ]
         );
     }

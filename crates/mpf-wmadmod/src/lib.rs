@@ -15,8 +15,8 @@
 //! - The `HRESULT` values and the `FAILED` test they rely on: [`HResult`], [`failed`]
 //!
 //! Skipped:
-//! - `wma_decoder_factory_CreateInstance`, which forwards to `winegstreamer_create_wma_decoder`
-//!   (a COM object created by `dlls/winegstreamer`).
+//! - The `winegstreamer_create_wma_decoder` implementation and its COM activation, which live in
+//!   `dlls/winegstreamer`. The factory port models the forwarding boundary with a callback.
 //! - `__wine_register_resources`, `__wine_unregister_resources`, `MFTRegister`, `DMORegister`,
 //!   `MFTUnregister` and `DMOUnregister`. These are OS and registry calls. The port takes each as a
 //!   closure argument, and the step results drive the control flow.

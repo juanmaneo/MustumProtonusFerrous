@@ -48,11 +48,13 @@ cargo run -p mpf-conformance -- --oracle shlwapi
 # choose Podman with: MPF_CONTAINER_RUNTIME=podman cargo run -p mpf-conformance -- --oracle shlwapi
 ```
 
-The probe prints the Wine version from the image and compares deterministic API observations for
-`shlwapi`, `shell32`, `dsound`, `winhttp`, `wininet`, `bcrypt`, `version`, `advapi32`, and `amstream` against their Rust ports. Debian Bookworm currently
-provides Wine 8.0; this is a real Wine runtime, but it is not the pinned Wine
-11.22 source in `target/wine`, so version-sensitive results must be checked
-against the pinned source before being treated as final. The default seeded
+The image builds probes for `shlwapi`, `shell32`, `dsound`, `winhttp`, `wininet`, `bcrypt`, `version`,
+`advapi32`, `amstream`, `atlthunk`, `cards`, `cryptxml`, `dataexchange`, `dx8vb`, `infosoft`,
+`l3codecx_ax`, `msident`, `msvdsp`, `mswsock`, `nddeapi`, `ntdsapi`, `wevtapi`, and `wmvdecod`.
+Debian Bookworm currently provides Wine 8.0; this is a real Wine runtime, but it is not the pinned Wine
+11.22 source in `target/wine`, so version-sensitive results must be checked against the pinned source
+before being treated as final. In this Wine 8.0 image, `cryptxml`, `dataexchange`, `l3codecx.ax`,
+`msvdsp`, and `wmvdecod` are not shipped, so their probes cannot run there. The default seeded
 conformance suite remains container-independent.
 
 ## The dlls inventory
