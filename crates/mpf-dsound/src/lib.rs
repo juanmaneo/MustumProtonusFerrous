@@ -43,7 +43,8 @@ mod speaker;
 mod vector;
 
 pub use class_object::{
-    dll_get_class_object, ClassFactory, Guid, CLASS_FACTORIES, IID_CLASS_FACTORY, IID_UNKNOWN,
+    class_factory_query_interface, dll_get_class_object, ClassFactory, Guid, CLASS_FACTORIES,
+    IID_CLASS_FACTORY, IID_UNKNOWN,
 };
 pub use create::{
     direct_sound_capture_create, direct_sound_capture_create8, direct_sound_create,
@@ -53,7 +54,7 @@ pub use exports::{export, export_by_ordinal, Export, ExportKind, EXPORTS};
 pub use hresult::{
     make_dshresult, make_hresult, Hresult, CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION,
     DSERR_ALREADYINITIALIZED, DSERR_INVALIDPARAM, DSERR_NOAGGREGATION, DSERR_OUTOFMEMORY, DS_OK,
-    E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, S_OK,
+    E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, S_OK,
 };
 pub use mixer::{
     amp_factor_to_vol_pan, buf_ptr_diff, get16, get24, get32, get8, getieee32, recalc_vol_pan,

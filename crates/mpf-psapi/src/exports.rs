@@ -222,3 +222,11 @@ pub const EXPORTS: [Export; 27] = [
 pub fn export(name: &str) -> Option<Export> {
     EXPORTS.iter().find(|export| export.name == name).copied()
 }
+
+/// The export assigned to `ordinal`, or `None` when `psapi.spec` has no such ordinal.
+pub fn export_by_ordinal(ordinal: u16) -> Option<Export> {
+    EXPORTS
+        .iter()
+        .find(|export| export.ordinal == ordinal)
+        .copied()
+}

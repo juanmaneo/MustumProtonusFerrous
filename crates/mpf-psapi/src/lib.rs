@@ -23,7 +23,7 @@
 mod exports;
 mod module;
 
-pub use exports::{export, ArgKind, Export, EXPORTS};
+pub use exports::{export, export_by_ordinal, ArgKind, Export, EXPORTS};
 pub use module::{def_body, FILE_DESCRIPTION, IMPORT_LIB, MODULE_NAME, PRODUCT_VERSION};
 
 #[cfg(test)]

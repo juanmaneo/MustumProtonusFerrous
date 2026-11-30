@@ -1,6 +1,8 @@
 //! DllGetClassObject and the DSOUND_CF table from dlls/dsound/dsound_main.c.
 
-use crate::hresult::{Hresult, CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_NOINTERFACE, S_OK};
+use crate::hresult::{
+    Hresult, CLASS_E_CLASSNOTAVAILABLE, E_INVALIDARG, E_NOINTERFACE, E_POINTER, S_OK,
+};
 
 /// A GUID, laid out as in include/guiddef.h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +73,25 @@ const CLSID_DIRECT_SOUND_PRIVATE: Guid = Guid {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ClassFactory {
     pub clsid: Guid,
+}
+
+/// QueryInterface on a DSOUND class factory. It supports IUnknown and IClassFactory, and clears
+/// a non-NULL output pointer when the requested interface is unsupported.
+pub fn class_factory_query_interface(
+    factory: &'static ClassFactory,
+    riid: &Guid,
+    ppv: Option<&mut Option<&'static ClassFactory>>,
+) -> Hresult {
+    let Some(ppv) = ppv else {
+        return E_POINTER;
+    };
+    if *riid == IID_CLASS_FACTORY || *riid == IID_UNKNOWN {
+        *ppv = Some(factory);
+        S_OK
+    } else {
+        *ppv = None;
+        E_NOINTERFACE
+    }
 }
 
 /// The DSOUND_CF table in its C order.

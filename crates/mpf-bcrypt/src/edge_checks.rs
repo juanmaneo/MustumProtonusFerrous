@@ -15,7 +15,7 @@ use crate::oracle_checks::{
 };
 use crate::property::get_alg_property;
 use crate::wide::wcs_eq;
-use crate::Status;
+use crate::{get_fips_algorithm_mode, Status};
 
 fn e01() -> String {
     open_piece(Some("AES\0junk"), None, 0)
@@ -168,6 +168,14 @@ fn edge_rows_match_the_c_driver() {
     for (label, row, expected) in EDGE_ROWS {
         assert_eq!(row(), *expected, "{label}");
     }
+}
+
+#[test]
+fn fips_algorithm_mode_matches_wines_stub() {
+    let mut enabled = true;
+    assert_eq!(get_fips_algorithm_mode(Some(&mut enabled)), Status::Success);
+    assert!(!enabled);
+    assert_eq!(get_fips_algorithm_mode(None), Status::InvalidParameter);
 }
 
 #[test]

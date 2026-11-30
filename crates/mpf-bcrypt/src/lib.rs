@@ -79,3 +79,14 @@ impl Status {
 
 /// A status and the byte count that Wine writes to `*ret_size`.
 pub type Reply = (Status, u32);
+
+/// Implements Wine's deterministic `BCryptGetFipsAlgorithmMode` stub.
+///
+/// Wine reports that FIPS mode is disabled and rejects a null output pointer.
+pub fn get_fips_algorithm_mode(enabled: Option<&mut bool>) -> Status {
+    let Some(enabled) = enabled else {
+        return Status::InvalidParameter;
+    };
+    *enabled = false;
+    Status::Success
+}

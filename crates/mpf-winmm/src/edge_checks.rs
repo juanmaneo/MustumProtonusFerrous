@@ -117,6 +117,28 @@ fn wave_out_error_text_a_fits_the_text() {
     assert_eq!(buf[25], 0);
 }
 
+#[test]
+fn wave_in_error_text_aliases_wave_out_for_a_and_w() {
+    // Wine's winmm.spec maps both waveIn error-text exports directly to their waveOut counterparts.
+    for error in [MMSYSERR_NOERROR, WAVERR_BADFORMAT, WAVERR_LASTERROR + 1] {
+        let mut input_a = [0xa5u8; 64];
+        let mut output_a = input_a;
+        assert_eq!(
+            wave_in_get_error_text_a(error, Some(&mut input_a)),
+            wave_out_get_error_text_a(error, Some(&mut output_a))
+        );
+        assert_eq!(input_a, output_a);
+
+        let mut input_w = [0xa5a5u16; 64];
+        let mut output_w = input_w;
+        assert_eq!(
+            wave_in_get_error_text_w(error, Some(&mut input_w)),
+            wave_out_get_error_text_w(error, Some(&mut output_w))
+        );
+        assert_eq!(input_w, output_w);
+    }
+}
+
 /// Runs `check_callback` with an `IsWindow` stand-in that answers `window_ok`. Returns the result
 /// and how many times the stand-in was asked.
 fn callback_with_window(dw: usize, fdw: u32, mixer: bool, window_ok: bool) -> (u32, u32) {

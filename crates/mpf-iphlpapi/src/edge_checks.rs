@@ -173,6 +173,16 @@ fn luid_index_masked_to_24_bits() {
     );
 }
 
+/// A directly constructed LUID still uses the 24-bit field width when formatted.
+#[test]
+fn luid_to_name_masks_direct_index() {
+    let luid = NetLuid {
+        if_type: 6,
+        index: 0x0100_0001,
+    };
+    assert_eq!(luid_to_name(&luid, 256), Ok("ethernet_1".to_string()));
+}
+
 /// N02: `iftype` followed by a decimal type.
 #[test]
 fn name_iftype_decimal() {

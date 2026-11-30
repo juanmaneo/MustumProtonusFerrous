@@ -3,7 +3,7 @@
 //! RFC 850 weekday names, which the oracle cannot give reliably, and the error values.
 
 use crate::cookie::{is_domain_legal, CookieDomainError};
-use crate::date::parse_http_date;
+use crate::date::{format_http_date, parse_http_date};
 use crate::oracle_checks::{decode, run};
 
 /// `(input line, expected output)` copied from `oracle.txt`.
@@ -270,6 +270,17 @@ fn zero_and_empty_dates() {
     assert_eq!(parse_http_date(&decode("0\\u0000x")), Some(0));
     assert_eq!(parse_http_date(&decode("00")), None);
     assert_eq!(parse_http_date(&[]), None);
+}
+
+#[test]
+fn formats_system_time_as_rfc1123() {
+    assert_eq!(
+        format_http_date(2005, 1, 5, 7, 12, 6, 35).as_deref(),
+        Some("Fri, 07 Jan 2005 12:06:35 GMT")
+    );
+    assert_eq!(format_http_date(2005, 0, 5, 7, 12, 6, 35), None);
+    assert_eq!(format_http_date(2005, 13, 5, 7, 12, 6, 35), None);
+    assert_eq!(format_http_date(2005, 1, 7, 7, 12, 6, 35), None);
 }
 
 #[test]

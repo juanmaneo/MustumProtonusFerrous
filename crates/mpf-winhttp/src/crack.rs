@@ -246,19 +246,20 @@ fn equals_ignore_case(text: &[u16], word: &[u8]) -> bool {
         })
 }
 
-/// `parse_port`: reads leading decimal digits and stops at the first other unit.
+/// Reads leading decimal digits, stopping at the first other unit. Wine checks the
+/// INTERNET_PORT range after each digit, before a long value could overflow its DWORD accumulator.
 fn parse_port(text: &[u16]) -> Result<u16, u32> {
-    let mut port: u16 = 0;
+    let mut port: u32 = 0;
     for &unit in text {
         let Some(digit) = decimal_digit(unit) else {
             break;
         };
-        port = port
-            .checked_mul(10)
-            .and_then(|scaled| scaled.checked_add(digit))
-            .ok_or(ERROR_WINHTTP_INVALID_URL)?;
+        port = port * 10 + u32::from(digit);
+        if port > u32::from(u16::MAX) {
+            return Err(ERROR_WINHTTP_INVALID_URL);
+        }
     }
-    Ok(port)
+    Ok(port as u16)
 }
 
 fn decimal_digit(unit: u16) -> Option<u16> {

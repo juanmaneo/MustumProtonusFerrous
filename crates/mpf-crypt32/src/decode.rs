@@ -21,6 +21,17 @@ pub fn required_size(input: &[u8], flags: u32) -> Result<usize, Error> {
 
 /// Decodes `input` into a buffer of `capacity` bytes, as `CryptStringToBinaryA` does.
 pub fn string_to_binary(input: &[u8], flags: u32, capacity: usize) -> Result<Decoded, Error> {
+    // Wine reuses the partial base64 output length for the raw fallback's capacity check.
+    if flags == CRYPT_STRING_ANY
+        && matches!(
+            framed(input, CRYPT_STRING_BASE64HEADER),
+            Err(Error::InvalidData)
+        )
+        && matches!(plain(input), Err(Error::InvalidData))
+    {
+        return Err(Error::InsufficientBuffer);
+    }
+
     let decoded = decode(input, flags)?;
     if decoded.bytes.len() > capacity {
         return Err(if flags == CRYPT_STRING_HEX {

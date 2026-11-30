@@ -42,6 +42,25 @@ pub fn il_combine(first: Option<&[u8]>, second: Option<&[u8]>) -> Option<Vec<u8>
     }
 }
 
+/// Adds one `SHITEMID` to a PIDL, prepending it when `append` is false.
+///
+/// `item` contains exactly the bytes described by its `cb` field; the returned
+/// PIDL is newly allocated and terminated. Neither input is modified.
+pub fn il_append_id(pidl: &[u8], item: &[u8], append: bool) -> Option<Vec<u8>> {
+    let item_size = usize::from(read_item_size(item, 0)?);
+    if item_size < 2 || item.len() != item_size {
+        return None;
+    }
+    let mut item_pidl = item.to_vec();
+    item_pidl.extend_from_slice(&[0, 0]);
+
+    if append {
+        il_combine(Some(pidl), Some(&item_pidl))
+    } else {
+        il_combine(Some(&item_pidl), Some(pidl))
+    }
+}
+
 /// Returns the byte size of a terminated PIDL, including its zero terminator.
 pub fn il_get_size(pidl: &[u8]) -> Option<usize> {
     let mut offset = 0usize;
@@ -145,6 +164,35 @@ mod tests {
     fn combine_rejects_malformed_lists() {
         assert_eq!(il_combine(Some(&[3, 0, 0xaa]), Some(&[0, 0])), None);
         assert_eq!(il_combine(Some(&[0, 0]), Some(&[1, 0, 0, 0])), None);
+    }
+
+    #[test]
+    fn append_id_appends_or_prepends_one_item() {
+        let base = &[3, 0, 0xaa, 0, 0];
+        let item = &[4, 0, 0xbb, 0xcc];
+
+        assert_eq!(
+            il_append_id(base, item, true),
+            Some(vec![3, 0, 0xaa, 4, 0, 0xbb, 0xcc, 0, 0])
+        );
+        assert_eq!(
+            il_append_id(base, item, false),
+            Some(vec![4, 0, 0xbb, 0xcc, 3, 0, 0xaa, 0, 0])
+        );
+        assert_eq!(
+            il_append_id(&[0, 0], item, true),
+            Some(vec![4, 0, 0xbb, 0xcc, 0, 0])
+        );
+        assert_eq!(il_append_id(base, &[0, 0], false), None);
+    }
+
+    #[test]
+    fn append_id_rejects_malformed_or_multiple_items() {
+        assert_eq!(il_append_id(&[0, 0], &[4, 0, 0xaa], true), None);
+        assert_eq!(il_append_id(&[0, 0], &[0, 0], true), None);
+        assert_eq!(il_append_id(&[0, 0], &[4], true), None);
+        assert_eq!(il_append_id(&[0, 0], PIDL, true), None);
+        assert_eq!(il_append_id(&[1, 0, 0, 0], &[2, 0, 0xaa, 0, 0], true), None);
     }
 
     #[test]

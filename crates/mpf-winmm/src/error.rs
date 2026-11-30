@@ -174,3 +174,13 @@ pub fn wave_out_get_error_text_a(error: u32, dst: Option<&mut [u8]>) -> u32 {
         Some(vec![0; len])
     })
 }
+
+/// `waveInGetErrorTextW`, an alias of `waveOutGetErrorTextW` in `winmm.spec`.
+pub fn wave_in_get_error_text_w(error: u32, dst: Option<&mut [u16]>) -> u32 {
+    wave_out_get_error_text_w(error, dst)
+}
+
+/// `waveInGetErrorTextA`, an alias of `waveOutGetErrorTextA` in `winmm.spec`.
+pub fn wave_in_get_error_text_a(error: u32, dst: Option<&mut [u8]>) -> u32 {
+    wave_out_get_error_text_a(error, dst)
+}

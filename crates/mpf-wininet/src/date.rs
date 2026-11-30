@@ -19,6 +19,10 @@ const LONG_DAYS: [&str; 7] = [
     "friday",
     "saturday",
 ];
+const MONTH_NAMES: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const DAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /// The calendar fields of a parsed date, as the `SYSTEMTIME` in C holds them.
 struct Fields {
@@ -41,6 +45,25 @@ pub fn parse_http_date(value: &[u16]) -> Option<u64> {
         Some(comma) => parse_rfc1123(s, comma).or_else(|| parse_rfc850(s, comma)),
         None => parse_asctime(s),
     }
+}
+
+/// Formats valid `SYSTEMTIME` calendar fields as WinINet's RFC 1123 date string.
+/// `month` is 1-based and `day_of_week` is Sunday-based, as in `SYSTEMTIME`.
+/// Returns `None` for month or weekday indices that would be out of bounds in Wine's formatter.
+pub fn format_http_date(
+    year: u16,
+    month: u16,
+    day_of_week: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+) -> Option<String> {
+    let month_name = *MONTH_NAMES.get(usize::from(month.checked_sub(1)?))?;
+    let day_name = *DAY_NAMES.get(usize::from(day_of_week))?;
+    Some(format!(
+        "{day_name}, {day:02} {month_name} {year:04} {hour:02}:{minute:02}:{second:02} GMT"
+    ))
 }
 
 /// `HTTP_ParseRfc1123Date`: the weekday is exactly three letters, then the comma.

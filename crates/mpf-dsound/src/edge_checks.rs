@@ -179,6 +179,36 @@ fn dll_get_class_object_clears_ppv_before_checks() {
 }
 
 #[test]
+fn class_factory_query_interface_handles_supported_and_invalid_requests() {
+    let factory = &CLASS_FACTORIES[0];
+
+    let mut ppv = Some(&CLASS_FACTORIES[1]);
+    assert_eq!(
+        class_factory_query_interface(factory, &IID_UNKNOWN, Some(&mut ppv)),
+        S_OK
+    );
+    assert!(std::ptr::eq(ppv.unwrap(), factory));
+
+    let unsupported_iid = Guid {
+        data1: 0xdead_beef,
+        data2: 0,
+        data3: 0,
+        data4: [0; 8],
+    };
+    let mut ppv = Some(&CLASS_FACTORIES[1]);
+    assert_eq!(
+        class_factory_query_interface(factory, &unsupported_iid, Some(&mut ppv)),
+        E_NOINTERFACE
+    );
+    assert!(ppv.is_none());
+
+    assert_eq!(
+        class_factory_query_interface(factory, &IID_CLASS_FACTORY, None),
+        E_POINTER
+    );
+}
+
+#[test]
 fn dll_get_class_object_finds_every_factory() {
     // Not oracle-derived beyond r15 and r16: every DSOUND_CF entry is found through IUnknown and
     // through IClassFactory.

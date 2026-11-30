@@ -303,6 +303,10 @@ fn port_parsing_stops_at_a_non_digit_and_checks_the_range() {
     assert_eq!(crack_str("http://h:x65536", 0, VIEWS).unwrap().port, 0);
     assert_eq!(crack_str("http://h:x/", 0, VIEWS).unwrap().port, 0);
     assert_eq!(crack_str("http://h:0", 0, VIEWS).unwrap().port, 0);
+    assert_eq!(
+        crack_str("http://h:4294967296/", 0, VIEWS),
+        Err(ERROR_WINHTTP_INVALID_URL)
+    );
     assert_eq!(crack_str("http://h:00080", 0, VIEWS).unwrap().port, 80);
     assert_eq!(crack_str("http://h:80", 0, VIEWS).unwrap().port, 80);
     assert_eq!(crack_str("http://h:/", 0, VIEWS).unwrap().port, 80);

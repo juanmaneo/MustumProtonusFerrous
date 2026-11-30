@@ -1,4 +1,7 @@
-use crate::{ctox, decode_hex_pair, decode_value_name, hex_digit, select_resource, value_prefix};
+use crate::{
+    ctox, decode_hex_pair, decode_value_name, hex_digit, password_cache_entry_allocation_size,
+    select_resource, value_prefix,
+};
 
 #[test]
 fn hexadecimal_helpers_cover_ascii_and_nibble_edges() {
@@ -33,6 +36,17 @@ fn decoding_matches_the_value_name_scan_rules() {
     assert_eq!(decode_value_name(b"X-01-0G00", 1), Some(vec![]));
     assert_eq!(decode_value_name(b"X-01-ABX1", 1), Some(vec![0xab]));
     assert_eq!(decode_value_name(b"X-01-A", 1), Some(vec![]));
+}
+
+#[test]
+fn password_cache_entry_size_includes_header_resource_and_password() {
+    assert_eq!(password_cache_entry_allocation_size(0, 0), Some(8));
+    assert_eq!(password_cache_entry_allocation_size(3, 4), Some(15));
+    assert_eq!(password_cache_entry_allocation_size(usize::MAX, 1), None);
+    assert_eq!(
+        password_cache_entry_allocation_size(usize::MAX - 7, 0),
+        None
+    );
 }
 
 #[test]

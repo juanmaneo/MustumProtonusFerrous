@@ -8,6 +8,7 @@ pub const S_OK: Hresult = 0;
 pub const DS_OK: Hresult = 0;
 pub const E_FAIL: Hresult = 0x8000_4005;
 pub const E_NOINTERFACE: Hresult = 0x8000_4002;
+pub const E_POINTER: Hresult = 0x8000_4003;
 pub const E_OUTOFMEMORY: Hresult = 0x8007_000E;
 pub const E_INVALIDARG: Hresult = 0x8007_0057;
 pub const CLASS_E_NOAGGREGATION: Hresult = 0x8004_0110;

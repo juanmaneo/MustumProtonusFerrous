@@ -61,13 +61,25 @@ pub fn clsid_from_string(s: Option<&[u16]>) -> Option<Uuid> {
 /// `IIDFromString`: parses a braced GUID that is exactly 38 units long. A null
 /// `s` gives the nil IID.
 pub fn iid_from_string(s: Option<&[u16]>) -> Result<Uuid, IidStringError> {
+    let mut output = Uuid::default();
+    iid_from_string_into(s, &mut output)?;
+    Ok(output)
+}
+
+/// `IIDFromString` with caller-visible output mutation semantics.
+///
+/// A wrong-length string leaves `output` unchanged. Once a correctly sized,
+/// braced GUID starts parsing, successfully parsed fields are written in order
+/// even if a later field or separator is malformed.
+pub fn iid_from_string_into(s: Option<&[u16]>, output: &mut Uuid) -> Result<(), IidStringError> {
     let Some(s) = s else {
-        return Ok(Uuid::default());
+        *output = Uuid::default();
+        return Ok(());
     };
     if wlen(s) != CHARS_IN_GUID - 1 {
         return Err(IidStringError::InvalidArg);
     }
-    guid_from_braced(s).ok_or(IidStringError::IidString)
+    guid_from_braced_into(s, output).ok_or(IidStringError::IidString)
 }
 
 /// `StringFromGUID2`: writes `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}` in uppercase
@@ -94,8 +106,13 @@ pub fn string_from_guid2(guid: Option<&Uuid>, dst: &mut [u16]) -> usize {
 /// with hex digits in either case. The NUL must follow the closing brace, and
 /// text after that NUL is ignored.
 fn guid_from_braced(s: &[u16]) -> Option<Uuid> {
+    let mut output = Uuid::default();
+    guid_from_braced_into(s, &mut output).map(|()| output)
+}
+
+fn guid_from_braced_into(s: &[u16], output: &mut Uuid) -> Option<()> {
     let text = s.get(..CHARS_IN_GUID)?;
-    if text[0] != u16::from(b'{') || text[37] != u16::from(b'}') || text[38] != 0 {
+    if text[0] != u16::from(b'{') {
         return None;
     }
     let hex = |start: usize, count: usize| {
@@ -105,24 +122,19 @@ fn guid_from_braced(s: &[u16]) -> Option<Uuid> {
         })
     };
     let dash = |index: usize| (text[index] == u16::from(b'-')).then_some(());
-    let data1 = hex(1, 8)? as u32;
+
+    output.data1 = hex(1, 8)? as u32;
     dash(9)?;
-    let data2 = hex(10, 4)? as u16;
+    output.data2 = hex(10, 4)? as u16;
     dash(14)?;
-    let data3 = hex(15, 4)? as u16;
+    output.data3 = hex(15, 4)? as u16;
     dash(19)?;
     dash(24)?;
-    let mut data4 = [0u8; 8];
-    for (k, byte) in data4.iter_mut().enumerate() {
+    for (k, byte) in output.data4.iter_mut().enumerate() {
         let at = 20 + 2 * k + usize::from(k >= 2);
         *byte = hex(at, 2)? as u8;
     }
-    Some(Uuid {
-        data1,
-        data2,
-        data3,
-        data4,
-    })
+    (text[37] == u16::from(b'}') && text[38] == 0).then_some(())
 }
 
 fn wlen(s: &[u16]) -> usize {
@@ -272,6 +284,26 @@ mod tests {
         let mut text = w("{01020304-0506-0708-090A-0B0C0D0E0F0A}");
         text[1] = 0xd800;
         assert_eq!(clsid_from_string(Some(&text)), None);
+    }
+
+    #[test]
+    fn iid_from_string_keeps_fields_parsed_before_a_later_format_error() {
+        let mut output = Uuid {
+            data1: 0xabab_abab,
+            data2: 0xabab,
+            data3: 0xabab,
+            data4: [0xab; 8],
+        };
+        let malformed = w("{00000001=0000-0000-g000-000000000046}");
+
+        assert_eq!(
+            iid_from_string_into(Some(&malformed), &mut output),
+            Err(IidStringError::IidString)
+        );
+        assert_eq!(output.data1, 1);
+        assert_eq!(output.data2, 0xabab);
+        assert_eq!(output.data3, 0xabab);
+        assert_eq!(output.data4, [0xab; 8]);
     }
 
     #[test]

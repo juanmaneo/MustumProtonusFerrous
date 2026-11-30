@@ -316,9 +316,13 @@ pub fn dpa_search(
             return l;
         }
     } else {
-        // The C code maps nStart == -1 to 0 and reads other negative starts out of bounds.
-        // Clamping to 0 for every negative start is not oracle-derived.
-        for index in start.max(0)..dpa.item_count {
+        // Wine maps exactly -1 to 0. Values below -1 would index before the
+        // array in C, so reject them rather than panic or emulate undefined behavior.
+        if start < -1 {
+            return -1;
+        }
+        let start = if start == -1 { 0 } else { start };
+        for index in start..dpa.item_count {
             if cmp(find, dpa.ptrs[index as usize]) == 0 {
                 return index;
             }

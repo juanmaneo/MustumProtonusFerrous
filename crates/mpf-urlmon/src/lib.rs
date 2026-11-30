@@ -11,8 +11,8 @@
 //! registry. They call the OS, the registry, the network or COM.
 //!
 //! Deviations: strings are UTF-16 code units (`&[u16]`). Case-insensitive
-//! comparisons fold ASCII letters only, while Wine's `wcsicmp` and
-//! `CompareStringW` also fold non-ASCII letters. The pattern and schema
+//! comparisons fold ASCII and Latin-1 letters, while Wine's `wcsicmp` and
+//! `CompareStringW` also fold other non-ASCII letters. The pattern and schema
 //! functions stop at the first NUL, as `lstrlenW` and `wcschr` do.
 //! `find_domain_name` takes the host length as the slice length, as Wine does.
 //! `parse_schema` ignores its `flags`, which Wine only logs.
@@ -31,17 +31,16 @@ mod oracle_checks;
 const DOT: u16 = b'.' as u16;
 const STAR: u16 = b'*' as u16;
 
-/// Folds an ASCII upper-case letter to lower case, as `wcsicmp` does.
+/// Folds ASCII and Latin-1 uppercase letters to lowercase.
 fn fold(c: u16) -> u16 {
-    if (u16::from(b'A')..=u16::from(b'Z')).contains(&c) {
-        c + 32
-    } else {
-        c
+    match c {
+        0x0041..=0x005A => c + 0x20,
+        0x00C0..=0x00D6 | 0x00D8..=0x00DE => c + 0x20,
+        _ => c,
     }
 }
 
-/// Compares two strings of code units ignoring ASCII case, as `wcsicmp` does
-/// for two NUL-terminated strings of the same length.
+/// Compares equal-length strings of code units ignoring ASCII and Latin-1 case.
 fn fold_eq(a: &[u16], b: &[u16]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| fold(x) == fold(y))
 }

@@ -208,12 +208,18 @@ fn dpa_search_empty_sorted_insert_before_returns_zero() {
 }
 
 #[test]
-fn dpa_search_linear_start_is_clamped_and_bounded() {
-    // A negative start searches from 0. A start past the end finds nothing.
+fn dpa_search_linear_start_minus_one_means_zero() {
     let row = Row::new(0);
     let dpa = dpa_of(&[5, 2, 8], &mut alloc_fn(&row));
     assert_eq!(dpa_search(dpa.as_deref(), 5, -1, &mut cmp_fn(&row), 0), 0);
     assert_eq!(dpa_search(dpa.as_deref(), 8, 3, &mut cmp_fn(&row), 0), -1);
+}
+
+#[test]
+fn dpa_search_linear_start_below_minus_one_returns_not_found() {
+    let row = Row::new(0);
+    let dpa = dpa_of(&[5, 2, 8], &mut alloc_fn(&row));
+    assert_eq!(dpa_search(dpa.as_deref(), 5, -2, &mut cmp_fn(&row), 0), -1);
 }
 
 #[test]

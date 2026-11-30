@@ -24,16 +24,13 @@
 //! - The ASN.1 functions in `encode.c` and `decode.c`.
 //!
 //! Deviations from Wine, where Wine has undefined behaviour or reports a size it does not write:
-//! - (a) `CRYPT_STRING_ANY` with a buffer: when the base64 parse fails, Wine returns
-//!   [Error::InsufficientBuffer] even if the data fits, because it leaves the output length at
-//!   the bytes written so far. The port returns the raw bytes when they fit.
-//! - (b) `CRYPT_STRING_HEXRAW` with `CRYPT_STRING_NOCR | CRYPT_STRING_NOCRLF`: Wine sizes the
+//! - (a) `CRYPT_STRING_HEXRAW` with `CRYPT_STRING_NOCR | CRYPT_STRING_NOCRLF`: Wine sizes the
 //!   output as hex only, but writes a `\n` after it. The port uses that `\n` and sizes it.
-//! - (c) `CRYPT_STRING_BINARY` and the raw fallback: Wine leaves `pdwSkip` and `pdwFlags`
+//! - (b) `CRYPT_STRING_BINARY` and the raw fallback: Wine leaves `pdwSkip` and `pdwFlags`
 //!   untouched. The port reports a skip of 0 and the format [CRYPT_STRING_BINARY].
-//! - (d) Base64 decoding into a zero-capacity buffer that needs output: Wine's capacity check is
+//! - (c) Base64 decoding into a zero-capacity buffer that needs output: Wine's capacity check is
 //!   skipped and it writes past the buffer. The port returns [Error::InsufficientBuffer].
-//! - (e) An error returns no bytes. Wine's hex decoder may leave a partial prefix in the buffer.
+//! - (d) An error returns no bytes. Wine's hex decoder may leave a partial prefix in the buffer.
 //!
 //! Wine measures the input with `strlen` when `cchString` is 0. The port takes the slice as
 //! given, so the caller passes the text up to its length. The PEM search still stops at the

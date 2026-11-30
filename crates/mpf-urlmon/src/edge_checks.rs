@@ -1,7 +1,7 @@
 //! Replays of the edge rows E01 to E46, the truth tables and the enum values in
 //! `target/canon/urlmon/rows.txt`, and Rust-only tests for the branches that no
-//! oracle row reaches. E39 is not replayed: it matches `É` against `é` only
-//! through Wine's Unicode case folding, which this port does not do.
+//! oracle row reaches. E39 checks the Latin-1 case-folding behavior of Wine's
+//! `wcsicmp` implementation.
 
 use crate::domain::find_domain_name;
 use crate::oracle_checks::{check_schema, utf16, E_POINTER, S_OK};
@@ -62,6 +62,7 @@ const EDGE_PATTERN: &[(&str, &str, &str, bool, Option<usize>)] = &[
     ("E36", "google.com", "", true, None),
     ("E37", "*.google.com", "a.b.google.org", true, None),
     ("E38", "google.com", "a.googly.com", true, None),
+    ("E39", "Éxample.com", "éxample.com", false, Some(0)),
     ("E41", "google.com\0x", "www.google.com", true, Some(4)),
     ("E43", "*", "abc", false, None),
     ("E44", "*", "*", false, Some(0)),

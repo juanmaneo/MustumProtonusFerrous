@@ -195,16 +195,19 @@ impl Registry {
         }
     }
 
-    /// RegCreateKeyExW: creates the key if missing, then opens it.
+    /// RegCreateKeyExW: creates missing ancestors and the key, then opens it.
     pub fn reg_create_key_ex_w(&mut self, root: RootKey, subkey: &str) -> Result<u64, u32> {
         let path = root.key_path(subkey);
-        if let Some(hive) = self.hives.get_mut(&root) {
-            hive.keys.entry(path.clone()).or_default();
-        } else {
-            let mut hive = Hive::default();
-            hive.keys.entry(path.clone()).or_default();
-            self.hives.insert(root, hive);
+        let hive = self.hives.entry(root).or_default();
+        hive.keys.entry(root.file_prefix().to_string()).or_default();
+        for (separator, _) in path
+            .match_indices('\\')
+            .filter(|(index, _)| *index >= root.file_prefix().len())
+        {
+            hive.keys.entry(path[..separator].to_string()).or_default();
         }
+        hive.keys.entry(path.clone()).or_default();
+
         let id = self.next;
         self.next += 1;
         self.open.insert(id, (root, path));
@@ -512,6 +515,32 @@ mod tests {
         );
         assert_eq!(RootKey::ClassesRoot.file_prefix(), "\\Classes");
         assert_eq!(RootKey::Users.file_prefix(), "\\Users");
+    }
+
+    #[test]
+    fn reg_create_key_ex_w_creates_missing_ancestors() {
+        let mut reg = Registry::new();
+        let child = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software\\Mustum\\Nested\\Child")
+            .unwrap();
+
+        let software = reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software")
+            .unwrap();
+        let nested = reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software\\Mustum\\Nested")
+            .unwrap();
+        let child_again = reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software\\Mustum\\Nested\\Child")
+            .unwrap();
+
+        assert_eq!(
+            reg.reg_query_value_ex_w(software, "missing"),
+            Err(ERROR_FILE_NOT_FOUND)
+        );
+        for key in [child, software, nested, child_again] {
+            assert_eq!(reg.reg_close_key(key), ERROR_SUCCESS);
+        }
     }
 
     #[test]

@@ -171,7 +171,14 @@ pub fn get_system_metrics(index: i32) -> i32 {
 
 /// GetClientRect.
 pub fn get_client_rect(hwnd: Hwnd) -> Option<Rect> {
-    with_state(|st| st.windows.get(&hwnd).map(|w| w.rect))
+    with_state(|st| {
+        st.windows.get(&hwnd).map(|w| Rect {
+            left: 0,
+            top: 0,
+            right: w.rect.right - w.rect.left,
+            bottom: w.rect.bottom - w.rect.top,
+        })
+    })
 }
 
 /// Queries a window's class, title and style.
@@ -235,15 +242,32 @@ mod tests {
         assert_eq!(
             rect,
             Rect {
-                left: 10,
-                top: 20,
-                right: 310,
-                bottom: 220
+                left: 0,
+                top: 0,
+                right: 300,
+                bottom: 200
             }
         );
         assert!(destroy_window(hwnd));
         assert_eq!(get_client_rect(hwnd), None);
         assert!(!destroy_window(hwnd));
+    }
+
+    #[test]
+    fn client_rect_uses_client_coordinates_for_positioned_window() {
+        register_class_w(&w("ClientRectClass"));
+        let hwnd = create_window_ex_w("ClientRectClass", &w(""), 0, -12, 37, 45, 29);
+
+        assert_eq!(
+            get_client_rect(hwnd),
+            Some(Rect {
+                left: 0,
+                top: 0,
+                right: 45,
+                bottom: 29,
+            })
+        );
+        assert!(destroy_window(hwnd));
     }
 
     #[test]

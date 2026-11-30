@@ -8,6 +8,8 @@
 //!
 //! Ported (pure logic, verified against the reference by table tests):
 //! - `error_to_vif` (`_error2vif`): maps a Win32 error to a `VIF_*` bit.
+//! - `validate_ver_install_file_source`: checks the required source pointers at the
+//!   start of `VerInstallFileA` and returns `VIF_CANNOTREADSRC` when either is null.
 //! - `lz_copy_error_to_vif`: the `LZCopy` error switch in `VerInstallFileA`.
 //! - `fixed_file_info` (`_fetch_versioninfo`, locate step): reads the
 //!   `VS_FIXEDFILEINFO` from a version block, including the UTF-16 marker check.
@@ -93,6 +95,19 @@ pub fn error_to_vif(error: u32) -> u32 {
         ERROR_ACCESS_DENIED => VIF_ACCESSVIOLATION,
         ERROR_SHARING_VIOLATION => VIF_SHARINGVIOLATION,
         _ => 0,
+    }
+}
+
+/// Validates the required source pointers at the start of `VerInstallFileA`.
+/// Wine returns `VIF_CANNOTREADSRC` when either `srcdir` or `srcfilename` is null.
+pub fn validate_ver_install_file_source(
+    srcdir: Option<&[u8]>,
+    srcfilename: Option<&[u8]>,
+) -> Result<(), u32> {
+    if srcdir.is_none() || srcfilename.is_none() {
+        Err(VIF_CANNOTREADSRC)
+    } else {
+        Ok(())
     }
 }
 
@@ -263,6 +278,30 @@ mod tests {
         for (error, flags) in ROWS {
             assert_eq!(error_to_vif(error), flags, "error {error}");
         }
+    }
+
+    #[test]
+    fn ver_install_file_source_validation_matches_wine() {
+        assert_eq!(
+            validate_ver_install_file_source(None, Some(b"source.dll")),
+            Err(VIF_CANNOTREADSRC)
+        );
+        assert_eq!(
+            validate_ver_install_file_source(Some(b"source-dir"), None),
+            Err(VIF_CANNOTREADSRC)
+        );
+        assert_eq!(
+            validate_ver_install_file_source(None, None),
+            Err(VIF_CANNOTREADSRC)
+        );
+        assert_eq!(
+            validate_ver_install_file_source(Some(b""), Some(b"")),
+            Ok(())
+        );
+        assert_eq!(
+            validate_ver_install_file_source(Some(b"source-dir"), Some(b"source.dll")),
+            Ok(())
+        );
     }
 
     #[test]

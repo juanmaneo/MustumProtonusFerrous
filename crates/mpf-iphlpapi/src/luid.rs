@@ -45,10 +45,12 @@ impl NetLuid {
 
 /// `ConvertInterfaceLuidToNameW`: the name of `luid`, for a buffer of `len` units
 /// including the NUL. The name must fit with its NUL, so `len` must exceed its length.
+/// The index is interpreted as the low 24 bits of the `NET_LUID` field.
 pub fn luid_to_name(luid: &NetLuid, len: usize) -> Result<String, Error> {
+    let index = luid.index & INDEX_MASK;
     let name = match NAME_PREFIXES.iter().find(|(_, t)| *t == luid.if_type) {
-        Some((prefix, _)) => format!("{prefix}_{}", luid.index),
-        None => format!("iftype{}_{}", luid.if_type, luid.index),
+        Some((prefix, _)) => format!("{prefix}_{index}"),
+        None => format!("iftype{}_{index}", luid.if_type),
     };
     if name.len() >= len {
         return Err(Error::NotEnoughMemory);

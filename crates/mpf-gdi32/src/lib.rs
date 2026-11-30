@@ -89,11 +89,14 @@ pub fn create_bitmap(width: i32, height: i32, bpp: i32) -> Hdc {
     })
 }
 
-/// SelectObject: selects `obj` into `dc`, returns the previous selection.
+/// SelectObject: selects `obj` into `dc`, returns the previous selection, or
+/// 0 if either handle is invalid.
 pub fn select_object(dc: Hdc, obj: Hdc) -> Hdc {
-    with_state(|st| match st.dcs.get_mut(&dc) {
-        Some(slot) => std::mem::replace(slot, obj),
-        None => 0,
+    with_state(|st| {
+        if !st.dcs.contains_key(&dc) || !st.objects.contains_key(&obj) {
+            return 0;
+        }
+        std::mem::replace(st.dcs.get_mut(&dc).unwrap(), obj)
     })
 }
 
@@ -150,12 +153,31 @@ mod tests {
         let bmp = create_bitmap(64, 64, 32);
         assert_ne!(bmp, 0);
         assert_eq!(select_object(dc, bmp), 0);
-        assert_eq!(select_object(dc, 0), bmp);
+        let replacement = create_bitmap(8, 8, 32);
+        assert_eq!(select_object(dc, replacement), bmp);
         assert!(delete_object(bmp));
+        assert!(delete_object(replacement));
         assert!(!delete_object(bmp));
         assert!(delete_dc(dc));
         assert!(!delete_dc(dc));
         assert_eq!(select_object(9999, bmp), 0);
+    }
+
+    #[test]
+    fn select_object_rejects_invalid_handles_without_changing_selection() {
+        let dc = create_compatible_dc(0);
+        let first = create_bitmap(2, 2, 32);
+        let second = create_bitmap(3, 3, 32);
+
+        assert_eq!(select_object(dc, first), 0);
+        assert_eq!(select_object(dc, 0), 0);
+        assert_eq!(select_object(dc, 0x1234), 0);
+        assert_eq!(select_object(0x5678, second), 0);
+        assert_eq!(select_object(dc, second), first);
+
+        assert!(delete_dc(dc));
+        assert!(delete_object(first));
+        assert!(delete_object(second));
     }
 
     #[test]

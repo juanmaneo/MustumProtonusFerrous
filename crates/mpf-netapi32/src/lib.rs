@@ -16,7 +16,8 @@
 //! Skipped:
 //! - `wprint_name`. When the name is truncated, the C code writes its NUL one unit past the end
 //!   of the buffer, so there is no bounded behavior to port.
-//! - The NBSTAT and FindName reply parsers in `nbt.c`. They are follow-up work.
+//! - The FindName reply parser in `nbt.c`. The NBSTAT node-status answer parser is
+//!   [`nbt::parse_node_status`].
 //! - Sockets, the NetBIOS command queue and name cache, the registry, Samba calls, and the heap.
 //! - `sid_to_samba` and `ace_to_samba`. They need the Samba SID and ACE layouts, which are not
 //!   ported here.

@@ -36,10 +36,7 @@ fn with_table<R>(f: impl FnOnce(&mut FileTable) -> R) -> R {
 /// Converts a NUL-terminated UTF-16 path to a Rust String.
 pub fn wide_to_string(path: &[u16]) -> String {
     let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
-    path[..end]
-        .iter()
-        .filter_map(|&c| char::from_u32(u32::from(c)))
-        .collect()
+    String::from_utf16_lossy(&path[..end])
 }
 
 /// CreateFileW: opens `path` (read always; write if GENERIC_WRITE; created
@@ -114,6 +111,12 @@ mod tests {
         let w: Vec<u16> = "C:\\temp\\x.txt\0garbage".encode_utf16().collect();
         assert_eq!(wide_to_string(&w), "C:\\temp\\x.txt");
         assert_eq!(wide_to_string(&[]), "");
+    }
+
+    #[test]
+    fn wide_to_string_decodes_surrogate_pairs() {
+        let wide: Vec<u16> = "A🙂B\0ignored".encode_utf16().collect();
+        assert_eq!(wide_to_string(&wide), "A🙂B");
     }
 
     #[test]

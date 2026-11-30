@@ -5,6 +5,9 @@
 //! parses as the nil UUID. Allocation and RPC_STATUS constants are not ABI
 //! compatible; errors are represented by `UuidError`.
 
+/// Successful RPC operation (`RPC_S_OK`).
+pub const RPC_S_OK: u32 = 0;
+
 /// The RPC UUID string parsing error (`RPC_S_INVALID_STRING_UUID`, 1705).
 pub const RPC_S_INVALID_STRING_UUID: u32 = 1705;
 
@@ -20,6 +23,12 @@ pub struct Uuid {
 /// Invalid UUID input.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UuidError;
+
+/// Writes the nil UUID to `out` and returns `RPC_S_OK`, like `UuidCreateNil`.
+pub fn uuid_create_nil(out: &mut Uuid) -> u32 {
+    *out = Uuid::default();
+    RPC_S_OK
+}
 
 /// Parses Wine-compatible UUID text; `None` yields the nil UUID.
 pub fn from_string(input: Option<&str>) -> Result<Uuid, UuidError> {
@@ -177,6 +186,13 @@ mod tests {
             from_string(Some("00112233-4455-6677-8899-AABBCCDDEEFF")),
             Ok(uuid)
         );
+    }
+
+    #[test]
+    fn create_nil_overwrites_existing_uuid_and_succeeds() {
+        let mut uuid = from_string(Some(SAMPLE)).unwrap();
+        assert_eq!(uuid_create_nil(&mut uuid), RPC_S_OK);
+        assert_eq!(uuid, Uuid::default());
     }
 
     #[test]

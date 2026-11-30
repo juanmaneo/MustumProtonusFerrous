@@ -2195,6 +2195,13 @@ mod tests {
     }
 
     #[test]
+    fn add_backslash_does_not_treat_forward_slash_as_backslash() {
+        let mut p = w("dir/");
+        assert_eq!(path_add_backslash(&mut p), Some(5));
+        assert_eq!(p, w("dir/\\"));
+    }
+
+    #[test]
     fn add_backslash_rejects_long_path() {
         let mut p: Vec<u16> = vec![b'a' as u16; MAX_PATH];
         p.push(0);

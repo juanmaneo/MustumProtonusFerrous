@@ -384,10 +384,9 @@ fn any_falls_back_from_base64_to_raw_bytes() {
         decode::string_to_binary(b"QUJD", CRYPT_STRING_ANY, 3),
         Ok(decoded(b"ABC", 0, CRYPT_STRING_BASE64))
     );
-    // Wine returns InsufficientBuffer for this input (oracle); the port copies the bytes.
     assert_eq!(
         decode::string_to_binary(b"ab!c", CRYPT_STRING_ANY, 4),
-        Ok(decoded(b"ab!c", 0, CRYPT_STRING_BINARY))
+        Err(Error::InsufficientBuffer)
     );
     assert_eq!(
         decode::string_to_binary(b"ab!c", CRYPT_STRING_ANY, 3),

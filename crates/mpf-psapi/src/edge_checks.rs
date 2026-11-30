@@ -48,6 +48,22 @@ fn export_lookup_is_exact_and_case_sensitive() {
 }
 
 #[test]
+fn export_lookup_by_ordinal_resolves_the_table_boundaries() {
+    // Ordinals are oracle-derived from psapi.spec order; missing ordinals are a table lookup rule.
+    assert_eq!(
+        export_by_ordinal(1).map(|e| (e.name, e.link_name)),
+        Some(("EmptyWorkingSet", "K32EmptyWorkingSet"))
+    );
+    assert_eq!(
+        export_by_ordinal(27).map(|e| (e.name, e.link_name)),
+        Some(("QueryWorkingSetEx", "K32QueryWorkingSetEx"))
+    );
+    assert_eq!(export_by_ordinal(0), None);
+    assert_eq!(export_by_ordinal(28), None);
+    assert_eq!(export_by_ordinal(u16::MAX), None);
+}
+
+#[test]
 fn stdcall_bytes_count_four_per_argument() {
     // Not oracle-derived for these synthetic signatures: winebuild's get_args_size adds
     // get_ptr_size(), which is 4 on i386, for each long or ptr argument. The `@N` values of the
