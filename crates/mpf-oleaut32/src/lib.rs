@@ -7,13 +7,32 @@
 //! every conversion shares one rule. Function names follow `VarX FromY` as
 //! `var_x_from_y`. Results are returned instead of written through the C
 //! `pcOut`/`pbOut` pointers. Floating point, `DATE`, `CY`, `DECIMAL`, `BSTR`,
-//! `DISPATCH` and `BOOL` sources are not ported.
+//! `DISPATCH` sources and the `BOOL` conversions to and from floating point,
+//! `CY`, `DECIMAL`, `DATE`, `BSTR` are not ported.
 
 /// `DISP_E_OVERFLOW`, the HRESULT returned when a value does not fit.
 pub const DISP_E_OVERFLOW: i32 = 0x8002000A_u32 as i32;
 
 /// `Result` carrying the `HRESULT` Wine returns for failed conversions.
 pub type VarResult<T> = Result<T, i32>;
+
+/// Wine's `VARIANT_BOOL`, a 16-bit signed integer.
+pub type VariantBool = i16;
+
+/// `VARIANT_TRUE`, all bits set.
+pub const VARIANT_TRUE: VariantBool = -1;
+
+/// `VARIANT_FALSE`, all bits clear.
+pub const VARIANT_FALSE: VariantBool = 0;
+
+/// Maps any integer to `VARIANT_TRUE` when nonzero, `VARIANT_FALSE` otherwise.
+fn variant_bool<T: Default + PartialEq>(value: T) -> VariantBool {
+    if value == T::default() {
+        VARIANT_FALSE
+    } else {
+        VARIANT_TRUE
+    }
+}
 
 /// Converts `value` to `T` when it fits, or reports overflow.
 fn convert<S, T>(value: S) -> VarResult<T>
@@ -95,6 +114,48 @@ int_conversions! {
     var_ui8_from_ui1: u8 => u64;
     var_ui8_from_ui2: u16 => u64;
     var_ui8_from_ui4: u32 => u64;
+}
+
+macro_rules! bool_source_conversions {
+    ($($name:ident: $dst:ty;)*) => {
+        $(
+            pub fn $name(value: VariantBool) -> VarResult<$dst> {
+                Ok(value as $dst)
+            }
+        )*
+    };
+}
+
+bool_source_conversions! {
+    var_i1_from_bool: i8;
+    var_ui1_from_bool: u8;
+    var_i2_from_bool: i16;
+    var_ui2_from_bool: u16;
+    var_i4_from_bool: i32;
+    var_ui4_from_bool: u32;
+    var_i8_from_bool: i64;
+    var_ui8_from_bool: u64;
+}
+
+macro_rules! bool_from_integers {
+    ($($name:ident: $src:ty;)*) => {
+        $(
+            pub fn $name(value: $src) -> VarResult<VariantBool> {
+                Ok(variant_bool(value))
+            }
+        )*
+    };
+}
+
+bool_from_integers! {
+    var_bool_from_i1: i8;
+    var_bool_from_ui1: u8;
+    var_bool_from_i2: i16;
+    var_bool_from_ui2: u16;
+    var_bool_from_i4: i32;
+    var_bool_from_ui4: u32;
+    var_bool_from_i8: i64;
+    var_bool_from_ui8: u64;
 }
 
 /// Values covering every integer width's minimum, maximum and their neighbours.
@@ -216,5 +277,51 @@ mod tests {
     #[test]
     fn overflow_hresult_matches_winerror() {
         assert_eq!(DISP_E_OVERFLOW as u32, 0x8002_000A);
+    }
+
+    #[test]
+    fn variant_bool_constants_match_wtypes() {
+        assert_eq!(VARIANT_TRUE, -1);
+        assert_eq!(VARIANT_FALSE, 0);
+    }
+
+    #[test]
+    fn bool_from_integers_is_nonzero_test() {
+        assert_eq!(var_bool_from_i1(-1), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_i1(0), Ok(VARIANT_FALSE));
+        assert_eq!(var_bool_from_ui1(1), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_ui1(0), Ok(VARIANT_FALSE));
+        assert_eq!(var_bool_from_i2(i16::MIN), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_ui2(0), Ok(VARIANT_FALSE));
+        assert_eq!(var_bool_from_i4(i32::MIN), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_ui4(0), Ok(VARIANT_FALSE));
+        assert_eq!(var_bool_from_i8(i64::MIN), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_i8(0), Ok(VARIANT_FALSE));
+        assert_eq!(var_bool_from_ui8(u64::MAX), Ok(VARIANT_TRUE));
+        assert_eq!(var_bool_from_ui8(0), Ok(VARIANT_FALSE));
+    }
+
+    #[test]
+    fn bool_source_follows_c_casts() {
+        assert_eq!(var_i1_from_bool(VARIANT_TRUE), Ok(-1));
+        assert_eq!(var_ui1_from_bool(VARIANT_TRUE), Ok(u8::MAX));
+        assert_eq!(var_i2_from_bool(VARIANT_TRUE), Ok(-1));
+        assert_eq!(var_ui2_from_bool(VARIANT_TRUE), Ok(u16::MAX));
+        assert_eq!(var_i4_from_bool(VARIANT_TRUE), Ok(-1));
+        assert_eq!(var_ui4_from_bool(VARIANT_TRUE), Ok(u32::MAX));
+        assert_eq!(var_i8_from_bool(VARIANT_TRUE), Ok(-1));
+        assert_eq!(var_ui8_from_bool(VARIANT_TRUE), Ok(u64::MAX));
+    }
+
+    #[test]
+    fn bool_source_false_is_zero() {
+        assert_eq!(var_i1_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_ui1_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_i2_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_ui2_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_i4_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_ui4_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_i8_from_bool(VARIANT_FALSE), Ok(0));
+        assert_eq!(var_ui8_from_bool(VARIANT_FALSE), Ok(0));
     }
 }

@@ -1,5 +1,6 @@
 //! UCRT on-exit table behavior from Wine's `dlls/msvcrt/onexit.c` and
-//! `dlls/ucrtbase/atexit.c`.
+//! `dlls/ucrtbase/atexit.c`, plus the output-buffer rules of
+//! `dlls/ucrtbase/printf.c` for already rendered text.
 //!
 //! The table preserves callback registration order and executes non-null
 //! callbacks in reverse order, then resets so it can be reused. Rust ownership
@@ -111,6 +112,36 @@ pub fn is_csymf(c: i32) -> bool {
     u8::try_from(c).is_ok_and(|b| b.is_ascii_alphabetic() || b == b'_')
 }
 
+fn copy_terminated(buffer: &mut [u8], text: &[u8]) {
+    let Some(last) = buffer.len().checked_sub(1) else {
+        return;
+    };
+    let copied = text.len().min(last);
+    buffer[..copied].copy_from_slice(&text[..copied]);
+    buffer[copied] = 0;
+}
+
+/// Output stage of `_vsnprintf` (`_CRT_INTERNAL_PRINTF_STANDARD_SNPRINTF_BEHAVIOR`)
+/// for already rendered text: truncates to fit with a NUL terminator and returns
+/// the full rendered length, or `-1` if that length does not fit in `i32`.
+/// Formatting itself (`__stdio_common_vsprintf`) is not ported.
+pub fn snprintf_standard(buffer: &mut [u8], text: &[u8]) -> i32 {
+    copy_terminated(buffer, text);
+    i32::try_from(text.len()).unwrap_or(-1)
+}
+
+/// Output stage of `__stdio_common_vsnprintf_s` with `_TRUNCATE` for already
+/// rendered text: returns the length when the text fits with its NUL terminator,
+/// otherwise stores the truncated text and returns `-1`.
+pub fn snprintf_s_truncate(buffer: &mut [u8], text: &[u8]) -> i32 {
+    copy_terminated(buffer, text);
+    if text.len() < buffer.len() {
+        i32::try_from(text.len()).unwrap_or(-1)
+    } else {
+        -1
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +231,49 @@ mod tests {
         assert_eq!(to_ascii(0xc1), 0x41);
         assert_eq!(to_ascii(0x7f), 0x7f);
         assert_eq!(to_ascii(-1), 0x7f);
+    }
+
+    #[test]
+    fn standard_snprintf_terminates_and_returns_full_length() {
+        let mut buffer = [0xaa_u8; 8];
+        assert_eq!(snprintf_standard(&mut buffer, b"short"), 5);
+        assert_eq!(&buffer[..6], b"short\0");
+
+        let mut buffer = [0xaa_u8; 8];
+        assert_eq!(snprintf_standard(&mut buffer, b"muchlonger"), 10);
+        assert_eq!(&buffer[..8], b"muchlon\0");
+
+        let mut buffer = [0xaa_u8; 8];
+        assert_eq!(snprintf_standard(&mut buffer, b""), 0);
+        assert_eq!(buffer[0], 0);
+    }
+
+    #[test]
+    fn standard_snprintf_with_empty_buffer_writes_nothing() {
+        let mut buffer: [u8; 0] = [];
+        assert_eq!(snprintf_standard(&mut buffer, b"justfit"), 7);
+        let mut one = [0xaa_u8; 1];
+        assert_eq!(snprintf_standard(&mut one, b"1"), 1);
+        assert_eq!(one[0], 0);
+    }
+
+    #[test]
+    fn truncate_snprintf_reports_truncation_as_minus_one() {
+        let mut buffer = [0xaa_u8; 14];
+        assert_eq!(snprintf_s_truncate(&mut buffer, b"AB123C"), 6);
+        assert_eq!(&buffer[..7], b"AB123C\0");
+
+        let mut buffer = [0xaa_u8; 6];
+        assert_eq!(snprintf_s_truncate(&mut buffer, b"AB123C"), -1);
+        assert_eq!(&buffer[..6], b"AB123\0");
+
+        let mut buffer = [0xaa_u8; 2];
+        assert_eq!(snprintf_s_truncate(&mut buffer, b"AB123C"), -1);
+        assert_eq!(&buffer[..2], b"A\0");
+
+        let mut buffer = [0xaa_u8; 1];
+        assert_eq!(snprintf_s_truncate(&mut buffer, b"AB123C"), -1);
+        assert_eq!(buffer[0], 0);
     }
 
     #[test]

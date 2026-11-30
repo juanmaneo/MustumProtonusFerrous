@@ -913,6 +913,25 @@ pub fn memcmp(a: &[u8], b: &[u8], count: usize) -> Option<i32> {
     )
 }
 
+/// Compares the first `count` bytes after ASCII case folding, returning the
+/// first folded difference as Wine's `_memicmp` does.
+///
+/// Unlike [`stricmp`], the comparison does not stop at NUL. Returns `None` if
+/// either bounded slice is shorter than `count`.
+pub fn memicmp(a: &[u8], b: &[u8], count: usize) -> Option<i32> {
+    let a = a.get(..count)?;
+    let b = b.get(..count)?;
+    Some(
+        a.iter()
+            .zip(b)
+            .map(|(&left, &right)| (lower_byte(left), lower_byte(right)))
+            .find_map(|(left, right)| {
+                (left != right).then_some(i32::from(left) - i32::from(right))
+            })
+            .unwrap_or(0),
+    )
+}
+
 /// Finds `needle` in the first `count` bytes, including NUL as ordinary data.
 ///
 /// `needle` is narrowed to one byte, matching Wine's `memchr` conversion.
@@ -2043,5 +2062,22 @@ mod tests {
     #[test]
     fn short_slice_without_nul_is_treated_as_nul_terminated() {
         assert_eq!(wcscmp(&[b'a' as u16], &[b'a' as u16, 0]), 0);
+    }
+
+    #[test]
+    fn memicmp_folds_ascii_and_returns_first_folded_difference() {
+        assert_eq!(memicmp(b"WiNe", b"wine", 4), Some(0));
+        assert_eq!(memicmp(b"a", b"c", 1), Some(-2));
+        assert_eq!(memicmp(b"Z", b"a", 1), Some(25));
+        assert_eq!(memicmp(b"abX", b"ABy", 3), Some(-1));
+        assert_eq!(memicmp(b"x", b"y", 0), Some(0));
+    }
+
+    #[test]
+    fn memicmp_does_not_stop_at_nul_and_checks_bounds() {
+        assert_eq!(memicmp(b"a\0b", b"A\0c", 3), Some(-1));
+        assert_eq!(memicmp(b"a\0b", b"A\0b", 3), Some(0));
+        assert_eq!(memicmp(b"x", b"x", 2), None);
+        assert_eq!(memicmp(b"xy", b"x", 2), None);
     }
 }

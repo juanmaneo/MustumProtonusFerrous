@@ -275,6 +275,22 @@ fn parent_and_item_proxy_and_stub_forward_all_outputs() {
 }
 
 #[test]
+fn proxy_stub_clsid_matches_every_wrapper_idl() {
+    // Not oracle-derived: the uuid on the PSFactoryBuffer coclass in all twelve actxprxy_*.idl
+    // wrappers, which include the shared proxy/stub factory.
+    assert_eq!(
+        PS_FACTORY_BUFFER_CLSID,
+        0xb8da6310_e19b_11d0_933c_00a0c90dcaa9
+    );
+}
+
+#[test]
+fn get_proxy_dll_info_is_ordinal_three() {
+    // Not oracle-derived: the `3 stdcall -private GetProxyDllInfo(ptr ptr)` line in actxprxy.spec.
+    assert_eq!(GET_PROXY_DLL_INFO_ORDINAL, 3);
+}
+
+#[test]
 fn can_unload_only_zero_is_s_ok() {
     // Not oracle-derived: the RefCount boundaries around zero, from the `!= 0` test in
     // NdrDllCanUnloadNow.

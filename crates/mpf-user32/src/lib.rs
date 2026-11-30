@@ -2,6 +2,13 @@
 //! windows are in-memory records (no X11/Wayland driver yet; that lands
 //! with the graphics phase's native dxvk companion).
 
+mod rect;
+
+pub use rect::{
+    equal_rect, inflate_rect, intersect_rect, is_rect_empty, offset_rect, pt_in_rect, set_rect,
+    subtract_rect, union_rect, Point, Rect,
+};
+
 use mpf_ntdll::object::ObjectManager;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -21,15 +28,6 @@ pub const SM_CMOUSEBUTTONS: i32 = 43;
 
 /// A window class atom (like ATOM, 0xC000+ on Windows).
 pub type Atom = u16;
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Rect {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
-}
 
 #[derive(Debug, Clone)]
 struct Window {

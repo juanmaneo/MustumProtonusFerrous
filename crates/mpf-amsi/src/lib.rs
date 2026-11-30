@@ -9,9 +9,12 @@
 //! - NULL out pointers: Wine's unconditional C dereference is safely represented as
 //!   [`NullOutPointer`] by the nullable `try_amsi_*` entry points
 //! - `AmsiCloseSession`, `AmsiUninitialize`: no-ops: [`amsi_close_session`], [`amsi_uninitialize`]
-//! - Export declarations in `amsi.spec`: [`export_kind`], [`ExportKind`], [`AMSI_DLL_NAME`]
+//! - Export declarations in `amsi.spec`: [`export_kind`], [`ExportKind`], [`AMSI_DLL_NAME`],
+//!   stdcall parameter types and stack sizes: [`stdcall_parameters`], [`SpecType`],
+//!   [`stdcall_argument_count`], [`stdcall_stack_bytes_i386`]
 //! - `@ stub` exports (`AmsiUacInitialize`, `AmsiUacScan`, `AmsiUacUninitialize`,
-//!   `DllGetClassObject`): the exception record raised by [`wine_spec_unimplemented_stub`]
+//!   `DllGetClassObject`): the exception record raised by [`wine_spec_unimplemented_stub`],
+//!   including its two-entry argument array
 //!
 //! Skipped:
 //! - Input arguments that the C bodies only pass to `FIXME` tracing and never read
@@ -21,6 +24,12 @@
 //! - `DllCanUnloadNow`, `DllRegisterServer`, `DllUnregisterServer`: declared `-private` in
 //!   `amsi.spec` but with no body in `dlls/amsi/main.c`, so there is no behaviour to port.
 //!   [`export_kind`] classifies them only.
+//! - Export ordinals: `amsi.spec` gives none, so they come from winebuild's assignment rules,
+//!   which were not verified here.
+//! - Session and context lifecycle beyond the fixed handle: the C bodies keep no state, so
+//!   there is no lifecycle to model. Tracking state would invent behaviour Wine does not have.
+//! - Scan verdicts beyond NOT_DETECTED: a real antimalware provider is out of scope.
+//! - The ntdll `RtlRaiseException` path: it is not part of the amsi DLL's own code.
 
 mod api;
 mod spec;
@@ -33,7 +42,10 @@ pub use api::{
     AMSI_RESULT_BLOCKED_BY_ADMIN_END, AMSI_RESULT_BLOCKED_BY_ADMIN_START, AMSI_RESULT_CLEAN,
     AMSI_RESULT_DETECTED, AMSI_RESULT_NOT_DETECTED, FAKE_HANDLE, S_OK,
 };
-pub use spec::{export_kind, stdcall_argument_count, ExportKind, AMSI_DLL_NAME};
+pub use spec::{
+    export_kind, stdcall_argument_count, stdcall_parameters, stdcall_stack_bytes_i386, ExportKind,
+    SpecType, AMSI_DLL_NAME,
+};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };

@@ -274,7 +274,19 @@ pub fn path_is_unc_server_share(path: &[u16]) -> bool {
 }
 
 /// `PathIsRootW`, following Wine's `PathCchIsRoot` root classification.
-pub fn path_is_root(path: &[u16]) -> bool {
+/// `PathSkipLeadingSlashesA`: skips one leading pair of forward slashes, if present.
+pub fn path_skip_leading_slashes(path: Option<&[u16]>) -> Option<&[u16]> {
+    path.map(|path| {
+        let len = wlen(path);
+        if len >= 2 && path[0] == SLASH && path[1] == SLASH {
+            &path[2..]
+        } else {
+            path
+        }
+    })
+}
+
+pub fn path_is_network_path(path: &[u16]) -> bool {
     let len = wlen(path);
     if len == 0 {
         return false;
@@ -2848,5 +2860,23 @@ mod tests {
             str_dup(Some(&[u16::from(b'a'), 0, u16::from(b'b')])),
             w("a")
         );
+    }
+
+    #[test]
+    fn skip_leading_slashes_drops_one_double_slash_pair() {
+        assert_eq!(
+            path_skip_leading_slashes(Some(&w("//server"))),
+            Some(&w("server")[..])
+        );
+        assert_eq!(
+            path_skip_leading_slashes(Some(&w("///a"))),
+            Some(&w("/a")[..])
+        );
+        assert_eq!(path_skip_leading_slashes(Some(&w("//"))), Some(&w("")[..]));
+        assert_eq!(path_skip_leading_slashes(Some(&w("/a"))), Some(&w("/a")[..]));
+        assert_eq!(path_skip_leading_slashes(Some(&w("/"))), Some(&w("/")[..]));
+        assert_eq!(path_skip_leading_slashes(Some(&w("a//b"))), Some(&w("a//b")[..]));
+        assert_eq!(path_skip_leading_slashes(Some(&w(""))), Some(&w("")[..]));
+        assert_eq!(path_skip_leading_slashes(None), None);
     }
 }

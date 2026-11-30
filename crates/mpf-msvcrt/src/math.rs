@@ -163,6 +163,11 @@ pub fn chgsignf(num: f32) -> f32 {
     f32::from_bits(num.to_bits() ^ (1 << 31))
 }
 
+/// `_cabs`: the Euclidean magnitude `sqrt(x * x + y * y)` of a complex value.
+pub fn cabs(x: f64, y: f64) -> f64 {
+    (x * x + y * y).sqrt()
+}
+
 /// `_dclass`: classifies `x` into one of the `FP_*` codes.
 pub fn dclass(x: f64) -> i16 {
     match x.classify() {
@@ -430,5 +435,13 @@ mod tests {
         assert_eq!(chgsign(0.0).to_bits(), 1 << 63);
         assert_eq!(chgsign(-0.0).to_bits(), 0);
         assert_eq!(chgsignf(1.0).to_bits(), 0x8000_0000 | 1.0_f32.to_bits());
+    }
+
+    #[test]
+    fn cabs_is_euclidean_magnitude() {
+        assert_eq!(cabs(3.0, 4.0), 5.0);
+        assert_eq!(cabs(-3.0, -4.0), 5.0);
+        assert_eq!(cabs(0.0, -0.0), 0.0);
+        assert!(cabs(f64::NAN, 1.0).is_nan());
     }
 }

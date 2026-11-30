@@ -29,16 +29,38 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
     }
 }
 
-/// Returns the number of parameters declared by a `stdcall` export in `amsi.spec`.
+/// Parameter type as written in an `amsi.spec` `stdcall` signature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecType {
+    Ptr,
+    Wstr,
+    Long,
+}
+
+/// Returns the parameter types declared by a `stdcall` export in `amsi.spec`.
 ///
 /// Stub exports have no signature in the spec, so they return `None`.
-pub fn stdcall_argument_count(name: &str) -> Option<usize> {
+pub fn stdcall_parameters(name: &str) -> Option<&'static [SpecType]> {
+    use SpecType::{Long, Ptr, Wstr};
     match name {
-        "AmsiCloseSession" | "AmsiInitialize" | "AmsiOpenSession" => Some(2),
-        "AmsiScanBuffer" => Some(6),
-        "AmsiScanString" => Some(5),
-        "AmsiUninitialize" => Some(1),
-        "DllCanUnloadNow" | "DllRegisterServer" | "DllUnregisterServer" => Some(0),
+        "AmsiCloseSession" | "AmsiOpenSession" => Some(&[Ptr, Ptr]),
+        "AmsiInitialize" => Some(&[Wstr, Ptr]),
+        "AmsiScanBuffer" => Some(&[Ptr, Ptr, Long, Wstr, Ptr, Ptr]),
+        "AmsiScanString" => Some(&[Ptr, Wstr, Wstr, Ptr, Ptr]),
+        "AmsiUninitialize" => Some(&[Ptr]),
+        "DllCanUnloadNow" | "DllRegisterServer" | "DllUnregisterServer" => Some(&[]),
         _ => None,
     }
+}
+
+/// Returns the number of parameters declared by a `stdcall` export in `amsi.spec`.
+pub fn stdcall_argument_count(name: &str) -> Option<usize> {
+    stdcall_parameters(name).map(<[SpecType]>::len)
+}
+
+/// Returns the stack bytes that winebuild decorates a 32-bit `stdcall` export with.
+///
+/// Every `ptr`, `wstr` and `long` parameter occupies one 4-byte slot on i386.
+pub fn stdcall_stack_bytes_i386(name: &str) -> Option<usize> {
+    stdcall_parameters(name).map(|params| params.len() * 4)
 }

@@ -16,6 +16,16 @@ pub const BITSPIXEL: i32 = 12;
 pub const LOGPIXELSX: i32 = 88;
 pub const LOGPIXELSY: i32 = 90;
 
+/// GetObjectType results we answer.
+pub const OBJ_PEN: u32 = 1;
+pub const OBJ_BRUSH: u32 = 2;
+pub const OBJ_FONT: u32 = 6;
+pub const OBJ_BITMAP: u32 = 7;
+pub const OBJ_MEMDC: u32 = 10;
+
+pub const PS_SOLID: i32 = 0;
+pub const PS_INSIDEFRAME: i32 = 6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GdiObjectKind {
     Bitmap,
@@ -30,7 +40,25 @@ struct GdiObject {
     width: i32,
     height: i32,
     bpp: i32,
+    pen_style: i32,
 }
+
+impl GdiObject {
+    fn new(kind: GdiObjectKind) -> Self {
+        Self {
+            kind,
+            width: 0,
+            height: 0,
+            bpp: 0,
+            pen_style: PS_SOLID,
+        }
+    }
+}
+
+const DC_TAG: u32 = 10;
+const BITMAP_TAG: u32 = 11;
+const PEN_TAG: u32 = 12;
+const BRUSH_TAG: u32 = 13;
 
 struct GdiState {
     om: ObjectManager,
@@ -38,10 +66,18 @@ struct GdiState {
     objects: HashMap<Hdc, GdiObject>,
 }
 
+impl GdiState {
+    fn insert_object(&mut self, tag: u32, obj: GdiObject) -> Hdc {
+        let h = self.om.allocate_handle(tag);
+        self.objects.insert(h, obj);
+        h
+    }
+}
+
 static STATE: Mutex<Option<GdiState>> = Mutex::new(None);
 
 fn with_state<R>(f: impl FnOnce(&mut GdiState) -> R) -> R {
-    let mut guard = STATE.lock().unwrap();
+    let mut guard = STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     f(guard.get_or_insert(GdiState {
         om: ObjectManager::new(),
         dcs: HashMap::new(),
@@ -63,7 +99,7 @@ pub fn get_device_caps(_hdc: Hdc, index: i32) -> i32 {
 /// CreateCompatibleDC: returns a new memory DC handle.
 pub fn create_compatible_dc(_hdc: Hdc) -> Hdc {
     with_state(|st| {
-        let h = st.om.allocate_handle(10);
+        let h = st.om.allocate_handle(DC_TAG);
         st.dcs.insert(h, 0);
         h
     })
@@ -75,17 +111,63 @@ pub fn create_bitmap(width: i32, height: i32, bpp: i32) -> Hdc {
         return 0;
     }
     with_state(|st| {
-        let h = st.om.allocate_handle(11);
-        st.objects.insert(
-            h,
+        st.insert_object(
+            BITMAP_TAG,
             GdiObject {
-                kind: GdiObjectKind::Bitmap,
                 width,
                 height,
                 bpp,
+                ..GdiObject::new(GdiObjectKind::Bitmap)
             },
-        );
-        h
+        )
+    })
+}
+
+/// CreatePen: styles outside `PS_SOLID..=PS_INSIDEFRAME` fall back to `PS_SOLID`.
+pub fn create_pen(style: i32, _width: i32, _color: u32) -> Hdc {
+    let pen_style = if (PS_SOLID..=PS_INSIDEFRAME).contains(&style) {
+        style
+    } else {
+        PS_SOLID
+    };
+    with_state(|st| {
+        st.insert_object(
+            PEN_TAG,
+            GdiObject {
+                pen_style,
+                ..GdiObject::new(GdiObjectKind::Pen)
+            },
+        )
+    })
+}
+
+/// CreateSolidBrush: always succeeds.
+pub fn create_solid_brush(_color: u32) -> Hdc {
+    with_state(|st| st.insert_object(BRUSH_TAG, GdiObject::new(GdiObjectKind::Brush)))
+}
+
+/// GetObjectType: `OBJ_*` type of a DC or GDI object, `None` for invalid handles.
+pub fn get_object_type(handle: Hdc) -> Option<u32> {
+    with_state(|st| {
+        if st.dcs.contains_key(&handle) {
+            return Some(OBJ_MEMDC);
+        }
+        st.objects.get(&handle).map(|o| match o.kind {
+            GdiObjectKind::Bitmap => OBJ_BITMAP,
+            GdiObjectKind::Brush => OBJ_BRUSH,
+            GdiObjectKind::Pen => OBJ_PEN,
+            GdiObjectKind::Font => OBJ_FONT,
+        })
+    })
+}
+
+/// Pen style of a pen object, `None` for any other handle.
+pub fn pen_style(handle: Hdc) -> Option<i32> {
+    with_state(|st| {
+        st.objects
+            .get(&handle)
+            .filter(|o| o.kind == GdiObjectKind::Pen)
+            .map(|o| o.pen_style)
     })
 }
 
@@ -93,10 +175,13 @@ pub fn create_bitmap(width: i32, height: i32, bpp: i32) -> Hdc {
 /// 0 if either handle is invalid.
 pub fn select_object(dc: Hdc, obj: Hdc) -> Hdc {
     with_state(|st| {
-        if !st.dcs.contains_key(&dc) || !st.objects.contains_key(&obj) {
+        if !st.objects.contains_key(&obj) {
             return 0;
         }
-        std::mem::replace(st.dcs.get_mut(&dc).unwrap(), obj)
+        match st.dcs.get_mut(&dc) {
+            Some(selected) => std::mem::replace(selected, obj),
+            None => 0,
+        }
     })
 }
 
@@ -193,5 +278,53 @@ mod tests {
         assert_eq!(create_bitmap(0, 10, 32), 0);
         assert_eq!(create_bitmap(10, -1, 32), 0);
         assert_eq!(create_bitmap(10, 10, 0), 0);
+    }
+
+    #[test]
+    fn get_object_type_maps_gdi_kinds() {
+        let dc = create_compatible_dc(0);
+        let bmp = create_bitmap(4, 4, 32);
+        let pen = create_pen(PS_SOLID, 1, 0);
+        let brush = create_solid_brush(0x0000ff00);
+
+        assert_eq!(get_object_type(dc), Some(OBJ_MEMDC));
+        assert_eq!(get_object_type(bmp), Some(OBJ_BITMAP));
+        assert_eq!(get_object_type(pen), Some(OBJ_PEN));
+        assert_eq!(get_object_type(brush), Some(OBJ_BRUSH));
+        assert_eq!(get_object_type(0), None);
+        assert_eq!(get_object_type(0x9999), None);
+
+        assert!(delete_object(bmp));
+        assert!(delete_object(pen));
+        assert!(delete_object(brush));
+        assert!(delete_dc(dc));
+    }
+
+    #[test]
+    fn create_pen_keeps_in_range_style_and_defaults_out_of_range() {
+        let inside = create_pen(PS_INSIDEFRAME, 1, 0);
+        let negative = create_pen(-1, 1, 0);
+        let past_inside = create_pen(PS_INSIDEFRAME + 1, 1, 0);
+
+        assert_eq!(pen_style(inside), Some(PS_INSIDEFRAME));
+        assert_eq!(pen_style(negative), Some(PS_SOLID));
+        assert_eq!(pen_style(past_inside), Some(PS_SOLID));
+        assert_eq!(pen_style(create_bitmap(2, 2, 32)), None);
+
+        assert!(delete_object(inside));
+        assert!(delete_object(negative));
+        assert!(delete_object(past_inside));
+    }
+
+    #[test]
+    fn deleted_pen_and_brush_are_no_longer_typed() {
+        let pen = create_pen(PS_SOLID, 2, 0x00ff0000);
+        let brush = create_solid_brush(0x000000ff);
+
+        assert!(delete_object(pen));
+        assert!(delete_object(brush));
+        assert_eq!(get_object_type(pen), None);
+        assert_eq!(get_object_type(brush), None);
+        assert_eq!(pen_style(pen), None);
     }
 }

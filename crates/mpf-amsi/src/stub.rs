@@ -15,6 +15,8 @@ pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 pub struct StubException<'a> {
     pub code: u32,
     pub flags: u32,
+    /// `NumberParameters`, always 2 for the stub raise.
+    pub argument_count: u32,
     /// `ExceptionInformation[0]`.
     pub module: &'a str,
     /// `ExceptionInformation[1]`.
@@ -26,6 +28,7 @@ pub fn wine_spec_unimplemented_stub<'a>(module: &'a str, function: &'a str) -> S
     StubException {
         code: EXCEPTION_WINE_STUB,
         flags: EXCEPTION_NONCONTINUABLE,
+        argument_count: 2,
         module,
         function,
     }

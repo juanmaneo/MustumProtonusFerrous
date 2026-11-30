@@ -64,6 +64,49 @@ fn stdcall_argument_counts_match_amsi_spec() {
 }
 
 #[test]
+fn stdcall_parameter_types_match_amsi_spec() {
+    // Not oracle-derived: parameter types are read from dlls/amsi/amsi.spec.
+    use SpecType::{Long, Ptr, Wstr};
+    assert_eq!(
+        stdcall_parameters("AmsiCloseSession"),
+        Some(&[Ptr, Ptr][..])
+    );
+    assert_eq!(stdcall_parameters("AmsiInitialize"), Some(&[Wstr, Ptr][..]));
+    assert_eq!(stdcall_parameters("AmsiOpenSession"), Some(&[Ptr, Ptr][..]));
+    assert_eq!(
+        stdcall_parameters("AmsiScanBuffer"),
+        Some(&[Ptr, Ptr, Long, Wstr, Ptr, Ptr][..])
+    );
+    assert_eq!(
+        stdcall_parameters("AmsiScanString"),
+        Some(&[Ptr, Wstr, Wstr, Ptr, Ptr][..])
+    );
+    assert_eq!(stdcall_parameters("AmsiUninitialize"), Some(&[Ptr][..]));
+    assert_eq!(stdcall_parameters("DllCanUnloadNow"), Some(&[][..]));
+    assert_eq!(stdcall_parameters("AmsiUacScan"), None);
+}
+
+#[test]
+fn stdcall_stack_bytes_follow_i386_slot_rule() {
+    // Not oracle-derived: winebuild's i386 rule gives each ptr, wstr and long parameter one
+    // 4-byte stack slot. The rule was applied by hand; winebuild was not run.
+    for (name, bytes) in [
+        ("AmsiCloseSession", 8),
+        ("AmsiInitialize", 8),
+        ("AmsiOpenSession", 8),
+        ("AmsiScanBuffer", 24),
+        ("AmsiScanString", 20),
+        ("AmsiUninitialize", 4),
+        ("DllCanUnloadNow", 0),
+        ("DllRegisterServer", 0),
+        ("DllUnregisterServer", 0),
+    ] {
+        assert_eq!(stdcall_stack_bytes_i386(name), Some(bytes), "{name}");
+    }
+    assert_eq!(stdcall_stack_bytes_i386("AmsiUacInitialize"), None);
+}
+
+#[test]
 fn export_table_rejects_unknown_and_near_miss_names() {
     // Not oracle-derived. Matching is exact and case-sensitive; DllMain is not in amsi.spec.
     for name in [
@@ -86,6 +129,13 @@ fn export_kind_derived_impls() {
     assert!(format!("{:?}", ExportKind::PrivateWithoutBody).contains("PrivateWithoutBody"));
 }
 
+const _: () = assert!(
+    AMSI_RESULT_CLEAN < AMSI_RESULT_NOT_DETECTED
+        && AMSI_RESULT_NOT_DETECTED < AMSI_RESULT_BLOCKED_BY_ADMIN_START
+        && AMSI_RESULT_BLOCKED_BY_ADMIN_START <= AMSI_RESULT_BLOCKED_BY_ADMIN_END
+        && AMSI_RESULT_BLOCKED_BY_ADMIN_END < AMSI_RESULT_DETECTED
+);
+
 #[test]
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/amsi.idl and include/winerror.h.
@@ -95,10 +145,6 @@ fn constants_are_pinned() {
     assert_eq!(AMSI_RESULT_BLOCKED_BY_ADMIN_START, 0x4000);
     assert_eq!(AMSI_RESULT_BLOCKED_BY_ADMIN_END, 0x4fff);
     assert_eq!(AMSI_RESULT_DETECTED, 0x8000);
-    assert!(AMSI_RESULT_CLEAN < AMSI_RESULT_NOT_DETECTED);
-    assert!(AMSI_RESULT_NOT_DETECTED < AMSI_RESULT_BLOCKED_BY_ADMIN_START);
-    assert!(AMSI_RESULT_BLOCKED_BY_ADMIN_START <= AMSI_RESULT_BLOCKED_BY_ADMIN_END);
-    assert!(AMSI_RESULT_BLOCKED_BY_ADMIN_END < AMSI_RESULT_DETECTED);
     assert_eq!(FAKE_HANDLE, 0xdead_beef);
     assert_eq!(AMSI_DLL_NAME, "amsi.dll");
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
@@ -168,4 +214,11 @@ fn stub_exception_derived_impls() {
     let e = wine_spec_unimplemented_stub(AMSI_DLL_NAME, "DllGetClassObject");
     assert_eq!(Clone::clone(&e), e);
     assert!(format!("{e:?}").contains("DllGetClassObject"));
+}
+
+#[test]
+fn stub_exception_declares_two_arguments() {
+    // args[2] in libs/winecrt0/stub.c; the oracle captured nargs=2 for every stub.
+    let e = wine_spec_unimplemented_stub(AMSI_DLL_NAME, "AmsiUacScan");
+    assert_eq!(e.argument_count, 2);
 }

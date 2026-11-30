@@ -332,4 +332,127 @@ mod tests {
         }
         assert_eq!(uuid_hash(None), 0);
     }
+
+    #[test]
+    fn map_win32_status_matches_wine_table() {
+        let vectors: &[(u32, u32)] = &[
+        (0x5, 0xc0000022), // ERROR_ACCESS_DENIED
+        (0x6, 0xc0030005), // ERROR_INVALID_HANDLE
+        (0xe, 0xc0000017), // ERROR_OUTOFMEMORY
+        (0x57, 0xc000000d), // ERROR_INVALID_PARAMETER
+        (0x7a, 0xc0000023), // ERROR_INSUFFICIENT_BUFFER
+        (0xa4, 0xc0000017), // ERROR_MAX_THRDS_REACHED
+        (0x3e6, 0xc0000005), // ERROR_NOACCESS
+        (0x46a, 0xc0000205), // ERROR_NOT_ENOUGH_SERVER_MEMORY
+        (0x52b, 0xc000006a), // ERROR_WRONG_PASSWORD
+        (0x530, 0xc000006f), // ERROR_INVALID_LOGON_HOURS
+        (0x532, 0xc0000071), // ERROR_PASSWORD_EXPIRED
+        (0x533, 0xc0000072), // ERROR_ACCOUNT_DISABLED
+        (0x53a, 0xc0000079), // ERROR_INVALID_SECURITY_DESCR
+        (0x6a4, 0xc0020001), // RPC_S_INVALID_STRING_BINDING
+        (0x6a5, 0xc0020002), // RPC_S_WRONG_KIND_OF_BINDING
+        (0x6a6, 0xc0020003), // RPC_S_INVALID_BINDING
+        (0x6a7, 0xc0020004), // RPC_S_PROTSEQ_NOT_SUPPORTED
+        (0x6a8, 0xc0020005), // RPC_S_INVALID_RPC_PROTSEQ
+        (0x6a9, 0xc0020006), // RPC_S_INVALID_STRING_UUID
+        (0x6aa, 0xc0020007), // RPC_S_INVALID_ENDPOINT_FORMAT
+        (0x6ab, 0xc0020008), // RPC_S_INVALID_NET_ADDR
+        (0x6ac, 0xc0020009), // RPC_S_NO_ENDPOINT_FOUND
+        (0x6ad, 0xc002000a), // RPC_S_INVALID_TIMEOUT
+        (0x6ae, 0xc002000b), // RPC_S_OBJECT_NOT_FOUND
+        (0x6af, 0xc002000c), // RPC_S_ALREADY_REGISTERED
+        (0x6b0, 0xc002000d), // RPC_S_TYPE_ALREADY_REGISTERED
+        (0x6b1, 0xc002000e), // RPC_S_ALREADY_LISTENING
+        (0x6b2, 0xc002000f), // RPC_S_NO_PROTSEQS_REGISTERED
+        (0x6b3, 0xc0020010), // RPC_S_NOT_LISTENING
+        (0x6b4, 0xc0020011), // RPC_S_UNKNOWN_MGR_TYPE
+        (0x6b5, 0xc0020012), // RPC_S_UNKNOWN_IF
+        (0x6b6, 0xc0020013), // RPC_S_NO_BINDINGS
+        (0x6b7, 0xc0020014), // RPC_S_NO_PROTSEQS
+        (0x6b8, 0xc0020015), // RPC_S_CANT_CREATE_ENDPOINT
+        (0x6b9, 0xc0020016), // RPC_S_OUT_OF_RESOURCES
+        (0x6ba, 0xc0020017), // RPC_S_SERVER_UNAVAILABLE
+        (0x6bb, 0xc0020018), // RPC_S_SERVER_TOO_BUSY
+        (0x6bc, 0xc0020019), // RPC_S_INVALID_NETWORK_OPTIONS
+        (0x6bd, 0xc002001a), // RPC_S_NO_CALL_ACTIVE
+        (0x6be, 0xc002001b), // RPC_S_CALL_FAILED
+        (0x6bf, 0xc002001c), // RPC_S_CALL_FAILED_DNE
+        (0x6c0, 0xc002001d), // RPC_S_PROTOCOL_ERROR
+        (0x6c2, 0xc002001f), // RPC_S_UNSUPPORTED_TRANS_SYN
+        (0x6c4, 0xc0020021), // RPC_S_UNSUPPORTED_TYPE
+        (0x6c5, 0xc0020022), // RPC_S_INVALID_TAG
+        (0x6c6, 0xc0020023), // RPC_S_INVALID_BOUND
+        (0x6c7, 0xc0020024), // RPC_S_NO_ENTRY_NAME
+        (0x6c8, 0xc0020025), // RPC_S_INVALID_NAME_SYNTAX
+        (0x6c9, 0xc0020026), // RPC_S_UNSUPPORTED_NAME_SYNTAX
+        (0x6cb, 0xc0020028), // RPC_S_UUID_NO_ADDRESS
+        (0x6cc, 0xc0020029), // RPC_S_DUPLICATE_ENDPOINT
+        (0x6cd, 0xc002002a), // RPC_S_UNKNOWN_AUTHN_TYPE
+        (0x6ce, 0xc002002b), // RPC_S_MAX_CALLS_TOO_SMALL
+        (0x6cf, 0xc002002c), // RPC_S_STRING_TOO_LONG
+        (0x6d0, 0xc002002d), // RPC_S_PROTSEQ_NOT_FOUND
+        (0x6d1, 0xc002002e), // RPC_S_PROCNUM_OUT_OF_RANGE
+        (0x6d2, 0xc002002f), // RPC_S_BINDING_HAS_NO_AUTH
+        (0x6d3, 0xc0020030), // RPC_S_UNKNOWN_AUTHN_SERVICE
+        (0x6d4, 0xc0020031), // RPC_S_UNKNOWN_AUTHN_LEVEL
+        (0x6d5, 0xc0020032), // RPC_S_INVALID_AUTH_IDENTITY
+        (0x6d6, 0xc0020033), // RPC_S_UNKNOWN_AUTHZ_SERVICE
+        (0x6d7, 0xc0020034), // EPT_S_INVALID_ENTRY
+        (0x6d8, 0xc0020035), // EPT_S_CANT_PERFORM_OP
+        (0x6d9, 0xc0020036), // EPT_S_NOT_REGISTERED
+        (0x76b, 0xc002004c), // EPT_S_CANT_CREATE
+        (0x6da, 0xc0020037), // RPC_S_NOTHING_TO_EXPORT
+        (0x6db, 0xc0020038), // RPC_S_INCOMPLETE_NAME
+        (0x6dc, 0xc0020039), // RPC_S_INVALID_VERS_OPTION
+        (0x6dd, 0xc002003a), // RPC_S_NO_MORE_MEMBERS
+        (0x6de, 0xc002003b), // RPC_S_NOT_ALL_OBJS_UNEXPORTED
+        (0x6df, 0xc002003c), // RPC_S_INTERFACE_NOT_FOUND
+        (0x6e0, 0xc002003d), // RPC_S_ENTRY_ALREADY_EXISTS
+        (0x6e1, 0xc002003e), // RPC_S_ENTRY_NOT_FOUND
+        (0x6e2, 0xc002003f), // RPC_S_NAME_SERVICE_UNAVAILABLE
+        (0x6e3, 0xc0020040), // RPC_S_INVALID_NAF_ID
+        (0x6e4, 0xc0020041), // RPC_S_CANNOT_SUPPORT
+        (0x6e5, 0xc0020042), // RPC_S_NO_CONTEXT_AVAILABLE
+        (0x6e6, 0xc0020043), // RPC_S_INTERNAL_ERROR
+        (0x6e7, 0xc0020044), // RPC_S_ZERO_DIVIDE
+        (0x6e8, 0xc0020045), // RPC_S_ADDRESS_ERROR
+        (0x6e9, 0xc0020046), // RPC_S_FP_DIV_ZERO
+        (0x6ea, 0xc0020047), // RPC_S_FP_UNDERFLOW
+        (0x6eb, 0xc0020048), // RPC_S_FP_OVERFLOW
+        (0x6ff, 0xc0020049), // RPC_S_CALL_IN_PROGRESS
+        (0x70e, 0xc002004a), // RPC_S_NO_MORE_BINDINGS
+        (0x71a, 0xc0020050), // RPC_S_CALL_CANCELLED
+        (0x76c, 0xc002004d), // RPC_S_INVALID_OBJECT
+        (0x77a, 0xc0020062), // RPC_S_INVALID_ASYNC_HANDLE
+        (0x77b, 0xc0020063), // RPC_S_INVALID_ASYNC_CALL
+        (0x76a, 0xc002004b), // RPC_S_GROUP_MEMBER_NOT_FOUND
+        (0x6ec, 0xc0030001), // RPC_X_NO_MORE_ENTRIES
+        (0x6ed, 0xc0030002), // RPC_X_SS_CHAR_TRANS_OPEN_FAIL
+        (0x6ee, 0xc0030003), // RPC_X_SS_CHAR_TRANS_SHORT_FILE
+        (0x6ef, 0xc0030004), // RPC_X_SS_IN_NULL_CONTEXT
+        (0x6f1, 0xc0030006), // RPC_X_SS_CONTEXT_DAMAGED
+        (0x6f2, 0xc0030007), // RPC_X_SS_HANDLES_MISMATCH
+        (0x6f3, 0xc0030008), // RPC_X_SS_CANNOT_GET_CALL_HANDLE
+        (0x6f4, 0xc0030009), // RPC_X_NULL_REF_POINTER
+        (0x6f5, 0xc003000a), // RPC_X_ENUM_VALUE_OUT_OF_RANGE
+        (0x6f6, 0xc003000b), // RPC_X_BYTE_COUNT_TOO_SMALL
+        (0x6f7, 0xc003000c), // RPC_X_BAD_STUB_DATA
+        (0x77c, 0xc003005f), // RPC_X_PIPE_CLOSED
+        (0x77d, 0xc0030060), // RPC_X_PIPE_DISCIPLINE_ERROR
+        (0x77e, 0xc0030061), // RPC_X_PIPE_EMPTY
+        (0x773, 0xc0000224), // ERROR_PASSWORD_MUST_CHANGE
+        (0x775, 0xc0000234), // ERROR_ACCOUNT_LOCKED_OUT
+        ];
+        for (win32, nt) in vectors.iter().copied() {
+            assert_eq!(i_rpc_map_win32_status(win32), nt);
+        }
+    }
+
+    #[test]
+    fn map_win32_status_passes_unmapped_codes_through() {
+        assert_eq!(i_rpc_map_win32_status(RPC_S_OK), RPC_S_OK);
+        assert_eq!(i_rpc_map_win32_status(0), 0);
+        assert_eq!(i_rpc_map_win32_status(0x1234), 0x1234);
+        assert_eq!(i_rpc_map_win32_status(0xc000_0022), 0xc000_0022);
+    }
 }

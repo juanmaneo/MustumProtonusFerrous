@@ -21,14 +21,18 @@
 //!   forwarding wrappers model only the arguments and pointer effects in `usrmarshal.c`.
 //! - `GetProxyDllInfo`, `DllGetClassObject`, `DllRegisterServer` and `DllUnregisterServer`. They are
 //!   generated from `include/rpcproxy.h` and point at the generated proxy tables, at
-//!   `NdrDllGetClassObject`, or at `__wine_register_resources`.
+//!   `NdrDllGetClassObject`, or at `__wine_register_resources`. Only the `GetProxyDllInfo`
+//!   ordinal from `actxprxy.spec` is modelled: [`GET_PROXY_DLL_INFO_ORDINAL`].
+//! - The `PSFactoryBuffer` CLSID shared by the twelve `actxprxy_*.idl` wrappers:
+//!   [`PS_FACTORY_BUFFER_CLSID`]. Generated `*_p.c` proxy tables and stub table sizes are not in
+//!   the Wine tree, so they are not modelled.
 //! - `actxprxy.spec` has no `@ stub` entries, so no `__wine_spec_unimplemented_stub` record is
 //!   modelled.
 
 mod dlldata;
 mod usrmarshal;
 
-pub use dlldata::dll_can_unload_now;
+pub use dlldata::{dll_can_unload_now, GET_PROXY_DLL_INFO_ORDINAL, PS_FACTORY_BUFFER_CLSID};
 pub use usrmarshal::{
     enum_classes_of_categories_proxy, enum_classes_of_categories_stub, enum_next_proxy,
     enum_objects_next_stub, enum_ole_document_views_next_proxy, enum_ole_document_views_next_stub,

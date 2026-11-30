@@ -242,6 +242,72 @@ mod tests {
         assert_eq!(il_find_last_id(&[3, 0, 0xaa]), None);
     }
 
+    fn file_item(name: &str) -> Vec<u8> {
+        let mut item = vec![0, 0, 0x31];
+        item.extend_from_slice(&[0; 11]);
+        item.extend_from_slice(name.as_bytes());
+        item.push(0);
+        let size = item.len() as u16;
+        item[..2].copy_from_slice(&size.to_le_bytes());
+        item
+    }
+
+    fn pidl(items: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = items.concat();
+        out.extend_from_slice(&[0, 0]);
+        out
+    }
+
+    #[test]
+    fn equal_compares_names_case_insensitively() {
+        let first = pidl(&[file_item("Docs"), file_item("a.txt")]);
+        let second = pidl(&[file_item("DOCS"), file_item("A.TXT")]);
+        assert_eq!(il_is_equal(&first, &second), Some(true));
+        assert_eq!(il_is_equal(&first, &pidl(&[file_item("Docs")])), Some(false));
+        assert_eq!(il_is_equal(&[0, 0], &[0, 0]), Some(true));
+        assert_eq!(il_is_equal(&[0, 0], &first), Some(false));
+    }
+
+    #[test]
+    fn equal_rejects_malformed_and_unnamed_items() {
+        let guid = vec![4, 0, 0x1f, 0];
+        assert_eq!(il_is_equal(&pidl(&[guid.clone()]), &pidl(&[guid])), None);
+        assert_eq!(il_is_equal(&[3, 0, 0xaa], &[0, 0]), None);
+    }
+
+    #[test]
+    fn parent_checks_prefix_and_immediacy() {
+        let parent = pidl(&[file_item("a")]);
+        let child = pidl(&[file_item("a"), file_item("b")]);
+        let grandchild = pidl(&[file_item("a"), file_item("b"), file_item("c")]);
+        let other = pidl(&[file_item("x"), file_item("b")]);
+
+        assert_eq!(il_is_parent(&parent, &child, true), Some(true));
+        assert_eq!(il_is_parent(&parent, &grandchild, true), Some(false));
+        assert_eq!(il_is_parent(&parent, &grandchild, false), Some(true));
+        assert_eq!(il_is_parent(&parent, &parent, true), Some(false));
+        assert_eq!(il_is_parent(&parent, &parent, false), Some(true));
+        assert_eq!(il_is_parent(&child, &parent, false), Some(false));
+        assert_eq!(il_is_parent(&other, &child, false), Some(false));
+        assert_eq!(il_is_parent(&[0, 0], &parent, true), Some(true));
+        assert_eq!(il_is_parent(&[0, 0], &child, true), Some(false));
+        assert_eq!(il_is_parent(&[0, 0], &[0, 0], false), Some(true));
+        assert_eq!(il_is_parent(&[3, 0, 0xaa], &child, true), None);
+    }
+
+    #[test]
+    fn find_child_returns_offset_of_remaining_items() {
+        let base = pidl(&[file_item("a")]);
+        let child = pidl(&[file_item("a"), file_item("b")]);
+
+        assert_eq!(il_find_child(&base, &child), Some(file_item("a").len()));
+        assert_eq!(il_find_child(&child, &child), Some(child.len() - 2));
+        assert_eq!(il_find_child(&[0, 0], &child), Some(0));
+        assert_eq!(il_find_child(&child, &base), None);
+        assert_eq!(il_find_child(&base, &pidl(&[file_item("x")])), None);
+        assert_eq!(il_find_child(&[3, 0, 0xaa], &child), None);
+    }
+
     #[test]
     fn malformed_lengths_and_offsets_are_rejected() {
         assert_eq!(il_get_size(&[1, 0, 0, 0]), None);

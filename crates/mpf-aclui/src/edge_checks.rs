@@ -5,6 +5,75 @@
 
 use super::*;
 
+#[test]
+fn security_page_failure_branches_are_typed_and_ordered() {
+    assert_eq!(
+        create_security_page_decision(Err(SecurityCallError::new("object info"))),
+        Err(SecurityPageError::ObjectInformation(SecurityCallError::new("object info")))
+    );
+    assert_eq!(
+        create_security_page_decision(Ok(()).and_then(|_| Err(SecurityCallError::new("page create")))),
+        Err(SecurityPageError::PageCreation(SecurityCallError::new("page create")))
+    );
+    assert_eq!(
+        edit_security_decision(Err(SecurityCallError::new("object info")), Ok(())),
+        Err(EditSecurityError::ObjectInformation(SecurityCallError::new("object info")))
+    );
+    assert_eq!(
+        edit_security_decision(Ok(()), Err(SecurityPageError::AccessRights(SecurityCallError::new("rights")))),
+        Err(EditSecurityError::PageCreation(SecurityPageError::AccessRights(SecurityCallError::new("rights"))))
+    );
+    assert_eq!(edit_security_decision(Ok(()), Ok(())), Ok(()));
+}
+
+#[test]
+fn security_page_init_and_title_flags_follow_wine_branches() {
+    assert_eq!(
+        security_page_init_decision(Err(SecurityCallError::new("security")), Ok(())),
+        Err(SecurityPageError::SecurityDescriptor(SecurityCallError::new("security")))
+    );
+    assert_eq!(
+        security_page_init_decision(Ok(()), Err(SecurityCallError::new("rights"))),
+        Err(SecurityPageError::AccessRights(SecurityCallError::new("rights")))
+    );
+    assert_eq!(security_page_init_decision(Ok(()), Ok(())), Ok(()));
+    assert_eq!(page_title_flags(0), 0);
+    assert_eq!(page_title_flags(SI_PAGE_TITLE), PSP_USETITLE);
+    assert_eq!(page_title_flags(SI_PAGE_TITLE | 1), PSP_USETITLE);
+}
+
+#[test]
+fn access_entry_names_distinguish_resource_ids_from_literal_text() {
+    assert_eq!(
+        resolve_access_name(AccessName::ResourceId(42), |id| Ok(format!("resource-{id}"))),
+        Ok("resource-42".to_owned())
+    );
+    assert_eq!(
+        resolve_access_name(AccessName::Literal("Read"), |_| panic!("literal must not load")),
+        Ok("Read".to_owned())
+    );
+    assert_eq!(
+        resolve_access_name(AccessName::ResourceId(42), |_| Err(AccessNameError::ResourceNotFound(42))),
+        Err(AccessNameError::ResourceNotFound(42))
+    );
+}
+
+#[test]
+fn dllmain_only_initializes_for_process_attach() {
+    for reason in [
+        DllReason::ProcessDetach,
+        DllReason::ThreadAttach,
+        DllReason::ThreadDetach,
+        DllReason::Other(99),
+    ] {
+        assert_eq!(dll_main_decision(reason), DllMainAction::Noop);
+    }
+    assert_eq!(
+        dll_main_decision(DllReason::ProcessAttach),
+        DllMainAction::InitializeAndDisableThreadNotifications
+    );
+}
+
 fn ace(ace_type: u8, sid: u32, mask: u32) -> Ace<u32> {
     Ace {
         ace_type,

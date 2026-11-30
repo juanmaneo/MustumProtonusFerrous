@@ -102,6 +102,78 @@ pub fn string_from_guid2(guid: Option<&Uuid>, dst: &mut [u16]) -> usize {
     CHARS_IN_GUID
 }
 
+const DVASPECT_CONTENT: u32 = 1;
+const DVASPECT_THUMBNAIL: u32 = 2;
+const DVASPECT_ICON: u32 = 4;
+const DVASPECT_DOCPRINT: u32 = 8;
+
+/// The per-aspect status fields of a COM class redirection, named after Wine's
+/// `comclass_miscfields`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MiscStatusField {
+    MiscStatus,
+    Icon,
+    Content,
+    Thumbnail,
+    DocPrint,
+}
+
+impl MiscStatusField {
+    fn mask_bit(self) -> u32 {
+        match self {
+            Self::MiscStatus => 0x01,
+            Self::Icon => 0x02,
+            Self::Content => 0x04,
+            Self::Thumbnail => 0x08,
+            Self::DocPrint => 0x10,
+        }
+    }
+}
+
+/// The status values stored in a `comclassredirect` record.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ComclassMiscStatus {
+    pub miscstatus: u32,
+    pub icon: u32,
+    pub content: u32,
+    pub thumbnail: u32,
+    pub docprint: u32,
+}
+
+/// Chooses the status field for a draw `aspect`, given the `comclassredirect`
+/// flags whose bits 8..16 hold the mask of fields the class provides. A masked-out
+/// aspect falls back to the default status when the mask includes it. `None`
+/// means the class reports status 0.
+pub fn miscstatus_field(aspect: u32, comclass_flags: u32) -> Option<MiscStatusField> {
+    let miscmask = (comclass_flags >> 8) & 0xff;
+    let aspect_field = match aspect {
+        DVASPECT_CONTENT => MiscStatusField::Content,
+        DVASPECT_THUMBNAIL => MiscStatusField::Thumbnail,
+        DVASPECT_ICON => MiscStatusField::Icon,
+        DVASPECT_DOCPRINT => MiscStatusField::DocPrint,
+        _ => MiscStatusField::MiscStatus,
+    };
+    if miscmask & aspect_field.mask_bit() != 0 {
+        Some(aspect_field)
+    } else if miscmask & MiscStatusField::MiscStatus.mask_bit() != 0 {
+        Some(MiscStatusField::MiscStatus)
+    } else {
+        None
+    }
+}
+
+/// The status for a draw `aspect` of a class whose redirection record is `record`.
+pub fn comclass_miscstatus(record: &ComclassMiscStatus, aspect: u32, comclass_flags: u32) -> u32 {
+    match miscstatus_field(aspect, comclass_flags) {
+        None => 0,
+        Some(MiscStatusField::MiscStatus) => record.miscstatus,
+        Some(MiscStatusField::Icon) => record.icon,
+        Some(MiscStatusField::Content) => record.content,
+        Some(MiscStatusField::Thumbnail) => record.thumbnail,
+        Some(MiscStatusField::DocPrint) => record.docprint,
+    }
+}
+
 /// `combase`'s `guid_from_string` for `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`,
 /// with hex digits in either case. The NUL must follow the closing brace, and
 /// text after that NUL is ignored.
@@ -349,5 +421,119 @@ mod tests {
 
         assert_eq!(string_from_guid2(None, &mut buf), 0);
         assert_eq!(string_from_guid2(Some(&sample()), &mut buf[..38]), 0);
+    }
+
+    const MASK_STATUS: u32 = 0x01;
+    const MASK_ICON: u32 = 0x02;
+    const MASK_CONTENT: u32 = 0x04;
+    const MASK_THUMBNAIL: u32 = 0x08;
+    const MASK_DOCPRINT: u32 = 0x10;
+
+    fn flags_with_misc_mask(mask: u32) -> u32 {
+        mask << 8
+    }
+
+    #[test]
+    fn miscstatus_field_prefers_the_aspect_field_when_it_is_in_the_mask() {
+        let flags = flags_with_misc_mask(0x1f);
+        assert_eq!(
+            miscstatus_field(DVASPECT_CONTENT, flags),
+            Some(MiscStatusField::Content)
+        );
+        assert_eq!(
+            miscstatus_field(DVASPECT_THUMBNAIL, flags),
+            Some(MiscStatusField::Thumbnail)
+        );
+        assert_eq!(
+            miscstatus_field(DVASPECT_ICON, flags),
+            Some(MiscStatusField::Icon)
+        );
+        assert_eq!(
+            miscstatus_field(DVASPECT_DOCPRINT, flags),
+            Some(MiscStatusField::DocPrint)
+        );
+    }
+
+    #[test]
+    fn miscstatus_field_falls_back_to_default_status_when_aspect_is_masked_out() {
+        let flags = flags_with_misc_mask(MASK_STATUS);
+        assert_eq!(
+            miscstatus_field(DVASPECT_ICON, flags),
+            Some(MiscStatusField::MiscStatus)
+        );
+        assert_eq!(
+            miscstatus_field(DVASPECT_CONTENT, flags),
+            Some(MiscStatusField::MiscStatus)
+        );
+    }
+
+    #[test]
+    fn miscstatus_field_reports_none_when_mask_lacks_default_status() {
+        let flags = flags_with_misc_mask(MASK_ICON | MASK_THUMBNAIL);
+        assert_eq!(
+            miscstatus_field(DVASPECT_ICON, flags),
+            Some(MiscStatusField::Icon)
+        );
+        assert_eq!(miscstatus_field(DVASPECT_CONTENT, flags), None);
+        assert_eq!(miscstatus_field(DVASPECT_DOCPRINT, flags), None);
+    }
+
+    #[test]
+    fn miscstatus_field_treats_unknown_aspects_as_default_status() {
+        assert_eq!(
+            miscstatus_field(0, flags_with_misc_mask(MASK_STATUS)),
+            Some(MiscStatusField::MiscStatus)
+        );
+        assert_eq!(
+            miscstatus_field(
+                0,
+                flags_with_misc_mask(MASK_ICON | MASK_CONTENT | MASK_THUMBNAIL | MASK_DOCPRINT)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn miscstatus_field_ignores_flag_bits_outside_the_mask_byte() {
+        assert_eq!(miscstatus_field(DVASPECT_ICON, 0x0000_00ff), None);
+        assert_eq!(
+            miscstatus_field(DVASPECT_ICON, 0xffff_00ff | flags_with_misc_mask(MASK_ICON)),
+            Some(MiscStatusField::Icon)
+        );
+    }
+
+    fn sample_miscstatus() -> ComclassMiscStatus {
+        ComclassMiscStatus {
+            miscstatus: 0x10,
+            icon: 0x20,
+            content: 0x40,
+            thumbnail: 0x80,
+            docprint: 0x100,
+        }
+    }
+
+    #[test]
+    fn comclass_miscstatus_selects_the_value_for_the_chosen_field() {
+        let record = sample_miscstatus();
+        let flags = flags_with_misc_mask(0x1f);
+        assert_eq!(comclass_miscstatus(&record, DVASPECT_CONTENT, flags), 0x40);
+        assert_eq!(
+            comclass_miscstatus(&record, DVASPECT_THUMBNAIL, flags),
+            0x80
+        );
+        assert_eq!(comclass_miscstatus(&record, DVASPECT_ICON, flags), 0x20);
+        assert_eq!(
+            comclass_miscstatus(&record, DVASPECT_DOCPRINT, flags),
+            0x100
+        );
+        assert_eq!(comclass_miscstatus(&record, 0, flags), 0x10);
+    }
+
+    #[test]
+    fn comclass_miscstatus_is_zero_when_mask_lacks_default_status() {
+        let record = sample_miscstatus();
+        let flags = flags_with_misc_mask(MASK_CONTENT);
+        assert_eq!(comclass_miscstatus(&record, DVASPECT_ICON, flags), 0);
+        assert_eq!(comclass_miscstatus(&record, DVASPECT_CONTENT, flags), 0x40);
     }
 }

@@ -15,7 +15,15 @@ pub const REG_HEADER: &str = "WINE REGISTRY Version 2\n";
 pub const ERROR_SUCCESS: u32 = 0;
 pub const ERROR_FILE_NOT_FOUND: u32 = 2;
 pub const ERROR_INVALID_HANDLE: u32 = 6;
+pub const ERROR_INVALID_DATA: u32 = 13;
+pub const ERROR_INVALID_PARAMETER: u32 = 87;
 pub const ERROR_NO_MORE_ITEMS: u32 = 259;
+
+pub const REG_SZ: u32 = 1;
+pub const REG_EXPAND_SZ: u32 = 2;
+pub const REG_BINARY: u32 = 3;
+pub const REG_DWORD: u32 = 4;
+pub const REG_MULTI_SZ: u32 = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegValue {
@@ -145,12 +153,16 @@ impl RootKey {
 
     /// Full path for a subkey, e.g. `\Machine\Software\Wine`.
     pub fn key_path(self, subkey: &str) -> String {
-        let sub = subkey.trim_matches('\\');
-        if sub.is_empty() {
-            self.file_prefix().to_string()
-        } else {
-            format!("{}\\{}", self.file_prefix(), sub)
-        }
+        join_path(self.file_prefix(), subkey)
+    }
+}
+
+fn join_path(base: &str, subkey: &str) -> String {
+    let sub = subkey.trim_matches('\\');
+    if sub.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}\\{sub}")
     }
 }
 
@@ -204,6 +216,11 @@ impl Registry {
     /// RegCreateKeyExW: creates missing ancestors and the key, then opens it.
     pub fn reg_create_key_ex_w(&mut self, root: RootKey, subkey: &str) -> Result<u64, u32> {
         let path = root.key_path(subkey);
+        self.create_path(root, &path);
+        Ok(self.open_handle(root, path))
+    }
+
+    fn create_path(&mut self, root: RootKey, path: &str) {
         let hive = self.hives.entry(root).or_default();
         hive.keys.entry(root.file_prefix().to_string()).or_default();
         for (separator, _) in path
@@ -212,12 +229,14 @@ impl Registry {
         {
             hive.keys.entry(path[..separator].to_string()).or_default();
         }
-        hive.keys.entry(path.clone()).or_default();
+        hive.keys.entry(path.to_string()).or_default();
+    }
 
+    fn open_handle(&mut self, root: RootKey, path: String) -> u64 {
         let id = self.next;
         self.next += 1;
         self.open.insert(id, (root, path));
-        Ok(id)
+        id
     }
 
     /// RegEnumKeyExW subset: returns the indexed immediate subkey name.
@@ -269,6 +288,65 @@ impl Registry {
             }
             None => ERROR_INVALID_HANDLE,
         }
+    }
+
+    /// RegSetValueW: sets the default value of `subkey` under `key`, creating
+    /// the subkey if needed. Only REG_SZ with data is accepted.
+    pub fn reg_set_value_w(
+        &mut self,
+        key: u64,
+        subkey: &str,
+        value_type: u32,
+        data: Option<&str>,
+    ) -> u32 {
+        let Some(data) = data.filter(|_| value_type == REG_SZ) else {
+            return ERROR_INVALID_PARAMETER;
+        };
+        let Some((root, path)) = self.open.get(&key).cloned() else {
+            return ERROR_INVALID_HANDLE;
+        };
+        if !self.key_exists(root, &path) {
+            return ERROR_INVALID_HANDLE;
+        }
+        let target = join_path(&path, subkey);
+        self.create_path(root, &target);
+        match self
+            .hives
+            .get_mut(&root)
+            .and_then(|h| h.keys.get_mut(&target))
+        {
+            Some(values) => {
+                values.insert(String::new(), RegValue::String(data.to_string()));
+                ERROR_SUCCESS
+            }
+            None => ERROR_INVALID_HANDLE,
+        }
+    }
+
+    /// RegQueryValueW: the default value of `subkey` under `key`. An unset
+    /// default reads as an empty string; a missing subkey is an error.
+    pub fn reg_query_value_w(&self, key: u64, subkey: &str) -> Result<String, u32> {
+        let (root, path) = self.open.get(&key).ok_or(ERROR_INVALID_HANDLE)?;
+        if !self.key_exists(*root, path) {
+            return Err(ERROR_INVALID_HANDLE);
+        }
+        let target = join_path(path, subkey);
+        let values = self
+            .hives
+            .get(root)
+            .and_then(|h| h.keys.get(&target))
+            .ok_or(ERROR_FILE_NOT_FOUND)?;
+        match values.get("") {
+            Some(RegValue::String(s)) => Ok(s.clone()),
+            Some(RegValue::Dword(_)) => Err(ERROR_INVALID_DATA),
+            None => Ok(String::new()),
+        }
+    }
+
+    fn key_exists(&self, root: RootKey, path: &str) -> bool {
+        self.hives
+            .get(&root)
+            .is_some_and(|h| h.keys.contains_key(path))
     }
 
     /// RegCloseKey.
@@ -720,6 +798,104 @@ mod tests {
         );
         drop(global);
         std::fs::remove_dir_all(&prefix).unwrap();
+    }
+
+    #[test]
+    fn reg_set_value_w_rejects_non_sz_and_missing_data() {
+        let mut reg = Registry::new();
+        let key = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software")
+            .unwrap();
+        for value_type in [REG_BINARY, REG_EXPAND_SZ, REG_MULTI_SZ, REG_DWORD] {
+            assert_eq!(
+                reg.reg_set_value_w(key, "Child", value_type, Some("data")),
+                ERROR_INVALID_PARAMETER,
+                "type {value_type}"
+            );
+        }
+        assert_eq!(
+            reg.reg_set_value_w(key, "Child", REG_SZ, None),
+            ERROR_INVALID_PARAMETER
+        );
+        assert_eq!(
+            reg.reg_open_key_ex_w(RootKey::LocalMachine, "Software\\Child"),
+            Err(ERROR_FILE_NOT_FOUND),
+            "a rejected call must not create the subkey"
+        );
+    }
+
+    #[test]
+    fn reg_set_value_w_sets_default_value_of_key() {
+        let mut reg = Registry::new();
+        let key = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software\\Wine")
+            .unwrap();
+        assert_eq!(
+            reg.reg_set_value_w(key, "", REG_SZ, Some("first")),
+            ERROR_SUCCESS
+        );
+        assert_eq!(
+            reg.reg_set_value_w(key, "", REG_SZ, Some("second")),
+            ERROR_SUCCESS
+        );
+        assert_eq!(reg.reg_query_value_w(key, ""), Ok("second".into()));
+        assert_eq!(
+            reg.reg_query_value_ex_w(key, ""),
+            Ok(RegValue::String("second".into()))
+        );
+    }
+
+    #[test]
+    fn reg_set_value_w_creates_missing_subkey_and_ancestors() {
+        let mut reg = Registry::new();
+        let root = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software")
+            .unwrap();
+        assert_eq!(
+            reg.reg_set_value_w(root, "Deep\\Leaf", REG_SZ, Some("data")),
+            ERROR_SUCCESS
+        );
+        assert!(reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software\\Deep")
+            .is_ok());
+        assert_eq!(reg.reg_query_value_w(root, "Deep\\Leaf"), Ok("data".into()));
+        assert_eq!(reg.reg_query_value_w(root, "Deep"), Ok(String::new()));
+    }
+
+    #[test]
+    fn reg_query_value_w_default_is_empty_when_unset() {
+        let mut reg = Registry::new();
+        let key = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software\\Empty")
+            .unwrap();
+        assert_eq!(reg.reg_query_value_w(key, ""), Ok(String::new()));
+        assert_eq!(
+            reg.reg_query_value_w(key, "Missing"),
+            Err(ERROR_FILE_NOT_FOUND)
+        );
+    }
+
+    #[test]
+    fn reg_query_value_w_rejects_non_string_default() {
+        let mut reg = Registry::new();
+        let key = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software")
+            .unwrap();
+        assert_eq!(
+            reg.reg_set_value_ex_w(key, "", RegValue::Dword(3)),
+            ERROR_SUCCESS
+        );
+        assert_eq!(reg.reg_query_value_w(key, ""), Err(ERROR_INVALID_DATA));
+    }
+
+    #[test]
+    fn reg_value_w_reports_invalid_handles() {
+        let mut reg = Registry::new();
+        assert_eq!(
+            reg.reg_set_value_w(9999, "", REG_SZ, Some("x")),
+            ERROR_INVALID_HANDLE
+        );
+        assert_eq!(reg.reg_query_value_w(9999, ""), Err(ERROR_INVALID_HANDLE));
     }
 
     #[test]
