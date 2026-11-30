@@ -1,2 +1,5 @@
 target/
 /oracle/wine/artifacts/
+
+# Oracle workspace lives under target/
+/oracle/wine/
