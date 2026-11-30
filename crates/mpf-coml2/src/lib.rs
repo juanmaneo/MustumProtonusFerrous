@@ -1,15 +1,14 @@
-//! Deterministic property-storage name conversion from Wine's `dlls/coml2/stg_prop.c`.
-//!
-//! The crate ports `FmtIdToPropStgName` and `PropStgNameToFmtId`. Storage, streams, COM objects,
-//! and handle-based exports are outside this portable subset.
+//! Portable property-storage helpers from Wine's `dlls/coml2`.
 
 mod fmtid;
 mod prop_name;
+mod storage_signature;
 
 pub use fmtid::{
     Fmtid, FMTID_DOC_SUMMARY_INFORMATION, FMTID_SUMMARY_INFORMATION, FMTID_USER_DEFINED_PROPERTIES,
 };
 pub use prop_name::{fmt_id_to_prop_stg_name, prop_stg_name_to_fmt_id};
+pub use storage_signature::{is_storage_lock_bytes, STORAGE_MAGIC};
 
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const STG_E_INVALIDNAME: i32 = 0x8003_00FC_u32 as i32;

@@ -2,10 +2,18 @@
 
 use crate::com::IID_IACTIVATIONFACTORY;
 use crate::statics::CapabilityStatics;
-use crate::{Hresult, Interface, CLASS_E_CLASSNOTAVAILABLE};
+use crate::{Hresult, Interface, CLASS_E_CLASSNOTAVAILABLE, S_FALSE};
 
 const RUNTIME_CLASS_APP_CAPABILITY: &str =
     "Windows.Security.Authorization.AppCapabilityAccess.AppCapability";
+
+/// `DllCanUnloadNow` (`libs/winecrt0/dll_canunload.c`): `capabilityaccessmanagerclient.spec`
+/// exports it without a DLL-local C body, so Wine links the `winecrt0` default, which
+/// always returns `S_FALSE`.
+#[must_use]
+pub fn dll_can_unload_now() -> Hresult {
+    S_FALSE
+}
 
 /// `DllGetClassObject`: no class objects are provided.
 pub fn dll_get_class_object() -> Hresult {

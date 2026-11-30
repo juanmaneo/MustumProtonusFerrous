@@ -1,6 +1,7 @@
 //! Edge checks for the cases the oracle rows do not reach: every power-of-two boundary of the segment
-//! index, the queue sizing thresholds, wrapping queue positions, and short or saturated segment tables.
-//! The values the C defines were also run through the verbatim C in `target/canon/concrt140`. The
+//! index, the queue sizing thresholds, wrapping queue positions, short or saturated segment tables,
+//! and the striping and page layout of the queue item routing.
+//! The values the C defines were also run through the verbatim C in the sanitizer oracle. The
 //! Rust-only cases are labelled, because the C either has undefined behaviour there or has no
 //! equivalent for the padded slice.
 
@@ -110,4 +111,63 @@ fn byte_reverse_matches_bit_reversal_for_every_byte() {
     for byte in 0..=u8::MAX {
         assert_eq!(byte_reverse(byte), byte.reverse_bits());
     }
+}
+
+#[test]
+fn queue_route_stripes_consecutive_ids_round_robin() {
+    for id in 0..QUEUES_NO {
+        assert_eq!(queue_route(id), (id, 0), "id {id}");
+    }
+    assert_eq!(queue_route(QUEUES_NO), (0, 1));
+    assert_eq!(queue_route(2 * QUEUES_NO - 1), (QUEUES_NO - 1, 1));
+}
+
+#[test]
+fn queue_route_of_the_last_id_wraps_like_size_t() {
+    // id % 8 == 7 and id / 8 == SIZE_MAX / 8 for SIZE_MAX, as the C's size_t division does.
+    assert_eq!(queue_route(u64::MAX), (7, u64::MAX / QUEUES_NO));
+}
+
+#[test]
+fn queue_page_layout_covers_every_slot_of_every_alloc_count() {
+    for alloc_count in [1, 2, 4, 8, 16, 32] {
+        for local_id in 0..128u64 {
+            let page_id = queue_page_id(local_id, alloc_count);
+            let offset = queue_page_offset(local_id, alloc_count);
+            assert_eq!(page_id, local_id & !(alloc_count - 1));
+            assert!(offset < alloc_count, "alloc {alloc_count}, id {local_id}");
+            assert_eq!(page_id + offset, local_id);
+            assert_eq!(queue_slot_mask(local_id, alloc_count), 1u64 << offset);
+            assert_eq!(queue_starts_page(local_id, alloc_count), offset == 0);
+            assert_eq!(
+                queue_ends_page(local_id, alloc_count),
+                offset == alloc_count - 1
+            );
+        }
+    }
+}
+
+#[test]
+fn queue_page_id_aligns_to_the_alloc_count() {
+    assert_eq!(queue_page_id(31, 32), 0);
+    assert_eq!(queue_page_id(32, 32), 32);
+    assert_eq!(queue_page_id(33, 32), 32);
+    assert_eq!(queue_page_id(100, 8), 96);
+}
+
+// Rust-only: the C shifts an `int` for the slot mask. UBSan flags offset 31 as
+// `left shift of 1 by 31 places cannot be represented in type 'int'`.
+#[test]
+fn queue_slot_mask_keeps_the_exact_bit_at_offset_31() {
+    assert_eq!(queue_slot_mask(31, 32), 1u64 << 31);
+    assert_eq!(queue_slot_mask(63, 32), 1u64 << 31);
+}
+
+// Rust-only: at local id SIZE_MAX with alloc_count 1 the C's `page_id + alloc_count - 1`
+// wraps to SIZE_MAX, which this port reproduces with wrapping arithmetic.
+#[test]
+fn queue_ends_page_wraps_like_size_t_at_the_last_slot() {
+    assert!(queue_ends_page(u64::MAX, 1));
+    assert!(queue_ends_page(u64::MAX, 2));
+    assert!(!queue_ends_page(u64::MAX - 1, 2));
 }

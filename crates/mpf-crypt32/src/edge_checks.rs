@@ -540,6 +540,30 @@ fn empty_pem_bodies_follow_wine() {
 }
 
 #[test]
+fn nul_terminated_input_is_measured_to_the_first_nul() {
+    assert_eq!(
+        decode::string_to_binary_nul_terminated(b"QUJD\0junk", CRYPT_STRING_BASE64, 3),
+        Ok(decoded(b"ABC", 0, CRYPT_STRING_BASE64))
+    );
+    assert_eq!(
+        decode::string_to_binary_nul_terminated(b"\0QUJD", CRYPT_STRING_BASE64, 0),
+        Ok(decoded(b"", 0, CRYPT_STRING_BASE64))
+    );
+    assert_eq!(
+        decode::string_to_binary_nul_terminated(b"QUJD\0", CRYPT_STRING_BASE64, 2),
+        Err(Error::InsufficientBuffer)
+    );
+    assert_eq!(
+        decode::string_to_binary_nul_terminated(
+            b"-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\0junk",
+            CRYPT_STRING_BASE64HEADER,
+            3
+        ),
+        Ok(decoded(b"ABC", 0, CRYPT_STRING_BASE64HEADER))
+    );
+}
+
+#[test]
 fn decode_sizes_follow_the_type() {
     assert_eq!(decode::required_size(b"41-42", CRYPT_STRING_HEX), Ok(2));
     assert_eq!(decode::required_size(b"ab", CRYPT_STRING_BINARY), Ok(2));

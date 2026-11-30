@@ -88,3 +88,15 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .find(|(n, _)| *n == name)
         .map(|&(_, kind)| kind)
 }
+
+/// The target of an imported Bluetooth API thunk, if `name` is exported as `-import`.
+///
+/// Wine's `Makefile.in` links `bthprops.cpl` against `bluetoothapis`; imported exports forward to
+/// the same function name in that module. Names are case-sensitive.
+#[must_use]
+pub fn bluetooth_import_target(name: &str) -> Option<String> {
+    match export_kind(name) {
+        Some(Import) => Some(format!("bluetoothapis.{name}")),
+        Some(Stdcall | Private | Stub) | None => None,
+    }
+}

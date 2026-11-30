@@ -163,7 +163,7 @@ fn oracle_function_rows() {
 
     // row 23 _swab("ABCDE",5) -> dst=BADC tail=? (the byte after the last pair is untouched)
     let mut dst = [b'?'; 8];
-    swab(b"ABCDE", &mut dst, 5);
+    assert_eq!(swab(b"ABCDE", &mut dst, 5), Ok(4));
     assert_eq!(&dst[..4], b"BADC");
     assert_eq!(dst[4], b'?');
 }

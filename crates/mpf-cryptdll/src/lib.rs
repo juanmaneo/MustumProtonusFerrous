@@ -19,7 +19,7 @@
 mod exports;
 mod stub;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{export_kind, resolve_export, ExportKind, ExportResolution, EXPORTS};
 pub use stub::{
     cd_build_integrity_vect, cd_build_vect, cd_find_common_csystem,
     cd_find_common_csystem_with_key, cd_generate_random_bits, cd_locate_check_sum,

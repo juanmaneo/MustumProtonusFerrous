@@ -5,6 +5,7 @@
 pub type Hresult = i32;
 
 pub const S_OK: Hresult = 0;
+pub const S_FALSE: Hresult = 1;
 pub const E_NOINTERFACE: Hresult = 0x8000_4002u32 as i32;
 pub const E_NOTIMPL: Hresult = 0x8000_4001u32 as i32;
 pub const CLASS_E_CLASSNOTAVAILABLE: Hresult = 0x8004_0111u32 as i32;

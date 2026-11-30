@@ -148,3 +148,17 @@ fn activation_rejects_leading_nul() {
     );
     assert_eq!(s.ref_count, 1);
 }
+
+/// Not oracle-derived: `S_FALSE` from `winerror.h` is `1`.
+#[test]
+fn s_false_constant_matches_winerror() {
+    assert_eq!(S_FALSE, 1);
+}
+
+/// Not oracle-derived: `capabilityaccessmanagerclient.spec` exports `DllCanUnloadNow` without a
+/// C body in the DLL directory, so Wine resolves it from `libs/winecrt0/dll_canunload.c`, which
+/// unconditionally returns `S_FALSE`.
+#[test]
+fn dll_can_unload_now_returns_s_false() {
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+}

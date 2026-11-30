@@ -1,6 +1,6 @@
 //! Replays of Wine's oracle rows. The oracle compiles the verbatim ranges of `dlls/concrt140/details.c`
-//! in `target/canon/concrt140/harness.c` with `-fsanitize=address,undefined`, and reports no sanitizer
-//! findings for these 24 rows. Each test names the row (`O01` to `O24`) it reproduces, and the expected
+//! in a sanitizer harness with `-fsanitize=address,undefined`, and reports no sanitizer
+//! findings for these rows. Each test names the row (`O01` to `O41`) it reproduces, and the expected
 //! values are the ones printed by that run.
 
 use super::*;
@@ -135,4 +135,136 @@ fn oracle_o23() {
 #[test]
 fn oracle_o24() {
     assert_eq!(byte_reverse(0xff), 0xff);
+}
+
+#[test]
+fn oracle_o25() {
+    assert_eq!(queue_route(8), (0, 1));
+}
+
+#[test]
+fn oracle_o26() {
+    assert_eq!(queue_route(100), (4, 12));
+}
+
+#[test]
+fn oracle_o27() {
+    assert_eq!(queue_route(255), (7, 31));
+}
+
+#[test]
+fn oracle_o28() {
+    assert_eq!(queue_route(u64::MAX), (7, 2_305_843_009_213_693_951));
+}
+
+#[test]
+fn oracle_o29() {
+    // alloc_count 2, local id 1: same page, slot 1, last slot of the page.
+    assert_eq!(queue_page_id(1, 2), 0);
+    assert!(!queue_starts_page(1, 2));
+    assert_eq!(queue_slot_mask(1, 2), 2);
+    assert!(queue_ends_page(1, 2));
+}
+
+#[test]
+fn oracle_o30() {
+    // alloc_count 8, local id 7: page 0, slot 7 (mask bit 7), page end.
+    assert_eq!(queue_page_id(7, 8), 0);
+    assert!(!queue_starts_page(7, 8));
+    assert_eq!(queue_slot_mask(7, 8), 128);
+    assert!(queue_ends_page(7, 8));
+}
+
+#[test]
+fn oracle_o31() {
+    // alloc_count 16, local id 31: page 16, slot 15, page end.
+    assert_eq!(queue_page_id(31, 16), 16);
+    assert_eq!(queue_slot_mask(31, 16), 32_768);
+    assert!(queue_ends_page(31, 16));
+}
+
+#[test]
+fn oracle_o32() {
+    // alloc_count 32, local id 31: page 0, slot 31, page end.
+    assert_eq!(queue_page_id(31, 32), 0);
+    assert_eq!(queue_slot_mask(31, 32), 1 << 31);
+    assert!(queue_ends_page(31, 32));
+}
+
+#[test]
+fn oracle_o33() {
+    // alloc_count 4, local id 3: page 0, slot 3, page end.
+    assert_eq!(queue_page_id(3, 4), 0);
+    assert_eq!(queue_slot_mask(3, 4), 8);
+    assert!(queue_ends_page(3, 4));
+}
+
+#[test]
+fn oracle_o34() {
+    // alloc_count 1: every local id starts and ends its own page, slot 0.
+    assert_eq!(queue_page_id(12, 1), 12);
+    assert!(queue_starts_page(12, 1));
+    assert_eq!(queue_slot_mask(12, 1), 1);
+    assert!(queue_ends_page(12, 1));
+}
+
+#[test]
+fn oracle_o35() {
+    // alloc_count 2, local id 2305843009213693951 (SIZE_MAX / 8): page id is local - 1, slot 1.
+    let local = 2_305_843_009_213_693_951u64;
+    assert_eq!(queue_page_id(local, 2), local - 1);
+    assert!(!queue_starts_page(local, 2));
+    assert_eq!(queue_slot_mask(local, 2), 2);
+    assert!(queue_ends_page(local, 2));
+}
+
+#[test]
+fn oracle_o36() {
+    // alloc_count 32, local id 125: page 96, slot 29, not the page end.
+    assert_eq!(queue_page_id(125, 32), 96);
+    assert!(!queue_starts_page(125, 32));
+    assert_eq!(queue_slot_mask(125, 32), 1 << 29);
+    assert!(!queue_ends_page(125, 32));
+}
+
+#[test]
+fn oracle_o37() {
+    // alloc_count 8, local id 12: page 8, slot 4, not the page end.
+    assert_eq!(queue_page_id(12, 8), 8);
+    assert_eq!(queue_slot_mask(12, 8), 16);
+    assert!(!queue_ends_page(12, 8));
+}
+
+#[test]
+fn oracle_o38() {
+    // alloc_count 16, local id 0: the first item allocates page 0.
+    assert_eq!(queue_page_id(0, 16), 0);
+    assert!(queue_starts_page(0, 16));
+    assert_eq!(queue_slot_mask(0, 16), 1);
+    assert!(!queue_ends_page(0, 16));
+}
+
+#[test]
+fn oracle_o39() {
+    // alloc_count 2, local id 0: page 0 starts, but the page holds 2 slots, so no end yet.
+    assert!(queue_starts_page(0, 2));
+    assert!(!queue_ends_page(0, 2));
+}
+
+#[test]
+fn oracle_o40() {
+    // alloc_count 4, local id 2305843009213693951 (SIZE_MAX / 8): page id is local - 3.
+    let local = 2_305_843_009_213_693_951u64;
+    assert_eq!(queue_page_id(local, 4), local - 3);
+    assert_eq!(queue_slot_mask(local, 4), 8);
+    assert!(queue_ends_page(local, 4));
+}
+
+#[test]
+fn oracle_o41() {
+    // alloc_count 8, local id 2305843009213693951 (SIZE_MAX / 8): page id is local - 7.
+    let local = 2_305_843_009_213_693_951u64;
+    assert_eq!(queue_page_id(local, 8), local - 7);
+    assert_eq!(queue_slot_mask(local, 8), 128);
+    assert!(queue_ends_page(local, 8));
 }

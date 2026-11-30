@@ -32,9 +32,9 @@
 //!   skipped and it writes past the buffer. The port returns [Error::InsufficientBuffer].
 //! - (d) An error returns no bytes. Wine's hex decoder may leave a partial prefix in the buffer.
 //!
-//! Wine measures the input with `strlen` when `cchString` is 0. The port takes the slice as
-//! given, so the caller passes the text up to its length. The PEM search still stops at the
-//! first NUL, as Wine's `strstr` does.
+//! Wine measures the input with `strlen` when `cchString` is 0. [decode::string_to_binary] takes
+//! the slice as given; [decode::string_to_binary_nul_terminated] stops at the first NUL, as
+//! Wine's `strlen` does. The PEM search also stops at the first NUL, as Wine's `strstr` does.
 
 pub mod decode;
 pub mod encode;

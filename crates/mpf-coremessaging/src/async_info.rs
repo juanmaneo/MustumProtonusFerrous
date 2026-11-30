@@ -133,6 +133,12 @@ impl AsyncInfo {
         }
     }
 
+    /// `async_action_GetResults`: the same check as [`AsyncInfo::get_results`], but the
+    /// value is read and discarded, so only the `HRESULT` is returned.
+    pub fn action_get_results(&self) -> Hresult {
+        self.get_results().0
+    }
+
     /// `async_info_get_Id`: every operation reports id 1.
     pub fn get_id(&self) -> (Hresult, u32) {
         (self.open_hr(), 1)

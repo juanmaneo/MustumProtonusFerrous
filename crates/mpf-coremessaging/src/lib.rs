@@ -3,6 +3,7 @@
 //! Ported:
 //! - The `IAsyncInfo` state machine (`async.c`): [`AsyncInfo`], [`AsyncStatus`],
 //!   [`Handler`], [`Completion`], [`Callback`], [`CallbackResult`]
+//! - `IAsyncAction::GetResults` (`async_action_GetResults`): [`AsyncInfo::action_get_results`]
 //! - `CreateDispatcherQueueController` argument checks (`main.c`):
 //!   [`create_dispatcher_queue_controller`], [`DispatcherQueueOptions`]
 //! - `IDispatcherQueueController::ShutdownQueueAsync` (`async_action_create` with

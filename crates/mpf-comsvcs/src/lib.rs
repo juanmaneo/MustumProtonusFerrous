@@ -3,13 +3,15 @@
 //! Ported, checked against the verbatim C source by `oracle_checks.rs`:
 //! - [`guid_from_string`]: `guid_from_string` from `main.c`, the GUID text parser.
 //! - [`new_moniker`]: the `new:` split of `new_moniker_parse_displayname` from `main.c`.
+//! - [`resource_pool`]: the expiry sweep of `purge_expired_resources` from `main.c`.
 //!
-//! Skipped: the dispenser manager, holders and resource pool (threads, events, critical
-//! sections and driver calls), the `IMoniker` and `IROTData` methods (COM and streams), the
+//! Skipped: the dispenser manager and holders (threads, events, critical sections and driver
+//! calls), the `IMoniker` and `IROTData` methods (COM and streams), the
 //! class factories and `group_manager` in `property.c` (COM objects and stubs), and
 //! `CLSIDFromProgID`, which reads the registry. The port takes that lookup as a closure.
 
 pub mod new_moniker;
+pub mod resource_pool;
 
 #[cfg(test)]
 mod edge_checks;

@@ -32,7 +32,7 @@ mod stub;
 pub use ctype::{tolower, toupper};
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use math::{abs, chgsign, div, finite, isnan, labs, ldiv, lrotl, lrotr, rotl, rotr, DivResult};
-pub use string::swab;
+pub use string::{swab, SwabError};
 pub use stub::{
     getsystime, ismbbalnum, ismbbalpha, ismbbgraph, ismbbkalnum, ismbbkpunct, ismbbprint,
     ismbbpunct, setsystime, wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE,

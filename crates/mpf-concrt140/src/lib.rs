@@ -11,12 +11,20 @@
 //!   the segment table.
 //! - `queue_alloc_count` (`_Concurrent_queue_base_v4_ctor`): items per page for an item size.
 //! - `queue_is_empty` and `queue_size` (`_Concurrent_queue_base_v4__Internal_empty` and `_size`).
+//! - `queue_route`, `queue_page_id`, `queue_page_offset`, `queue_starts_page`, `queue_slot_mask`,
+//!   and `queue_ends_page` (`_Concurrent_queue_base_v4__Internal_push`,
+//!   `_Internal_pop_if_present`, `threadsafe_queue_push`, `threadsafe_queue_pop`): the routing of
+//!   an item id to one of the `QUEUES_NO` sub-queues, and the page and slot that hold the item
+//!   inside its sub-queue.
 //! - `byte_reverse` (`_Byte_reverse_table`): the bit reversal of one byte.
 //!
 //! Deviations from the C, all in edge cases the oracle excludes:
 //! - The C shifts an `int` by `i` in `_Internal_capacity`. UBSan flags this for `i >= 31`
 //!   (`left shift of 1 by 31 places cannot be represented in type 'int'`). This crate shifts a
 //!   `u64` instead, so the result is the intended `2^i`.
+//! - The same holds for the page mask `1 << (id - page_id)` in `threadsafe_queue_push` and
+//!   `threadsafe_queue_pop`: offset 31 is undefined behaviour on an `int` in the C. This crate
+//!   shifts a `u64` in `queue_slot_mask`.
 //! - `2^64` does not fit in `size_t`. When all 64 heap slots are allocated, the C shifts by 64
 //!   (undefined behaviour). This crate saturates at `u64::MAX`.
 //! - A slot past the end of the slice counts as `Empty`.
@@ -24,7 +32,8 @@
 //! Skipped (reason per item):
 //! - `_Concurrent_queue_base_v4__Internal_push`, `_move_push`, `_pop_if_present`, `_swap`,
 //!   `_finish_clear`, `threadsafe_queue_push`, `threadsafe_queue_pop`, `queue_push_finally`,
-//!   `spin_wait`: page allocation through the vtable, interlocked counters, and threads.
+//!   `spin_wait`: page allocation through the vtable, interlocked counters, and threads. Only
+//!   the pure id routing and page/slot placement of the push and pop paths are ported.
 //! - `_Concurrent_queue_base_v4_ctor`, `_dtor`, `_vector_dtor`: `operator new` and `operator delete`.
 //!   Only the `alloc_count` choice is ported.
 //! - `_Concurrent_vector_base_v4__Internal_reserve`, `_clear`, `_compact`, `_copy`, `_assign`,
@@ -120,6 +129,50 @@ pub fn queue_is_empty(head_pos: u64, tail_pos: u64) -> bool {
 /// wraps when `tail_pos < head_pos`, as the C does.
 pub fn queue_size(head_pos: u64, tail_pos: u64) -> u64 {
     tail_pos.wrapping_sub(head_pos)
+}
+
+/// `QUEUES_NO`: the threadsafe sub-queues of a `_Concurrent_queue_base_v4`.
+pub const QUEUES_NO: u64 = 8;
+
+/// `_Concurrent_queue_base_v4__Internal_push` and `_Internal_pop_if_present`: item `id` is
+/// striped over the sub-queues as `queues + id % QUEUES_NO` with the local id `id / QUEUES_NO`.
+/// Returns `(sub-queue index, local id)`.
+pub fn queue_route(id: u64) -> (u64, u64) {
+    (id % QUEUES_NO, id / QUEUES_NO)
+}
+
+/// `threadsafe_queue_push` and `threadsafe_queue_pop`: `page_id = id & ~(alloc_count-1)`, the
+/// first slot of the page that holds the item with local id `local_id` in its sub-queue.
+///
+/// `alloc_count` is the queue's `alloc_count`: a power of two no larger than 32, as
+/// [`queue_alloc_count`] returns.
+pub fn queue_page_id(local_id: u64, alloc_count: u64) -> u64 {
+    local_id & !(alloc_count - 1)
+}
+
+/// The offset of the item inside its page, `id - page_id`, so `0 <= offset < alloc_count`.
+pub fn queue_page_offset(local_id: u64, alloc_count: u64) -> u64 {
+    local_id - queue_page_id(local_id, alloc_count)
+}
+
+/// `if(page_id == id)` in `threadsafe_queue_push`: pushing `local_id` allocates a new page, which
+/// happens exactly when `local_id` is the first slot of its page.
+pub fn queue_starts_page(local_id: u64, alloc_count: u64) -> bool {
+    queue_page_id(local_id, alloc_count) == local_id
+}
+
+/// `p->_Mask |= 1 << (id - page_id)`: the bit of the item's slot in the page mask. The C shifts
+/// an `int`; this shifts a `u64`, so offset 31 keeps the intended value instead of the C's
+/// undefined behaviour.
+pub fn queue_slot_mask(local_id: u64, alloc_count: u64) -> u64 {
+    1u64 << queue_page_offset(local_id, alloc_count)
+}
+
+/// `if(id == page_id+parent->alloc_count-1)` in `threadsafe_queue_pop`: popping `local_id`
+/// deallocates its page, which happens exactly on the last slot of the page. The addition wraps
+/// like the C's `size_t` arithmetic.
+pub fn queue_ends_page(local_id: u64, alloc_count: u64) -> bool {
+    local_id == queue_page_id(local_id, alloc_count).wrapping_add(alloc_count - 1)
 }
 
 /// `_Byte_reverse_table` (`?_Byte_reverse_table@details@Concurrency@@3QBEB`): the bit reversal of

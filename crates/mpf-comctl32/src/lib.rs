@@ -6,8 +6,9 @@
 //! - `dpa.c` pointer arrays: [`dpa_create`], [`dpa_create_ex`], [`dpa_grow`], [`dpa_clone`],
 //!   [`dpa_clone_into`], [`dpa_get_ptr`], [`dpa_get_ptr_index`], [`dpa_insert_ptr`],
 //!   [`dpa_set_ptr`], [`dpa_delete_ptr`], [`dpa_delete_all_ptrs`], [`dpa_sort`], [`dpa_search`],
-//!   [`dpa_enum_callback`], [`dpa_destroy`], [`dpa_destroy_callback`], [`Dpa`], [`DPAS_SORTED`],
-//!   [`DPAS_INSERTBEFORE`], [`DPAS_INSERTAFTER`]
+//!   [`dpa_merge`], [`dpa_enum_callback`], [`dpa_destroy`], [`dpa_destroy_callback`], [`Dpa`],
+//!   [`DPAS_SORTED`], [`DPAS_INSERTBEFORE`], [`DPAS_INSERTAFTER`], [`DPAM_SORTED`],
+//!   [`DPAM_NORMAL`], [`DPAM_UNION`], [`DPAM_INTERSECT`], [`MergeOp`]
 //! - `dsa.c` item arrays: [`dsa_create`], [`dsa_get_item`], [`dsa_get_item_ptr`],
 //!   [`dsa_set_item`], [`dsa_insert_item`], [`dsa_delete_item`], [`dsa_delete_all_items`],
 //!   [`dsa_enum_callback`], [`dsa_destroy`], [`dsa_destroy_callback`], [`Dsa`]
@@ -20,7 +21,7 @@
 //!   [`wine_spec_unimplemented_stub`], [`StubException`]
 //!
 //! Skipped:
-//! - `DPA_Merge` in `dpa.c`. Its merge callback and its conformance rows are not written yet.
+
 //! - `DPA_LoadStream` and `DPA_SaveStream`, which read and write an `IStream`.
 //! - `Alloc`, `ReAlloc` and `Free` in `commctrl.c`, which wrap the process heap. Allocation
 //!   goes through the `alloc` callback, and the heap handle is not modelled.
@@ -37,8 +38,9 @@ mod stub;
 pub use dpa::{
     dpa_clone, dpa_clone_into, dpa_create, dpa_create_ex, dpa_delete_all_ptrs, dpa_delete_ptr,
     dpa_destroy, dpa_destroy_callback, dpa_enum_callback, dpa_get_ptr, dpa_get_ptr_index, dpa_grow,
-    dpa_insert_ptr, dpa_search, dpa_set_ptr, dpa_sort, Dpa, DPAS_INSERTAFTER, DPAS_INSERTBEFORE,
-    DPAS_SORTED,
+    dpa_insert_ptr, dpa_merge, dpa_search, dpa_set_ptr, dpa_sort, Dpa, MergeOp, DPAMM_DELETE,
+    DPAMM_INSERT, DPAMM_MERGE, DPAM_INTERSECT, DPAM_NORMAL, DPAM_SORTED, DPAM_UNION,
+    DPAS_INSERTAFTER, DPAS_INSERTBEFORE, DPAS_SORTED,
 };
 pub use dsa::{
     dsa_create, dsa_delete_all_items, dsa_delete_item, dsa_destroy, dsa_destroy_callback,

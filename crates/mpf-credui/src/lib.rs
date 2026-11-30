@@ -1,19 +1,24 @@
 //! Headless subset of Wine's `dlls/credui/credui_main.c`.
 //!
-//! One export is ported: `CredUIParseUserNameW`, which splits a user name into a user and a domain over caller-sized UTF-16 buffers. The port keeps Wine's split rules and error codes, including one boundary where Wine checks the `@` case one unit stricter than the data needs. The oracle confirms that behaviour, so the port keeps it.
+//! Ported (2 of the 21 `credui.spec` entries):
+//! - `CredUIParseUserNameW`: [`cred_ui_parse_user_name_w`]. A name with a `\` splits at the first one into domain and user. Otherwise a name with an `@` splits at the last one into user and domain. Otherwise the whole name is the user and the domain is empty. The buffer capacities are the C `ulMaxUserChars` and `ulMaxDomainChars`, and nothing is written on error. The port keeps Wine's split rules and error codes, including one boundary where Wine checks the `@` case one unit stricter than the data needs. The oracle confirms that behaviour, so the port keeps it.
+//! - `CredUIConfirmCredentialsW` and pending credentials staging: [`PendingCredentials`], [`SavedCredential`]. Replaces Wine's process-global `pending_credentials_list` with an explicit store and a caller-supplied vault writer callback mirroring `save_credentials` / `CredWriteW`.
 //!
-//! Ported (1 of the 21 `credui.spec` entries):
-//! - `CredUIParseUserNameW`: `cred_ui_parse_user_name_w`. A name with a `\` splits at the first one into domain and user. Otherwise a name with an `@` splits at the last one into user and domain. Otherwise the whole name is the user and the domain is empty. The buffer capacities are the C `ulMaxUserChars` and `ulMaxDomainChars`, and nothing is written on error.
-//!
-//! Skipped (20 entries, not ported):
+//! Skipped (19 entries, not ported):
 //! - FIXME stubs, 8 entries: bodies that log `FIXME` and return a fixed value or nothing: `CredUIInitControls`, `CredUIStoreSSOCredA(W)`, `CredUIReadSSOCredA(W)`, `CredUIPromptForWindowsCredentialsW`, `CredPackAuthenticationBufferW`, `CredUnPackAuthenticationBufferW`. Porting them would invent behaviour.
 //! - Spec names with no C body, 9 entries: `CredUICmdLinePromptForCredentialsA(W)`, `CredUIConfirmCredentialsA`, `CredUIParseUserNameA`, `CredUIPromptForCredentialsA`, `DllGetClassObject`, `DllCanUnloadNow`, `DllRegisterServer`, `DllUnregisterServer`.
 //! - Dialog-driven, 2 entries: `CredUIPromptForCredentialsW` and `SspiPromptForCredentialsW`. Both have deterministic argument checks, but a successful call looks up the credential vault and then shows a dialog, so the arguments alone do not decide the result.
-//! - Pending credentials and vault writes, 1 entry: `CredUIConfirmCredentialsW`. Its only deterministic part is the NULL check. The rest works on process-wide pending state and saves to the vault.
 //!
 //! Not handled, as in Wine: the `FIXME` "handle marshaled credentials" in `CredUIParseUserNameW`.
 //!
 //! Oracle provenance: `CredUIParseUserNameW` is copied verbatim from Wine's `dlls/credui/credui_main.c` by `awk`, with a sha256 recorded next to it. It is compiled with `gcc -std=gnu11 -Wall -Wextra -Wno-sign-compare -Werror -fsanitize=address,undefined -g` against small Win32 type and string shims. `-Wno-sign-compare` is needed because Wine's body compares signed and unsigned lengths. The harness, its vectors and output live in the git-ignored `target/canon/credui/`.
+
+mod pending;
+
+pub use pending::{
+    PendingCredentials, SavedCredential, CRED_PERSIST_ENTERPRISE, CRED_TYPE_DOMAIN_PASSWORD,
+    CRED_TYPE_GENERIC, ERROR_NOT_FOUND,
+};
 
 /// The call succeeded.
 pub const ERROR_SUCCESS: u32 = 0;
@@ -74,7 +79,7 @@ pub fn cred_ui_parse_user_name_w(
 }
 
 /// The units before the first NUL, or all of them when there is no NUL.
-fn until_nul(units: &[u16]) -> &[u16] {
+pub(crate) fn until_nul(units: &[u16]) -> &[u16] {
     match units.iter().position(|&unit| unit == 0) {
         Some(end) => &units[..end],
         None => units,

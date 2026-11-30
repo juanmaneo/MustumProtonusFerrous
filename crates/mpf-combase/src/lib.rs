@@ -11,7 +11,8 @@
 //! null. `Rc` stands in for Wine's reference count, so [`duplicate_string`]
 //! shares the allocation as Wine does.
 //!
-//! Not ported: GUID parsing (`mpf-ole32` has it), `hglobalstream.c`, apartment,
+//! `StringFromGUID2` is [`string_from_guid2`]. Not ported: GUID parsing
+//! (`mpf-ole32` has it), `hglobalstream.c`, apartment,
 //! RPC, marshal and stub-manager code, COM interface paths, the `Delete` and
 //! `Free` paths (`Drop` releases memory), `PropVariantClear` and
 //! `PropVariantCopy` memory handling, and the `MSHCTX_INPROC` wire record, which
@@ -21,6 +22,7 @@
 
 use std::rc::Rc;
 
+mod guid_string;
 mod hstring_wire;
 mod propvariant;
 
@@ -29,10 +31,20 @@ mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
 
+pub use guid_string::{string_from_guid2, CHARS_IN_GUID};
 pub use hstring_wire::{
     user_marshal, user_size, user_unmarshal, WireError, MSHCTX_DIFFERENTMACHINE, MSHCTX_INPROC,
 };
 pub use propvariant::validate_vartype;
+
+/// A `GUID` as Wine lays it out: the fields of `Data1`, `Data2`, `Data3` and `Data4`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Guid {
+    pub data1: u32,
+    pub data2: u16,
+    pub data3: u16,
+    pub data4: [u8; 8],
+}
 
 /// A Windows `HRESULT`.
 pub type HRESULT = i32;

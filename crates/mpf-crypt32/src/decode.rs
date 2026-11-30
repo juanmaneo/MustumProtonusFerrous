@@ -14,6 +14,18 @@ pub struct Decoded {
     pub format: u32,
 }
 
+/// Decodes a NUL-terminated `input`, as `CryptStringToBinaryA` does when `cchString` is 0.
+///
+/// Wine measures the input with `strlen`, so the bytes from the first NUL on are not read.
+pub fn string_to_binary_nul_terminated(
+    input: &[u8],
+    flags: u32,
+    capacity: usize,
+) -> Result<Decoded, Error> {
+    let len = input.iter().position(|&c| c == 0).unwrap_or(input.len());
+    string_to_binary(&input[..len], flags, capacity)
+}
+
 /// The size `CryptStringToBinaryA` reports for `input`.
 pub fn required_size(input: &[u8], flags: u32) -> Result<usize, Error> {
     decode(input, flags).map(|decoded| decoded.bytes.len())

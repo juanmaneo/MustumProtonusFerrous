@@ -8,6 +8,8 @@
 //!   one raises: one helper per export in [`stub`], with [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`] and [`EXCEPTION_NONCONTINUABLE`]
 //! - `comm.drv16.spec` export table: [`EXPORTS`] and [`export_stub`]
+//! - `comm.drv16.spec` line parsing: [`parse_stub_export`] and [`parse_spec`] (comment lines and
+//!   trailing `#` comments skipped, as winebuild does)
 //!
 //! Skipped:
 //! - `#16 stub WEP`: the spec comments it out, so it is not exported and not modelled.
@@ -15,9 +17,11 @@
 //!   the record instead of raising it.
 
 mod exports;
+mod spec;
 mod stub;
 
 pub use exports::{export_stub, EXPORTS};
+pub use spec::{parse_spec, parse_stub_export};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
@@ -27,3 +31,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod spec_checks;

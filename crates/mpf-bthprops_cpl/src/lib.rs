@@ -19,7 +19,7 @@
 mod exports;
 mod stub;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{bluetooth_import_target, export_kind, ExportKind, EXPORTS};
 pub use stub::*;
 
 #[cfg(test)]

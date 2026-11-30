@@ -14,6 +14,22 @@ pub const DPAS_SORTED: u32 = 0x0001;
 pub const DPAS_INSERTBEFORE: u32 = 0x0002;
 pub const DPAS_INSERTAFTER: u32 = 0x0004;
 
+pub const DPAM_SORTED: u32 = 0x0001;
+pub const DPAM_NORMAL: u32 = 0x0002;
+pub const DPAM_UNION: u32 = 0x0004;
+pub const DPAM_INTERSECT: u32 = 0x0008;
+pub const DPAMM_MERGE: u32 = 1;
+pub const DPAMM_DELETE: u32 = 2;
+pub const DPAMM_INSERT: u32 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum MergeOp {
+    Merge = DPAMM_MERGE,
+    Delete = DPAMM_DELETE,
+    Insert = DPAMM_INSERT,
+}
+
 /// A `DPA`. `ptrs` holds `max_count` slots. An empty `ptrs` is a NULL block, which
 /// `DPA_CreateEx` and `DPA_DeleteAllPtrs` leave behind when their block allocation fails.
 pub struct Dpa {
@@ -256,6 +272,87 @@ pub fn dpa_sort(dpa: Option<&mut Dpa>, cmp: &mut dyn FnMut(usize, usize) -> i32)
         }
         None => false,
     }
+}
+
+/// `DPA_Merge`. Compares and merges two pointer arrays, sorting them first unless
+/// `DPAM_SORTED` is set. A callback result of 0 fails a merge or insert operation.
+pub fn dpa_merge(
+    dpa1: Option<&mut Dpa>,
+    dpa2: Option<&mut Dpa>,
+    flags: u32,
+    cmp: &mut dyn FnMut(usize, usize) -> i32,
+    merge: &mut dyn FnMut(MergeOp, usize, usize) -> usize,
+    alloc: &mut dyn FnMut(usize) -> bool,
+) -> bool {
+    let (Some(dpa1), Some(dpa2)) = (dpa1, dpa2) else {
+        return false;
+    };
+
+    if flags & DPAM_SORTED == 0 {
+        if !dpa1.ptrs.is_empty() {
+            dpa_sort(Some(dpa1), cmp);
+        }
+        if !dpa2.ptrs.is_empty() {
+            dpa_sort(Some(dpa2), cmp);
+        }
+    }
+
+    if dpa2.item_count < 1 {
+        return true;
+    }
+
+    let mut index1 = dpa1.item_count - 1;
+    let mut index2 = dpa2.item_count - 1;
+
+    loop {
+        if index1 < 0 {
+            if index2 >= 0 && flags & DPAM_UNION != 0 {
+                for index in (0..=index2).rev() {
+                    let item = merge(MergeOp::Insert, dpa2.ptrs[index as usize], 0);
+                    if item == 0 {
+                        return false;
+                    }
+                    dpa_insert_ptr(Some(dpa1), 0, item, alloc);
+                }
+            }
+            break;
+        }
+
+        let item1 = dpa1.ptrs[index1 as usize];
+        let item2 = dpa2.ptrs[index2 as usize];
+        let result = cmp(item1, item2);
+
+        if result == 0 {
+            let item = merge(MergeOp::Merge, item1, item2);
+            if item == 0 {
+                return false;
+            }
+            dpa1.ptrs[index1 as usize] = item;
+            index1 -= 1;
+            index2 -= 1;
+        } else if result > 0 {
+            if flags & DPAM_INTERSECT != 0 {
+                let removed = dpa_delete_ptr(Some(dpa1), index1, alloc);
+                merge(MergeOp::Delete, removed, 0);
+            }
+            index1 -= 1;
+        } else {
+            if flags & DPAM_UNION != 0 {
+                let item = merge(MergeOp::Insert, item2, 0);
+                if item == 0 {
+                    return false;
+                }
+                dpa_insert_ptr(Some(dpa1), index1 + 1, item, alloc);
+            }
+            index2 -= 1;
+        }
+
+        if index2 < 0 {
+            break;
+        }
+    }
+
+    true
 }
 
 /// `DPA_QuickSort`: sorts `ptrs[l..=r]`. The C code's `r < l` branch is unreachable from

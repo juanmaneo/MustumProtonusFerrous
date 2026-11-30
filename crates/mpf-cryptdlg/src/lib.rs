@@ -12,6 +12,7 @@ pub mod confidence;
 pub mod cps;
 pub mod fill;
 pub mod hex;
+pub mod user_notice;
 
 #[cfg(test)]
 mod edge_checks;

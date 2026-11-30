@@ -209,34 +209,41 @@ fn swab_copies_pairs_and_skips_short_lengths() {
     let src = *b"ABCDE";
     for len in [i32::MIN, -2, 0, 1] {
         let mut dst = [b'?'; 5];
-        swab(&src, &mut dst, len);
+        assert_eq!(swab(&src, &mut dst, len), Ok(0));
         assert_eq!(dst, [b'?'; 5]);
     }
     let mut dst = [b'?'; 5];
-    swab(&src, &mut dst, 2);
+    assert_eq!(swab(&src, &mut dst, 2), Ok(2));
     assert_eq!(&dst, b"BA???");
     let mut dst = [b'?'; 5];
-    swab(&src, &mut dst, 3);
+    assert_eq!(swab(&src, &mut dst, 3), Ok(2));
     assert_eq!(&dst, b"BA???");
 
     // Not oracle-derived: a full pair run.
     let mut dst = [0u8; 6];
-    swab(b"ABCDEF", &mut dst, 6);
+    assert_eq!(swab(b"ABCDEF", &mut dst, 6), Ok(6));
     assert_eq!(&dst, b"BADCFE");
 }
 
 #[test]
-#[should_panic(expected = "range end index")]
-fn swab_panics_on_a_short_destination() {
-    // Not oracle-derived: the C function writes past the end of dst, and the port panics instead.
-    let mut dst = [0u8; 3];
-    swab(b"ABCD", &mut dst, 4);
-}
+fn swab_reports_short_buffers_without_panicking() {
+    let mut dst = [b'?'; 4];
+    assert_eq!(
+        swab(b"AB", &mut dst, 4),
+        Err(SwabError::SourceTooShort {
+            required: 4,
+            actual: 2,
+        })
+    );
+    assert_eq!(dst, [b'?'; 4]);
 
-#[test]
-#[should_panic(expected = "range end index")]
-fn swab_panics_on_a_short_source() {
-    // Not oracle-derived: the C function reads past the end of src, and the port panics instead.
-    let mut dst = [0u8; 4];
-    swab(b"AB", &mut dst, 4);
+    let mut short_dst = [b'?'; 3];
+    assert_eq!(
+        swab(b"ABCD", &mut short_dst, 4),
+        Err(SwabError::DestinationTooShort {
+            required: 4,
+            actual: 3,
+        })
+    );
+    assert_eq!(short_dst, [b'?'; 3]);
 }
