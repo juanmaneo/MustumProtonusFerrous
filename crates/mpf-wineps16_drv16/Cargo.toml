@@ -1,0 +1,8 @@
+[package]
+name = "mpf-wineps16_drv16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "wineps16.drv16 build contract"
+
+[dependencies]

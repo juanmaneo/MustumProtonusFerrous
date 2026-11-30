@@ -2537,11 +2537,47 @@ name = "mpf-windows_storage"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-windows_storage_applicationdata"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_system_profile_systemid"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_system_profile_systemmanufacturers"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_ui"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_ui_core_textinput"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_ui_xaml"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_web"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-windowscodecs"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-windowscodecsext"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winealsa_drv"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wineandroid_drv"
 version = "0.1.0"
 
 [[package]]
@@ -2557,6 +2593,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-winebus_sys"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winecoreaudio_drv"
 version = "0.1.0"
 
 [[package]]
@@ -2576,7 +2616,27 @@ name = "mpf-winehid_sys"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-winemac_drv"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winemapi"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wineoss_drv"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wineps16_drv16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wineps_drv"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winepulse_drv"
 version = "0.1.0"
 
 [[package]]
@@ -2588,11 +2648,19 @@ name = "mpf-winevulkan"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-winewayland_drv"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winexinput_sys"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-wing32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wing_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -2609,6 +2677,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-winnls32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-winnls_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -2632,11 +2704,19 @@ name = "mpf-winspool_drv"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-winsqlite3"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-winsta"
 version = "0.1.0"
 
 [[package]]
 name = "mpf-wintab32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wintab_dll16"
 version = "0.1.0"
 
 [[package]]

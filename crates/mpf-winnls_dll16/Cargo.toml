@@ -1,0 +1,8 @@
+[package]
+name = "mpf-winnls_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "winnls.dll16 build contract"
+
+[dependencies]

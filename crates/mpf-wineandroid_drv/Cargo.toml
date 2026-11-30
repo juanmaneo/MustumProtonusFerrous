@@ -1,0 +1,8 @@
+[package]
+name = "mpf-wineandroid_drv"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "wineandroid.drv build contract"
+
+[dependencies]

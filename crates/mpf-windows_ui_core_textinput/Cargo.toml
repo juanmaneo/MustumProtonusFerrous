@@ -1,0 +1,8 @@
+[package]
+name = "mpf-windows_ui_core_textinput"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "windows.ui.core.textinput.dll build contract"
+
+[dependencies]
