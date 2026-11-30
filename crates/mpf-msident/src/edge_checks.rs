@@ -8,6 +8,14 @@ use super::*;
 use crate::refcount::RefCount;
 
 #[test]
+fn oracle_output_matches_the_headless_probe_rows() {
+    assert_eq!(
+        oracle_expected_output(),
+        "get_factory=00000000\nget_unknown=00000000\nget_bad_clsid=80040111\ncreate_manager=00000000\ncreate_enumerator=80004002\nlock_server=00000000\ncan_unload=00000001"
+    );
+}
+
+#[test]
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/winerror.h and include/msident.idl.
     assert_eq!(S_OK, 0);

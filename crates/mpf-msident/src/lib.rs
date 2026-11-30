@@ -48,6 +48,31 @@ pub use hresult::{
 };
 pub use user_identity_manager::UserIdentityManager;
 
+/// Returns the deterministic output expected from the `msident` headless Wine probe.
+///
+/// The rows exercise `DllGetClassObject`, `UserIdentityManager_CreateInstance`,
+/// `ClassFactory_LockServer`, and `DllCanUnloadNow` against the same logic ported above.
+pub fn oracle_expected_output() -> String {
+    let factory = ClassFactory;
+    let valid_class_factory =
+        dll_get_class_object(&CLSID_USER_IDENTITY_MANAGER, &IID_ICLASSFACTORY);
+    let unknown = dll_get_class_object(&CLSID_USER_IDENTITY_MANAGER, &IID_IUNKNOWN);
+    let bad_clsid = dll_get_class_object(&IID_IUNKNOWN, &IID_ICLASSFACTORY);
+    let create_manager = factory.create_instance(&IID_IUSER_IDENTITY_MANAGER);
+    let create_enumerator = factory.create_instance(&IID_IENUM_USER_IDENTITY);
+
+    format!(
+        "get_factory={:08X}\nget_unknown={:08X}\nget_bad_clsid={:08X}\ncreate_manager={:08X}\ncreate_enumerator={:08X}\nlock_server={:08X}\ncan_unload={:08X}",
+        valid_class_factory.map_or_else(|hr| hr as u32, |_| S_OK as u32),
+        unknown.map_or_else(|hr| hr as u32, |_| S_OK as u32),
+        bad_clsid.map_or_else(|hr| hr as u32, |_| S_OK as u32),
+        create_manager.map_or_else(|hr| hr as u32, |_| S_OK as u32),
+        create_enumerator.map_or_else(|hr| hr as u32, |_| S_OK as u32),
+        factory.lock_server() as u32,
+        dll_can_unload_now() as u32,
+    )
+}
+
 #[cfg(test)]
 mod oracle_checks;
 
