@@ -52,6 +52,13 @@ fn copy_block_size_formula_and_wrap() {
 }
 
 #[test]
+fn stub_snapshot_allocation_guard() {
+    assert_eq!(stub_snapshot_allocation_result(0, false), S_OK);
+    assert_eq!(stub_snapshot_allocation_result(1, true), S_OK);
+    assert_eq!(stub_snapshot_allocation_result(1, false), E_OUTOFMEMORY);
+}
+
+#[test]
 fn stub_flags_16_bit_truncation() {
     // Not oracle-derived: `dwFlags & 0xffff` is in the C source, and this is the
     // only value that would show it other than the oracle rows.

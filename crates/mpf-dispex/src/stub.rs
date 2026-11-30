@@ -1,5 +1,8 @@
 use crate::proxy::ArgSplit;
-use crate::{succeeded, DISP_E_BADCALLEE, DISP_E_EXCEPTION, NULL_EXCEPINFO, NULL_RESULT, VT_EMPTY};
+use crate::{
+    succeeded, DISP_E_BADCALLEE, DISP_E_EXCEPTION, E_OUTOFMEMORY, NULL_EXCEPINFO, NULL_RESULT,
+    S_OK, VT_EMPTY,
+};
 
 /// Decoded `dwFlags` of `IDispatchEx_InvokeEx_Stub`.
 #[derive(Debug, PartialEq, Eq)]
@@ -10,6 +13,18 @@ pub struct StubFlags {
     pub result_null: bool,
     /// `dwFlags & NULL_EXCEPINFO`: the exception info pointer is passed as NULL.
     pub excep_null: bool,
+}
+
+/// Models the VT snapshot allocation guard in `IDispatchEx_InvokeEx_Stub`.
+///
+/// No snapshot is needed without by-reference arguments. Otherwise, a failed
+/// allocation returns `E_OUTOFMEMORY` before the dispatch call.
+pub fn stub_snapshot_allocation_result(byref_args: u32, allocation_succeeds: bool) -> u32 {
+    if byref_args > 0 && !allocation_succeeds {
+        E_OUTOFMEMORY
+    } else {
+        S_OK
+    }
 }
 
 /// Decodes `dwFlags` as the stub does. The 16-bit truncation drops

@@ -4,6 +4,7 @@
 //! - `IDispatchEx_InvokeEx_Proxy` flag derivation: [`proxy_flags`]
 //! - By-reference argument split and the copy-block size: [`split_args`], [`copy_block_size`]
 //! - `IDispatchEx_InvokeEx_Stub` flag decoding: [`stub_flags`], [`StubFlags`]
+//! - Stub VT snapshot allocation guard: [`stub_snapshot_allocation_result`]
 //! - Stub argument seeding and cleanup: [`seed_ref_args`], [`clear_ref_slots`]
 //! - Callee VT check (`DISP_E_BADCALLEE`): [`callee_result`]
 //! - Deferred exception fill-in condition: [`deferred_fill_in_runs`]
@@ -23,7 +24,8 @@ mod stub;
 
 pub use proxy::{copy_block_size, proxy_flags, split_args, ArgSplit};
 pub use stub::{
-    callee_result, clear_ref_slots, deferred_fill_in_runs, seed_ref_args, stub_flags, StubFlags,
+    callee_result, clear_ref_slots, deferred_fill_in_runs, seed_ref_args, stub_flags,
+    stub_snapshot_allocation_result, StubFlags,
 };
 
 /// Set in `dwFlags` when the caller passed no result `VARIANT`.
