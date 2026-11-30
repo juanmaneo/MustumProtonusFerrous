@@ -7,6 +7,22 @@
 use super::*;
 
 #[test]
+fn card_index_macros_extract_suit_and_face() {
+    assert_eq!((suit_from_card(0), face_from_card(0)), (0, 0));
+    assert_eq!((suit_from_card(3), face_from_card(3)), (3, 0));
+    assert_eq!((suit_from_card(4), face_from_card(4)), (0, 1));
+    assert_eq!((suit_from_card(51), face_from_card(51)), (3, 12));
+}
+
+#[test]
+fn oracle_output_matches_probe_format() {
+    assert_eq!(
+        oracle_expected_output(),
+        "card_0=suit=0,face=0\ncard_3=suit=3,face=0\ncard_4=suit=0,face=1\ncard_51=suit=3,face=12\ninvalid_card=0\ninvalid_mode=0"
+    );
+}
+
+#[test]
 fn card_zero_is_valid() {
     let result = resolve_draw_args(0, 0, 71, 96, 71, 96);
     assert!(result.is_ok(), "card=0 should be valid");

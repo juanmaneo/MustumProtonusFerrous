@@ -3,11 +3,13 @@
 //! `cards.spec` exports 5 functions. Only `cdtDrawExt` and `cdtDraw` contain
 //! deterministic logic; the others need OS resources (bitmaps, GDI) or are
 //! stubs. The port extracts the argument validation, mode flag handling, and
-//! the mode → card/erase/draw/rasterOp state machine.
+//! the mode → card/erase/draw/rasterOp state machine, plus the card-index
+//! extraction macros from `cards.h`.
 //!
 //! Ported (2 of 5):
 //! - `cdtDrawExt` argument checks and mode resolution: [`resolve_draw_args`]
 //! - `cdtDraw` delegates to `cdtDrawExt` with default size: [`resolve_draw_args`] with `dx = card_width`, `dy = card_height`
+//! - `SUIT_FROM_CARD` and `FACE_FROM_CARD` from `cards.h`: [`suit_from_card`] and [`face_from_card`]
 //!
 //! Skipped (3 of 5):
 //! - `cdtInit`: loads bitmaps from resources (LoadBitmapA, GetObjectA); needs OS
@@ -136,4 +138,38 @@ pub fn resolve_draw(
     card_height: i32,
 ) -> Result<DrawArgs, DrawError> {
     resolve_draw_args(card, mode, card_width, card_height, card_width, card_height)
+}
+
+/// Returns the suit bits from a card index, mirroring `SUIT_FROM_CARD` in `cards.h`.
+pub const fn suit_from_card(card: i32) -> i32 {
+    card & 3
+}
+
+/// Returns the face bits from a card index, mirroring `FACE_FROM_CARD` in `cards.h`.
+pub const fn face_from_card(card: i32) -> i32 {
+    card >> 2
+}
+
+/// Formats deterministic observations for the `cards.c` Wine probe.
+///
+/// The card-index values are computed using [`suit_from_card`] and [`face_from_card`];
+/// the two validation results correspond to the early returns in `cdtDrawExt`.
+pub fn oracle_expected_output() -> String {
+    let mut lines = Vec::new();
+    for card in [0, 3, 4, 51] {
+        lines.push(format!(
+            "card_{card}=suit={},face={}",
+            suit_from_card(card),
+            face_from_card(card)
+        ));
+    }
+    lines.push(format!(
+        "invalid_card={}",
+        u8::from(resolve_draw_args(-1, MODE_FACEUP, 71, 96, 71, 96).is_ok())
+    ));
+    lines.push(format!(
+        "invalid_mode={}",
+        u8::from(resolve_draw_args(0, 8, 71, 96, 71, 96).is_ok())
+    ));
+    lines.join("\n")
 }
