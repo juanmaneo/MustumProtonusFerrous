@@ -6,6 +6,76 @@ pub const DSCAPS_CERTIFIED: u32 = 0x0000_0040;
 pub const DS_CERTIFIED: u32 = 0;
 pub const DS_UNCERTIFIED: u32 = 1;
 pub const DSSCL_PRIORITY: u32 = 2;
+pub const DSCAPS_SIZE: u32 = 24 * 4;
+
+/// Portable representation of the 32-bit DSCAPS fields used by Wine's GetCaps implementation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DirectSoundCaps {
+    pub size: u32,
+    pub flags: u32,
+    pub min_secondary_sample_rate: u32,
+    pub max_secondary_sample_rate: u32,
+    pub primary_buffers: u32,
+    pub max_hw_mixing_all_buffers: u32,
+    pub max_hw_mixing_static_buffers: u32,
+    pub max_hw_mixing_streaming_buffers: u32,
+    pub free_hw_mixing_all_buffers: u32,
+    pub free_hw_mixing_static_buffers: u32,
+    pub free_hw_mixing_streaming_buffers: u32,
+    pub max_hw_3d_all_buffers: u32,
+    pub max_hw_3d_static_buffers: u32,
+    pub max_hw_3d_streaming_buffers: u32,
+    pub free_hw_3d_all_buffers: u32,
+    pub free_hw_3d_static_buffers: u32,
+    pub free_hw_3d_streaming_buffers: u32,
+    pub total_hw_mem_bytes: u32,
+    pub free_hw_mem_bytes: u32,
+    pub max_contig_free_hw_mem_bytes: u32,
+    pub unlock_transfer_rate_hw_buffers: u32,
+    pub play_cpu_overhead_sw_buffers: u32,
+    pub reserved1: u32,
+    pub reserved2: u32,
+}
+
+/// Implements IDirectSound8Impl_GetCaps. Wine currently fills both static and streaming free-
+/// mixing fields from the all-buffers value.
+pub fn get_caps(
+    device_caps: Option<&DirectSoundCaps>,
+    caps: Option<&mut DirectSoundCaps>,
+) -> Hresult {
+    let Some(device_caps) = device_caps else {
+        return DSERR_UNINITIALIZED;
+    };
+    let Some(caps) = caps else {
+        return DSERR_INVALIDPARAM;
+    };
+    if caps.size < DSCAPS_SIZE {
+        return DSERR_INVALIDPARAM;
+    }
+
+    caps.flags = device_caps.flags;
+    caps.min_secondary_sample_rate = device_caps.min_secondary_sample_rate;
+    caps.max_secondary_sample_rate = device_caps.max_secondary_sample_rate;
+    caps.primary_buffers = device_caps.primary_buffers;
+    caps.max_hw_mixing_all_buffers = device_caps.max_hw_mixing_all_buffers;
+    caps.max_hw_mixing_static_buffers = device_caps.max_hw_mixing_static_buffers;
+    caps.max_hw_mixing_streaming_buffers = device_caps.max_hw_mixing_streaming_buffers;
+    caps.free_hw_mixing_all_buffers = device_caps.free_hw_mixing_all_buffers;
+    caps.free_hw_mixing_static_buffers = device_caps.free_hw_mixing_all_buffers;
+    caps.free_hw_mixing_streaming_buffers = device_caps.free_hw_mixing_all_buffers;
+    caps.max_hw_3d_all_buffers = device_caps.max_hw_3d_all_buffers;
+    caps.max_hw_3d_static_buffers = device_caps.max_hw_3d_static_buffers;
+    caps.max_hw_3d_streaming_buffers = device_caps.max_hw_3d_streaming_buffers;
+    caps.free_hw_3d_all_buffers = device_caps.free_hw_3d_all_buffers;
+    caps.free_hw_3d_static_buffers = device_caps.free_hw_3d_static_buffers;
+    caps.free_hw_3d_streaming_buffers = device_caps.free_hw_3d_streaming_buffers;
+    caps.total_hw_mem_bytes = device_caps.total_hw_mem_bytes;
+    caps.free_hw_mem_bytes = device_caps.free_hw_mem_bytes;
+    caps.max_contig_free_hw_mem_bytes = device_caps.max_contig_free_hw_mem_bytes;
+    caps.unlock_transfer_rate_hw_buffers = device_caps.unlock_transfer_rate_hw_buffers;
+    caps.play_cpu_overhead_sw_buffers = device_caps.play_cpu_overhead_sw_buffers;
+    DS_OK
+}
 
 /// Implements IDirectSound8Impl_GetSpeakerConfig's initialization and output handling.
 /// The config is present only when the underlying device has been initialized.

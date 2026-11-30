@@ -39,7 +39,8 @@ int main(void)
     IDirectSound8 *sound8;
     LPVOID ppv;
     DWORD config, certified;
-    HRESULT hr, get_status, null_status, set_status, certification_status;
+    DSCAPS caps;
+    HRESULT hr, get_status, null_status, set_status, certification_status, caps_status;
 
     hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 1;
@@ -94,6 +95,14 @@ int main(void)
     printf("speaker_get_null_uninitialized=0x%08lx\n", (unsigned long)null_status);
     set_status = IDirectSound_SetSpeakerConfig(sound, DSSPEAKER_STEREO);
     printf("speaker_set_uninitialized=0x%08lx\n", (unsigned long)set_status);
+
+    caps.dwSize = sizeof(caps);
+    caps.dwFlags = 0xdeadbeef;
+    caps_status = IDirectSound_GetCaps(sound, &caps);
+    printf("caps_uninitialized=0x%08lx,unchanged=%d\n",
+           (unsigned long)caps_status, caps.dwFlags == 0xdeadbeef);
+    caps_status = IDirectSound_GetCaps(sound, NULL);
+    printf("caps_null_uninitialized=0x%08lx\n", (unsigned long)caps_status);
 
     factory8 = NULL;
     hr = entry.fn(&clsid_directsound8, &iid_class_factory, (LPVOID *)&factory8);

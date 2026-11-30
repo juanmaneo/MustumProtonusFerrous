@@ -374,6 +374,84 @@ fn speaker_mask_uses_low_byte_only() {
 }
 
 #[test]
+fn get_caps_checks_initialization_pointer_and_size_before_copying() {
+    let device_caps = DirectSoundCaps {
+        flags: 1,
+        min_secondary_sample_rate: 2,
+        max_secondary_sample_rate: 3,
+        primary_buffers: 4,
+        max_hw_mixing_all_buffers: 5,
+        max_hw_mixing_static_buffers: 6,
+        max_hw_mixing_streaming_buffers: 7,
+        free_hw_mixing_all_buffers: 8,
+        free_hw_mixing_static_buffers: 9,
+        free_hw_mixing_streaming_buffers: 10,
+        max_hw_3d_all_buffers: 11,
+        max_hw_3d_static_buffers: 12,
+        max_hw_3d_streaming_buffers: 13,
+        free_hw_3d_all_buffers: 14,
+        free_hw_3d_static_buffers: 15,
+        free_hw_3d_streaming_buffers: 16,
+        total_hw_mem_bytes: 17,
+        free_hw_mem_bytes: 18,
+        max_contig_free_hw_mem_bytes: 19,
+        unlock_transfer_rate_hw_buffers: 20,
+        play_cpu_overhead_sw_buffers: 21,
+        ..DirectSoundCaps::default()
+    };
+    let mut caps = DirectSoundCaps {
+        size: DSCAPS_SIZE - 1,
+        flags: 0xdead_beef,
+        reserved1: 0xaaaa_aaaa,
+        reserved2: 0xbbbb_bbbb,
+        ..DirectSoundCaps::default()
+    };
+    let original_caps = caps;
+
+    assert_eq!(get_caps(None, Some(&mut caps)), DSERR_UNINITIALIZED);
+    assert_eq!(caps, original_caps);
+    assert_eq!(get_caps(None, None), DSERR_UNINITIALIZED);
+    assert_eq!(get_caps(Some(&device_caps), None), DSERR_INVALIDPARAM);
+    assert_eq!(
+        get_caps(Some(&device_caps), Some(&mut caps)),
+        DSERR_INVALIDPARAM
+    );
+    assert_eq!(caps, original_caps);
+
+    caps.size = DSCAPS_SIZE;
+    assert_eq!(get_caps(Some(&device_caps), Some(&mut caps)), DS_OK);
+    assert_eq!(
+        caps,
+        DirectSoundCaps {
+            size: DSCAPS_SIZE,
+            flags: 1,
+            min_secondary_sample_rate: 2,
+            max_secondary_sample_rate: 3,
+            primary_buffers: 4,
+            max_hw_mixing_all_buffers: 5,
+            max_hw_mixing_static_buffers: 6,
+            max_hw_mixing_streaming_buffers: 7,
+            free_hw_mixing_all_buffers: 8,
+            free_hw_mixing_static_buffers: 8,
+            free_hw_mixing_streaming_buffers: 8,
+            max_hw_3d_all_buffers: 11,
+            max_hw_3d_static_buffers: 12,
+            max_hw_3d_streaming_buffers: 13,
+            free_hw_3d_all_buffers: 14,
+            free_hw_3d_static_buffers: 15,
+            free_hw_3d_streaming_buffers: 16,
+            total_hw_mem_bytes: 17,
+            free_hw_mem_bytes: 18,
+            max_contig_free_hw_mem_bytes: 19,
+            unlock_transfer_rate_hw_buffers: 20,
+            play_cpu_overhead_sw_buffers: 21,
+            reserved1: 0xaaaa_aaaa,
+            reserved2: 0xbbbb_bbbb,
+        }
+    );
+}
+
+#[test]
 fn speaker_config_methods_match_initialization_and_pointer_order() {
     let mut config = 0xdead_beef;
     assert_eq!(
