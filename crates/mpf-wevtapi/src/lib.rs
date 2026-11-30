@@ -6,8 +6,9 @@
 //!   [`evt_open_channel_enum`], [`evt_open_channel_config`], [`evt_query`], [`evt_create_bookmark`],
 //!   [`evt_create_render_context`], [`evt_next_channel_path`], [`evt_set_channel_config_property`],
 //!   [`evt_save_channel_config`], [`evt_close`], [`evt_next`], [`evt_export_log`], [`evt_render`]
-//! - `EvtGetChannelConfigProperty` for `EvtChannelLoggingConfigLogFilePath`, the buffer-size gate
-//!   and the `EVT_VARIANT` string: [`get_channel_config_property`], [`PropertyVariant`]
+//! - `EvtGetChannelConfigProperty` for `EvtChannelLoggingConfigLogFilePath`, the buffer-size gate,
+//!   the `EVT_VARIANT` string, and preservation of `Count`:
+//!   [`get_channel_config_property`], [`get_channel_config_property_with_count`], [`PropertyVariant`]
 //! - the `wevtapi.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
 //! - the `@ stub` exports: [`wine_spec_unimplemented_stub`], [`StubException`] and one helper per
 //!   stub export, such as [`evt_cancel`]
@@ -24,19 +25,21 @@
 mod channel;
 mod exports;
 mod handles;
+mod oracle;
 mod status;
 mod stub;
 mod types;
 
 pub use channel::{
-    get_channel_config_property, PropertyVariant, EVT_VARIANT_SIZE, EVT_VAR_TYPE_STRING,
-    LOG_FILE_PATH_PROPERTY,
+    get_channel_config_property, get_channel_config_property_with_count, PropertyVariant,
+    EVT_VARIANT_SIZE, EVT_VAR_TYPE_STRING, LOG_FILE_PATH_PROPERTY,
 };
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use handles::{
     evt_create_bookmark, evt_create_render_context, evt_open_channel_config, evt_open_channel_enum,
     evt_open_log, evt_open_session, evt_query, evt_subscribe, CHANNEL_CONFIG_HANDLE,
 };
+pub use oracle::oracle_expected_output;
 pub use status::{
     evt_close, evt_export_log, evt_next, evt_next_channel_path, evt_render,
     evt_save_channel_config, evt_set_channel_config_property,

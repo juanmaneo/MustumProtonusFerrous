@@ -19,12 +19,14 @@ fn property(
     used_in: u32,
 ) -> (Outcome<bool>, Option<PropertyVariant>, u32) {
     let mut used = used_in;
-    let (outcome, variant) = get_channel_config_property(property_id, size, present, &mut used);
+    let (outcome, variant) =
+        get_channel_config_property_with_count(property_id, size, present, &mut used, 0xdead_beef);
     (outcome, variant, used)
 }
 
 fn log_path_variant() -> Option<PropertyVariant> {
     Some(PropertyVariant {
+        count: 0xdead_beef,
         variant_type: 1,
         string_val: "C:\\windows\\temp\\evt.log"
             .encode_utf16()
@@ -120,6 +122,32 @@ fn oracle_explicit_rows() {
     );
     // row 25 EvtRender -> ret=0 err=120
     assert_eq!(evt_render(), Outcome::failed(false, 120));
+}
+
+#[test]
+fn headless_probe_output_is_exact() {
+    assert_eq!(
+        oracle_expected_output(),
+        concat!(
+            "open_session_null=1\n",
+            "open_channel_config=DEADBEEF\n",
+            "next_channel_path_ret=0\n",
+            "next_channel_path_error=12345678\n",
+            "set_channel_config_property_ret=1\n",
+            "close_ret=1\n",
+            "next_ret=0\n",
+            "next_error=00000078\n",
+            "channel_property_short_ret=0\n",
+            "channel_property_short_error=0000007A\n",
+            "channel_property_required=64\n",
+            "channel_property_ret=1\n",
+            "channel_property_success_error=12345678\n",
+            "channel_property_count=DEADBEEF\n",
+            "channel_property_type=1\n",
+            "channel_property_used=64\n",
+            "channel_property_path=C:\\windows\\temp\\evt.log"
+        )
+    );
 }
 
 #[test]
