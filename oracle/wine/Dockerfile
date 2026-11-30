@@ -22,7 +22,7 @@ RUN x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
     && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
       /oracle/shell32_probe.c -o /oracle/shell32_probe.exe -lshell32 \
     && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
-      /oracle/dsound_probe.c -o /oracle/dsound_probe.exe \
+      /oracle/dsound_probe.c -o /oracle/dsound_probe.exe -lole32 \
     && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
       /oracle/winhttp_probe.c -o /oracle/winhttp_probe.exe -lwinhttp \
     && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \

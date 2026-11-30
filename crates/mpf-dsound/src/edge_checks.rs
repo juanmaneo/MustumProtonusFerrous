@@ -374,6 +374,33 @@ fn speaker_mask_uses_low_byte_only() {
 }
 
 #[test]
+fn speaker_config_methods_match_initialization_and_pointer_order() {
+    let mut config = 0xdead_beef;
+    assert_eq!(
+        get_speaker_config(None, Some(&mut config)),
+        DSERR_UNINITIALIZED
+    );
+    assert_eq!(config, 0xdead_beef);
+    assert_eq!(get_speaker_config(None, None), DSERR_UNINITIALIZED);
+
+    assert_eq!(
+        get_speaker_config(Some(DSSPEAKER_STEREO), None),
+        DSERR_INVALIDPARAM
+    );
+    assert_eq!(
+        get_speaker_config(Some(DSSPEAKER_STEREO), Some(&mut config)),
+        DS_OK
+    );
+    assert_eq!(config, DSSPEAKER_STEREO);
+
+    assert_eq!(
+        set_speaker_config(false, DSSPEAKER_MONO),
+        DSERR_UNINITIALIZED
+    );
+    assert_eq!(set_speaker_config(true, DSSPEAKER_MONO), DS_OK);
+}
+
+#[test]
 fn export_table_lookups() {
     // Not oracle-derived: lookups by name and by ordinal over dsound.spec.
     let create8 = export("DirectSoundCreate8").unwrap();

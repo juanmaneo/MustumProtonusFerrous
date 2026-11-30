@@ -1,9 +1,10 @@
 #define COBJMACROS
 #include <windows.h>
 #include <objbase.h>
+#include <dsound.h>
 #include <stdio.h>
 
-/* Only class-factory operations are used; no audio object or device is created. */
+/* The probe creates an uninitialized DirectSound COM object, but never opens a device. */
 typedef HRESULT (WINAPI *dll_get_class_object_fn)(REFCLSID, REFIID, LPVOID *);
 
 int main(void)
@@ -17,6 +18,9 @@ int main(void)
     static const IID iid_unknown = {
         0, 0, 0, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
     };
+    static const IID iid_directsound = {
+        0x279afa83, 0x4981, 0x11ce, {0xa5, 0x21, 0x00, 0x20, 0xaf, 0x0b, 0xe5, 0x60}
+    };
     static const IID iid_unsupported = {0xdeadbeef, 0, 0, {0}};
     union {
         FARPROC proc;
@@ -25,14 +29,23 @@ int main(void)
     HMODULE dsound;
     IClassFactory *factory;
     IUnknown *unknown;
+    IDirectSound *sound;
     LPVOID ppv;
-    HRESULT hr;
+    DWORD config;
+    HRESULT hr, get_status, null_status, set_status;
+
+    hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (FAILED(hr)) return 1;
 
     dsound = LoadLibraryW(L"dsound.dll");
-    if (!dsound) return 1;
+    if (!dsound) {
+        CoUninitialize();
+        return 1;
+    }
     entry.proc = GetProcAddress(dsound, "DllGetClassObject");
     if (!entry.proc) {
         FreeLibrary(dsound);
+        CoUninitialize();
         return 1;
     }
 
@@ -40,6 +53,7 @@ int main(void)
     hr = entry.fn(&clsid_directsound, &iid_class_factory, (LPVOID *)&factory);
     if (FAILED(hr) || !factory) {
         FreeLibrary(dsound);
+        CoUninitialize();
         return 1;
     }
 
@@ -55,8 +69,29 @@ int main(void)
     hr = IClassFactory_QueryInterface(factory, &iid_unsupported, NULL);
     printf("query_null_out=0x%08lx\n", (unsigned long)hr);
 
+    sound = NULL;
+    hr = IClassFactory_CreateInstance(factory, NULL, &iid_directsound, (LPVOID *)&sound);
+    if (FAILED(hr) || !sound) {
+        if (unknown) IUnknown_Release(unknown);
+        IClassFactory_Release(factory);
+        FreeLibrary(dsound);
+        CoUninitialize();
+        return 1;
+    }
+
+    config = 0xdeadbeef;
+    get_status = IDirectSound_GetSpeakerConfig(sound, &config);
+    printf("speaker_get_uninitialized=0x%08lx,unchanged=%d\n",
+           (unsigned long)get_status, config == 0xdeadbeef);
+    null_status = IDirectSound_GetSpeakerConfig(sound, NULL);
+    printf("speaker_get_null_uninitialized=0x%08lx\n", (unsigned long)null_status);
+    set_status = IDirectSound_SetSpeakerConfig(sound, DSSPEAKER_STEREO);
+    printf("speaker_set_uninitialized=0x%08lx\n", (unsigned long)set_status);
+
+    IDirectSound_Release(sound);
     if (unknown) IUnknown_Release(unknown);
     IClassFactory_Release(factory);
     FreeLibrary(dsound);
+    CoUninitialize();
     return 0;
 }

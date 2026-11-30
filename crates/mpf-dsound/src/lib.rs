@@ -14,6 +14,8 @@
 //! - The sample readers get8, get16, get24, get32 and getieee32 from mixer.c
 //! - The 3D vector helpers from sound3d.c: [`Vector`] and the functions beside it
 //! - speaker_config_to_channel_mask from primary.c: [`speaker_config_to_channel_mask`]
+//! - The initialization and output-pointer behavior of IDirectSound::GetSpeakerConfig and
+//!   IDirectSound::SetSpeakerConfig from dsound.c
 //! - The HRESULT values from winerror.h and dsound.h, and MAKE_DSHRESULT
 //!
 //! Skipped:
@@ -36,6 +38,7 @@
 
 mod class_object;
 mod create;
+mod device_methods;
 mod exports;
 mod hresult;
 mod mixer;
@@ -50,11 +53,13 @@ pub use create::{
     direct_sound_capture_create, direct_sound_capture_create8, direct_sound_create,
     direct_sound_create8, direct_sound_full_duplex_create,
 };
+pub use device_methods::{get_speaker_config, set_speaker_config};
 pub use exports::{export, export_by_ordinal, Export, ExportKind, EXPORTS};
 pub use hresult::{
     make_dshresult, make_hresult, Hresult, CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION,
-    DSERR_ALREADYINITIALIZED, DSERR_INVALIDPARAM, DSERR_NOAGGREGATION, DSERR_OUTOFMEMORY, DS_OK,
-    E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, S_OK,
+    DSERR_ALREADYINITIALIZED, DSERR_INVALIDPARAM, DSERR_NOAGGREGATION, DSERR_OUTOFMEMORY,
+    DSERR_UNINITIALIZED, DS_OK, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER,
+    S_OK,
 };
 pub use mixer::{
     amp_factor_to_vol_pan, buf_ptr_diff, get16, get24, get32, get8, getieee32, recalc_vol_pan,

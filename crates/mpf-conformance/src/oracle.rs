@@ -177,10 +177,16 @@ fn expected_dsound_output() -> String {
         None,
     );
 
+    let mut speaker_config = 0xdead_beef;
+    let get_status = mpf_dsound::get_speaker_config(None, Some(&mut speaker_config));
+    let get_null_status = mpf_dsound::get_speaker_config(None, None);
+    let set_status = mpf_dsound::set_speaker_config(false, mpf_dsound::DSSPEAKER_STEREO);
+
     format!(
-        "query_iunknown=0x{unknown_status:08x},same={}\nquery_unsupported=0x{unsupported_status:08x},ppv_null={}\nquery_null_out=0x{null_status:08x}",
+        "query_iunknown=0x{unknown_status:08x},same={}\nquery_unsupported=0x{unsupported_status:08x},ppv_null={}\nquery_null_out=0x{null_status:08x}\nspeaker_get_uninitialized=0x{get_status:08x},unchanged={}\nspeaker_get_null_uninitialized=0x{get_null_status:08x}\nspeaker_set_uninitialized=0x{set_status:08x}",
         u8::from(same),
         u8::from(unsupported.is_none()),
+        u8::from(speaker_config == 0xdead_beef),
     )
 }
 
@@ -351,10 +357,10 @@ mod tests {
     }
 
     #[test]
-    fn dsound_probe_output_matches_query_interface_behavior() {
+    fn dsound_probe_output_matches_query_interface_and_speaker_config_behavior() {
         assert_eq!(
             expected_dsound_output(),
-            "query_iunknown=0x00000000,same=1\nquery_unsupported=0x80004002,ppv_null=1\nquery_null_out=0x80004003"
+            "query_iunknown=0x00000000,same=1\nquery_unsupported=0x80004002,ppv_null=1\nquery_null_out=0x80004003\nspeaker_get_uninitialized=0x887800aa,unchanged=1\nspeaker_get_null_uninitialized=0x887800aa\nspeaker_set_uninitialized=0x887800aa"
         );
     }
 
