@@ -18,10 +18,12 @@
 
 mod entry;
 mod exports;
+mod invoke;
 mod stub;
 
 pub use entry::{atm_finish, atm_properly_loaded};
 pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use invoke::{invoke_export, ExportResult};
 pub use stub::{unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB};
 
 #[cfg(test)]

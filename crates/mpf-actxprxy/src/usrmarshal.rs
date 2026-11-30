@@ -39,3 +39,27 @@ pub fn enum_objects_next_stub(celt: u32, celt_fetched: &mut u32, next: NextFn) -
     *celt_fetched = 0;
     next(celt, celt_fetched)
 }
+
+/// The `IEnumOleDocumentViews_RemoteNext_Proxy` and `IEnumOleDocumentViews_Next` callees, which
+/// receive `pcFetched` unchanged (including NULL).
+pub type DocumentViewsNextFn = fn(cviews: u32, pc_fetched: Option<&mut u32>) -> Hresult;
+
+/// `IEnumOleDocumentViews_Next_Proxy`. Unlike the other enumerator proxies, this wrapper does not
+/// substitute a local when `pcFetched` is null; it forwards the count slot and `cViews` unchanged.
+pub fn enum_ole_document_views_next_proxy(
+    cviews: u32,
+    pc_fetched: Option<&mut u32>,
+    next: DocumentViewsNextFn,
+) -> Hresult {
+    next(cviews, pc_fetched)
+}
+
+/// `IEnumOleDocumentViews_Next_Stub`. The stub directly invokes the implementation without
+/// clearing or rewriting `pcFetched`.
+pub fn enum_ole_document_views_next_stub(
+    cviews: u32,
+    pc_fetched: Option<&mut u32>,
+    next: DocumentViewsNextFn,
+) -> Hresult {
+    next(cviews, pc_fetched)
+}

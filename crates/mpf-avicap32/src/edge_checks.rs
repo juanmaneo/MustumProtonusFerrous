@@ -6,6 +6,41 @@
 use super::*;
 
 #[test]
+fn wide_string_copy_truncates_and_terminates() {
+    let mut destination = [0xffff; 4];
+    copy_wide_c_string(
+        &[b'A' as u16, b'B' as u16, b'C' as u16, 0],
+        &mut destination,
+        3,
+    );
+    assert_eq!(destination, [b'A' as u16, b'B' as u16, 0, 0xffff]);
+
+    let mut one_unit = [0xffff; 1];
+    copy_wide_c_string(&[b'A' as u16, 0], &mut one_unit, 1);
+    assert_eq!(one_unit, [0]);
+}
+
+#[test]
+fn wide_string_copy_honors_source_nul_and_zero_count() {
+    let mut destination = [0xffff; 5];
+    copy_wide_c_string(&[b'A' as u16, 0, b'B' as u16], &mut destination, 5);
+    assert_eq!(destination, [b'A' as u16, 0, 0xffff, 0xffff, 0xffff]);
+
+    let before = destination;
+    copy_wide_c_string(&[b'Z' as u16, 0], &mut destination, 0);
+    assert_eq!(destination, before);
+
+    copy_wide_c_string(&[b'Z' as u16, 0], &mut [], 5);
+}
+
+#[test]
+fn wide_string_copy_treats_negative_count_as_unsigned_but_stays_slice_bounded() {
+    let mut destination = [0xffff; 4];
+    copy_wide_c_string(&[b'X' as u16, b'Y' as u16, 0], &mut destination, -1);
+    assert_eq!(destination, [b'X' as u16, b'Y' as u16, 0, 0xffff]);
+}
+
+#[test]
 fn device_node_path_fits_16_byte_buffer() {
     // Not oracle-derived: the longest u16 index gives 15 bytes plus NUL, exactly the 16-byte buffer.
     assert_eq!(device_node_path(u16::MAX).len(), 15);

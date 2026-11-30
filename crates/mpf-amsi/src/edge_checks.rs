@@ -120,6 +120,24 @@ fn out_pointers_are_overwritten_regardless_of_prior_value() {
 }
 
 #[test]
+fn nullable_out_pointer_models_wines_unconditional_dereference() {
+    // `main.c` writes through each out pointer without checking it. The oracle captured
+    // AmsiInitialize(NULL) as a sanitizer fault; the other three stores have the same form.
+    assert_eq!(try_amsi_initialize(None), Err(NullOutPointer));
+    assert_eq!(try_amsi_open_session(None), Err(NullOutPointer));
+    assert_eq!(try_amsi_scan_buffer(None), Err(NullOutPointer));
+    assert_eq!(try_amsi_scan_string(None), Err(NullOutPointer));
+
+    // A non-NULL pointer still follows the ordinary source behavior.
+    let mut context = 0;
+    assert_eq!(try_amsi_initialize(Some(&mut context)), Ok(S_OK));
+    assert_eq!(context, FAKE_HANDLE);
+    let mut result = 0;
+    assert_eq!(try_amsi_scan_buffer(Some(&mut result)), Ok(S_OK));
+    assert_eq!(result, AMSI_RESULT_NOT_DETECTED);
+}
+
+#[test]
 fn fake_handle_is_non_null() {
     // Not oracle-derived. A NULL handle would look like "no context" to callers.
     assert_ne!(FAKE_HANDLE, 0);

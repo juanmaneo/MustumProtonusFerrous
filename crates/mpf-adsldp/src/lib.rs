@@ -6,8 +6,10 @@
 //!   syntax OID to an ADS type.
 //! - [`path::parse_ldap_path`] (`adsldp.c`, `parse_path`): splits an `LDAP:` path into host,
 //!   port and object.
+//! - [`search::SearchSettings`] (`adsldp.c`, `search_SetSearchPreference`): validates and applies
+//!   local search preferences.
 //!
-//! Skipped: the ADS COM objects, LDAP bind and search, schema loading, registry access,
+//! Skipped: the ADS COM objects, LDAP bind and search execution, schema loading, registry access,
 //! VARIANT and BSTR handling, and the `FIXME` stubs. They need a directory server, the
 //! registry or COM. `parse_path` returns slices of its input instead of allocated BSTRs, so
 //! its out-of-memory failure has no counterpart here.
@@ -17,6 +19,7 @@ use std::cmp::Ordering;
 pub mod path;
 pub mod schema;
 pub mod schema_parser;
+pub mod search;
 
 /// An HRESULT, as a `u32` throughout the crate.
 pub type HResult = u32;

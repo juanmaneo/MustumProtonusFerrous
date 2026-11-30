@@ -63,10 +63,35 @@ fn unimplemented_stub_passes_names_through_unchanged() {
 }
 
 #[test]
+fn ordinal_dispatch_returns_exceptions_for_stub_exports_only() {
+    // Source-derived from the `stub` entries in dlls/acledit/acledit.spec.
+    for (ordinal, name) in [
+        (1, "EditAuditInfo"),
+        (2, "EditOwnerInfo"),
+        (3, "EditPermissionInfo"),
+        (6, "SedDiscretionaryAclEditor"),
+        (7, "SedSystemAclEditor"),
+        (8, "SedTakeOwnership"),
+    ] {
+        let exception = export_stub_by_ordinal(ordinal).expect("ordinal is a stub export");
+        assert_eq!(exception.code, EXCEPTION_WINE_STUB);
+        assert_eq!(exception.flags, EXCEPTION_NONCONTINUABLE);
+        assert_eq!(exception.module, MODULE_FILE_NAME);
+        assert_eq!(exception.function, name);
+    }
+
+    // Ordinal 4 is implemented by FMExtensionProcW and 5 is private DllMain,
+    // so neither is dispatched through the spec's `stub` handler.
+    for ordinal in [0, 4, 5, 9, u16::MAX] {
+        assert_eq!(export_stub_by_ordinal(ordinal), None);
+    }
+}
+
+#[test]
 fn stub_exports_match_the_spec_file() {
-    // Not oracle-derived: the six names are the `stub` lines of acledit.spec
-    // (ordinals 1, 2, 3, 6, 7, 8). Every one has a distinct name and raises the same exception.
+    // The names and ordinal order come from the `stub` entries in acledit.spec.
     assert_eq!(STUB_EXPORTS.len(), 6);
+    assert_eq!(STUB_EXPORT_ORDINALS, [1, 2, 3, 6, 7, 8]);
     for (i, name) in STUB_EXPORTS.iter().enumerate() {
         assert!(!STUB_EXPORTS[..i].contains(name));
         let e = export_stub(name);

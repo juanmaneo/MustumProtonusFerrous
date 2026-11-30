@@ -69,8 +69,24 @@ pub fn sid_from_ace<S>(ace: &Ace<S>) -> Option<&S> {
 /// This models the ACE-type filter and `EqualSid` duplicate check; account-name lookup and
 /// list-view insertion are outside the portable logic represented here.
 pub fn user_sids<S: PartialEq>(dacl: Option<&[Ace<S>]>) -> Vec<&S> {
+    user_sids_from_ace_results(dacl.unwrap_or(&[]).iter().map(Ok::<_, ()>))
+}
+
+/// Like [`user_sids`], but models `GetAce` failures while walking a DACL.
+///
+/// Wine's `init_users` stops at the first failed `GetAce` call, so ACEs after an error are not
+/// considered. Errors are otherwise ignored; the caller can retain the platform-specific error.
+pub fn user_sids_from_ace_results<'a, S: PartialEq, E>(
+    aces: impl IntoIterator<Item = Result<&'a Ace<S>, E>>,
+) -> Vec<&'a S>
+where
+    S: 'a,
+{
     let mut users = Vec::new();
-    for ace in dacl.unwrap_or(&[]) {
+    for ace in aces {
+        let Ok(ace) = ace else {
+            break;
+        };
         let Some(sid) = sid_from_ace(ace) else {
             continue;
         };
@@ -84,8 +100,25 @@ pub fn user_sids<S: PartialEq>(dacl: Option<&[Ace<S>]>) -> Vec<&S> {
 /// `compute_access_masks`: ORs the masks of the allowed and denied ACEs that name `sid`.
 /// `dacl` is `None` when the descriptor has no DACL or the query failed; both give zero masks.
 pub fn compute_access_masks<S: PartialEq>(dacl: Option<&[Ace<S>]>, sid: &S) -> AccessMasks {
+    compute_access_masks_from_ace_results(dacl.unwrap_or(&[]).iter().map(Ok::<_, ()>), sid)
+}
+
+/// Like [`compute_access_masks`], but models `GetAce` failures while walking a DACL.
+///
+/// Wine's `compute_access_masks` stops at the first failed `GetAce` call, retaining masks
+/// accumulated from earlier ACEs and ignoring all later ACEs.
+pub fn compute_access_masks_from_ace_results<'a, S: PartialEq, E>(
+    aces: impl IntoIterator<Item = Result<&'a Ace<S>, E>>,
+    sid: &S,
+) -> AccessMasks
+where
+    S: 'a,
+{
     let mut masks = AccessMasks::default();
-    for ace in dacl.unwrap_or(&[]) {
+    for ace in aces {
+        let Ok(ace) = ace else {
+            break;
+        };
         let Some(ace_sid) = sid_from_ace(ace) else {
             continue;
         };

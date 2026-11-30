@@ -14,6 +14,7 @@
 
 pub mod audio;
 pub mod audio_data;
+pub mod audio_stream;
 pub mod video;
 
 #[cfg(test)]
@@ -25,10 +26,13 @@ mod oracle_checks;
 pub type Hresult = u32;
 
 pub const S_OK: Hresult = 0x0000_0000;
+pub const S_FALSE: Hresult = 0x0000_0001;
 pub const E_POINTER: Hresult = 0x8000_4003;
 pub const E_INVALIDARG: Hresult = 0x8007_0057;
 pub const E_OUTOFMEMORY: Hresult = 0x8007_000E;
+pub const VFW_E_ALREADY_CONNECTED: Hresult = 0x8004_0204;
 pub const VFW_E_TYPE_NOT_ACCEPTED: Hresult = 0x8004_022A;
+pub const MS_E_NOSTREAM: Hresult = 0x8004_0403;
 pub const MS_E_NOTINIT: Hresult = 0x8004_0407;
 
 /// A `GUID`, with the fields of Wine's `guiddef.h`.

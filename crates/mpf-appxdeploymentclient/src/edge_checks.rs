@@ -174,6 +174,15 @@ fn find_packages_both_null() {
 }
 
 #[test]
+fn find_packages_accepts_empty_non_null_hstrings_before_stub_result() {
+    // Wine checks HSTRING handles for NULL, not whether their string contents are empty.
+    assert_eq!(
+        find_packages_by_name_publisher(Some(&[]), Some(&[])),
+        E_NOTIMPL
+    );
+}
+
+#[test]
 fn refcounts_are_interlocked_across_shared_references() {
     // Wine uses InterlockedIncrement/InterlockedDecrement for both objects' LONG ref fields.
     const THREADS: usize = 8;

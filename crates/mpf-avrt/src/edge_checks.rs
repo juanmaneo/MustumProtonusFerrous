@@ -152,6 +152,8 @@ fn unimplemented_stub_carries_its_function_name() {
         StubRaise {
             code: 0x8000_0100,
             flags: 0x01,
+            number_parameters: 2,
+            module: "avrt.dll",
             function: "AvRtExample",
         }
     );

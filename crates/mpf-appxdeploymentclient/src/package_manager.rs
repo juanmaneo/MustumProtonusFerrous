@@ -41,7 +41,8 @@ impl PackageManager {
 }
 
 /// The argument check of `package_manager_FindPackagesByNamePublisher`. A NULL `HSTRING` gives
-/// `E_INVALIDARG`; otherwise the body is `E_NOTIMPL`.
+/// `E_INVALIDARG`; otherwise the body is `E_NOTIMPL`. The check is on handle presence, so an empty
+/// but non-NULL string is accepted by the stub.
 pub fn find_packages_by_name_publisher(name: Option<&[u16]>, publisher: Option<&[u16]>) -> HRESULT {
     if name.is_none() || publisher.is_none() {
         return E_INVALIDARG;

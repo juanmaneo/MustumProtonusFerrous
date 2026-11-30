@@ -21,7 +21,6 @@
 //!   The wrappers take its result as [`AnsiArg`].
 //! - `malloc` in `strdupAW`: only its failure is modelled, as [`AnsiArg::OutOfMemory`].
 //! - `FIXME` tracing and `debugstr_w`.
-//! - The module-name argument of `__wine_spec_unimplemented_stub`: it is the build's spec file name.
 
 mod error;
 mod ordering;

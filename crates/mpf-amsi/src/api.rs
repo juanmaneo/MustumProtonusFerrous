@@ -13,6 +13,54 @@ pub const S_OK: Hresult = 0;
 pub const FAKE_HANDLE: Handle = 0xdead_beef;
 pub const AMSI_RESULT_NOT_DETECTED: AmsiResult = 0x01;
 
+/// Safe model of Wine's fault when an AMSI API writes through a NULL out pointer.
+///
+/// Wine's C implementation dereferences the pointer and does not return an HRESULT. The Rust
+/// port reports that fault explicitly instead of reproducing undefined behavior or crashing the
+/// test process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NullOutPointer;
+
+fn write_out<T: Copy>(out: Option<&mut T>, value: T) -> Result<(), NullOutPointer> {
+    let Some(out) = out else {
+        return Err(NullOutPointer);
+    };
+    *out = value;
+    Ok(())
+}
+
+/// Models `AmsiInitialize` with a nullable out pointer.
+///
+/// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
+pub fn try_amsi_initialize(context: Option<&mut Handle>) -> Result<Hresult, NullOutPointer> {
+    write_out(context, FAKE_HANDLE)?;
+    Ok(S_OK)
+}
+
+/// Models `AmsiOpenSession` with a nullable out pointer.
+///
+/// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
+pub fn try_amsi_open_session(session: Option<&mut Handle>) -> Result<Hresult, NullOutPointer> {
+    write_out(session, FAKE_HANDLE)?;
+    Ok(S_OK)
+}
+
+/// Models `AmsiScanBuffer` with a nullable result pointer.
+///
+/// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
+pub fn try_amsi_scan_buffer(result: Option<&mut AmsiResult>) -> Result<Hresult, NullOutPointer> {
+    write_out(result, AMSI_RESULT_NOT_DETECTED)?;
+    Ok(S_OK)
+}
+
+/// Models `AmsiScanString` with a nullable result pointer.
+///
+/// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
+pub fn try_amsi_scan_string(result: Option<&mut AmsiResult>) -> Result<Hresult, NullOutPointer> {
+    write_out(result, AMSI_RESULT_NOT_DETECTED)?;
+    Ok(S_OK)
+}
+
 /// Stores `FAKE_HANDLE` into `context` and returns `S_OK`.
 pub fn amsi_initialize(context: &mut Handle) -> Hresult {
     *context = FAKE_HANDLE;

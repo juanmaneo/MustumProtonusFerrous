@@ -29,6 +29,8 @@ fn oracle_stub(function: &'static str) -> StubRaise {
     StubRaise {
         code: 0x8000_0100,
         flags: 0x01,
+        number_parameters: 2,
+        module: "avrt.dll",
         function,
     }
 }

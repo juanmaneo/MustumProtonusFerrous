@@ -105,6 +105,18 @@ fn update_flags_and_hresults_match_the_wine_headers() {
 }
 
 #[test]
+fn acl_shell_source_options_default_to_zero_and_are_replaced() {
+    let mut source = AclShellSource::default();
+    assert_eq!(source.get_options(), 0);
+
+    source.set_options(0x8000_0005);
+    assert_eq!(source.get_options(), 0x8000_0005);
+
+    source.set_options(0x2);
+    assert_eq!(source.get_options(), 0x2);
+}
+
+#[test]
 fn set_progress_without_autotime_gives_no_estimate() {
     let mut dialog = Dialog {
         start_time: 1000,

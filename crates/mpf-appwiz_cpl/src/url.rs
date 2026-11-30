@@ -13,14 +13,29 @@ const BUFFER_BYTES: usize = INTERNET_MAX_URL_LENGTH * 2;
 
 /// `append_url_params`: appends `?arch=..&v=..&winev=..` to `url`. With no Wine version string
 /// (`winev` is `None`), `winev=` stays empty. Returns `None` when the result and its NUL would
-/// not fit in the URL buffer, where the C code writes past the end.
+/// not fit in the URL buffer, where the C code writes past the end. The UTF-16 length is checked
+/// before allocating the output.
 pub fn append_url_params(
     url: &[u16],
     arch: &str,
     version: &str,
     winev: Option<&str>,
 ) -> Option<Vec<u16>> {
-    let mut out = c_str(url).to_vec();
+    let url = c_str(url);
+    let suffix_len = "?arch="
+        .len()
+        .checked_add(arch.encode_utf16().count())?
+        .checked_add("&v=".len())?
+        .checked_add(version.encode_utf16().count())?
+        .checked_add("&winev=".len())?
+        .checked_add(winev.map(|value| value.encode_utf16().count()).unwrap_or(0))?;
+    let output_len = url.len().checked_add(suffix_len)?;
+    if output_len >= INTERNET_MAX_URL_LENGTH {
+        return None;
+    }
+
+    let mut out = Vec::with_capacity(output_len);
+    out.extend_from_slice(url);
     out.extend("?arch=".encode_utf16());
     out.extend(arch.encode_utf16());
     out.extend("&v=".encode_utf16());
@@ -29,7 +44,7 @@ pub fn append_url_params(
     if let Some(winev) = winev {
         out.extend(winev.encode_utf16());
     }
-    (out.len() < INTERNET_MAX_URL_LENGTH).then_some(out)
+    Some(out)
 }
 
 /// `get_url`. `reg` is the value read from the registry: `Some((ty, data))` when

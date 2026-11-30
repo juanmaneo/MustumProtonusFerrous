@@ -2,7 +2,10 @@
 //! are not paired, empty fields, and NUL-truncated strings. The table rows are Wine's output
 //! for these inputs, from the `//E` rows of `target/canon/advpack/oracle.c`.
 
-use crate::{convert_file_list, file_in_list, get_parameter, is_full_path, strip_quotes};
+use crate::{
+    convert_file_list, file_in_list, get_parameter, is_full_path, parse_launch_inf_section_ex,
+    strip_quotes,
+};
 
 const SEPARATOR: u16 = b',' as u16;
 
@@ -149,4 +152,55 @@ fn is_full_path_stops_at_nul_like_lstrlenw() {
     // The NUL at index 2 ends the string, so it is shorter than three units.
     let units = [u16::from(b'C'), u16::from(b':'), 0, u16::from(b'\\')];
     assert!(!is_full_path(Some(&units)));
+}
+
+#[test]
+fn launch_inf_section_ex_parses_quoted_fields_and_cab_directory() {
+    let parsed = parse_launch_inf_section_ex(&wide(
+        r#"C:\setup.inf,"Install,Core",C:\cab\setup.cab, 17tail"#,
+    ))
+    .unwrap();
+
+    assert_eq!(parsed.inf, Some(wide(r"C:\setup.inf")));
+    assert_eq!(parsed.section, Some(wide("Install,Core")));
+    assert_eq!(parsed.cab, Some(wide(r"C:\cab\setup.cab")));
+    assert_eq!(parsed.flags, Some(17));
+    assert_eq!(parsed.source_dir, Some(wide(r"C:\cab\")));
+}
+
+#[test]
+fn launch_inf_section_ex_uses_inf_directory_for_relative_cab() {
+    let parsed = parse_launch_inf_section_ex(&wide(
+        "C:\\pkg\\setup.inf,DefaultInstall,setup.cab, \t-2tail",
+    ))
+    .unwrap();
+
+    assert_eq!(parsed.cab, Some(wide("setup.cab")));
+    assert_eq!(parsed.flags, Some((-2i32) as u32));
+    assert_eq!(parsed.source_dir, Some(wide(r"C:\pkg\")));
+}
+
+#[test]
+fn launch_inf_section_ex_accepts_absolute_cab_with_relative_inf() {
+    let parsed =
+        parse_launch_inf_section_ex(&wide("relative.inf,Section,D:\\cab\\x.cab,")).unwrap();
+
+    assert_eq!(parsed.inf, Some(wide("relative.inf")));
+    assert_eq!(parsed.flags, None);
+    assert_eq!(parsed.source_dir, Some(wide("D:\\cab\\")));
+}
+
+#[test]
+fn launch_inf_section_ex_rejects_two_relative_paths() {
+    assert!(parse_launch_inf_section_ex(&wide("setup.inf,Section,setup.cab,0")).is_err());
+}
+
+#[test]
+fn launch_inf_section_ex_keeps_omitted_fields_empty() {
+    let parsed = parse_launch_inf_section_ex(&wide("C:\\setup.inf,,,")).unwrap();
+
+    assert_eq!(parsed.section, None);
+    assert_eq!(parsed.cab, None);
+    assert_eq!(parsed.flags, None);
+    assert_eq!(parsed.source_dir, None);
 }

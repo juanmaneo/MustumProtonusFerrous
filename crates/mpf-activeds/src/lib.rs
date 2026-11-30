@@ -9,12 +9,14 @@
 //!   [`Pathname::element`].
 //! - The portable data transformation from `ADsBuildVarArrayStr` and
 //!   `ADsBuildVarArrayInt`: [`variant_array`].
+//! - The stored-value behavior of `IADsDNWithBinary`: [`dn_with_binary::DnWithBinary`].
 //!
 //! Skipped:
 //! - COM plumbing: the vtables, `QueryInterface`, reference counting, the class factory and
 //!   `DllGetClassObject`.
 //! - The FIXME stubs (`SetDisplayType`, `AddLeafElement`, `RemoveLeafElement`, `CopyPath`,
 //!   `GetEscapedElement` and the escaped-mode accessors) and the IDispatch methods.
+//! - The `IADsDNWithBinary` IDispatch methods.
 //!
 //! Reference quirks that are kept:
 //! - `Retrieve(ADS_FORMAT_SERVER)` with no server returns `E_OUTOFMEMORY`, because the reference
@@ -32,9 +34,11 @@
 //! - Text is `&str`. The `LDAP:` prefix is matched ASCII-only, which agrees with the reference
 //!   because no non-ASCII character folds to one of `L`, `D`, `A`, `P` or `:`.
 
-/// `HRESULT`, as its 32-bit pattern.
+pub mod dn_with_binary;
+/// Portable value representation of the ActiveDS variant-array helper results.
 pub mod variant_array;
 
+/// `HRESULT`, as its 32-bit pattern.
 pub type HResult = u32;
 
 pub const S_OK: HResult = 0;

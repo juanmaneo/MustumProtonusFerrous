@@ -33,6 +33,34 @@ fn export_table_names_are_unique() {
 }
 
 #[test]
+fn invoke_export_dispatches_implemented_and_stub_exports() {
+    assert_eq!(
+        invoke_export("atmlib.dll", "ATMProperlyLoaded"),
+        Some(ExportResult::Boolean(false))
+    );
+    assert_eq!(
+        invoke_export("atmlib.dll", "ATMFinish"),
+        Some(ExportResult::Integer(0))
+    );
+    assert_eq!(
+        invoke_export("atmlib.dll", "ATMAddFont"),
+        Some(ExportResult::Stub(StubException {
+            code: EXCEPTION_WINE_STUB,
+            flags: EXCEPTION_NONCONTINUABLE,
+            number_parameters: 2,
+            module: "atmlib.dll",
+            function: "ATMAddFont",
+        }))
+    );
+}
+
+#[test]
+fn invoke_export_rejects_unknown_or_inexact_names() {
+    assert_eq!(invoke_export("atmlib.dll", "NoSuchExport"), None);
+    assert_eq!(invoke_export("atmlib.dll", "atmfinish"), None);
+}
+
+#[test]
 fn unimplemented_stub_passes_names_through() {
     // Not oracle-derived: the harness only passed fixed, non-empty names.
     let empty = unimplemented_stub("", "");

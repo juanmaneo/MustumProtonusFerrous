@@ -6,6 +6,8 @@
 /// A value stored in an Active Directory Services variant array.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdsVariant {
+    /// An initialized `VT_EMPTY` variant, used by a new `IADsDNWithBinary` object.
+    Empty,
     /// A `VT_BSTR` item.
     BStr(String),
     /// A `VT_I4` item carrying the original 32-bit `DWORD` payload.

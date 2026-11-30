@@ -2,12 +2,13 @@
 //!
 //! `bcp47langs.spec` exports 71 functions. Only `GetFontFallbackLanguageList`
 //! has logic in `main.c`; the other 70 are spec stubs or need the OS. The
-//! port takes the language tag as a UTF-16 slice. Wine's NULL-`lang` branch
-//! reads the user default locale from the OS, so the caller passes that
-//! resolved tag instead.
+//! port models the user-default-locale lookup as an input, so the NULL-`lang`
+//! branch can be exercised without depending on the host OS.
 //!
 //! Ported (1 of 71):
-//! - `GetFontFallbackLanguageList`: [`get_font_fallback_language_list`]; the NULL-`lang` branch is skipped, since it reads the OS default locale.
+//! - `GetFontFallbackLanguageList`: [`get_font_fallback_language_list`] handles
+//!   a non-NULL language tag; [`get_font_fallback_language_list_with_locale`]
+//!   also models the NULL-`lang` branch with an injected default locale.
 //!
 //! Skipped (70 of 71):
 //! - `GetUserLanguages`: Wine logs a FIXME and returns `S_OK` without writing `*langs`; the result is an HSTRING, which needs the WinRT string runtime.
@@ -83,6 +84,8 @@
 
 /// Success HRESULT.
 pub const S_OK: i32 = 0;
+/// Unspecified failure HRESULT.
+pub const E_FAIL: i32 = 0x8000_4005u32 as i32;
 /// Invalid argument HRESULT.
 pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
 /// Insufficient buffer HRESULT, `HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)`.
@@ -106,9 +109,33 @@ pub fn get_font_fallback_language_list(
     buffer: Option<&mut [u16]>,
     required_buffer_length: &mut usize,
 ) -> i32 {
+    get_font_fallback_language_list_with_locale(Some(lang), None, buffer, required_buffer_length)
+}
+
+/// Models both `lang` paths of Wine's `GetFontFallbackLanguageList`.
+///
+/// When `lang` is `None`, `default_locale` represents the result of
+/// `GetUserDefaultLocaleName`; `None` represents that lookup failing, which
+/// returns `E_FAIL`. Just as in Wine, an absent or empty `buffer` is rejected
+/// first with `E_INVALIDARG`, and a failed locale lookup leaves both output
+/// values untouched. The chosen tag is copied with the same sizing semantics
+/// as [`get_font_fallback_language_list`].
+pub fn get_font_fallback_language_list_with_locale(
+    lang: Option<&[u16]>,
+    default_locale: Option<&[u16]>,
+    buffer: Option<&mut [u16]>,
+    required_buffer_length: &mut usize,
+) -> i32 {
     let buffer = match buffer {
         Some(buffer) if !buffer.is_empty() => buffer,
         _ => return E_INVALIDARG,
+    };
+    let lang = match lang {
+        Some(lang) => lang,
+        None => match default_locale {
+            Some(locale) => locale,
+            None => return E_FAIL,
+        },
     };
     let tag = &lang[..wide_len(lang)];
     *required_buffer_length = tag.len() + 1;
@@ -334,6 +361,64 @@ mod tests {
                 assert_eq!(buffer, expected, "{}", v.name);
             }
         }
+    }
+
+    #[test]
+    fn null_lang_uses_injected_default_locale() {
+        let locale = wide("fr-CA");
+        let mut buffer = [FILL; 8];
+        let mut required = UNTOUCHED;
+        let hr = get_font_fallback_language_list_with_locale(
+            None,
+            Some(&locale),
+            Some(&mut buffer),
+            &mut required,
+        );
+        assert_eq!(hr, S_OK);
+        assert_eq!(required, 6);
+        assert_eq!(&buffer[..6], &[0x66, 0x72, 0x2d, 0x43, 0x41, 0]);
+        assert_eq!(&buffer[6..], &[FILL; 2]);
+    }
+
+    #[test]
+    fn null_lang_locale_failure_and_buffer_validation_match_wine_order() {
+        let mut buffer = [FILL; 8];
+        let mut required = UNTOUCHED;
+        let hr = get_font_fallback_language_list_with_locale(
+            None,
+            None,
+            Some(&mut buffer),
+            &mut required,
+        );
+        assert_eq!(hr, E_FAIL);
+        assert_eq!(required, UNTOUCHED);
+        assert_eq!(buffer, [FILL; 8]);
+
+        let hr =
+            get_font_fallback_language_list_with_locale(None, None, Some(&mut []), &mut required);
+        assert_eq!(hr, E_INVALIDARG);
+        assert_eq!(required, UNTOUCHED);
+
+        let hr = get_font_fallback_language_list_with_locale(None, None, None, &mut required);
+        assert_eq!(hr, E_INVALIDARG);
+        assert_eq!(required, UNTOUCHED);
+    }
+
+    #[test]
+    fn explicit_lang_takes_precedence_over_default_locale() {
+        let lang = wide("en-US");
+        let locale = wide("fr-CA");
+        let mut buffer = [FILL; 8];
+        let mut required = UNTOUCHED;
+        let hr = get_font_fallback_language_list_with_locale(
+            Some(&lang),
+            Some(&locale),
+            Some(&mut buffer),
+            &mut required,
+        );
+        assert_eq!(hr, S_OK);
+        assert_eq!(required, 6);
+        assert_eq!(&buffer[..6], &[0x65, 0x6e, 0x2d, 0x55, 0x53, 0]);
     }
 
     #[test]

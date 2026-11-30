@@ -24,6 +24,19 @@ fn returns_success_code_two(_celt: u32, celt_fetched: &mut u32) -> Hresult {
     2
 }
 
+fn adds_requested_views_and_returns_s_false(cviews: u32, pc_fetched: Option<&mut u32>) -> Hresult {
+    *pc_fetched.unwrap() += cviews;
+    S_FALSE
+}
+
+fn returns_s_false_only_for_null_count_slot(_cviews: u32, pc_fetched: Option<&mut u32>) -> Hresult {
+    if pc_fetched.is_none() {
+        S_FALSE
+    } else {
+        S_OK
+    }
+}
+
 #[test]
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/winerror.h.
@@ -79,6 +92,46 @@ fn objects_stub_zeroes_before_the_call() {
     let mut slot = 9;
     assert_eq!(enum_objects_next_stub(3, &mut slot, returns_slot_value), 0);
     assert_eq!(slot, 0);
+}
+
+#[test]
+fn document_views_proxy_forwards_count_and_preserves_callee_result() {
+    let mut slot = 10;
+    assert_eq!(
+        enum_ole_document_views_next_proxy(
+            3,
+            Some(&mut slot),
+            adds_requested_views_and_returns_s_false
+        ),
+        S_FALSE
+    );
+    assert_eq!(slot, 13);
+}
+
+#[test]
+fn document_views_stub_forwards_count_without_zeroing_the_slot() {
+    let mut slot = 20;
+    assert_eq!(
+        enum_ole_document_views_next_stub(
+            4,
+            Some(&mut slot),
+            adds_requested_views_and_returns_s_false
+        ),
+        S_FALSE
+    );
+    assert_eq!(slot, 24);
+}
+
+#[test]
+fn document_views_proxy_and_stub_forward_a_null_count_slot() {
+    assert_eq!(
+        enum_ole_document_views_next_proxy(2, None, returns_s_false_only_for_null_count_slot),
+        S_FALSE
+    );
+    assert_eq!(
+        enum_ole_document_views_next_stub(5, None, returns_s_false_only_for_null_count_slot),
+        S_FALSE
+    );
 }
 
 #[test]

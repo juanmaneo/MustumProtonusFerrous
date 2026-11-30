@@ -15,6 +15,7 @@
 //! - `ProgressDialog_SetProgress64`: [`Dialog::set_progress`].
 //! - `ProgressDialog_SetLine` and `ProgressDialog_SetCancelMsg`: [`Dialog::set_line`] and [`Dialog::set_cancel_msg`].
 //! - `ACLMulti_Next`, `ACLMulti_Reset` and `ACLMulti_Expand`: [`AclMulti::next_string`], [`AclMulti::reset`] and [`AclMulti::expand`].
+//! - `ACLShellSource_GetOptions` and `ACLShellSource_SetOptions`: [`AclShellSource`] keeps the options state.
 //!
 //! Skipped:
 //! - `ProgressDialog_StartProgressDialog`, `dialog_thread` and `dialog_proc`: threads, events, windows and `EnableWindow`.
@@ -24,7 +25,8 @@
 //! - `ProgressDialog_HasUserCancelled`, the `OleWindow` methods, `QueryInterface`, `AddRef`, `Release` and the destructors: COM and heap.
 //! - `ACLMulti_Append` and `ACLMulti_Remove`: `QueryInterface` on the objects, `realloc` and `memmove`.
 //! - `ACLMulti_Skip` and `ACLMulti_Clone`: fixed return values, with no state to walk.
-//! - `aclsource.c`: every method is a `FIXME` stub or stores an option.
+//! - `aclsource.c` COM identity and lifetime, plus its enumeration and expansion methods: outside
+//!   this portable state model; the latter methods are `FIXME` stubs.
 //! - `compcatcachedaemon.c`: `IRunnableTask` runs on its own thread.
 //! - `browseui_main.c`: `DllMain`, the class factory, `DllGetClassObject` and `DllInstall`.
 //!
@@ -260,6 +262,27 @@ pub trait StringEnum {
 pub trait AclExpand {
     /// `Expand(pattern)`, which returns an HRESULT.
     fn expand(&mut self, pattern: &str) -> u32;
+}
+
+/// The portable options state of Wine's `ACLShellSource`.
+///
+/// `GetOptions` returns the stored flags, and `SetOptions` replaces them. Enumeration and expansion
+/// are not modeled because their Wine implementations are stubs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AclShellSource {
+    options: u32,
+}
+
+impl AclShellSource {
+    /// `ACLShellSource_GetOptions`.
+    pub fn get_options(&self) -> u32 {
+        self.options
+    }
+
+    /// `ACLShellSource_SetOptions`.
+    pub fn set_options(&mut self, options: u32) {
+        self.options = options;
+    }
 }
 
 /// One entry of `ACLMulti::objs`. Either interface may be absent.

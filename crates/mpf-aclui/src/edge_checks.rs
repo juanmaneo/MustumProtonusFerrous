@@ -67,6 +67,37 @@ fn user_sids_are_empty_without_a_dacl_or_aces() {
 }
 
 #[test]
+fn dacl_walk_stops_at_the_first_ace_read_error() {
+    let dacl = [
+        ace(ACCESS_ALLOWED_ACE_TYPE, 1, 0x1),
+        ace(ACCESS_DENIED_ACE_TYPE, 2, 0x2),
+        ace(ACCESS_ALLOWED_ACE_TYPE, 3, 0x4),
+    ];
+
+    assert_eq!(
+        user_sids_from_ace_results([Ok(&dacl[0]), Ok(&dacl[1]), Err(()), Ok(&dacl[2])]),
+        vec![&1, &2]
+    );
+    assert_eq!(
+        compute_access_masks_from_ace_results(
+            [Ok(&dacl[0]), Ok(&dacl[1]), Err(()), Ok(&dacl[2])],
+            &3
+        ),
+        AccessMasks::default()
+    );
+    assert_eq!(
+        compute_access_masks_from_ace_results(
+            [Ok(&dacl[0]), Ok(&dacl[1]), Err(()), Ok(&dacl[2])],
+            &1
+        ),
+        AccessMasks {
+            allowed: 0x1,
+            denied: 0,
+        }
+    );
+}
+
+#[test]
 fn compute_without_dacl_is_zero_for_any_sid() {
     // Not oracle-derived: the oracle run queries only SID 1 with a missing DACL.
     for sid in [0, u32::MAX] {

@@ -9,7 +9,8 @@
 //! Skipped:
 //! - Window class registration, `capCreateCaptureWindowA/W` and `DllMain`: window and process state.
 //! - `capGetDriverDescriptionA`: `WideCharToMultiByte` with `CP_ACP` depends on the active code page.
-//! - `capGetDriverDescriptionW`: the unix call and the `lstrcpynW` copies into caller buffers.
+//! - `capGetDriverDescriptionW`: the Unix call. Its `lstrcpynW` UTF-16 caller-buffer copy is
+//!   modeled by [`copy_wide_c_string`].
 //! - `v4l_umbstowcs`: `ntdll_umbstowcs` converts through the Unix locale charset. Its length
 //!   argument is snprintf's untruncated return value, which reads past the 32-byte buffer when
 //!   it is 32 or more. That is not reproduced here.
@@ -42,6 +43,28 @@ pub fn is_capture_device(capabilities: u32, device_caps: u32) -> bool {
         capabilities
     };
     caps & V4L2_CAP_VIDEO_CAPTURE != 0
+}
+
+/// The `lstrcpynW` copy used by `capGetDriverDescriptionW` for its name and version outputs.
+///
+/// `source` is treated as a NUL-terminated UTF-16 string (or the entire slice if it has no NUL).
+/// Wine interprets the signed `INT` count as an unsigned value. The copy is additionally bounded
+/// by `destination.len()` to keep this slice-based model memory-safe. A nonzero effective count
+/// always leaves a terminating NUL; a zero count leaves the destination unchanged.
+pub fn copy_wide_c_string(source: &[u16], destination: &mut [u16], count: i32) {
+    let count = (count as u32) as usize;
+    let capacity = count.min(destination.len());
+    if capacity == 0 {
+        return;
+    }
+
+    let source_len = source
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(source.len());
+    let copied = source_len.min(capacity - 1);
+    destination[..copied].copy_from_slice(&source[..copied]);
+    destination[copied] = 0;
 }
 
 /// The `version` buffer that `get_device_desc` builds with

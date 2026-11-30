@@ -7,6 +7,8 @@
 //! - `THUNK_POOL_SIZE` per architecture: [`pool_capacity`]
 //! - Slot bookkeeping of `AtlThunk_AllocateData`, `AtlThunk_FreeData` and the
 //!   `DllMain` release test: [`PoolCounters`]
+//! - A safe single-pool model tying slots to their data and code offsets, with
+//!   handles scoped to the pool that issued them: [`ThunkPool`], [`ThunkHandle`]
 //! - `AtlThunk_DataToCode` index-to-code offset: [`thunk_code_offset`]
 //! - `AtlThunk_InitData` target and argument assignment: [`ThunkData::init_data`]
 //! - The generated thunk's first-argument replacement (`alloc_thunk_pool`,
@@ -26,7 +28,7 @@ mod pool;
 
 pub use data::ThunkData;
 pub use encode::{encode_aarch64, encode_i386, encode_x86_64};
-pub use pool::{pool_capacity, thunk_code_offset, PoolCounters};
+pub use pool::{pool_capacity, thunk_code_offset, PoolCounters, ThunkHandle, ThunkPool};
 
 /// Returns the deterministic forwarded argument printed by the headless
 /// `oracle/wine/probes/atlthunk.c` probe.

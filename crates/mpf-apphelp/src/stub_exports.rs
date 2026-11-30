@@ -183,3 +183,11 @@ pub fn unimplemented_stub(module: &'static str, function: &'static str) -> StubE
         function,
     }
 }
+
+/// Returns the exception raised by an unimplemented apphelp export, or `None` when the name is
+/// not one of the `@ stub` exports in `apphelp.spec`.
+pub fn stub_exception_for_export(function: &'static str) -> Option<StubException> {
+    STUB_EXPORTS
+        .contains(&function)
+        .then(|| unimplemented_stub("apphelp", function))
+}

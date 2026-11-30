@@ -71,6 +71,17 @@ fn version_check_length_and_byte_order() {
 }
 
 #[test]
+fn selected_theme_ini_uses_defaults_and_validates_names() {
+    assert_eq!(selected_theme_ini(None, None), Some(BLUE_INI));
+    assert_eq!(
+        selected_theme_ini(Some("bLuE"), Some("nOrMaLsIzE")),
+        Some(BLUE_INI)
+    );
+    assert_eq!(selected_theme_ini(Some("Green"), None), None);
+    assert_eq!(selected_theme_ini(None, Some("Large")), None);
+}
+
+#[test]
 fn every_file_res_name_resolves_to_a_textfile() {
     // Not oracle-derived: every name in FILERESNAMES must resolve through textfile, so the list
     // and the TEXTFILE table cannot drift apart.

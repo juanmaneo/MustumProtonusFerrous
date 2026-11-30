@@ -6,6 +6,8 @@
 //!   through the out pointer and `S_OK` is returned: [`amsi_initialize`], [`amsi_open_session`]
 //! - `AmsiScanBuffer`, `AmsiScanString`: `AMSI_RESULT_NOT_DETECTED` is stored through the
 //!   result pointer and `S_OK` is returned: [`amsi_scan_buffer`], [`amsi_scan_string`]
+//! - NULL out pointers: Wine's unconditional C dereference is safely represented as
+//!   [`NullOutPointer`] by the nullable `try_amsi_*` entry points
 //! - `AmsiCloseSession`, `AmsiUninitialize`: no-ops: [`amsi_close_session`], [`amsi_uninitialize`]
 //! - Export declarations in `amsi.spec`: [`export_kind`], [`ExportKind`], [`AMSI_DLL_NAME`]
 //! - `@ stub` exports (`AmsiUacInitialize`, `AmsiUacScan`, `AmsiUacUninitialize`,
@@ -26,7 +28,9 @@ mod stub;
 
 pub use api::{
     amsi_close_session, amsi_initialize, amsi_open_session, amsi_scan_buffer, amsi_scan_string,
-    amsi_uninitialize, AmsiResult, Handle, Hresult, AMSI_RESULT_NOT_DETECTED, FAKE_HANDLE, S_OK,
+    amsi_uninitialize, try_amsi_initialize, try_amsi_open_session, try_amsi_scan_buffer,
+    try_amsi_scan_string, AmsiResult, Handle, Hresult, NullOutPointer, AMSI_RESULT_NOT_DETECTED,
+    FAKE_HANDLE, S_OK,
 };
 pub use spec::{export_kind, stdcall_argument_count, ExportKind, AMSI_DLL_NAME};
 pub use stub::{

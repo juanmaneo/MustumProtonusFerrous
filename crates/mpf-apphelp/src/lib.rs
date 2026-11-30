@@ -47,7 +47,8 @@ pub use database::{
 };
 pub use perm_layers::{sdb_get_perm_layer_keys, sdb_set_perm_layer_keys, set_perm_layer_state};
 pub use stub_exports::{
-    unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, STUB_EXPORTS,
+    stub_exception_for_export, unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE,
+    EXCEPTION_WINE_STUB, STUB_EXPORTS,
 };
 pub use stub_result::{StubResult, ERROR_CALL_NOT_IMPLEMENTED};
 

@@ -9,10 +9,10 @@
 //! - `FMExtensionProcW` (`main.c`): [`fm_extension_proc_w`], which always returns 0.
 //! - Default `DllMain` (`libs/winecrt0/dll_main.c`): [`dll_main`], which returns
 //!   TRUE for every reason and disables thread library calls on attach.
-//! - Stub model (modelled, not ported): [`unimplemented_stub`] and [`export_stub`].
-//!   The stub never returns. It raises `EXCEPTION_WINE_STUB` with the module and
-//!   function names as arguments, so the port returns that exception. One export
-//!   per entry of [`STUB_EXPORTS`].
+//! - Stub model (modelled, not ported): [`unimplemented_stub`], [`export_stub`],
+//!   and [`export_stub_by_ordinal`]. The stub never returns. It raises
+//!   `EXCEPTION_WINE_STUB` with the module and function names as arguments, so
+//!   the port returns that exception. Ordinal lookup follows `acledit.spec`.
 //!
 //! Skipped:
 //! - The `FIXME` trace in `FMExtensionProcW`: logging, no return value.
@@ -30,7 +30,7 @@ pub const DLL_PROCESS_ATTACH: u32 = 1;
 /// and appends `.dll`, because the name has no dot.
 pub const MODULE_FILE_NAME: &str = "acledit.dll";
 
-/// The `stub` exports of `acledit.spec`, in ordinal order (1, 2, 3, 6, 7, 8).
+/// The `stub` exports of `acledit.spec`, in ordinal order.
 pub const STUB_EXPORTS: [&str; 6] = [
     "EditAuditInfo",
     "EditOwnerInfo",
@@ -39,6 +39,9 @@ pub const STUB_EXPORTS: [&str; 6] = [
     "SedSystemAclEditor",
     "SedTakeOwnership",
 ];
+
+/// Ordinals for [`STUB_EXPORTS`], from `dlls/acledit/acledit.spec`.
+pub const STUB_EXPORT_ORDINALS: [u16; 6] = [1, 2, 3, 6, 7, 8];
 
 /// The exception raised by `__wine_spec_unimplemented_stub`: code, flags, and the
 /// two `ExceptionInformation` strings (module name and function name).
@@ -64,6 +67,17 @@ pub fn unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubExcepti
 /// The spec-file `stub` export `function` of `acledit.dll`.
 pub fn export_stub(function: &str) -> StubException<'_> {
     unimplemented_stub(MODULE_FILE_NAME, function)
+}
+
+/// Resolves a spec ordinal to its unimplemented-export exception.
+///
+/// Returns `None` for ordinals that are not `stub` exports, including ordinal 4
+/// (`FMExtensionProcW`) and ordinal 5 (`DllMain`) in `acledit.spec`.
+pub fn export_stub_by_ordinal(ordinal: u16) -> Option<StubException<'static>> {
+    let index = STUB_EXPORT_ORDINALS
+        .iter()
+        .position(|&stub_ordinal| stub_ordinal == ordinal)?;
+    Some(export_stub(STUB_EXPORTS[index]))
 }
 
 /// Observable effects of one call to the default `DllMain`.

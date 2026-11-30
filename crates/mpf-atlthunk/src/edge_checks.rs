@@ -107,3 +107,72 @@ fn single_slot_pool_is_exhausted_on_first_allocate() {
     assert_eq!(p.allocate(1), (0, true));
     assert!(p.free(1));
 }
+
+#[test]
+fn pool_allocates_initializes_maps_and_releases_slots() {
+    let mut pool = ThunkPool::new(13).unwrap();
+    assert_eq!(pool.capacity(), 315);
+    assert!(pool.is_releasable());
+
+    let first = pool.allocate().unwrap();
+    let second = pool.allocate().unwrap();
+    assert_eq!(first.index(), 0);
+    assert_eq!(second.index(), 1);
+    assert_eq!(pool.data_to_code(&first), Some(0));
+    assert_eq!(pool.data_to_code(&second), Some(13));
+    assert_eq!(pool.data(&first), Some(&ThunkData::default()));
+
+    assert!(pool.init_data(&second, 0x1234, 0x5678));
+    assert_eq!(pool.data(&second).unwrap().proc_, 0x1234);
+    assert_eq!(
+        pool.data(&second).unwrap().forward_first_argument(0),
+        0x5678
+    );
+    assert!(!pool.is_releasable());
+
+    assert_eq!(pool.free(&first), Some(false));
+    assert_eq!(pool.free(&second), Some(false));
+    assert!(pool.is_releasable());
+    assert_eq!(pool.data(&first), None);
+    assert_eq!(pool.free(&first), None);
+
+    // Wine advances first_free monotonically and does not reuse freed slots.
+    assert_eq!(pool.allocate().unwrap().index(), 2);
+}
+
+#[test]
+fn pool_rejects_foreign_handles_and_stops_at_capacity() {
+    let mut pool = ThunkPool::new(4096).unwrap();
+    let mut other = ThunkPool::new(4096).unwrap();
+    let handle = pool.allocate().unwrap();
+
+    assert!(!other.init_data(&handle, 1, 2));
+    assert_eq!(other.data_to_code(&handle), None);
+    assert_eq!(other.free(&handle), None);
+
+    assert!(pool.allocate().is_none());
+    assert_eq!(pool.capacity(), 1);
+    assert_eq!(pool.free(&handle), Some(true));
+}
+
+#[test]
+fn pool_rejects_invalid_encoding_sizes() {
+    assert!(ThunkPool::new(0).is_none());
+    assert!(ThunkPool::new(4097).is_none());
+}
+
+#[test]
+fn full_pool_is_released_only_after_every_slot_is_freed() {
+    let mut pool = ThunkPool::new(16).unwrap();
+    let handles: Vec<_> = (0..pool.capacity())
+        .map(|_| pool.allocate().unwrap())
+        .collect();
+    assert!(pool.allocate().is_none());
+
+    for handle in &handles[..handles.len() - 1] {
+        assert_eq!(pool.free(handle), Some(false));
+    }
+    assert!(!pool.is_releasable());
+    assert_eq!(pool.free(handles.last().unwrap()), Some(true));
+    assert!(pool.is_releasable());
+}

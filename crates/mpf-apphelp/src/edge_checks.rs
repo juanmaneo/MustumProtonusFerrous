@@ -102,6 +102,16 @@ fn stub_exception_derived_impls() {
 }
 
 #[test]
+fn stub_exception_for_export_only_accepts_declared_stub_names() {
+    assert_eq!(
+        stub_exception_for_export("SdbGetNextChild"),
+        Some(unimplemented_stub("apphelp", "SdbGetNextChild"))
+    );
+    assert_eq!(stub_exception_for_export("ApphelpCheckShellObject"), None);
+    assert_eq!(stub_exception_for_export("NotAnApphelpExport"), None);
+}
+
+#[test]
 fn unimplemented_stub_forwards_names_unchanged() {
     // Not oracle-derived: the harness only used non-empty names. The C passes the module and
     // function pointers straight through to the exception arguments.

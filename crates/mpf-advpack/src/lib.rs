@@ -1,15 +1,18 @@
 //! Port of the portable helpers in Wine's `dlls/advpack`.
 //!
-//! Ported (5 helpers, all pure over strings):
+//! Ported (all pure over strings):
 //! - `strip_quotes` (`advpack.c`): drops one pair of single quotes from a token.
 //! - `get_parameter` (`install.c`): sequential tokenizer over a parameter list.
 //! - `is_full_path` (`install.c`): recognizes drive-letter and UNC paths.
 //! - `convert_file_list` (`files.c`): normalizes a colon-separated file list.
 //! - `file_in_list` (`files.c`): membership test over a double-NUL-terminated list.
+//! - `parse_launch_inf_section_ex` (`install.c`, `LaunchINFSectionExW`): splits the
+//!   INF,section,CAB,flags command line and selects the source directory.
 //!
-//! Skipped: all 81 entries of `advpack.spec`. Each export reads or writes an INF,
-//! the registry, files, a cabinet, a window or a process, or is a `FIXME` stub.
-//! `get_dest_dir` and `set_ldids` depend on setupapi and the registry.
+//! Skipped: the other entries of `advpack.spec`. Each export reads or writes an INF,
+//! the registry, files, a cabinet, a window or a process, or is a `FIXME` stub. The
+//! cabinet extraction and INF installation that `LaunchINFSectionExW` performs after
+//! parsing are skipped. `get_dest_dir` and `set_ldids` depend on setupapi and the registry.
 
 const QUOTE: u16 = b'\'' as u16;
 const DOUBLE_QUOTE: u16 = b'"' as u16;
@@ -62,7 +65,126 @@ pub fn get_parameter<'a>(
     }
 }
 
-/// Reports whether `path` is a drive-letter (`X:\...`) or UNC (`\\...`) path, as `is_full_path`
+/// Arguments decoded from `LaunchINFSectionExW`'s comma-separated command line.
+///
+/// Empty parameters are represented as `None`, as returned by `get_parameter`. `flags` stays
+/// `None` when the fourth parameter is absent; Wine only assigns the CAB flags in that case when
+/// the parameter is present.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LaunchInfSectionEx {
+    pub inf: Option<Vec<u16>>,
+    pub section: Option<Vec<u16>>,
+    pub cab: Option<Vec<u16>>,
+    pub flags: Option<u32>,
+    /// Directory prefix ending in `\`, or `None` when the CAB parameter is empty.
+    pub source_dir: Option<Vec<u16>>,
+}
+
+/// The command line had neither an absolute INF path nor an absolute CAB path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidLaunchInfSectionEx;
+
+/// Parses the pure argument and path-selection logic in `LaunchINFSectionExW`.
+///
+/// Wine reads INF, section, CAB, and flags using `get_parameter(..., ',', TRUE)`. A command is
+/// rejected only if both the CAB and INF are not full paths. When a CAB is present, its parent
+/// directory is used if it is full; otherwise the INF's parent directory is used. This does not
+/// perform cabinet extraction or INF installation.
+pub fn parse_launch_inf_section_ex(
+    command_line: &[u16],
+) -> Result<LaunchInfSectionEx, InvalidLaunchInfSectionEx> {
+    let mut buffer = command_line.to_vec();
+    if buffer.last() != Some(&0) {
+        buffer.push(0);
+    }
+
+    let mut params = Some(0);
+    let inf =
+        get_parameter(&mut buffer, &mut params, b',' as u16, true).map(|field| field.to_vec());
+    let section =
+        get_parameter(&mut buffer, &mut params, b',' as u16, true).map(|field| field.to_vec());
+    let cab =
+        get_parameter(&mut buffer, &mut params, b',' as u16, true).map(|field| field.to_vec());
+    let flags =
+        get_parameter(&mut buffer, &mut params, b',' as u16, true).map(parse_decimal_prefix);
+
+    let full_inf = inf.as_deref().is_some_and(|path| is_full_path(Some(path)));
+    let full_cab = cab.as_deref().is_some_and(|path| is_full_path(Some(path)));
+    if !full_inf && !full_cab {
+        return Err(InvalidLaunchInfSectionEx);
+    }
+
+    let source_dir = cab.as_deref().and_then(|cab| {
+        if cab.is_empty() {
+            return None;
+        }
+        let source = if full_cab { cab } else { inf.as_deref()? };
+        let separator = source.iter().rposition(|&unit| unit == BACKSLASH)?;
+        Some(source[..=separator].to_vec())
+    });
+
+    Ok(LaunchInfSectionEx {
+        inf,
+        section,
+        cab,
+        flags,
+        source_dir,
+    })
+}
+
+/// Models `wcstol(text, NULL, 10)` for the decimal prefix and Wine's DWORD assignment.
+fn parse_decimal_prefix(text: &[u16]) -> u32 {
+    let mut index = 0;
+    while text
+        .get(index)
+        .and_then(|&unit| char::from_u32(u32::from(unit)))
+        .is_some_and(char::is_whitespace)
+    {
+        index += 1;
+    }
+
+    let negative = match text.get(index) {
+        Some(&unit) if unit == b'+' as u16 => {
+            index += 1;
+            false
+        }
+        Some(&unit) if unit == b'-' as u16 => {
+            index += 1;
+            true
+        }
+        _ => false,
+    };
+
+    let limit = if negative {
+        i32::MAX as u64 + 1
+    } else {
+        i32::MAX as u64
+    };
+    let mut value = 0u64;
+    let mut found_digit = false;
+    while let Some(&unit) = text.get(index) {
+        if !(b'0' as u16..=b'9' as u16).contains(&unit) {
+            break;
+        }
+        found_digit = true;
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u64::from(unit - b'0' as u16))
+            .min(limit);
+        index += 1;
+    }
+
+    if !found_digit {
+        return 0;
+    }
+    if negative {
+        (-(value as i64)) as i32 as u32
+    } else {
+        value as u32
+    }
+}
+
+/// Reports whether `path` is a drive-letter (`X:\\...`) or UNC (`\\\\...`) path, as `is_full_path`
 /// does.
 ///
 /// `path` is a wide string up to its NUL, or `None` for a NULL pointer. Strings shorter than

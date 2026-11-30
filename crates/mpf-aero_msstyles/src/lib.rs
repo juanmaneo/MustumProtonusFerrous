@@ -9,6 +9,7 @@
 //!   [`IDS_COLOR_TOOLTIP_BLUE`], [`IDS_SIZE_DISPLAY_NAME_NORMAL`], [`IDS_SIZE_TOOLTIP_NORMAL`],
 //!   and [`string_table_entry`]
 //! - `PACKTHEM_VERSION` and its check: [`PACKTHEM_VERSION`], [`is_supported_version`]
+//! - color/size validation and `FILERESNAMES` selection: [`selected_theme_ini`]
 //! - the `Makefile.in` version strings: [`VER_FILEDESCRIPTION_STR`], [`VER_PRODUCTVERSION`]
 //! - the `COLORNAMES`, `SIZENAMES` and `FILERESNAMES` lists: [`COLOR_NAMES`], [`SIZE_NAMES`],
 //!   [`FILE_RES_NAMES`], and the list walk [`multi_sz_entries`]
@@ -18,8 +19,7 @@
 //! Skipped:
 //! - The bitmap payloads and the `.svg` sources: binary assets, not logic.
 //! - The resource compiler's work (`wrc -u`), `#pragma makedep`, `LANGUAGE` statements and comments.
-//! - `FindResourceW`, `LoadResource` and `SizeofResource`, and the colour and size index selection
-//!   in `MSSTYLES_GetThemeFile`, which belong to `dlls/uxtheme`.
+//! - Native `FindResourceW`, `LoadResource` and `SizeofResource` calls, which belong to `dlls/uxtheme`.
 //! - Parsing the INI text, which `mpf-uxtheme` ports.
 //!
 //! Deviations from Wine:
@@ -41,7 +41,8 @@ pub use strings::{
 };
 pub use textfiles::{textfile, BLUE_INI, THEMES_INI};
 pub use theme::{
-    is_supported_version, PACKTHEM_VERSION, VER_FILEDESCRIPTION_STR, VER_PRODUCTVERSION,
+    is_supported_version, selected_theme_ini, PACKTHEM_VERSION, VER_FILEDESCRIPTION_STR,
+    VER_PRODUCTVERSION,
 };
 
 #[cfg(test)]

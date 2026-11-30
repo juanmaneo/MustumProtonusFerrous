@@ -37,6 +37,25 @@ fn append_url_params_fits_up_to_the_buffer_limit() {
 }
 
 #[test]
+fn append_url_params_counts_utf16_units_and_stops_at_nul() {
+    let mut url = wide("base");
+    url.extend([0, u16::from(b'x')]);
+    assert_eq!(
+        append_url_params(&url, "😀", "1", None),
+        Some(wide("base?arch=😀&v=1&winev="))
+    );
+
+    let suffix_len = "?arch=".len() + 2 + "&v=1&winev=".len();
+    let fits = wide(&"h".repeat(INTERNET_MAX_URL_LENGTH - 1 - suffix_len));
+    assert_eq!(
+        append_url_params(&fits, "😀", "1", None).unwrap().len(),
+        INTERNET_MAX_URL_LENGTH - 1
+    );
+    let too_long = wide(&"h".repeat(INTERNET_MAX_URL_LENGTH - suffix_len));
+    assert_eq!(append_url_params(&too_long, "😀", "1", None), None);
+}
+
+#[test]
 fn get_url_uses_registry_size_for_non_reg_sz_values() {
     let short = [0x61u16, 0x62, 0x63];
     assert_eq!(

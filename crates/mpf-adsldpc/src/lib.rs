@@ -4,8 +4,8 @@
 //! the export table, and every one of its 189 exports is `@ stub`, so the port models those stubs.
 //!
 //! Ported:
-//! - `adsldpc.spec` export table: [`EXPORTS`], [`StubExport`], [`Arch`], [`find_export`],
-//!   [`find_export_for_arch`]
+//! - `adsldpc.spec` export table and architecture-aware invocation: [`EXPORTS`], [`StubExport`],
+//!   [`Arch`], [`find_export`], [`find_export_for_arch`], [`dispatch_export`], [`DispatchError`]
 //! - `MODULE = adsldpc.dll` from `Makefile.in`, the module name every stub passes
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
@@ -19,10 +19,12 @@
 //!   record shape does not expose.
 //! - The `-Wb,--prefer-native` link flag in `Makefile.in`.
 
+mod dispatch;
 mod exports;
 mod stub;
 mod stubs;
 
+pub use dispatch::{dispatch_export, DispatchError};
 pub use exports::{find_export, find_export_for_arch, Arch, StubExport, EXPORTS};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
