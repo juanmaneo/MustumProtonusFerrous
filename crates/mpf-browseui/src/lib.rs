@@ -321,17 +321,28 @@ impl<E: StringEnum, A: AclExpand> AclMulti<E, A> {
     /// after every member is exhausted, and `Err(hr)` is a failure from a member. A member that
     /// reports an error stays current.
     pub fn next_string(&mut self) -> Result<Option<E::Item>, u32> {
+        self.next_many(1).map(|mut items| items.pop())
+    }
+
+    /// `ACLMulti_Next` for a requested count. Wine asks the current source for exactly one item,
+    /// regardless of `requested`, so this returns at most one item. A zero request does not touch
+    /// any source. Errors leave the failing member current.
+    pub fn next_many(&mut self, requested: usize) -> Result<Vec<E::Item>, u32> {
+        if requested == 0 {
+            return Ok(Vec::new());
+        }
+
         while self.curr < self.members.len() {
             if let Some(enumerator) = self.members[self.curr].enumerator.as_mut() {
                 match enumerator.fetch() {
-                    Fetch::Item(item) => return Ok(Some(item)),
+                    Fetch::Item(item) => return Ok(vec![item]),
                     Fetch::Failed(hr) => return Err(hr),
                     Fetch::Done => {}
                 }
             }
             self.curr += 1;
         }
-        Ok(None)
+        Ok(Vec::new())
     }
 
     /// `ACLMulti_Reset`: restarts the walk and resets every enumerator.

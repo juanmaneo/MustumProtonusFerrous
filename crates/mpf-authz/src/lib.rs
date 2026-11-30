@@ -20,7 +20,8 @@ mod stub;
 mod stubs;
 
 pub use stub::{
-    authz_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
+    authz_spec_unimplemented_stub, is_authz_spec_stub, StubException, AUTHZ_SPEC_STUB_EXPORTS,
+    EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
 
 pub use stubs::{

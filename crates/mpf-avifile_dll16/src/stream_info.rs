@@ -123,8 +123,11 @@ pub const AVIERR_BADSIZE: u32 = 0x8004_406b;
 pub const S_OK: u32 = 0;
 
 /// The `size < sizeof(AVISTREAMINFO16)` branch in `AVIStreamInfo16`.
+///
+/// C compares the signed `LONG` against an unsigned `sizeof`, so a negative size converts to a
+/// large unsigned value and passes the guard. The port keeps that behavior instead of rejecting it.
 pub fn stream_info_size_is_valid(size: i32) -> bool {
-    size >= core::mem::size_of::<AviStreamInfo16>() as i32
+    size as u32 >= core::mem::size_of::<AviStreamInfo16>() as u32
 }
 
 /// Models the full wrapper logic of `AVIStreamInfo16` while delegating the underlying AVI call.

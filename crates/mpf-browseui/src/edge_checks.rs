@@ -182,3 +182,29 @@ fn next_skips_members_that_have_no_enumerator() {
     assert_eq!(list.next_string(), Ok(Some(4)));
     assert_eq!(list.current(), 1);
 }
+
+#[test]
+fn next_many_returns_at_most_one_item_even_when_more_are_requested() {
+    let mut list = AclMulti::new(vec![enumerator(7, 2, S_FALSE)]);
+
+    assert_eq!(list.next_many(5), Ok(vec![7]));
+    assert_eq!(list.next_many(5), Ok(vec![7]));
+    assert_eq!(list.next_many(5), Ok(Vec::new()));
+}
+
+#[test]
+fn next_many_zero_count_does_not_advance_the_source() {
+    let mut list = AclMulti::new(vec![enumerator(9, 1, S_FALSE)]);
+
+    assert_eq!(list.next_many(0), Ok(Vec::new()));
+    assert_eq!(list.current(), 0);
+    assert_eq!(list.next_many(1), Ok(vec![9]));
+}
+
+#[test]
+fn next_many_propagates_an_enumerator_failure_without_losing_the_current_member() {
+    let mut list = AclMulti::new(vec![enumerator(5, 0, E_FAIL)]);
+
+    assert_eq!(list.next_many(3), Err(E_FAIL));
+    assert_eq!(list.current(), 0);
+}

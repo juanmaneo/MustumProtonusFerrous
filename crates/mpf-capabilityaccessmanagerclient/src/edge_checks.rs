@@ -74,6 +74,19 @@ fn capability_release_below_zero_wraps_to_u32_max() {
     assert_eq!(cap.release(), u32::MAX);
 }
 
+/// Not oracle-derived: `cap_create` duplicates the name (`WindowsDuplicateString`), so the object
+/// keeps its own copy after `create` returns and later changes to the caller's buffer do not reach it.
+#[test]
+fn capability_keeps_its_own_copy_of_the_name() {
+    let mut source = wide("nonexistent");
+    let cap = AppCapability::create(&source).unwrap();
+    source.iter_mut().for_each(|c| *c = 'x' as u16);
+    assert_eq!(
+        cap.get_capability_name(),
+        Ok(wide("nonexistent").as_slice())
+    );
+}
+
 /// Not oracle-derived: the stub methods must not change the count, which no oracle row prints.
 #[test]
 fn statics_stubs_leave_count_unchanged() {

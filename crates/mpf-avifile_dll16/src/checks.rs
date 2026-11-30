@@ -4,7 +4,7 @@ use super::*;
 fn stream_info_layouts_and_size_guard_match_wine_structs() {
     assert_eq!(core::mem::size_of::<AviStreamInfo16>(), 132);
     assert_eq!(core::mem::size_of::<AviStreamInfoA>(), 140);
-    assert!(!stream_info_size_is_valid(-1));
+    assert!(stream_info_size_is_valid(-1));
     assert!(!stream_info_size_is_valid(131));
     assert!(stream_info_size_is_valid(132));
     assert!(stream_info_size_is_valid(4096));
@@ -177,6 +177,18 @@ fn stream_info_wrapper_matches_null_bad_size_and_hresult_branches() {
     let failure = stream_info_16(132, Some(&mut output), &mut call_ansi);
     assert_eq!(failure, 0x8004_4003);
     assert_eq!(output, unchanged);
+}
+
+#[test]
+fn stream_info_negative_size_passes_unsigned_guard_like_wine() {
+    let calls = core::cell::Cell::new(None);
+    let call_ansi = |output: Option<&mut AviStreamInfoA>, size| {
+        calls.set(Some((output.is_some(), size)));
+        S_OK
+    };
+    let mut output = AviStreamInfo16::default();
+    assert_eq!(stream_info_16(-1, Some(&mut output), call_ansi), S_OK);
+    assert_eq!(calls.get(), Some((true, 140)));
 }
 
 #[test]

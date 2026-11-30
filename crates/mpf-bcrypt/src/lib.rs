@@ -5,6 +5,9 @@
 //! - [`algorithm`]: the built-in algorithm table, `BCryptEnumAlgorithms`
 //!   filtering, `BCryptOpenAlgorithmProvider` argument checks and
 //!   `is_symmetric_alg` ([`algorithm::AlgId::is_symmetric`]).
+//! - [`kdf`]: the PBKDF2 checks of `BCryptDeriveKeyPBKDF2` and the PBKDF2
+//!   buffer parsing of `BCryptKeyDerivation` (`derive_key_pbkdf2_checks`,
+//!   `pbkdf2_params`).
 //! - [`property`]: `BCryptGetProperty` and `BCryptSetProperty` for those
 //!   algorithms (`get_alg_property`, `set_alg_property`).
 //! - [`key`]: the AES key length check and the derived key copy
@@ -42,6 +45,7 @@
 
 pub mod algorithm;
 pub mod blob;
+pub mod kdf;
 pub mod key;
 pub mod property;
 pub mod rng;

@@ -6,6 +6,33 @@
 use super::*;
 
 #[test]
+fn device_description_conversion_caps_output_and_terminates() {
+    let output = convert_device_description(b"camera", 32);
+    assert_eq!(
+        output,
+        vec![
+            b'c' as u16,
+            b'a' as u16,
+            b'm' as u16,
+            b'e' as u16,
+            b'r' as u16,
+            b'a' as u16,
+            0
+        ]
+    );
+
+    let output = convert_device_description(b"abcdef", 4);
+    assert_eq!(output, vec![b'a' as u16, b'b' as u16, b'c' as u16, 0]);
+
+    assert!(convert_device_description(b"camera", 0).is_empty());
+    assert_eq!(convert_device_description(b"", 32), vec![0]);
+    assert_eq!(
+        convert_device_description(b"cam\0suffix", 32),
+        vec![b'c' as u16, b'a' as u16, b'm' as u16, 0]
+    );
+}
+
+#[test]
 fn wide_string_copy_truncates_and_terminates() {
     let mut destination = [0xffff; 4];
     copy_wide_c_string(

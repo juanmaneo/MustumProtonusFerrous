@@ -8,6 +8,8 @@
 //! - `file_in_list` (`files.c`): membership test over a double-NUL-terminated list.
 //! - `parse_launch_inf_section_ex` (`install.c`, `LaunchINFSectionExW`): splits the
 //!   INF,section,CAB,flags command line and selects the source directory.
+//! - `parse_del_node_rundll32` (`files.c`, `DelNodeRunDLL32W`): parses the filename and
+//!   deletion flags without performing file-system operations.
 //!
 //! Skipped: the other entries of `advpack.spec`. Each export reads or writes an INF,
 //! the registry, files, a cabinet, a window or a process, or is a `FIXME` stub. The
@@ -184,7 +186,34 @@ fn parse_decimal_prefix(text: &[u16]) -> u32 {
     }
 }
 
-/// Reports whether `path` is a drive-letter (`X:\\...`) or UNC (`\\\\...`) path, as `is_full_path`
+/// Parsed parameters for `DelNodeRunDLL32W`'s `filename,flags` command line.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DelNodeRunDll32 {
+    /// `None` for a missing or empty filename, as returned by `get_parameter`.
+    pub filename: Option<Vec<u16>>,
+    /// Decimal-prefix conversion of the second field; absent or malformed flags are zero.
+    pub flags: u32,
+}
+
+/// Parses `DelNodeRunDLL32W`'s `filename,flags` command line without deleting files.
+///
+/// Quoted filenames are unwrapped by Wine's shared parameter parser. The second parameter uses
+/// `wcstol(..., 10)` semantics and is assigned to a DWORD.
+pub fn parse_del_node_rundll32(command_line: &[u16]) -> DelNodeRunDll32 {
+    let mut buffer = command_line.to_vec();
+    if buffer.last() != Some(&0) {
+        buffer.push(0);
+    }
+
+    let mut params = Some(0);
+    let filename = get_parameter(&mut buffer, &mut params, b',' as u16, true).map(<[u16]>::to_vec);
+    let flags =
+        get_parameter(&mut buffer, &mut params, b',' as u16, true).map_or(0, parse_decimal_prefix);
+
+    DelNodeRunDll32 { filename, flags }
+}
+
+/// Reports whether `path` is a drive-letter (`X:\\\\...`) or UNC (`\\\\...`) path, as `is_full_path`
 /// does.
 ///
 /// `path` is a wide string up to its NUL, or `None` for a NULL pointer. Strings shorter than

@@ -1,11 +1,38 @@
 //! Integration tests for `cdtDrawExt` / `cdtDraw` draw planning in `mpf-cards`.
 
 use mpf_cards::{
-    erase_rect, plan_draw, plan_draw_ext, round_corner_clip_rects, BlitKind, BlitPlan, DrawArgs,
-    DrawError, DrawPlan, ErasePlan, Rect, CARD_BACK_THE_O, CARD_BACK_THE_X, CARD_FREE_MASK,
-    MODEFLAG_DONT_ROUND_CORNERS, MODE_DECKO, MODE_DECKX, MODE_FACEUP, MODE_GHOST, MODE_HILITE,
-    MODE_INVISIBLEGHOST, MODE_REMOVE, NOTSRCCOPY, SRCAND, SRCCOPY,
+    erase_rect, plan_draw, plan_draw_ext, plan_init, round_corner_clip_rects, BlitKind, BlitPlan,
+    DrawArgs, DrawError, DrawPlan, ErasePlan, Rect, CARD_BACK_THE_O, CARD_BACK_THE_X,
+    CARD_FREE_MASK, CARD_MAX, MODEFLAG_DONT_ROUND_CORNERS, MODE_DECKO, MODE_DECKX, MODE_FACEUP,
+    MODE_GHOST, MODE_HILITE, MODE_INVISIBLEGHOST, MODE_REMOVE, NOTSRCCOPY, SRCAND, SRCCOPY,
 };
+
+#[test]
+fn init_plan_loads_every_bitmap_in_index_order_on_success() {
+    let plan = plan_init(None);
+
+    assert!(plan.success);
+    assert_eq!(plan.loaded_cards, (0..=CARD_MAX).collect::<Vec<_>>());
+    assert!(plan.cleanup_cards.is_empty());
+}
+
+#[test]
+fn init_plan_stops_at_missing_bitmap_and_cleans_loaded_slots() {
+    for missing in [0, 17, CARD_MAX] {
+        let plan = plan_init(Some(missing));
+        let loaded: Vec<_> = (0..missing).collect();
+
+        assert!(!plan.success, "missing bitmap {missing} should fail init");
+        assert_eq!(plan.loaded_cards, loaded);
+        assert_eq!(plan.cleanup_cards, loaded);
+    }
+}
+
+#[test]
+fn init_plan_ignores_out_of_range_missing_index() {
+    assert!(plan_init(Some(-1)).success);
+    assert!(plan_init(Some(CARD_MAX + 1)).success);
+}
 
 #[test]
 fn erase_rect_uses_card_dimensions_minus_one() {

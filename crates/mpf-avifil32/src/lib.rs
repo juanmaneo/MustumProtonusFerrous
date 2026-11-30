@@ -6,8 +6,9 @@
 //! Wine's C code, built from the same source with the sanitizers.
 //!
 //! Ported:
-//! - `ReadExtraChunk` and `WriteExtraChunk` (`extrachunk.c`): [`ExtraChunks::read_chunk`] and
-//!   [`ExtraChunks::write_chunk`].
+//! - `ReadExtraChunk`, `WriteExtraChunk` and the deterministic data handling of
+//!   `ReadChunkIntoExtra` and `FindChunkAndKeepExtras` (`extrachunk.c`): [`ExtraChunks::read_chunk`],
+//!   [`ExtraChunks::write_chunk`] and [`ExtraChunks::read_chunk_data`].
 //! - `AVIFILE_CLSIDFromString` (`api.c`): [`clsid_from_str`].
 //! - `AVIStreamSampleToTime` and `AVIStreamTimeToSample` (`api.c`): [`sample_to_time`] and
 //!   [`time_to_sample`], over the four fields of [`StreamTiming`] that they read.
@@ -19,8 +20,8 @@
 //!   here; on x86-64 it gives `INT_MIN` and so differs for some inputs.
 //!
 //! Skipped:
-//! - `ReadChunkIntoExtra` and `FindChunkAndKeepExtras` (`extrachunk.c`): they read from an mmio
-//!   handle.
+//! - MMIO-dependent traversal in `FindChunkAndKeepExtras` (`extrachunk.c`): the port accepts the
+//!   already-decoded chunk sequence rather than an `HMMIO` handle.
 //! - `AVIFILE_GetFileHandlerByExtension` and `AVIBuildFilter*` (`api.c`): registry lookups.
 //! - The NULL-stream and `IAVIStream::Info` failure checks of the two stream conversions: they
 //!   belong to the COM layer that calls [`sample_to_time`] and [`time_to_sample`].
@@ -81,6 +82,31 @@ impl ExtraChunks {
         self.records.extend_from_slice(&ckid.to_le_bytes());
         self.records.extend_from_slice(&size.to_le_bytes());
         self.records.extend_from_slice(data);
+    }
+
+    /// `ReadChunkIntoExtra`: retains a decoded chunk's payload, including RIFF word alignment.
+    ///
+    /// When `is_padding` is true, the chunk is omitted like `JUNK` and `padd` in
+    /// `FindChunkAndKeepExtras`. `is_requested` marks the chunk that ended the search; it is not
+    /// retained, since Wine returns as soon as that chunk is found.
+    pub fn read_chunk_data(
+        &mut self,
+        ckid: FourCc,
+        data: &[u8],
+        is_padding: bool,
+        is_requested: bool,
+    ) -> Result<(), HResult> {
+        if is_padding || is_requested {
+            return Ok(());
+        }
+
+        let size = u32::try_from(data.len()).expect("chunk size fits in a DWORD");
+        let padding = ((size as usize + HEADER_LEN) & 1) as usize;
+        self.records.extend_from_slice(&ckid.to_le_bytes());
+        self.records.extend_from_slice(&size.to_le_bytes());
+        self.records.extend_from_slice(data);
+        self.records.resize(self.records.len() + padding, 0);
+        Ok(())
     }
 
     /// `ReadExtraChunk`: finds the first record with id `ckid`.

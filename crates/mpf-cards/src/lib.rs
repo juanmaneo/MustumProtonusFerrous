@@ -387,6 +387,44 @@ pub const fn face_from_card(card: i32) -> i32 {
     card >> 2
 }
 
+/// Deterministic bitmap-loading outcome for `cdtInit`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitPlan {
+    /// Bitmap indices loaded before initialization completed or failed.
+    pub loaded_cards: Vec<i32>,
+    /// Bitmap indices to delete if a load failed. `cdtTerm` visits all slots,
+    /// but only the successfully loaded slots contain handles to delete.
+    pub cleanup_cards: Vec<i32>,
+    /// Whether `cdtInit` would return `TRUE`.
+    pub success: bool,
+}
+
+/// Plans the deterministic bitmap-loading sequence from `cdtInit` (`cards.c` lines 54-70).
+///
+/// Wine initializes slots 0 through `CARD_MAX` in order and aborts immediately
+/// on the first missing bitmap. On failure it calls `cdtTerm`, which releases
+/// each previously loaded bitmap and resets every slot. `first_missing` gives
+/// the index of the first bitmap that fails to load; `None` models all loads
+/// succeeding.
+#[must_use]
+pub fn plan_init(first_missing: Option<i32>) -> InitPlan {
+    let loaded_end = match first_missing {
+        Some(index) if (0..=CARD_MAX).contains(&index) => index - 1,
+        _ => CARD_MAX,
+    };
+    let loaded_cards: Vec<_> = (0..=loaded_end).collect();
+    let failed = first_missing.is_some_and(|index| (0..=CARD_MAX).contains(&index));
+    InitPlan {
+        cleanup_cards: if failed {
+            loaded_cards.clone()
+        } else {
+            Vec::new()
+        },
+        loaded_cards,
+        success: !failed,
+    }
+}
+
 /// Formats deterministic observations for the `cards.c` Wine probe.
 ///
 /// The card-index values are computed using [`suit_from_card`] and [`face_from_card`];

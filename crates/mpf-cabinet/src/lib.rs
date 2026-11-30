@@ -6,10 +6,12 @@
 //! - [`huffman`]: the canonical Huffman decode table builder (`make_decode_table`).
 //! - [`quantum`]: the QTM model state, its update and the table setup that
 //!   `QTMfdi_init` does (`QTMupdatemodel`, `QTMfdi_initmodel`, `QTMfdi_init`).
+//! - [`lzx`]: the deterministic LZX window setup from `LZXfdi_init`, excluding
+//!   allocation and decoder state.
 //! - [`header`]: the CFHEADER parser with its reserved sizes and prev and next
 //!   names, `FDIIsCabinet` and `FDI_read_string` (`FDI_read_entries`).
 //!
-//! Skipped: the LZX setup and decoder and the MSZIP path, so the LZX tables
+//! Skipped: the LZX decoder and the MSZIP path, so the LZX table consumers
 //! and `make_decode_table` callers are not ported; the QTM window buffer that
 //! `QTMfdi_init` allocates; the decoding loops and `FDICopy`; the FDI handle,
 //! allocator and file callbacks; and the error bookkeeping in `set_error`.
@@ -31,6 +33,7 @@
 pub mod checksum;
 pub mod header;
 pub mod huffman;
+pub mod lzx;
 pub mod quantum;
 
 #[cfg(test)]

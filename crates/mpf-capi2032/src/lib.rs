@@ -12,6 +12,11 @@
 //!   `CAPI_INSTALLED`: delegate to the external `capi20_*` C library.
 //! - `CAPI_MANUFACTURER`: stub in Wine, returns `0x1109`, nothing to port.
 
+/// The fixed status returned by Wine's unsupported `CAPI_MANUFACTURER` export.
+pub const fn manufacturer_status() -> u32 {
+    0x1109
+}
+
 /// The CAPI manufacturer string that Wine substitutes for "AVM".
 pub const AVM_MANUFACTURER: &[u8] = b"AVM-GmbH";
 /// The prefix Wine checks for in the manufacturer buffer.

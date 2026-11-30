@@ -7,6 +7,7 @@
 use crate::checksum::{checksum, verify_cfdata_checksum};
 use crate::header::{is_cabinet, read_header, Link, Reserve};
 use crate::huffman::{make_decode_table, TableError};
+use crate::lzx;
 use crate::quantum::{Model, QtmState, Sym};
 use crate::Error;
 
@@ -243,6 +244,27 @@ fn qtm_init_sizes_the_models_by_window() {
         ),
         (24, 36, 42)
     );
+}
+
+#[test]
+fn lzx_init_builds_window_slots_and_position_tables() {
+    assert_eq!(lzx::init(14).err(), Some(Error::DataFormat));
+    assert_eq!(lzx::init(22).err(), Some(Error::DataFormat));
+
+    let small = lzx::init(15).unwrap();
+    assert_eq!(small.window_size, 1 << 15);
+    assert_eq!(small.position_slots, 30);
+    assert_eq!(small.main_elements, 256 + (30 << 3));
+    assert_eq!(small.position_base[0..8], [0, 1, 2, 3, 4, 6, 8, 12]);
+    assert_eq!(small.extra_bits[0..8], [0, 0, 0, 0, 1, 1, 2, 2]);
+
+    let window_20 = lzx::init(20).unwrap();
+    assert_eq!(window_20.window_size, 1 << 20);
+    assert_eq!(window_20.position_slots, 42);
+    let window_21 = lzx::init(21).unwrap();
+    assert_eq!(window_21.window_size, 1 << 21);
+    assert_eq!(window_21.position_slots, 50);
+    assert_eq!(window_21.position_base[50], 1 << 21);
 }
 
 #[test]

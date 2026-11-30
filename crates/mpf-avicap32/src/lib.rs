@@ -5,6 +5,7 @@
 //!   [`device_node_path`]
 //! - Capture-device test on `caps.capabilities` and `caps.device_caps`: [`is_capture_device`]
 //! - Driver version text, `snprintf(version, 32, "%s v%u.%u.%u", ...)`: [`format_driver_version`]
+//! - ASCII subset of `v4l_umbstowcs`'s bounded, NUL-terminated output: [`convert_device_description`]
 //!
 //! Skipped:
 //! - Window class registration, `capCreateCaptureWindowA/W` and `DllMain`: window and process state.
@@ -43,6 +44,29 @@ pub fn is_capture_device(capabilities: u32, device_caps: u32) -> bool {
         capabilities
     };
     caps & V4L2_CAP_VIDEO_CAPTURE != 0
+}
+
+/// The ASCII subset of `v4l_umbstowcs` used to fill fixed-size description buffers.
+///
+/// ASCII bytes convert identically to UTF-16 code units. The output is bounded to
+/// `destination_len - 1` units and NUL-terminated, matching Wine's explicit terminator after
+/// `ntdll_umbstowcs`. Non-ASCII locale conversion is not modeled. A zero destination length
+/// produces an empty buffer.
+pub fn convert_device_description(source: &[u8], destination_len: usize) -> Vec<u16> {
+    let source_len = source
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(source.len());
+    let capacity = destination_len.min(source_len.saturating_add(1));
+    let copied = capacity.saturating_sub(1);
+    let mut output: Vec<u16> = source[..copied]
+        .iter()
+        .map(|&byte| u16::from(byte))
+        .collect();
+    if capacity > 0 {
+        output.push(0);
+    }
+    output
 }
 
 /// The `lstrcpynW` copy used by `capGetDriverDescriptionW` for its name and version outputs.
