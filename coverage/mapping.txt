@@ -27,7 +27,7 @@ dlls/kernelbase          mpf-kernelbase  partial
 dlls/advapi32         mpf-advapi32    partial
 dlls/user32           mpf-user32      partial
 dlls/gdi32            mpf-gdi32       partial
-dlls/winex11.drv      mpf-graphics    native
+dlls/winex11.drv      mpf-winex11_drv partial
 
 dlls/msvcrt           mpf-msvcrt      partial
 dlls/ucrtbase         mpf-ucrtbase    partial
@@ -36,13 +36,13 @@ dlls/oleaut32         mpf-oleaut32    partial
 dlls/rpcrt4           mpf-rpcrt4      partial
 dlls/shell32          mpf-shell32     partial
 dlls/shlwapi          mpf-shlwapi     partial
-dlls/d3d8             -               native
-dlls/d3d9             -               native
-dlls/d3d10            -               native
-dlls/d3d10_1          -               native
-dlls/d3d11            -               native
-dlls/d3d12            -               native
-dlls/dxgi             -               native
+dlls/d3d8             mpf-d3d8        partial
+dlls/d3d9             mpf-d3d9        partial
+dlls/d3d10            mpf-d3d10       partial
+dlls/d3d10_1          mpf-d3d10_1     partial
+dlls/d3d11            mpf-d3d11       partial
+dlls/d3d12            mpf-d3d12       partial
+dlls/dxgi             mpf-dxgi        partial
 dlls/comctl32            mpf-comctl32             partial
 dlls/winmm               mpf-winmm                partial
 dlls/dsound              mpf-dsound               partial
