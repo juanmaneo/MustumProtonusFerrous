@@ -1,0 +1,8 @@
+[package]
+name = "mpf-windows_media_speech"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "windows.media.speech.dll build contract"
+
+[dependencies]

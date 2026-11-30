@@ -2457,6 +2457,86 @@ name = "mpf-windows_devices_bluetooth"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-windows_devices_enumeration"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_devices_radios"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_devices_usb"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_gaming_input"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_gaming_ui_gamebar"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_globalization"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_graphics"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media_devices"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media_mediacontrol"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media_playback_backgroundmediaplayer"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media_playback_mediaplayer"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_media_speech"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_networking"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_networking_connectivity"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_networking_hostname"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_perception_stub"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_security_authentication_onlineid"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_security_credentials_ui_userconsentverifier"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-windows_storage"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-windowscodecs"
 version = "0.1.0"
 

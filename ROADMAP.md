@@ -74,8 +74,8 @@ in the dev container for direct comparison.
       (string-only subset, conformance case seeded from `dlls/shlwapi/tests`)
 - [x] `cargo xtask coverage` gate: every file of every crate at 100% of
       regions, lines and functions
-- [ ] 688 of 744 `dlls/` components have a port crate (667 partial, 21
-      fully ported); 8 are marked `native` (not a final status) and 48 are not ported yet
+- [ ] 708 of 744 `dlls/` components have a port crate (687 partial, 21
+      fully ported); 8 are marked `native` (not a final status) and 28 are not ported yet
 - [ ] all 744 `dlls/` components ported, each with conformance cases
       seeded from its `dlls/<dll>/tests`
 
