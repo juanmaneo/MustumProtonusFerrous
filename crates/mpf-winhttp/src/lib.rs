@@ -8,6 +8,8 @@
 //!   `get_url_length` and `get_comp_length` folded into one assembly step.
 //! - [`escape`]: `need_escape`, `escape_string`, `escape_url` and `decode_url`, the `ICU_ESCAPE`
 //!   and `ICU_DECODE` transforms.
+//! - [`time`]: `WinHttpTimeFromSystemTime` and `WinHttpTimeToSystemTime` formatting and lenient
+//!   parsing of HTTP-date text.
 //!
 //! Skipped: the `URL_COMPONENTSW` pointers and the `BOOL` and `SetLastError` return convention.
 //! Errors come back as `Err(u32)`, and buffers become slices, `Vec`s and [`crack::Piece`].
@@ -25,6 +27,7 @@
 pub mod crack;
 pub mod create;
 pub mod escape;
+pub mod time;
 
 #[cfg(test)]
 mod edge_checks;

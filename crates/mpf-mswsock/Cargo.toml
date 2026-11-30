@@ -3,6 +3,6 @@ name = "mpf-mswsock"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "mswsock subset for MPF: extension-pointer dispatch for AcceptEx, GetAcceptExSockaddrs and TransmitFile, the WSARecvEx return value, and the 26 @ stub exports"
+description = "mswsock subset for MPF: extension-pointer dispatch for AcceptEx, GetAcceptExSockaddrs and TransmitFile, EnumProtocolsA/W forwarding, the WSARecvEx return value, and the 26 @ stub exports"
 
 [dependencies]

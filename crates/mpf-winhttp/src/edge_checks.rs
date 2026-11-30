@@ -6,6 +6,10 @@ use super::*;
 use crate::crack::{crack_url, CrackedUrl, Piece, Slot, Slots};
 use crate::create::{create_url, CreateError, UrlParts};
 use crate::escape::{decode_url, escape_string, escape_url};
+use crate::time::{
+    successful_time_status, time_from_system_time, time_from_system_time_status,
+    time_to_system_time, time_to_system_time_status, SystemTimeFields, WINHTTP_TIME_FORMAT_BUFSIZE,
+};
 
 const ESCAPE: u32 = ICU_ESCAPE;
 const DECODE: u32 = ICU_DECODE;
@@ -53,6 +57,121 @@ fn host_parts(host: Option<&[u16]>) -> UrlParts<'_> {
         path: None,
         extra: None,
     }
+}
+
+fn wine_test_time() -> SystemTimeFields {
+    SystemTimeFields {
+        year: 2008,
+        month: 7,
+        day_of_week: 1,
+        day: 28,
+        hour: 10,
+        minute: 5,
+        second: 52,
+        milliseconds: 0,
+    }
+}
+
+fn seed_time() -> SystemTimeFields {
+    SystemTimeFields {
+        year: 2024,
+        month: 12,
+        day_of_week: 6,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 58,
+        milliseconds: 777,
+    }
+}
+
+#[test]
+fn time_from_system_time_matches_wine_rfc1123_format() {
+    assert_eq!(WINHTTP_TIME_FORMAT_BUFSIZE, 62);
+    assert_eq!(
+        time_from_system_time(&wine_test_time()),
+        Ok(wide("Mon, 28 Jul 2008 10:05:52 GMT"))
+    );
+    assert_eq!(successful_time_status(), ERROR_SUCCESS);
+}
+
+#[test]
+fn time_from_system_time_rejects_null_bad_weekday_and_bad_month() {
+    assert_eq!(
+        time_from_system_time_status(None),
+        Err(ERROR_INVALID_PARAMETER)
+    );
+
+    let mut time = wine_test_time();
+    time.day_of_week = 7;
+    assert_eq!(time_from_system_time(&time), Err(ERROR_INVALID_PARAMETER));
+
+    time = wine_test_time();
+    time.month = 0;
+    assert_eq!(time_from_system_time(&time), Err(ERROR_INVALID_PARAMETER));
+
+    time.month = 13;
+    assert_eq!(time_from_system_time(&time), Err(ERROR_INVALID_PARAMETER));
+}
+
+#[test]
+fn time_to_system_time_matches_wine_vectors_and_is_case_lenient() {
+    assert_eq!(
+        time_to_system_time_status(None, seed_time()),
+        Err(ERROR_INVALID_PARAMETER)
+    );
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul 2008 10:05:52 GMT\n"), seed_time()),
+        Ok(wine_test_time())
+    );
+    assert_eq!(
+        time_to_system_time(&wide(" mon 28 jul 2008 10 05 52\n"), seed_time()),
+        Ok(wine_test_time())
+    );
+}
+
+#[test]
+fn time_to_system_time_keeps_seed_fields_after_unrecognized_prefixes() {
+    let mut want = seed_time();
+    assert_eq!(time_to_system_time(&wide(""), seed_time()), Ok(want));
+    assert_eq!(time_to_system_time(&wide("!!!"), seed_time()), Ok(want));
+
+    want.day_of_week = 7;
+    assert_eq!(
+        time_to_system_time(&wide("Fry, 28 Jul 2008 10:05:52 GMT"), seed_time()),
+        Ok(want)
+    );
+
+    want = seed_time();
+    want.day_of_week = 1;
+    want.day = 28;
+    want.month = 0;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jly 2008 10:05:52 GMT"), seed_time()),
+        Ok(want)
+    );
+}
+
+#[test]
+fn time_to_system_time_parses_progressively_and_clears_milliseconds_last() {
+    let mut want = seed_time();
+    want.day_of_week = 1;
+    want.day = 28;
+    want.month = 7;
+    want.year = 2008;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul 2008"), seed_time()),
+        Ok(want)
+    );
+
+    want.hour = 10;
+    want.minute = 5;
+    want.second = 52;
+    want.milliseconds = 0;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul 2008 10:05:52 GMT"), seed_time()),
+        Ok(want)
+    );
 }
 
 #[test]
@@ -851,6 +970,14 @@ fn derived_traits_cover_every_variant() {
         CreateError::Insufficient { required: 9 },
         CreateError::Insufficient { required: 10 }
     );
+
+    let times = [wine_test_time(), seed_time()];
+    for time in times {
+        assert_eq!(Clone::clone(&time), time);
+        assert!(!format!("{time:?}").is_empty());
+    }
+    assert_ne!(times[0], times[1]);
+    assert_eq!(wine_test_time(), wine_test_time());
 
     let cracked = crack_str("http://h/", 0, VIEWS).unwrap();
     assert_eq!(cracked.clone(), cracked);

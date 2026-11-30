@@ -10,6 +10,8 @@
 //! - `error_to_vif` (`_error2vif`): maps a Win32 error to a `VIF_*` bit.
 //! - `validate_ver_install_file_source`: checks the required source pointers at the
 //!   start of `VerInstallFileA` and returns `VIF_CANNOTREADSRC` when either is null.
+//! - `ver_install_file_names`: builds the source/destination paths and applies the
+//!   `destdir` null-or-empty fallback used by `VerInstallFileA`.
 //! - `lz_copy_error_to_vif`: the `LZCopy` error switch in `VerInstallFileA`.
 //! - `fixed_file_info` (`_fetch_versioninfo`, locate step): reads the
 //!   `VS_FIXEDFILEINFO` from a version block, including the UTF-16 marker check.
@@ -118,6 +120,52 @@ pub fn validate_ver_install_file_source(
     } else {
         Ok(())
     }
+}
+
+/// Source and destination names prepared at the start of `VerInstallFileA`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerInstallFileNames<'a> {
+    /// `"%s\\%s"` built from `srcdir` and `srcfilename`.
+    pub source: Vec<u8>,
+    /// `"%s\\%s"` built from the selected destination directory and `destfilename`.
+    pub destination: Vec<u8>,
+    /// The directory used for the destination path. `VerInstallFileA` falls back to
+    /// `srcdir` when `destdir` is null or empty.
+    pub destination_dir: &'a [u8],
+}
+
+/// Builds the source and destination paths from the first `VerInstallFileA` setup
+/// block. The source directory and source filename are the only null-checked
+/// inputs in that block; if either is missing, the reference returns
+/// `VIF_CANNOTREADSRC`. A null or empty destination directory means "use srcdir".
+pub fn ver_install_file_names<'a>(
+    srcdir: Option<&'a [u8]>,
+    srcfilename: Option<&[u8]>,
+    destdir: Option<&'a [u8]>,
+    destfilename: &[u8],
+) -> Result<VerInstallFileNames<'a>, u32> {
+    let (srcdir, srcfilename) = match (srcdir, srcfilename) {
+        (Some(srcdir), Some(srcfilename)) => (srcdir, srcfilename),
+        _ => return Err(VIF_CANNOTREADSRC),
+    };
+    let destination_dir = match destdir {
+        Some(dir) if !dir.is_empty() => dir,
+        _ => srcdir,
+    };
+
+    Ok(VerInstallFileNames {
+        source: join_with_backslash(srcdir, srcfilename),
+        destination: join_with_backslash(destination_dir, destfilename),
+        destination_dir,
+    })
+}
+
+fn join_with_backslash(dir: &[u8], filename: &[u8]) -> Vec<u8> {
+    let mut path = Vec::with_capacity(dir.len() + 1 + filename.len());
+    path.extend_from_slice(dir);
+    path.push(b'\\');
+    path.extend_from_slice(filename);
+    path
 }
 
 /// The `LZCopy` error switch in `VerInstallFileA`. Non-error and unknown values
@@ -493,6 +541,70 @@ mod tests {
         for (ret, flags) in ROWS {
             assert_eq!(lz_copy_error_to_vif(ret), flags, "ret {ret}");
         }
+    }
+
+    #[test]
+    fn ver_install_file_names_match_reference_path_setup() {
+        /// (srcdir, destdir, source, destination, destination_dir, destfilename)
+        type Row<'a> = (
+            &'a [u8],
+            Option<&'a [u8]>,
+            &'a [u8],
+            &'a [u8],
+            &'a [u8],
+            &'a [u8],
+        );
+        let rows: [Row; 5] = [
+            (b"S", None, b"S\\src.dll", b"S\\dst.dll", b"S", b"dst.dll"),
+            (
+                b"S",
+                Some(b""),
+                b"S\\src.dll",
+                b"S\\dst.dll",
+                b"S",
+                b"dst.dll",
+            ),
+            (
+                b"S",
+                Some(b"D"),
+                b"S\\src.dll",
+                b"D\\dst.dll",
+                b"D",
+                b"dst.dll",
+            ),
+            (b"", None, b"\\src.dll", b"\\dst.dll", b"", b"dst.dll"),
+            (b"S", Some(b"D"), b"S\\src.dll", b"D\\", b"D", b""),
+        ];
+
+        for (srcdir, destdir, source, destination, destination_dir, destfilename) in rows {
+            let names =
+                ver_install_file_names(Some(srcdir), Some(b"src.dll"), destdir, destfilename)
+                    .expect("valid source inputs");
+            assert_eq!(
+                names.source, source,
+                "srcdir {srcdir:?} destdir {destdir:?}"
+            );
+            assert_eq!(
+                names.destination, destination,
+                "srcdir {srcdir:?} destdir {destdir:?}"
+            );
+            assert_eq!(
+                names.destination_dir, destination_dir,
+                "srcdir {srcdir:?} destdir {destdir:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ver_install_file_names_reuses_source_validation() {
+        assert_eq!(
+            ver_install_file_names(None, Some(b"src.dll"), Some(b"D"), b"dst.dll"),
+            Err(VIF_CANNOTREADSRC)
+        );
+        assert_eq!(
+            ver_install_file_names(Some(b"S"), None, Some(b"D"), b"dst.dll"),
+            Err(VIF_CANNOTREADSRC)
+        );
     }
 
     #[test]
