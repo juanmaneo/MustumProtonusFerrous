@@ -191,3 +191,12 @@ pub fn stub_exception_for_export(function: &'static str) -> Option<StubException
         .contains(&function)
         .then(|| unimplemented_stub("apphelp", function))
 }
+
+/// Returns the canonical spec spelling for an export name, ignoring ASCII case.
+/// Windows export lookup is case-insensitive, while [`STUB_EXPORTS`] preserves the spec casing.
+pub fn stub_exception_for_export_name(function: &str) -> Option<StubException> {
+    STUB_EXPORTS
+        .iter()
+        .find(|&&name| name.eq_ignore_ascii_case(function))
+        .map(|&name| unimplemented_stub("apphelp", name))
+}

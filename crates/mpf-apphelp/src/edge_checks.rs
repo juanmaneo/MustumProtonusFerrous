@@ -112,6 +112,19 @@ fn stub_exception_for_export_only_accepts_declared_stub_names() {
 }
 
 #[test]
+fn export_name_lookup_is_ascii_case_insensitive_and_preserves_spec_name() {
+    assert_eq!(
+        stub_exception_for_export_name("sdbgetnextchild"),
+        Some(unimplemented_stub("apphelp", "SdbGetNextChild"))
+    );
+    assert_eq!(
+        stub_exception_for_export_name("SHIMDUMPCACHE"),
+        Some(unimplemented_stub("apphelp", "ShimDumpCache"))
+    );
+    assert_eq!(stub_exception_for_export_name("NotAnApphelpExport"), None);
+}
+
+#[test]
 fn unimplemented_stub_forwards_names_unchanged() {
     // Not oracle-derived: the harness only used non-empty names. The C passes the module and
     // function pointers straight through to the exception arguments.

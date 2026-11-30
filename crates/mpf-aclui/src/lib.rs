@@ -16,8 +16,8 @@
 //!   `EditSecurity`, `DllMain`: dialog, image list, property sheet and module plumbing.
 //! - The `FIXME` and `ERR` traces.
 //!
-//! Deviation: Wine dereferences a DACL that is present but NULL (a null DACL grants everyone
-//! access). The port maps any absent DACL to `None`, which yields zero masks instead of a crash.
+//! - The DACL presence bit and pointer are modeled separately by [`Dacl`]: a missing DACL/query
+//!   failure yields zero masks, while a present null DACL grants all access bits.
 
 /// `ACCESS_ALLOWED_ACE_TYPE` from `include/winnt.h`.
 pub const ACCESS_ALLOWED_ACE_TYPE: u8 = 0x0;
@@ -97,10 +97,32 @@ where
     users
 }
 
+/// Models the DACL pointer and presence bit returned by `GetSecurityDescriptorDacl`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dacl<'a, S> {
+    /// The descriptor has no DACL or querying it failed; no ACEs contribute masks.
+    Absent,
+    /// The descriptor has a DACL pointer, which may be null.
+    Present(Option<&'a [Ace<S>]>),
+}
+
 /// `compute_access_masks`: ORs the masks of the allowed and denied ACEs that name `sid`.
-/// `dacl` is `None` when the descriptor has no DACL or the query failed; both give zero masks.
+/// A missing DACL and a failed DACL query yield zero masks. A present null DACL grants all
+/// access, represented by all bits in the allowed mask.
 pub fn compute_access_masks<S: PartialEq>(dacl: Option<&[Ace<S>]>, sid: &S) -> AccessMasks {
     compute_access_masks_from_ace_results(dacl.unwrap_or(&[]).iter().map(Ok::<_, ()>), sid)
+}
+
+/// Computes masks while preserving the DACL presence bit and pointer distinction.
+pub fn compute_access_masks_for_dacl<S: PartialEq>(dacl: Dacl<'_, S>, sid: &S) -> AccessMasks {
+    match dacl {
+        Dacl::Absent => AccessMasks::default(),
+        Dacl::Present(None) => AccessMasks {
+            allowed: u32::MAX,
+            denied: 0,
+        },
+        Dacl::Present(Some(aces)) => compute_access_masks(Some(aces), sid),
+    }
 }
 
 /// Like [`compute_access_masks`], but models `GetAce` failures while walking a DACL.

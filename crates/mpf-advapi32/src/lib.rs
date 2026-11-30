@@ -15,6 +15,7 @@ pub const REG_HEADER: &str = "WINE REGISTRY Version 2\n";
 pub const ERROR_SUCCESS: u32 = 0;
 pub const ERROR_FILE_NOT_FOUND: u32 = 2;
 pub const ERROR_INVALID_HANDLE: u32 = 6;
+pub const ERROR_NO_MORE_ITEMS: u32 = 259;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegValue {
@@ -217,6 +218,28 @@ impl Registry {
         self.next += 1;
         self.open.insert(id, (root, path));
         Ok(id)
+    }
+
+    /// RegEnumKeyExW subset: returns the indexed immediate subkey name.
+    /// Names use the hive's sorted key order, and an exhausted index returns
+    /// ERROR_NO_MORE_ITEMS.
+    pub fn reg_enum_key_ex_w(&self, key: u64, index: usize) -> Result<String, u32> {
+        let (root, path) = self.open.get(&key).ok_or(ERROR_INVALID_HANDLE)?;
+        let hive = self.hives.get(root).ok_or(ERROR_INVALID_HANDLE)?;
+        let prefix = format!("{}\\\\", path);
+        hive.keys
+            .keys()
+            .filter_map(|candidate| {
+                let suffix = candidate.strip_prefix(&prefix)?;
+                if suffix.is_empty() || suffix.contains('\\') {
+                    None
+                } else {
+                    Some(suffix)
+                }
+            })
+            .nth(index)
+            .map(str::to_owned)
+            .ok_or(ERROR_NO_MORE_ITEMS)
     }
 
     /// RegQueryValueExW.
@@ -552,6 +575,32 @@ mod tests {
         );
         assert_eq!(RootKey::ClassesRoot.file_prefix(), "\\Classes");
         assert_eq!(RootKey::Users.file_prefix(), "\\Users");
+    }
+
+    #[test]
+    fn reg_enum_key_ex_w_returns_immediate_subkeys_in_order() {
+        let mut reg = Registry::new();
+        for subkey in [
+            "Software\\\\Zulu",
+            "Software\\\\Alpha",
+            "Software\\\\Alpha\\\\Nested",
+        ] {
+            reg.reg_create_key_ex_w(RootKey::LocalMachine, subkey)
+                .unwrap();
+        }
+        let root = reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software")
+            .unwrap();
+
+        assert_eq!(reg.reg_enum_key_ex_w(root, 0), Ok("Alpha".into()));
+        assert_eq!(reg.reg_enum_key_ex_w(root, 1), Ok("Zulu".into()));
+        assert_eq!(reg.reg_enum_key_ex_w(root, 2), Err(ERROR_NO_MORE_ITEMS));
+        assert_eq!(reg.reg_enum_key_ex_w(9999, 0), Err(ERROR_INVALID_HANDLE));
+
+        let alpha = reg
+            .reg_open_key_ex_w(RootKey::LocalMachine, "Software\\\\Alpha")
+            .unwrap();
+        assert_eq!(reg.reg_enum_key_ex_w(alpha, 0), Ok("Nested".into()));
     }
 
     #[test]

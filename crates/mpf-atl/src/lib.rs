@@ -12,6 +12,8 @@
 //!   runs after a failed register
 //! - `HRESULT_FROM_WIN32`: [`Error::hresult`]
 //! - The `d` value's `wcstoul(s, NULL, 10)` and the `b` value's hex decoding (`codec.rs`)
+//! - The arithmetic of `AtlHiMetricToPixel` and `AtlPixelToHiMetric` from `atl.c`, with the
+//!   screen DPI passed in by the caller (`metric.rs`)
 //!
 //! Skipped:
 //! - `IRegistrar` COM vtable, `QueryInterface`, `AddRef`, `Release`: COM plumbing.
@@ -26,6 +28,7 @@
 
 mod codec;
 mod error;
+mod metric;
 mod preprocess;
 mod registry;
 mod roots;
@@ -34,6 +37,7 @@ mod text;
 mod walk;
 
 pub use error::Error;
+pub use metric::{hi_metric_to_pixel, pixel_to_hi_metric, Size};
 pub use registry::{Registry, Value};
 pub use roots::RootKey;
 

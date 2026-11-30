@@ -11,7 +11,11 @@ pub type AmsiResult = u32;
 pub const S_OK: Hresult = 0;
 /// The fixed value stored into every context and session handle.
 pub const FAKE_HANDLE: Handle = 0xdead_beef;
+pub const AMSI_RESULT_CLEAN: AmsiResult = 0x00;
 pub const AMSI_RESULT_NOT_DETECTED: AmsiResult = 0x01;
+pub const AMSI_RESULT_BLOCKED_BY_ADMIN_START: AmsiResult = 0x4000;
+pub const AMSI_RESULT_BLOCKED_BY_ADMIN_END: AmsiResult = 0x4fff;
+pub const AMSI_RESULT_DETECTED: AmsiResult = 0x8000;
 
 /// Safe model of Wine's fault when an AMSI API writes through a NULL out pointer.
 ///

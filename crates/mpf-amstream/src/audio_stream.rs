@@ -1,5 +1,7 @@
 //! Format negotiation and connection state from `audiostream.c`'s audio stream.
 
+use std::num::NonZeroU32;
+
 use crate::audio::WAVE_FORMAT_PCM;
 use crate::audio_data::WaveFormat;
 use crate::{
@@ -75,6 +77,26 @@ impl AudioMediaStream {
         *output = format;
         S_OK
     }
+}
+
+/// `10000000` in `stream_time_from_position`: 100-nanosecond units per second.
+const STREAM_TIME_UNITS_PER_SEC: u32 = 10_000_000;
+
+/// Converts a byte position in the stream to a stream time, as `stream_time_from_position` does.
+/// The rate is non-zero because Wine divides by it. Wine's `DWORD` arithmetic is unsigned 32-bit,
+/// so the product with `STREAM_TIME_UNITS_PER_SEC` and the rounding sum wrap; the port keeps the
+/// wrap because the results Wine produces depend on it.
+pub fn stream_time_from_position(
+    start_time: i64,
+    position: u32,
+    avg_bytes_per_sec: NonZeroU32,
+) -> i64 {
+    let avg = avg_bytes_per_sec.get();
+    let units = position
+        .wrapping_mul(STREAM_TIME_UNITS_PER_SEC)
+        .wrapping_add(avg / 2)
+        / avg;
+    start_time.wrapping_add(i64::from(units))
 }
 
 #[cfg(test)]

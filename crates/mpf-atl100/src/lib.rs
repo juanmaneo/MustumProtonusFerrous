@@ -26,8 +26,10 @@ mod stub;
 pub use connection_point::{atl_advise, atl_unadvise, ConnectionPointCallbacks};
 pub use module_state::{AtlModule, CreateWndData};
 pub use object_map::{
-    atl_com_module_get_class_object, atl_com_module_register_class_objects,
-    atl_com_module_revoke_class_objects, atl_com_module_unregister_server, CatMapEntry,
+    atl_com_module_get_class_object, atl_com_module_get_class_object_optional,
+    atl_com_module_register_class_objects, atl_com_module_register_class_objects_optional,
+    atl_com_module_revoke_class_objects, atl_com_module_revoke_class_objects_optional,
+    atl_com_module_unregister_server, atl_com_module_unregister_server_optional, CatMapEntry,
     ClassObjectEntry, GetClassObject, Guid, HInstance, Hresult, UnregisterEntry, E_FAIL,
     E_INVALIDARG, S_OK,
 };

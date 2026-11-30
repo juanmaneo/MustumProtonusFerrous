@@ -2,6 +2,9 @@
 //! export that `dlls/actxprxy/Makefile.in` generates through `include/rpcproxy.h`.
 //!
 //! Ported:
+//! - The pointer-forwarding proxies and stubs (`IServiceProvider_QueryService`,
+//!   `ICatInformation_*`, `IPrint_Print`, `IModalWindow_Show`, `IFolderView2_GetGroupBy`,
+//!   `IParentAndItem_GetParentAndItem`): matching `*_proxy` and `*_stub` functions below.
 //! - `IEnumShellItems_Next_Proxy` and `IEnumObjects_Next_Proxy`: [`enum_next_proxy`]
 //! - `IEnumShellItems_Next_Stub`: [`enum_shell_items_next_stub`]
 //! - `IEnumObjects_Next_Stub`: [`enum_objects_next_stub`]
@@ -14,12 +17,8 @@
 //! Skipped:
 //! - The `TRACE` calls, and the `rgelt` and `riid` pointers, which the C bodies pass through
 //!   without reading.
-//! - The pointer-forwarding proxies and stubs (`IServiceProvider_QueryService`,
-//!   `ICatInformation_*`, `IPrint_Print`, `IModalWindow_Show`, `IFolderView2_GetGroupBy`,
-//!   `IParentAndItem_GetParentAndItem`). Each is a cast and a call: into
-//!   a widl-generated `*_Remote*` function in the proxy direction, or into the server's interface
-//!   method in the stub direction. The generated sources are not in `dlls/actxprxy`, and the
-//!   interface methods belong to the implementing server.
+//! - Generated proxy tables, COM pointer identity/lifetime, and the concrete RPC wire encoding. The
+//!   forwarding wrappers model only the arguments and pointer effects in `usrmarshal.c`.
 //! - `GetProxyDllInfo`, `DllGetClassObject`, `DllRegisterServer` and `DllUnregisterServer`. They are
 //!   generated from `include/rpcproxy.h` and point at the generated proxy tables, at
 //!   `NdrDllGetClassObject`, or at `__wine_register_resources`.
@@ -31,9 +30,14 @@ mod usrmarshal;
 
 pub use dlldata::dll_can_unload_now;
 pub use usrmarshal::{
-    enum_next_proxy, enum_objects_next_stub, enum_ole_document_views_next_proxy,
-    enum_ole_document_views_next_stub, enum_shell_items_next_stub, DocumentViewsNextFn, Hresult,
-    NextFn, S_FALSE, S_OK,
+    enum_classes_of_categories_proxy, enum_classes_of_categories_stub, enum_next_proxy,
+    enum_objects_next_stub, enum_ole_document_views_next_proxy, enum_ole_document_views_next_stub,
+    enum_shell_items_next_stub, get_group_by_proxy, get_group_by_stub, get_parent_and_item_proxy,
+    get_parent_and_item_stub, is_class_of_categories_proxy, is_class_of_categories_stub,
+    modal_window_show_proxy, modal_window_show_stub, print_proxy, print_stub, query_service_proxy,
+    query_service_stub, DocumentViewsNextFn, EnumClassesOfCategoriesFn, GetGroupByFn,
+    GetParentAndItemFn, Hresult, IsClassOfCategoriesFn, ModalWindowShowFn, NextFn, PrintArgs,
+    PrintFn, QueryServiceFn, S_FALSE, S_OK,
 };
 
 #[cfg(test)]

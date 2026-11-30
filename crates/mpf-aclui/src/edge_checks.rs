@@ -106,7 +106,60 @@ fn compute_without_dacl_is_zero_for_any_sid() {
             compute_access_masks(Some(&[]), &sid),
             AccessMasks::default()
         );
+        assert_eq!(
+            compute_access_masks_for_dacl(Dacl::Absent, &sid),
+            AccessMasks::default()
+        );
     }
+}
+
+#[test]
+fn present_null_dacl_grants_every_access_bit() {
+    let dacl = Dacl::<u32>::Present(None);
+    let masks = compute_access_masks_for_dacl(dacl, &42);
+    assert_eq!(
+        masks,
+        AccessMasks {
+            allowed: u32::MAX,
+            denied: 0,
+        }
+    );
+    assert_eq!(
+        access_rows(
+            &[
+                acc(0, SI_ACCESS_GENERAL),
+                acc(1, SI_ACCESS_GENERAL),
+                acc(u32::MAX, SI_ACCESS_GENERAL)
+            ],
+            masks,
+        ),
+        vec![
+            AccessRow {
+                allowed: true,
+                denied: true,
+            },
+            AccessRow {
+                allowed: true,
+                denied: false,
+            },
+            AccessRow {
+                allowed: true,
+                denied: false,
+            },
+        ]
+    );
+}
+
+#[test]
+fn present_non_null_dacl_uses_its_ace_masks() {
+    let dacl = [ace(ACCESS_DENIED_ACE_TYPE, 42, 0x4)];
+    assert_eq!(
+        compute_access_masks_for_dacl(Dacl::Present(Some(&dacl)), &42),
+        AccessMasks {
+            allowed: 0,
+            denied: 0x4,
+        }
+    );
 }
 
 #[test]

@@ -70,6 +70,15 @@ fn invalid_type_and_failed_full_set_leave_state_intact() {
 }
 
 #[test]
+fn full_path_parser_accepts_case_insensitive_provider_and_preserves_provider_case() {
+    let mut path = Pathname::default();
+    assert_eq!(path.set("lDap://host/cn=user", ADS_SETTYPE_FULL), S_OK);
+    assert_eq!(path.retrieve(ADS_FORMAT_PROVIDER), Ok("lDap".to_owned()));
+    assert_eq!(path.retrieve(ADS_FORMAT_SERVER), Ok("host".to_owned()));
+    assert_eq!(path.retrieve(ADS_FORMAT_X500_DN), Ok("cn=user".to_owned()));
+}
+
+#[test]
 fn empty_provider_and_missing_optional_components() {
     let mut path = Pathname::default();
     assert_eq!(path.set("", ADS_SETTYPE_PROVIDER), S_OK);

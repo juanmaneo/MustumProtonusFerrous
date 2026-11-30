@@ -29,8 +29,9 @@ mod stub;
 pub use api::{
     amsi_close_session, amsi_initialize, amsi_open_session, amsi_scan_buffer, amsi_scan_string,
     amsi_uninitialize, try_amsi_initialize, try_amsi_open_session, try_amsi_scan_buffer,
-    try_amsi_scan_string, AmsiResult, Handle, Hresult, NullOutPointer, AMSI_RESULT_NOT_DETECTED,
-    FAKE_HANDLE, S_OK,
+    try_amsi_scan_string, AmsiResult, Handle, Hresult, NullOutPointer,
+    AMSI_RESULT_BLOCKED_BY_ADMIN_END, AMSI_RESULT_BLOCKED_BY_ADMIN_START, AMSI_RESULT_CLEAN,
+    AMSI_RESULT_DETECTED, AMSI_RESULT_NOT_DETECTED, FAKE_HANDLE, S_OK,
 };
 pub use spec::{export_kind, stdcall_argument_count, ExportKind, AMSI_DLL_NAME};
 pub use stub::{

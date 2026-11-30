@@ -36,13 +36,17 @@ pub fn selected_theme_ini(
 
     let colors: Vec<_> = entries(COLOR_NAMES).collect();
     let sizes: Vec<_> = entries(SIZE_NAMES).collect();
+    let resources: Vec<_> = entries(FILE_RES_NAMES).collect();
     let color_index = selected_index(&colors, color_name)?;
     let size_index = selected_index(&sizes, size_name)?;
     let resource_index = sizes
         .len()
         .checked_mul(color_index)?
         .checked_add(size_index)?;
-    textfile(entries(FILE_RES_NAMES).nth(resource_index)?)
+
+    // The resource table is indexed by color-major, size-minor order. A malformed or incomplete
+    // table must not turn an out-of-range index into a different resource.
+    textfile(*resources.get(resource_index)?)
 }
 
 /// Whether `data`, the contents of a `PACKTHEM_VERSION` resource, is accepted. `msstyles.c` requires

@@ -31,14 +31,14 @@ fn activation_factory(class_id: Option<&[u16]>) -> (u32, i32) {
 
 /// `(factory QueryInterface result, static factory refcount)`.
 fn factory_qi(iid: Iid) -> (u32, i32) {
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     let result = factory.query_interface(iid);
     (hr_of(result), factory.ref_count())
 }
 
 /// `(package manager QueryInterface result, view, refcount)` on a freshly activated object.
 fn pm_qi(iid: Iid) -> (u32, Option<View>, i32) {
-    let mut pm = activated();
+    let pm = activated();
     let result = pm.query_interface(iid);
     (hr_of(result), result.ok(), pm.ref_count())
 }
@@ -129,14 +129,14 @@ fn oracle_l10_factory_qi_agile_object() {
 
 #[test]
 fn oracle_l11_factory_release_from_one() {
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     assert_eq!(factory.release(), 0);
     assert_eq!(factory.ref_count(), 0);
 }
 
 #[test]
 fn oracle_l12_factory_release_from_zero() {
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     factory.release();
     assert_eq!(factory.release(), 0xFFFF_FFFF);
     assert_eq!(factory.ref_count(), -1);
@@ -183,7 +183,7 @@ fn oracle_l18_package_manager_release_from_one() {
 
 #[test]
 fn oracle_l19_package_manager_add_ref_from_one() {
-    let mut pm = activated();
+    let pm = activated();
     assert_eq!(pm.add_ref(), 2);
     assert_eq!(pm.ref_count(), 2);
 }

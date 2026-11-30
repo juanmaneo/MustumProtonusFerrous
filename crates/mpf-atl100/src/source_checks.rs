@@ -1,6 +1,10 @@
 //! Source-derived behavior checks against Wine 11.22 `dlls/atl/atl.c`, the implementation shared
 //! by atl100 with `_ATL_VER = _ATL_VER_100`, plus the exports in `dlls/atl100/atl100.spec`.
 
+use super::object_map::{
+    atl_com_module_get_class_object_optional, atl_com_module_register_class_objects_optional,
+    atl_com_module_revoke_class_objects_optional, atl_com_module_unregister_server_optional,
+};
 use super::*;
 use std::cell::RefCell;
 
@@ -581,6 +585,43 @@ fn class_factory_is_cached_and_queried_for_each_request() {
     assert_eq!(
         atl_com_module_get_class_object(&mut no_factory, &CLSID_A, &IID_A, query_factory),
         (S_FALSE, None)
+    );
+    assert_eq!(take_log(), ["get-factory-without-pointer"]);
+
+    // Wine leaves the output HRESULT at E_NOINTERFACE if the factory callback returns no pointer.
+    take_log();
+    let mut s_false_without_factory = [class_entry(CLSID_A, Some(get_factory_without_pointer), 0)];
+    assert_eq!(
+        atl_com_module_get_class_object_optional(
+            Some(&mut s_false_without_factory),
+            &CLSID_A,
+            &IID_A,
+            query_factory,
+        ),
+        (S_FALSE, None)
+    );
+    assert_eq!(
+        atl_com_module_get_class_object_optional(None, &CLSID_A, &IID_A, query_factory),
+        (E_INVALIDARG, None)
+    );
+    assert_eq!(
+        atl_com_module_register_class_objects_optional(None, 0, 0, register_factory),
+        E_INVALIDARG
+    );
+    assert_eq!(
+        atl_com_module_revoke_class_objects_optional(None, revoke),
+        E_INVALIDARG
+    );
+    assert_eq!(
+        atl_com_module_unregister_server_optional(
+            None,
+            0,
+            false,
+            None,
+            register_categories,
+            unregister_type_lib,
+        ),
+        E_INVALIDARG
     );
     assert_eq!(take_log(), ["get-factory-without-pointer"]);
 }

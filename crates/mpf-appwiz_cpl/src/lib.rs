@@ -9,6 +9,8 @@
 //! - `build_install_path`, `install_target`: path composition and the `\\?\` strip of
 //!   `install_from_file`.
 //! - `install_file_result`: the `ERROR_PRODUCT_VERSION` retry in `install_file`.
+//! - `registered_dir_result`: missing, invalid, and valid registry results of
+//!   `install_from_registered_dir`.
 //! - `default_dir_candidates`, `search_dirs`, `first_settled`: the directory order of
 //!   `install_from_default_dir` and the source order of `install_addon`.
 //! - `cache_file_path`: `get_cache_file_name` with `ensure_exists` false.
@@ -31,7 +33,10 @@ mod oracle_checks;
 
 pub use addon::Addon;
 pub use digest::digest_matches;
-pub use install::{first_settled, install_file_result, install_target, search_dirs, InstallRes};
+pub use install::{
+    first_settled, install_file_result, install_target, registered_dir_result, search_dirs,
+    InstallRes, ERROR_FILE_NOT_FOUND, REG_EXPAND_SZ,
+};
 pub use paths::{build_install_path, cache_file_path, default_dir_candidates};
 pub use url::{append_url_params, get_url, INTERNET_MAX_URL_LENGTH, REG_SZ};
 

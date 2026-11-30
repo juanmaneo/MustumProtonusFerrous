@@ -21,7 +21,7 @@ pub use com::{
     atl_com_module_get_class_object, atl_com_module_register_class_objects,
     atl_com_module_revoke_class_objects, atl_com_module_unregister_server, CatMapEntry, ComRuntime,
     Guid, Hresult, ObjMapEntry, CLASS_E_CLASSNOTAVAILABLE, E_FAIL, E_INVALIDARG, E_NOINTERFACE,
-    IID_IUNKNOWN, S_OK,
+    IID_IUNKNOWN, S_FALSE, S_OK,
 };
 pub use module::{
     atl_call_term_func, atl_get_per_user_registration, atl_get_version, atl_module_add_term_func,

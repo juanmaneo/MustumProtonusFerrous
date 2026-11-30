@@ -8,6 +8,10 @@ pub enum InstallRes {
 
 const ERROR_SUCCESS: u32 = 0;
 const ERROR_PRODUCT_VERSION: u32 = 1638;
+/// `ERROR_FILE_NOT_FOUND` from `RegGetValueW`.
+pub const ERROR_FILE_NOT_FOUND: u32 = 2;
+/// `REG_SZ` and `REG_EXPAND_SZ`, the registered package-directory types accepted by Wine.
+pub const REG_EXPAND_SZ: u32 = 2;
 
 /// `install_file`. `first` is the `MsiInstallProductW` result. ERROR_PRODUCT_VERSION makes the C
 /// code call again with the reinstall properties, which `retry` stands for, and only that second
@@ -37,6 +41,24 @@ pub fn install_target(final_path: &[u16]) -> Option<&[u16]> {
     } else {
         final_path
     })
+}
+
+/// The registered package-directory check in `install_from_registered_dir`. A missing registry
+/// value allows the search to continue; any other query error or unsupported type is a failure.
+/// Once a supported value is found, `install` determines whether its file check succeeds, fails,
+/// or asks the caller to continue to the default directories.
+pub fn registered_dir_result<F>(query_result: u32, value_type: u32, install: F) -> InstallRes
+where
+    F: FnOnce() -> InstallRes,
+{
+    if query_result == ERROR_FILE_NOT_FOUND {
+        return InstallRes::Next;
+    }
+    if query_result != ERROR_SUCCESS || (value_type != crate::REG_SZ && value_type != REG_EXPAND_SZ)
+    {
+        return InstallRes::Failed;
+    }
+    install()
 }
 
 /// The search of `install_from_default_dir`. `install` runs on each directory in order, and the

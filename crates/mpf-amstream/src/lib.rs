@@ -7,6 +7,8 @@
 //! - [`audio_data`]: the buffer initialization, metadata, and PCM format state of `IAudioData`.
 //! - [`video`]: the pixel format to subtype mapping `subtype_from_pf`, the stream format
 //!   compatibility check `is_format_compatible`, and the decision of `ddraw_sink_QueryAccept`.
+//! - [`audio_stream`]: the position to stream time conversion `stream_time_from_position`, with
+//!   Wine's 32-bit wrap of its `DWORD` arithmetic.
 //!
 //! Skipped: the COM objects and their reference counts, the critical sections, the filter graph
 //! and its state, the DirectDraw surfaces and palettes, the sample queues and the format
@@ -21,6 +23,8 @@ pub mod video;
 mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
+#[cfg(test)]
+mod stream_time_checks;
 
 /// An `HRESULT`.
 pub type Hresult = u32;

@@ -37,6 +37,65 @@ fn returns_s_false_only_for_null_count_slot(_cviews: u32, pc_fetched: Option<&mu
     }
 }
 
+fn updates_service_object(service: u128, iid: u128, object: &mut Option<u64>) -> Hresult {
+    assert_eq!(service, 11);
+    assert_eq!(iid, 22);
+    *object = Some(33);
+    S_FALSE
+}
+
+fn updates_class_enumerator(
+    implemented: &[u128],
+    required: &[u128],
+    enumerator: &mut Option<u64>,
+) -> Hresult {
+    assert_eq!(implemented, [1, 2]);
+    assert_eq!(required, [3]);
+    *enumerator = Some(44);
+    S_OK
+}
+
+fn validates_class_categories(class_id: u128, implemented: &[u128], required: &[u128]) -> Hresult {
+    assert_eq!(class_id, 55);
+    assert_eq!(implemented, [1, 2]);
+    assert_eq!(required, [3]);
+    S_FALSE
+}
+
+fn updates_print_call(args: PrintArgs) -> Hresult {
+    assert_eq!(args.flags, 1);
+    assert_eq!(args.target_device, 2);
+    assert_eq!(args.page_set, 3);
+    assert_eq!(args.storage_medium, 4);
+    assert_eq!(args.callback, 5);
+    assert_eq!(args.first_page, 6);
+    assert_eq!(args.pages_printed, 7);
+    assert_eq!(args.last_page, 8);
+    S_FALSE
+}
+
+fn updates_window_owner(owner: usize) -> Hresult {
+    assert_eq!(owner, 99);
+    S_FALSE
+}
+
+fn updates_group_by(key: &mut [u8; 20], ascending: &mut i32) -> Hresult {
+    key[0] = 77;
+    *ascending = 1;
+    S_FALSE
+}
+
+fn updates_parent_folder_child(
+    parent: &mut Option<u64>,
+    folder: &mut Option<u64>,
+    child: &mut Option<u64>,
+) -> Hresult {
+    *parent = Some(1);
+    *folder = Some(2);
+    *child = Some(3);
+    S_FALSE
+}
+
 #[test]
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/winerror.h.
@@ -132,6 +191,87 @@ fn document_views_proxy_and_stub_forward_a_null_count_slot() {
         enum_ole_document_views_next_stub(5, None, returns_s_false_only_for_null_count_slot),
         S_FALSE
     );
+}
+
+#[test]
+fn service_query_proxy_and_stub_forward_slots_and_results() {
+    for call in [query_service_proxy, query_service_stub] {
+        let mut object = None;
+        assert_eq!(call(11, 22, &mut object, updates_service_object), S_FALSE);
+        assert_eq!(object, Some(33));
+    }
+}
+
+#[test]
+fn category_enumeration_proxy_and_stub_forward_arguments_and_output() {
+    for call in [
+        enum_classes_of_categories_proxy,
+        enum_classes_of_categories_stub,
+    ] {
+        let mut enumerator = None;
+        assert_eq!(
+            call(&[1, 2], &[3], &mut enumerator, updates_class_enumerator),
+            S_OK
+        );
+        assert_eq!(enumerator, Some(44));
+    }
+}
+
+#[test]
+fn category_predicate_proxy_and_stub_preserve_result() {
+    for call in [is_class_of_categories_proxy, is_class_of_categories_stub] {
+        assert_eq!(call(55, &[1, 2], &[3], validates_class_categories), S_FALSE);
+    }
+}
+
+#[test]
+fn print_proxy_and_stub_forward_every_argument() {
+    let args = PrintArgs {
+        flags: 1,
+        target_device: 2,
+        page_set: 3,
+        storage_medium: 4,
+        callback: 5,
+        first_page: 6,
+        pages_printed: 7,
+        last_page: 8,
+    };
+    assert_eq!(print_proxy(args, updates_print_call), S_FALSE);
+    assert_eq!(print_stub(args, updates_print_call), S_FALSE);
+}
+
+#[test]
+fn modal_window_proxy_and_stub_forward_owner_window() {
+    assert_eq!(modal_window_show_proxy(99, updates_window_owner), S_FALSE);
+    assert_eq!(modal_window_show_stub(99, updates_window_owner), S_FALSE);
+}
+
+#[test]
+fn folder_view_proxy_and_stub_forward_output_parameters() {
+    for call in [get_group_by_proxy, get_group_by_stub] {
+        let mut key = [0; 20];
+        let mut ascending = 0;
+        assert_eq!(call(&mut key, &mut ascending, updates_group_by), S_FALSE);
+        assert_eq!(key[0], 77);
+        assert_eq!(ascending, 1);
+    }
+}
+
+#[test]
+fn parent_and_item_proxy_and_stub_forward_all_outputs() {
+    for call in [get_parent_and_item_proxy, get_parent_and_item_stub] {
+        let (mut parent, mut folder, mut child) = (None, None, None);
+        assert_eq!(
+            call(
+                &mut parent,
+                &mut folder,
+                &mut child,
+                updates_parent_folder_child
+            ),
+            S_FALSE
+        );
+        assert_eq!((parent, folder, child), (Some(1), Some(2), Some(3)));
+    }
 }
 
 #[test]

@@ -2,6 +2,7 @@
 pub type Hresult = i32;
 
 pub const S_OK: Hresult = 0;
+pub const S_FALSE: Hresult = 1;
 pub const E_FAIL: Hresult = 0x8000_4005_u32 as Hresult;
 pub const E_INVALIDARG: Hresult = 0x8007_0057_u32 as Hresult;
 pub const E_NOINTERFACE: Hresult = 0x8000_4002_u32 as Hresult;
@@ -150,6 +151,8 @@ pub fn atl_com_module_register_class_objects(
     flags: u32,
     runtime: &mut impl ComRuntime,
 ) -> Hresult {
+    let mut registered_any = false;
+
     for entry in object_map.iter_mut().flatten() {
         let Some(get_class_object) = entry.get_class_object else {
             continue;
@@ -173,9 +176,14 @@ pub fn atl_com_module_register_class_objects(
             return hr;
         }
         entry.registration_cookie = cookie;
+        registered_any = true;
     }
 
-    S_OK
+    if registered_any {
+        S_OK
+    } else {
+        S_FALSE
+    }
 }
 
 /// Wine 11.22's ATL 110 `AtlComModuleRevokeClassObjects`.

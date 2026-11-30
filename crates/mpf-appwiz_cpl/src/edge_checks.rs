@@ -124,6 +124,43 @@ fn digest_matches_is_exact_lowercase_hex() {
 }
 
 #[test]
+fn registered_dir_distinguishes_missing_invalid_and_usable_values() {
+    use std::cell::Cell;
+
+    let installs = Cell::new(0);
+    let install = || {
+        installs.set(installs.get() + 1);
+        InstallRes::Ok
+    };
+
+    assert_eq!(
+        registered_dir_result(ERROR_FILE_NOT_FOUND, REG_SZ, install),
+        InstallRes::Next
+    );
+    assert_eq!(
+        registered_dir_result(5, REG_SZ, install),
+        InstallRes::Failed
+    );
+    assert_eq!(registered_dir_result(0, 4, install), InstallRes::Failed);
+    assert_eq!(installs.get(), 0);
+    assert_eq!(registered_dir_result(0, REG_SZ, install), InstallRes::Ok);
+    assert_eq!(
+        registered_dir_result(0, REG_EXPAND_SZ, install),
+        InstallRes::Ok
+    );
+    assert_eq!(installs.get(), 2);
+
+    assert_eq!(
+        registered_dir_result(0, REG_SZ, || InstallRes::Next),
+        InstallRes::Next
+    );
+    assert_eq!(
+        registered_dir_result(0, REG_EXPAND_SZ, || InstallRes::Failed),
+        InstallRes::Failed
+    );
+}
+
+#[test]
 fn install_file_retries_only_on_product_version() {
     let calls = Cell::new(0);
     let retry_result = Cell::new(0);

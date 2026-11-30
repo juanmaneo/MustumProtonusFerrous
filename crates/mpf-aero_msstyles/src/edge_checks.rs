@@ -73,12 +73,16 @@ fn version_check_length_and_byte_order() {
 #[test]
 fn selected_theme_ini_uses_defaults_and_validates_names() {
     assert_eq!(selected_theme_ini(None, None), Some(BLUE_INI));
+    assert_eq!(selected_theme_ini(Some("Blue"), None), Some(BLUE_INI));
+    assert_eq!(selected_theme_ini(None, Some("NormalSize")), Some(BLUE_INI));
     assert_eq!(
         selected_theme_ini(Some("bLuE"), Some("nOrMaLsIzE")),
         Some(BLUE_INI)
     );
     assert_eq!(selected_theme_ini(Some("Green"), None), None);
     assert_eq!(selected_theme_ini(None, Some("Large")), None);
+    assert_eq!(selected_theme_ini(Some(""), Some("NormalSize")), None);
+    assert_eq!(selected_theme_ini(Some("Blue\0"), Some("NormalSize")), None);
 }
 
 #[test]

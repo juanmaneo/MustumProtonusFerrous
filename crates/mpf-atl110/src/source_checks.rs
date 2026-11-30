@@ -287,6 +287,35 @@ fn register_class_objects_creates_registers_releases_and_caches_cookie() {
 }
 
 #[test]
+fn register_class_objects_returns_s_false_when_map_has_no_creatable_entries() {
+    let mut map = [None, entry(CLSID_A, None, 20)];
+    let mut runtime = Runtime::default();
+    take_log();
+
+    assert_eq!(
+        atl_com_module_register_class_objects(&mut map, 5, 7, &mut runtime),
+        S_FALSE
+    );
+    assert!(take_log().is_empty());
+}
+
+#[test]
+fn register_class_objects_returns_s_ok_when_entry_is_registered() {
+    let mut map = [entry(CLSID_A, Some(10), 20)];
+    let mut runtime = Runtime {
+        create_hr: 1,
+        ..Runtime::default()
+    };
+    take_log();
+
+    assert_eq!(
+        atl_com_module_register_class_objects(&mut map, 5, 7, &mut runtime),
+        S_OK
+    );
+    assert_eq!(take_log(), "factory:10:20:0;register:65:90:5:7;release:90;");
+}
+
+#[test]
 fn register_class_objects_releases_factory_on_registration_failure_and_stops() {
     // C releases the temporary IUnknown after CoRegisterClassObject regardless of its HRESULT,
     // then returns the failing HRESULT without processing later entries.

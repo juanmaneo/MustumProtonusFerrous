@@ -88,6 +88,29 @@ fn ordinal_dispatch_returns_exceptions_for_stub_exports_only() {
 }
 
 #[test]
+fn every_ordinal_resolves_only_when_declared_as_a_stub() {
+    // The gaps and private/non-stub exports in the spec are not routed to the
+    // unimplemented-stub handler.
+    for ordinal in 0..=u16::MAX {
+        let expected_index = STUB_EXPORT_ORDINALS
+            .iter()
+            .position(|&stub_ordinal| stub_ordinal == ordinal);
+        match (expected_index, export_stub_by_ordinal(ordinal)) {
+            (Some(index), Some(exception)) => {
+                assert_eq!(exception.function, STUB_EXPORTS[index]);
+                assert_eq!(exception.module, MODULE_FILE_NAME);
+                assert_eq!(exception.code, EXCEPTION_WINE_STUB);
+                assert_eq!(exception.flags, EXCEPTION_NONCONTINUABLE);
+            }
+            (None, None) => {}
+            (expected, actual) => panic!(
+                "unexpected dispatch for ordinal {ordinal}: expected {expected:?}, got {actual:?}"
+            ),
+        }
+    }
+}
+
+#[test]
 fn stub_exports_match_the_spec_file() {
     // The names and ordinal order come from the `stub` entries in acledit.spec.
     assert_eq!(STUB_EXPORTS.len(), 6);

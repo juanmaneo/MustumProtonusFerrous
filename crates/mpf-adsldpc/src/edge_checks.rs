@@ -103,6 +103,53 @@ fn architecture_specific_exports_are_only_available_on_their_spec_arch() {
 }
 
 #[test]
+fn lexer_method_exports_follow_their_architecture_specific_decorations() {
+    // Wine adsldpc.spec exposes each CLexer method under a different decorated name per arch.
+    let methods = [
+        (
+            "?GetNextToken@CLexer@@QAAJPAGPAK@Z",
+            "?GetNextToken@CLexer@@QAEJPAGPAK@Z",
+            "?GetNextToken@CLexer@@QEAAJPEAGPEAK@Z",
+        ),
+        (
+            "?InitializePath@CLexer@@QAAJPAG@Z",
+            "?InitializePath@CLexer@@QAEJPAG@Z",
+            "?InitializePath@CLexer@@QEAAJPEAG@Z",
+        ),
+    ];
+    let architectures = [Arch::Arm, Arch::I386, Arch::Win64];
+
+    for names in methods {
+        for (index, name) in [names.0, names.1, names.2].into_iter().enumerate() {
+            let matching_arch = architectures[index];
+            assert_eq!(
+                dispatch_export(name, matching_arch),
+                Ok(wine_spec_unimplemented_stub("adsldpc.dll", name)),
+                "{name} on {matching_arch:?}"
+            );
+
+            for other_arch in architectures {
+                if other_arch != matching_arch {
+                    assert!(
+                        matches!(
+                            dispatch_export(name, other_arch),
+                            Err(DispatchError::UnsupportedArchitecture { required, requested, .. })
+                                if required == matching_arch && requested == other_arch
+                        ),
+                        "{name} should be unavailable on {other_arch:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    // Unlike the decorated CLexer methods, this ordinary spec export has no arch restriction.
+    for arch in architectures {
+        assert!(dispatch_export("LdapSearch", arch).is_ok());
+    }
+}
+
+#[test]
 fn unrestricted_exports_are_available_on_every_arch_and_missing_exports_stay_missing() {
     // ADSIPrint has no -arch= restriction in Wine adsldpc.spec.
     for target_arch in [Arch::Arm, Arch::I386, Arch::Win64] {

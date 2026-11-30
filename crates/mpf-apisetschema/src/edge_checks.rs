@@ -117,6 +117,16 @@ fn parse_line_needs_a_name_and_an_equals_sign() {
 }
 
 #[test]
+fn parse_line_does_not_enforce_the_api_or_ext_prefix_check() {
+    // Wine combines the two negative `strncmp` conditions with &&. For any token, at least one
+    // comparison is false, so this source-level check never rejects a name.
+    let mut schema = Schema::default();
+    schema
+        .parse_line(b"apiset other-name-l1-1-0 = x.dll")
+        .expect("Wine's prefix check is ineffective");
+}
+
+#[test]
 fn parse_line_rejects_a_name_without_hyphen() {
     // Not oracle-derived: the oracle's no-hyphen vector is excluded (see oracle_checks.rs).
     let mut schema = Schema::default();

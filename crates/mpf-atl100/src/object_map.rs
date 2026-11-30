@@ -66,21 +66,36 @@ pub fn atl_com_module_get_class_object(
     riid: &Guid,
     query_interface: fn(usize, &Guid) -> (Hresult, Option<usize>),
 ) -> (Hresult, Option<usize>) {
+    atl_com_module_get_class_object_optional(Some(entries), clsid, riid, query_interface)
+}
+
+/// Nullable-module form of `AtlComModuleGetClassObject`, including the source's null check.
+pub fn atl_com_module_get_class_object_optional(
+    entries: Option<&mut [Option<ClassObjectEntry>]>,
+    clsid: &Guid,
+    riid: &Guid,
+    query_interface: fn(usize, &Guid) -> (Hresult, Option<usize>),
+) -> (Hresult, Option<usize>) {
+    let Some(entries) = entries else {
+        return (E_INVALIDARG, None);
+    };
+
     for entry in entries.iter_mut().flatten() {
         if entry.pclsid != *clsid || entry.get_class_object.is_none() {
             continue;
         }
 
+        let mut result = 0x8000_4002_u32 as Hresult; // E_NOINTERFACE
         if entry.cached_factory.is_none() {
             let (hr, factory) = (entry.get_class_object.unwrap())();
+            result = hr;
             entry.cached_factory = factory;
-            if let Some(factory) = factory {
-                return query_interface(factory, riid);
-            }
-            return (hr, None);
         }
 
-        return query_interface(entry.cached_factory.unwrap(), riid);
+        if let Some(factory) = entry.cached_factory {
+            return query_interface(factory, riid);
+        }
+        return (result, None);
     }
 
     (0x8004_0111_u32 as Hresult, None) // CLASS_E_CLASSNOTAVAILABLE
@@ -97,6 +112,24 @@ pub fn atl_com_module_register_class_objects(
     flags: u32,
     register_class_object: fn(&Guid, usize, u32, u32, &mut u32) -> Hresult,
 ) -> Hresult {
+    atl_com_module_register_class_objects_optional(
+        Some(entries),
+        context,
+        flags,
+        register_class_object,
+    )
+}
+
+/// Nullable-module form of `AtlComModuleRegisterClassObjects`.
+pub fn atl_com_module_register_class_objects_optional(
+    entries: Option<&mut [Option<ClassObjectEntry>]>,
+    context: u32,
+    flags: u32,
+    register_class_object: fn(&Guid, usize, u32, u32, &mut u32) -> Hresult,
+) -> Hresult {
+    let Some(entries) = entries else {
+        return E_INVALIDARG;
+    };
     for entry in entries.iter_mut().flatten() {
         let Some(get_class_object) = entry.get_class_object else {
             continue;
@@ -131,6 +164,17 @@ pub fn atl_com_module_revoke_class_objects(
     entries: &[Option<ClassObjectEntry>],
     revoke_class_object: fn(u32) -> Hresult,
 ) -> Hresult {
+    atl_com_module_revoke_class_objects_optional(Some(entries), revoke_class_object)
+}
+
+/// Nullable-module form of `AtlComModuleRevokeClassObjects`.
+pub fn atl_com_module_revoke_class_objects_optional(
+    entries: Option<&[Option<ClassObjectEntry>]>,
+    revoke_class_object: fn(u32) -> Hresult,
+) -> Hresult {
+    let Some(entries) = entries else {
+        return E_INVALIDARG;
+    };
     for entry in entries.iter().flatten() {
         let hr = revoke_class_object(entry.register_cookie);
         if failed(hr) {
@@ -153,6 +197,28 @@ pub fn atl_com_module_unregister_server(
     register_class_categories: fn(&Guid, &[CatMapEntry], bool) -> Hresult,
     unregister_type_lib_fn: fn(HInstance) -> Hresult,
 ) -> Hresult {
+    atl_com_module_unregister_server_optional(
+        Some(entries),
+        hinst_type_lib,
+        unregister_type_lib,
+        clsid,
+        register_class_categories,
+        unregister_type_lib_fn,
+    )
+}
+
+/// Nullable-module form of `AtlComModuleUnregisterServer`.
+pub fn atl_com_module_unregister_server_optional(
+    entries: Option<&[Option<UnregisterEntry>]>,
+    hinst_type_lib: HInstance,
+    unregister_type_lib: bool,
+    clsid: Option<&Guid>,
+    register_class_categories: fn(&Guid, &[CatMapEntry], bool) -> Hresult,
+    unregister_type_lib_fn: fn(HInstance) -> Hresult,
+) -> Hresult {
+    let Some(entries) = entries else {
+        return E_INVALIDARG;
+    };
     for entry in entries.iter().flatten() {
         if clsid.is_some_and(|clsid| *clsid != entry.pclsid) {
             continue;

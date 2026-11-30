@@ -90,7 +90,15 @@ fn export_kind_derived_impls() {
 fn constants_are_pinned() {
     // Not oracle-derived: values from include/amsi.idl and include/winerror.h.
     assert_eq!(S_OK, 0);
+    assert_eq!(AMSI_RESULT_CLEAN, 0x00);
     assert_eq!(AMSI_RESULT_NOT_DETECTED, 0x01);
+    assert_eq!(AMSI_RESULT_BLOCKED_BY_ADMIN_START, 0x4000);
+    assert_eq!(AMSI_RESULT_BLOCKED_BY_ADMIN_END, 0x4fff);
+    assert_eq!(AMSI_RESULT_DETECTED, 0x8000);
+    assert!(AMSI_RESULT_CLEAN < AMSI_RESULT_NOT_DETECTED);
+    assert!(AMSI_RESULT_NOT_DETECTED < AMSI_RESULT_BLOCKED_BY_ADMIN_START);
+    assert!(AMSI_RESULT_BLOCKED_BY_ADMIN_START <= AMSI_RESULT_BLOCKED_BY_ADMIN_END);
+    assert!(AMSI_RESULT_BLOCKED_BY_ADMIN_END < AMSI_RESULT_DETECTED);
     assert_eq!(FAKE_HANDLE, 0xdead_beef);
     assert_eq!(AMSI_DLL_NAME, "amsi.dll");
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
