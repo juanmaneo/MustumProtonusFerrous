@@ -78,3 +78,11 @@ fn export_kind_is_case_sensitive_and_rejects_unknown_names() {
     assert_eq!(export_kind("NDdeShareAdd"), None);
     assert_eq!(export_kind(""), None);
 }
+
+#[test]
+fn oracle_expected_output_matches_validator_returns() {
+    assert_eq!(
+        oracle_expected_output(),
+        "share_name_a=0\napp_topic_list_a=0\nshare_name_w=0\napp_topic_list_w=0"
+    );
+}

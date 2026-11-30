@@ -42,6 +42,18 @@ pub use stub::{
     EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
 
+/// Expected output from the headless Wine probe of `NDdeIsValidShareNameA/W` and
+/// `NDdeIsValidAppTopicListA/W`.
+pub fn oracle_expected_output() -> String {
+    format!(
+        "share_name_a={}\napp_topic_list_a={}\nshare_name_w={}\napp_topic_list_w={}",
+        u8::from(ndde_is_valid_share_name_a()),
+        u8::from(ndde_is_valid_app_topic_list_a()),
+        u8::from(ndde_is_valid_share_name_w()),
+        u8::from(ndde_is_valid_app_topic_list_w()),
+    )
+}
+
 #[cfg(test)]
 mod oracle_checks;
 
