@@ -12,10 +12,12 @@
 //!   `RtlIpv6StringToAddressExW` in `dlls/ntdll/rtlstr.c`.
 //! - `DsClientMakeSpnForTargetServerW` as `ds_client_make_spn_for_target_server_w`:
 //!   builds `class/name`.
+//! - `DsBindA` and `DsBindW` status behavior as `ds_bind_error`: the reference
+//!   implementation returns `ERROR_CALL_NOT_IMPLEMENTED` without using its arguments.
 //!
 //! Skipped:
 //! - `DsMakeSpnA`: converts through the active ANSI code page (`CP_ACP`), which depends on the locale.
-//! - `DsBindA`, `DsBindW`, `DsCrackNamesA`, `DsCrackNamesW`, `DsGetSpnA`,
+//! - `DsCrackNamesA`, `DsCrackNamesW`, `DsGetSpnA`,
 //!   `DsServerRegisterSpnA`, `DsServerRegisterSpnW`: reference Wine stubs that return
 //!   `ERROR_CALL_NOT_IMPLEMENTED`; real behavior needs a directory service.
 //! - 86 remaining exports, all reference Wine stubs (`ERROR_CALL_NOT_IMPLEMENTED`)
@@ -44,6 +46,7 @@
 
 const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_BUFFER_OVERFLOW: u32 = 111;
+const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 
 const SLASH: u16 = b'/' as u16;
 const COLON: u16 = b':' as u16;
@@ -63,6 +66,24 @@ pub enum DsError {
     InvalidParameter,
     /// The output buffer is too small. `required` counts the terminating NUL.
     BufferOverflow { required: usize },
+}
+
+/// Returns the fixed status from the `DsBindA` and `DsBindW` Wine stubs.
+///
+/// This models only their current stub return value; it does not implement directory binding.
+pub const fn ds_bind_error() -> u32 {
+    ERROR_CALL_NOT_IMPLEMENTED
+}
+
+/// Produces the deterministic lines emitted by the `ntdsapi` Wine probe.
+///
+/// The observations are the return statuses from `DsBindA` and `DsBindW`.
+pub fn oracle_expected_output() -> String {
+    format!(
+        "ds_bind_a=0x{:08x}\nds_bind_w=0x{:08x}",
+        ds_bind_error(),
+        ds_bind_error()
+    )
 }
 
 impl DsError {
@@ -544,6 +565,15 @@ mod tests {
                 assert!(buf.iter().all(|&c| c == SENTINEL));
             }
         }
+    }
+
+    #[test]
+    fn ds_bind_stub_status_and_oracle_output() {
+        assert_eq!(ds_bind_error(), ERROR_CALL_NOT_IMPLEMENTED);
+        assert_eq!(
+            oracle_expected_output(),
+            "ds_bind_a=0x00000078\nds_bind_w=0x00000078"
+        );
     }
 
     #[test]
