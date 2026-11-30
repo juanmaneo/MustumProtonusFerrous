@@ -10,6 +10,7 @@
 //! - `IYUV_DecompressQuery` ([`decompress_query`]).
 //! - `IYUV_DecompressGetFormat` ([`decompress_get_format`]).
 //! - `IYUV_DecompressBegin` validation and output parameters ([`decompress_begin_plan`]).
+//! - `IYUV_Decompress` output status handling ([`process_output`]).
 //! - `IYUV_Decompress` row copy of the converted image, as `MFCopyImage` does ([`decompress_frame`]).
 //! - `IYUV_GetInfo` ICINFO fields ([`get_info`]).
 //! - The `compare_fourcc` and `make_uint64` helpers.
@@ -30,6 +31,7 @@ pub type LResult = isize;
 pub const ICERR_OK: LResult = 0;
 pub const ICERR_UNSUPPORTED: LResult = -1;
 pub const ICERR_BADFORMAT: LResult = -2;
+pub const ICERR_INTERNAL: LResult = -4;
 pub const ICERR_BADPARAM: LResult = -6;
 pub const ICERR_BADSIZE: LResult = -7;
 
@@ -57,6 +59,9 @@ const ICM_DECOMPRESS_END: u32 = ICM_USER + 14;
 const FOURCC_I420: u32 = u32::from_le_bytes(*b"I420");
 const FOURCC_IYUV: u32 = u32::from_le_bytes(*b"IYUV");
 const ICTYPE_VIDEO: u32 = u32::from_le_bytes(*b"vidc");
+
+const MF_E_TRANSFORM_NEED_MORE_INPUT: i32 = -1_072_861_838;
+const MF_E_TRANSFORM_STREAM_CHANGE: i32 = -1_072_861_855;
 
 /// `BITMAPINFOHEADER`, with the same field widths as the Win32 structure.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -91,6 +96,7 @@ pub enum IcError {
     BadFormat,
     BadParam,
     BadSize,
+    Internal,
 }
 
 impl IcError {
@@ -99,6 +105,7 @@ impl IcError {
             Self::BadFormat => ICERR_BADFORMAT,
             Self::BadParam => ICERR_BADPARAM,
             Self::BadSize => ICERR_BADSIZE,
+            Self::Internal => ICERR_INTERNAL,
         }
     }
 }
@@ -121,6 +128,15 @@ pub struct BeginPlan {
     pub input_frame_size: u64,
     pub output_frame_size: u64,
     pub output_stride: i32,
+}
+
+/// What `IYUV_Decompress` does after `IMFTransform_ProcessOutput`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputAction {
+    /// The output sample holds a frame: copy it with [`decompress_frame`].
+    Copy,
+    /// No frame to copy: return this result.
+    Finish(IcResult<()>),
 }
 
 /// Zero when the fourccs match, ignoring the case bit of each byte.
@@ -213,6 +229,23 @@ pub fn decompress_begin_plan(
         output_frame_size: make_uint64(output.width as u32, output.height as u32),
         output_stride: stride.wrapping_neg(),
     })
+}
+
+/// The output step of `IYUV_Decompress`. `process` calls `IMFTransform_ProcessOutput` and
+/// returns its HRESULT. A stream change is answered by one more call, and only a success
+/// yields a frame.
+pub fn process_output(mut process: impl FnMut() -> i32) -> OutputAction {
+    let mut hr = process();
+    if hr == MF_E_TRANSFORM_STREAM_CHANGE {
+        hr = process();
+    }
+    if hr >= 0 {
+        OutputAction::Copy
+    } else if hr == MF_E_TRANSFORM_NEED_MORE_INPUT {
+        OutputAction::Finish(Ok(()))
+    } else {
+        OutputAction::Finish(Err(IcError::Internal))
+    }
 }
 
 /// The copy stage of `IYUV_Decompress`: `src` holds the converted image, which
@@ -457,6 +490,30 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn oracle_process_output() {
+        let success = process_output(|| 0);
+        assert_eq!(success, OutputAction::Copy, "P1");
+
+        let mut calls = 0;
+        let stream_change_then_success = process_output(|| {
+            calls += 1;
+            if calls == 1 {
+                MF_E_TRANSFORM_STREAM_CHANGE
+            } else {
+                0
+            }
+        });
+        assert_eq!(stream_change_then_success, OutputAction::Copy, "P2");
+        assert_eq!(calls, 2, "P2 calls");
+
+        let need_more_input = process_output(|| MF_E_TRANSFORM_NEED_MORE_INPUT);
+        assert_eq!(need_more_input, OutputAction::Finish(Ok(())), "P3");
+
+        let failure = process_output(|| -1);
+        assert_eq!(failure, OutputAction::Finish(Err(IcError::Internal)), "P4");
     }
 
     #[test]

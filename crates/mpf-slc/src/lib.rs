@@ -1,17 +1,16 @@
 //! Port of the portable logic in Wine's `dlls/slc/slc.c`.
 //!
-//! `slc.spec` exports 41 functions. Two have bodies in `slc.c`, and only
-//! `SLGetWindowsInformationDWORD` has logic to port: its argument checks and
-//! the mapping from the licence query's result to an HRESULT. The query itself
-//! (`NtQueryLicenseValue`) belongs to the licensing service, so the caller
-//! supplies it as a closure. This crate has no licence store, activation or
-//! handles.
+//! `slc.spec` exports 41 functions. Two have bodies in `slc.c`: `SLGetWindowsInformation`
+//! is a stub with a fixed result, while `SLGetWindowsInformationDWORD` has argument checks
+//! and maps the licence query's result to an HRESULT. The query itself (`NtQueryLicenseValue`)
+//! belongs to the licensing service, so the caller supplies it as a closure. This crate has no
+//! licence store, activation or handles.
 //!
-//! Ported (1 of 41):
+//! Ported (2 of 41):
+//! - `SLGetWindowsInformation`: [`get_windows_information`]; returns the stub HRESULT and leaves outputs untouched.
 //! - `SLGetWindowsInformationDWORD`: [`get_windows_information_dword`]; the licence query is the `query_license_value` argument.
 //!
-//! Skipped (40 of 41):
-//! - `SLGetWindowsInformation`: `FIXME` stub returning `SL_E_RIGHT_NOT_GRANTED`; no logic to port.
+//! Skipped (39 of 41):
 //! - `SLClose`, `SLOpen`, `SLGetLicensingStatusInformation`: forwarded to `sppc` in the spec; not implemented here.
 //! - The 36 other `slc.spec` entries (`SLp*` and `SL*`): `@ stub` in the spec, with no body in `slc.c`.
 //!
@@ -35,6 +34,19 @@ const STATUS_SUCCESS: i32 = 0;
 const STATUS_BUFFER_TOO_SMALL: i32 = 0xC000_0023u32 as i32;
 const STATUS_OBJECT_NAME_NOT_FOUND: i32 = 0xC000_0034u32 as i32;
 const REG_DWORD: u32 = 4;
+
+/// Ports Wine's `SLGetWindowsInformation` stub.
+///
+/// The C body does not validate or write any argument; it only returns
+/// `SL_E_RIGHT_NOT_GRANTED`.
+pub fn get_windows_information(
+    _value_name: Option<&[u16]>,
+    _data_type: Option<&mut u32>,
+    _data_size: Option<&mut u32>,
+    _data: Option<&mut *mut u8>,
+) -> i32 {
+    SL_E_RIGHT_NOT_GRANTED
+}
 
 /// The code units of a NUL-terminated UTF-16 string, without the terminator.
 fn wstr(text: &[u16]) -> &[u16] {
@@ -357,6 +369,37 @@ mod tests {
 
     fn w(text: &str) -> Vec<u16> {
         text.encode_utf16().collect()
+    }
+
+    #[test]
+    fn get_windows_information_returns_right_not_granted_for_null_arguments() {
+        assert_eq!(
+            get_windows_information(None, None, None, None),
+            SL_E_RIGHT_NOT_GRANTED
+        );
+    }
+
+    #[test]
+    fn get_windows_information_leaves_outputs_untouched() {
+        let name = w("Kernel-MUI-Number-Allowed");
+        let mut data_type = 4;
+        let mut data_size = 12;
+        let mut byte = 0xaa_u8;
+        let mut data = (&mut byte as *mut u8).wrapping_add(1);
+        let original_data = data;
+
+        assert_eq!(
+            get_windows_information(
+                Some(&name),
+                Some(&mut data_type),
+                Some(&mut data_size),
+                Some(&mut data),
+            ),
+            SL_E_RIGHT_NOT_GRANTED
+        );
+        assert_eq!(data_type, 4);
+        assert_eq!(data_size, 12);
+        assert_eq!(data, original_data);
     }
 
     #[test]

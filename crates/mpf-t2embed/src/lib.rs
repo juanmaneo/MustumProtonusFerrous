@@ -60,7 +60,9 @@ pub struct RegistryValue<'a> {
 
 /// Whether embedding is enabled for `facename`, as `TTIsEmbeddingEnabledForFacename` decides it.
 ///
-/// `values` lists the key's values in enumeration order. Wine skips values that are not `REG_DWORD`, and names of `LF_FACESIZE` characters or more. The first remaining value whose name matches `facename` decides, and nonzero data means enabled. With no decision, embedding is enabled, which is also the result for a missing or empty key.
+/// `values` lists the key's values in enumeration order. Wine skips values that are not `REG_DWORD`. The first `REG_DWORD` value whose name matches `facename` decides, and nonzero data means enabled. With no decision, embedding is enabled, which is also the result for a missing or empty key.
+///
+/// Wine enumerates into an `LF_FACESIZE` name buffer; a value name of `LF_FACESIZE` characters or more makes `RegEnumValueA` report `ERROR_MORE_DATA`, ending the enumeration before that value or any later values can decide.
 ///
 /// `None` is a null facename and yields `E_FACENAMEINVALID`. Names are compared ASCII-case-insensitively. Wine's `lstrcmpiA` folds through the active code page, so non-ASCII names may compare differently.
 pub fn embedding_enabled_for_facename(
@@ -68,11 +70,16 @@ pub fn embedding_enabled_for_facename(
     values: &[RegistryValue<'_>],
 ) -> Result<bool, i32> {
     let facename = facename.ok_or(E_FACENAMEINVALID)?.to_bytes();
-    let decision = values.iter().find_map(|value| {
-        let dword = value.dword?;
-        (value.name.len() < LF_FACESIZE && value.name.eq_ignore_ascii_case(facename))
-            .then_some(dword != 0)
-    });
+    let decision = values
+        .iter()
+        .take_while(|value| value.name.len() < LF_FACESIZE)
+        .find_map(|value| {
+            let dword = value.dword?;
+            value
+                .name
+                .eq_ignore_ascii_case(facename)
+                .then_some(dword != 0)
+        });
     Ok(decision.unwrap_or(true))
 }
 
@@ -116,7 +123,7 @@ mod tests {
     fn facename_lookup_matches_wine_oracle() {
         let thirty_one = "a".repeat(31);
         let thirty_two = "a".repeat(32);
-        let cases: [Case<'_>; 10] = [
+        let cases: [Case<'_>; 11] = [
             (Some("Arial"), &[], Ok(true)),
             (Some("Arial"), &[value(b"Arial", Some(0))], Ok(false)),
             (Some("Arial"), &[value(b"Arial", Some(1))], Ok(true)),
@@ -135,6 +142,14 @@ mod tests {
             (
                 Some(&thirty_two),
                 &[value(thirty_two.as_bytes(), Some(0))],
+                Ok(true),
+            ),
+            (
+                Some("Arial"),
+                &[
+                    value(thirty_two.as_bytes(), Some(1)),
+                    value(b"Arial", Some(0)),
+                ],
                 Ok(true),
             ),
             (

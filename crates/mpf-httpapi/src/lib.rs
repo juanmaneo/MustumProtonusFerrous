@@ -1,13 +1,18 @@
-//! Safe, deterministic builders for two Wine `dlls/httpapi` exports.
+//! Safe, deterministic builders and stub behavior for Wine `dlls/httpapi`.
 //!
 //! Ported exports (2 of 37 in `httpapi.spec`):
 //! - `HttpSendHttpResponse`: builds the payload Wine writes to its response
 //!   IOCTL: status line, generated Date, known and unknown headers, blank line,
 //!   and in-memory entity chunks.
 //! - `HttpSendResponseEntityBody`: concatenates in-memory entity chunks.
+//! - Spec-file stubs (modelled, not ported): [`unimplemented_stub`] and
+//!   [`export_stub`] return the `EXCEPTION_WINE_STUB` record that Wine's
+//!   generated stub would raise for exports such as `HttpAddFragmentToCache`
+//!   and `HttpControlService`.
 //!
-//! The returned bytes are only the payload. No socket or queue is touched, and
-//! the Date comes from an injected [`SystemTime`] instead of the clock.
+//! The returned response bytes are only the payload. No socket or queue is
+//! touched, and the Date comes from an injected [`SystemTime`] instead of the
+//! clock.
 //!
 //! Deliberate differences from Wine (C is undefined or unsafe there):
 //! - Out-of-range month or weekday returns [`ERROR_INVALID_PARAMETER`]; Wine
@@ -17,8 +22,9 @@
 //! - Content-Length is the true decimal length; Wine's `int` total can wrap.
 //!
 //! Skipped groups (not ported):
-//! - 14 explicit `@ stub` exports (for example `HttpAddFragmentToCache`,
-//!   `HttpControlService`): Wine has no implementation to port.
+//! - The bodies behind 14 explicit `@ stub` exports (for example
+//!   `HttpAddFragmentToCache`, `HttpControlService`): Wine has no
+//!   implementation to port beyond the generated stub exception model.
 //! - Server-session and URL-group management (`HttpCreateServerSession`,
 //!   `HttpAddUrlToUrlGroup`, ...): depends on the live global session and URL
 //!   lists.
@@ -37,6 +43,12 @@ pub const ERROR_INVALID_PARAMETER: u32 = 87;
 pub const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 /// Win32 `ERROR_CONNECTION_INVALID`.
 pub const ERROR_CONNECTION_INVALID: u32 = 1229;
+/// `EXCEPTION_WINE_STUB` from Wine's `include/winternl.h`.
+pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
+/// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
+pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
+/// Module name passed by Wine's generated httpapi spec stubs.
+pub const MODULE_FILE_NAME: &str = "httpapi.dll";
 
 const HEADER_NAMES: [&str; 30] = [
     "Cache-Control",
@@ -125,6 +137,37 @@ pub struct HttpResponse<'a> {
     pub unknown_headers: &'a [UnknownHeader<'a>],
     /// Entity chunks appended after the blank line.
     pub entity_chunks: &'a [EntityChunk<'a>],
+}
+
+/// The exception raised by Wine's generated `__wine_spec_unimplemented_stub`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StubException<'a> {
+    /// Exception code, always [`EXCEPTION_WINE_STUB`].
+    pub code: u32,
+    /// Exception flags, always [`EXCEPTION_NONCONTINUABLE`].
+    pub flags: u32,
+    /// DLL module file name passed as the first exception argument.
+    pub module: &'a str,
+    /// Stub export name passed as the second exception argument.
+    pub function: &'a str,
+}
+
+/// Model Wine's generated `__wine_spec_unimplemented_stub`.
+///
+/// The C helper loops on `RaiseException` and never returns. This deterministic
+/// model returns the exception record that would be raised.
+pub fn unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubException<'a> {
+    StubException {
+        code: EXCEPTION_WINE_STUB,
+        flags: EXCEPTION_NONCONTINUABLE,
+        module,
+        function,
+    }
+}
+
+/// The spec-file `stub` export `function` of `httpapi.dll`.
+pub fn export_stub(function: &str) -> StubException<'_> {
+    unimplemented_stub(MODULE_FILE_NAME, function)
 }
 
 /// Build the byte payload Wine sends for `HttpSendHttpResponse`.
@@ -867,5 +910,22 @@ mod tests {
         append_decimal(&mut out, 0);
         append_decimal(&mut out, 65535);
         assert_eq!(out, b"065535");
+    }
+
+    #[test]
+    fn edge_spec_stub_exports_raise_wine_stub_exception() {
+        assert_eq!(
+            export_stub("HttpAddFragmentToCache"),
+            StubException {
+                code: EXCEPTION_WINE_STUB,
+                flags: EXCEPTION_NONCONTINUABLE,
+                module: MODULE_FILE_NAME,
+                function: "HttpAddFragmentToCache",
+            }
+        );
+        assert_eq!(
+            export_stub("HttpControlService"),
+            unimplemented_stub(MODULE_FILE_NAME, "HttpControlService")
+        );
     }
 }

@@ -9,19 +9,19 @@
 //! - `WerRemoveExcludedApplication`: `excluded_application_value_name`; the registry delete is skipped.
 //! - `WerReportCreate`: `report_event_type`; the report allocation, handle output and global report list are skipped.
 //! - `WerReportSubmit`: `report_submit`; the consent prompt and upload are skipped, and the result is always `WerDisabled`.
+//! - The fixed-return `FIXME` exports whose bodies only trace their arguments: [`report_add_dump`],
+//!   [`report_add_file`], [`report_set_parameter`], and [`report_set_ui_option`].
 //!
 //! Skipped:
 //! - `WerReportCloseHandle`: finds the handle in a process-wide list keyed by raw pointers.
-//! - `WerReportAddDump`: `FIXME` stub returning `E_NOTIMPL`; no logic to port.
-//! - `WerReportAddFile`: `FIXME` stub returning `S_OK`; no logic to port.
-//! - `WerReportSetParameter`: `FIXME` stub returning `S_OK`; no logic to port.
-//! - `WerReportSetUIOption`: `FIXME` stub returning `E_NOTIMPL`; no logic to port.
 //! - The 68 other `wer.spec` entries (`WerSysprep*`, `WerUnattendedSetup`, `Werp*`): `@ stub` in the spec, not implemented in `main.c`.
 
 /// Success HRESULT.
 pub const S_OK: i32 = 0;
 /// `E_INVALIDARG`, returned for null or malformed arguments.
 pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
+/// `E_NOTIMPL`, returned by Wine's unimplemented WER report option stubs.
+pub const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
 /// `WerReportInvalid`, the first `WER_REPORT_TYPE` value that is not a report type.
 pub const WER_REPORT_INVALID: u32 = 5;
 /// `WerDisabled`, the `WER_SUBMIT_RESULT` that `WerReportSubmit` writes.
@@ -79,6 +79,38 @@ pub fn report_submit(presult: Option<&mut u32>) -> i32 {
         }
         None => E_INVALIDARG,
     }
+}
+
+/// Fixed result of Wine's `WerReportAddDump` body.
+///
+/// Wine only emits a `FIXME` trace for the arguments and returns `E_NOTIMPL`, so the port accepts
+/// no arguments.
+pub fn report_add_dump() -> i32 {
+    E_NOTIMPL
+}
+
+/// Fixed result of Wine's `WerReportAddFile` body.
+///
+/// Wine only emits a `FIXME` trace for the arguments and returns `S_OK`, so the port accepts no
+/// arguments.
+pub fn report_add_file() -> i32 {
+    S_OK
+}
+
+/// Fixed result of Wine's `WerReportSetParameter` body.
+///
+/// Wine only emits a `FIXME` trace for the arguments and returns `S_OK`, so the port accepts no
+/// arguments.
+pub fn report_set_parameter() -> i32 {
+    S_OK
+}
+
+/// Fixed result of Wine's `WerReportSetUIOption` body.
+///
+/// Wine only emits a `FIXME` trace for the arguments and returns `E_NOTIMPL`, so the port accepts
+/// no arguments.
+pub fn report_set_ui_option() -> i32 {
+    E_NOTIMPL
 }
 
 #[cfg(test)]
@@ -154,5 +186,13 @@ mod tests {
             let hr = report_submit(has_slot.then_some(&mut result));
             assert_eq!((hr, result), (expected_hr, expected_value));
         }
+    }
+
+    #[test]
+    fn fixed_report_stub_results_match_wine_oracle() {
+        assert_eq!(report_add_dump(), E_NOTIMPL);
+        assert_eq!(report_add_file(), S_OK);
+        assert_eq!(report_set_parameter(), S_OK);
+        assert_eq!(report_set_ui_option(), E_NOTIMPL);
     }
 }

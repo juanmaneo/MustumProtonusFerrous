@@ -11,8 +11,8 @@
 //! - `CPSignHash`: [`signature_len`], the length gate only; signing needs a live key.
 //! - `CPVerifySignature`: [`signature_len`], the same length gate.
 //! - `CPGenKey`: [`gen_key_params`], the bit length and low flags.
-//! - `CPGetProvParam`: [`provider_name`], [`copy_param`], [`next_base_alg`] for `PP_NAME`
-//!   and `PP_ENUMALGS_EX`; the legacy `PP_ENUMALGS` struct layout is not ported.
+//! - `CPGetProvParam`: [`provider_name`], [`copy_param`], [`next_base_alg`] and
+//!   [`next_legacy_alg`] for `PP_NAME`, `PP_ENUMALGS_EX` and `PP_ENUMALGS`.
 //! - `CPExportKey`: [`dss_blob_len`] and [`encode_dss_blob`], the DSS1/DSS2 key blob writer.
 //! - `CPImportKey`: [`parse_dss_blob`], the blob checks from `import_key`; the wrapper's
 //!   DSS-only gate and the key install into the container are not ported.
@@ -148,6 +148,15 @@ pub struct ProvAlg {
     pub long_name: &'static [u8],
 }
 
+/// One entry of the legacy algorithm list reported by `PP_ENUMALGS`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LegacyProvAlg {
+    pub alg_id: u32,
+    pub bit_len: u32,
+    /// Short name, including the trailing NUL that the Win32 struct carries.
+    pub name: &'static [u8],
+}
+
 static SUPPORTED_BASE_ALGS: [ProvAlg; 3] = [
     ProvAlg {
         alg_id: CALG_SHA1,
@@ -183,12 +192,33 @@ static SUPPORTED_BASE_ALGS: [ProvAlg; 3] = [
 /// `CRYPT_FIRST` restarts at the first entry; any other call moves forward.
 /// `None` means the list is exhausted.
 pub fn next_base_alg(alg_idx: &mut u32, flags: u32) -> Option<&'static ProvAlg> {
+    let alg = next_alg(alg_idx, flags)?;
+    Some(&SUPPORTED_BASE_ALGS[alg])
+}
+
+/// Advances the legacy `PP_ENUMALGS` cursor and returns the entry it now points at.
+///
+/// This is the compact legacy projection of [`next_base_alg`]: it reports the
+/// algorithm id, default bit length and short name, but not min/max/protocols or
+/// the long name.
+pub fn next_legacy_alg(alg_idx: &mut u32, flags: u32) -> Option<LegacyProvAlg> {
+    let alg = next_alg(alg_idx, flags)?;
+    let base = SUPPORTED_BASE_ALGS[alg];
+    Some(LegacyProvAlg {
+        alg_id: base.alg_id,
+        bit_len: base.default_len,
+        name: base.name,
+    })
+}
+
+fn next_alg(alg_idx: &mut u32, flags: u32) -> Option<usize> {
     *alg_idx = if flags & CRYPT_FIRST != 0 {
         0
     } else {
         alg_idx.wrapping_add(1)
     };
-    SUPPORTED_BASE_ALGS.get(*alg_idx as usize)
+    let alg = *alg_idx as usize;
+    (alg < SUPPORTED_BASE_ALGS.len()).then_some(alg)
 }
 
 /// Byte length of a DSS key blob with the given bit length.
@@ -541,6 +571,50 @@ mod tests {
             assert_eq!(next_base_alg(&mut idx, flags), want.as_ref());
         }
         assert_eq!(idx, 3);
+    }
+
+    #[test]
+    fn next_legacy_alg_matches_base_enumeration() {
+        let rows = [
+            (
+                CRYPT_FIRST,
+                Some(LegacyProvAlg {
+                    alg_id: CALG_SHA1,
+                    bit_len: 160,
+                    name: b"SHA-1\0",
+                }),
+            ),
+            (
+                0,
+                Some(LegacyProvAlg {
+                    alg_id: CALG_MD5,
+                    bit_len: 128,
+                    name: b"MD5\0",
+                }),
+            ),
+            (
+                0,
+                Some(LegacyProvAlg {
+                    alg_id: CALG_DSS_SIGN,
+                    bit_len: 1024,
+                    name: b"DSA_SIGN\0",
+                }),
+            ),
+            (0, None),
+            (
+                CRYPT_FIRST,
+                Some(LegacyProvAlg {
+                    alg_id: CALG_SHA1,
+                    bit_len: 160,
+                    name: b"SHA-1\0",
+                }),
+            ),
+        ];
+        let mut idx = 99;
+        for (flags, want) in rows {
+            assert_eq!(next_legacy_alg(&mut idx, flags), want);
+        }
+        assert_eq!(idx, 0);
     }
 
     #[test]
