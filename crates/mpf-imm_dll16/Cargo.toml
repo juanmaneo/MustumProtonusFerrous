@@ -1,0 +1,8 @@
+[package]
+name = "mpf-imm_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "imm.dll16 subset for MPF: Wine 11.22 stub export table and unimplemented-stub exception records"
+
+[dependencies]

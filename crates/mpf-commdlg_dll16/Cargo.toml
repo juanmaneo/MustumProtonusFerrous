@@ -1,0 +1,8 @@
+[package]
+name = "mpf-commdlg_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable data translation and callback logic from Wine's commdlg.dll16"
+
+[dependencies]

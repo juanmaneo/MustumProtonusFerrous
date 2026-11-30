@@ -71,7 +71,19 @@ name = "mpf-atl"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-atl100"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-atl110"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-atl80"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-atl90"
 version = "0.1.0"
 
 [[package]]
@@ -92,6 +104,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-avifil32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-avifile_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -204,6 +220,14 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-comm_drv16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-commdlg_dll16"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-compobj_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -596,7 +620,15 @@ name = "mpf-dinput"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-dinput8"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-directmanipulation"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-dispdib_dll16"
 version = "0.1.0"
 
 [[package]]
@@ -604,7 +636,15 @@ name = "mpf-dispex"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-display_drv16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-dmband"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-dmcompos"
 version = "0.1.0"
 
 [[package]]
@@ -685,6 +725,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-dsound"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-dsquery"
 version = "0.1.0"
 
 [[package]]
@@ -795,6 +839,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpf-gdi_exe16"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-gdiplus"
 version = "0.1.0"
 
@@ -804,6 +852,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-glu32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-gphoto2_ds"
 version = "0.1.0"
 
 [[package]]
@@ -903,6 +955,10 @@ name = "mpf-iertutil"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-ifsmgr_vxd"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-imaadp32_acm"
 version = "0.1.0"
 
@@ -912,6 +968,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-imm32"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-imm_dll16"
 version = "0.1.0"
 
 [[package]]

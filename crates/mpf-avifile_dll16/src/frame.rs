@@ -1,0 +1,115 @@
+//! Portable model of the selector bookkeeping in `alloc_segptr_frame` and `free_segptr_frame`.
+
+/// Wine's selector-array entries advance by `1 << __AHSHIFT` selector units.
+pub const SELECTOR_SHIFT: u32 = 3;
+pub const SELECTOR_SIZE: u32 = 0x1_0000;
+
+/// A Win16 far pointer expressed as its selector and offset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SegmentedPointer {
+    pub selector: u16,
+    pub offset: u16,
+}
+
+impl SegmentedPointer {
+    /// Equivalent to `MAKESEGPTR(selector, offset)` as a 32-bit value.
+    pub const fn raw(self) -> u32 {
+        ((self.selector as u32) << 16) | self.offset as u32
+    }
+}
+
+/// The base and inclusive limit configured for one selector by `alloc_segptr_frame`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameSegment {
+    pub selector: u16,
+    pub linear_base: u32,
+    pub limit: u32,
+}
+
+/// Cached state held in Wine's `frame_wrapper16` (excluding the underlying `PGETFRAME`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameWrapper {
+    ptr: u32,
+    size: u32,
+    selector: u16,
+    count: u16,
+}
+
+impl FrameWrapper {
+    /// Maps a frame buffer, reusing selectors only when both pointer and size are unchanged.
+    ///
+    /// `allocate` models `AllocSelectorArray16(count)` and returns zero on allocation failure.
+    /// Existing selectors are released first on a cache miss, in the same selector order used by
+    /// `free_segptr_frame`. Segment bases and limits are available through [`Self::segment`].
+    pub fn map(
+        &mut self,
+        ptr: u32,
+        size: u32,
+        mut free_selector: impl FnMut(u16),
+        allocate: impl FnOnce(u16) -> u16,
+    ) -> Option<SegmentedPointer> {
+        if self.selector != 0 {
+            if self.ptr == ptr && self.size == size {
+                return Some(SegmentedPointer {
+                    selector: self.selector,
+                    offset: 0,
+                });
+            }
+            self.free(&mut free_selector);
+        }
+
+        self.ptr = ptr;
+        self.size = size;
+        self.count = size.wrapping_add(0xffff).wrapping_div(SELECTOR_SIZE) as u16;
+        self.selector = allocate(self.count);
+        if self.selector == 0 {
+            return None;
+        }
+        Some(SegmentedPointer {
+            selector: self.selector,
+            offset: 0,
+        })
+    }
+
+    /// Releases the cached selector array. Matches Wine's no-op when no selector was allocated.
+    pub fn free(&mut self, mut free_selector: impl FnMut(u16)) {
+        if self.selector == 0 {
+            return;
+        }
+        for index in 0..self.count {
+            free_selector(
+                self.selector
+                    .wrapping_add(index.wrapping_shl(SELECTOR_SHIFT)),
+            );
+        }
+        self.selector = 0;
+    }
+
+    /// Computes the segment fields set by Wine's loop, if `index` names an allocated selector.
+    pub fn segment(&self, index: u16) -> Option<FrameSegment> {
+        if self.selector == 0 || index >= self.count {
+            return None;
+        }
+        let offset = u32::from(index).wrapping_mul(SELECTOR_SIZE);
+        let remaining = self.size.wrapping_sub(offset);
+        Some(FrameSegment {
+            selector: self
+                .selector
+                .wrapping_add(index.wrapping_shl(SELECTOR_SHIFT)),
+            linear_base: self.ptr.wrapping_add(offset),
+            limit: remaining.wrapping_sub(1),
+        })
+    }
+
+    pub const fn selector_count(&self) -> u16 {
+        self.count
+    }
+
+    pub const fn selector(&self) -> u16 {
+        self.selector
+    }
+
+    pub const fn buffer(&self) -> (u32, u32) {
+        (self.ptr, self.size)
+    }
+}

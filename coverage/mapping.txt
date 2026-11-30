@@ -624,3 +624,19 @@ dlls/xinput1_1       mpf-xinput1_1   partial
 dlls/xinput1_2       mpf-xinput1_2   partial
 dlls/xinput1_4       mpf-xinput1_4   partial
 dlls/xinputuap       mpf-xinputuap   partial
+
+dlls/atl100          mpf-atl100          partial
+dlls/atl110          mpf-atl110          partial
+dlls/atl90           mpf-atl90           partial
+dlls/avifile.dll16   mpf-avifile_dll16   partial
+dlls/commdlg.dll16   mpf-commdlg_dll16   partial
+dlls/compobj.dll16   mpf-compobj_dll16   partial
+dlls/dinput8         mpf-dinput8         partial
+dlls/dispdib.dll16   mpf-dispdib_dll16   partial
+dlls/display.drv16   mpf-display_drv16   partial
+dlls/dmcompos         mpf-dmcompos        partial
+dlls/dsquery          mpf-dsquery         partial
+dlls/gdi.exe16        mpf-gdi_exe16       partial
+dlls/gphoto2.ds       mpf-gphoto2_ds      partial
+dlls/ifsmgr.vxd       mpf-ifsmgr_vxd      partial
+dlls/imm.dll16        mpf-imm_dll16       partial

@@ -1,0 +1,8 @@
+[package]
+name = "mpf-dispdib_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "dispdib.dll16 subset for MPF: DisplayDib fixed success result and its Win16 export metadata"
+
+[dependencies]

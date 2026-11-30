@@ -1,0 +1,8 @@
+[package]
+name = "mpf-compobj_dll16"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable COM/OLE logic and export metadata from Wine's compobj.dll16"
+
+[dependencies]

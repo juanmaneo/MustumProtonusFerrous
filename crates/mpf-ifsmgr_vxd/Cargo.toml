@@ -1,0 +1,8 @@
+[package]
+name = "mpf-ifsmgr_vxd"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Portable IFSMGR.VXD request/context translation and interrupt dispatch subset"
+
+[dependencies]

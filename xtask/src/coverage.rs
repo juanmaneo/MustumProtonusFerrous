@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 324] = [
+const NO_CODE_FILES: [&str; 335] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -29,10 +29,14 @@ const NO_CODE_FILES: [&str; 324] = [
     "crates/mpf-apphelp/src/lib.rs",
     "crates/mpf-appxdeploymentclient/src/lib.rs",
     "crates/mpf-atl80/src/lib.rs",
+    "crates/mpf-atl90/src/lib.rs",
+    "crates/mpf-atl100/src/lib.rs",
+    "crates/mpf-atl110/src/lib.rs",
     "crates/mpf-atlthunk/src/lib.rs",
     "crates/mpf-atmlib/src/lib.rs",
     "crates/mpf-authz/src/lib.rs",
     "crates/mpf-avrt/src/lib.rs",
+    "crates/mpf-avifile_dll16/src/lib.rs",
     "crates/mpf-bcryptprimitives/src/lib.rs",
     "crates/mpf-bthprops_cpl/src/lib.rs",
     "crates/mpf-capabilityaccessmanagerclient/src/lib.rs",
@@ -42,6 +46,8 @@ const NO_CODE_FILES: [&str; 324] = [
     "crates/mpf-comcat/src/lib.rs",
     "crates/mpf-comctl32/src/lib.rs",
     "crates/mpf-comm_drv16/src/lib.rs",
+    "crates/mpf-commdlg_dll16/src/exports.rs",
+    "crates/mpf-compobj_dll16/src/lib.rs",
     "crates/mpf-crtdll/src/lib.rs",
     "crates/mpf-cryptdll/src/lib.rs",
     "crates/mpf-cryptext/src/lib.rs",
@@ -96,6 +102,10 @@ const NO_CODE_FILES: [&str; 324] = [
     "crates/mpf-dhtmled_ocx/src/lib.rs",
     "crates/mpf-difxapi/src/lib.rs",
     "crates/mpf-directmanipulation/src/lib.rs",
+    "crates/mpf-dinput8/src/guid.rs",
+    "crates/mpf-dinput8/src/hresult.rs",
+    "crates/mpf-dinput8/src/lib.rs",
+    "crates/mpf-dmcompos/src/lib.rs",
     "crates/mpf-dmusic32/src/lib.rs",
     "crates/mpf-dplay/src/lib.rs",
     "crates/mpf-dpnaddr/src/lib.rs",
@@ -133,6 +143,7 @@ const NO_CODE_FILES: [&str; 324] = [
     "crates/mpf-icuin/src/lib.rs",
     "crates/mpf-icuuc/src/lib.rs",
     "crates/mpf-ieproxy/src/lib.rs",
+    "crates/mpf-imm_dll16/src/lib.rs",
     "crates/mpf-initpki/src/lib.rs",
     "crates/mpf-inkobj/src/lib.rs",
     "crates/mpf-inseng/src/lib.rs",
