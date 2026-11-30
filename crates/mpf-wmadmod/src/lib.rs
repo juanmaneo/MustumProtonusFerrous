@@ -2,8 +2,9 @@
 //! default in `libs/winecrt0/dll_canunload.c` that `dlls/wmadmod/wmadmod.spec` exports.
 //!
 //! Ported:
-//! - Class factory methods `class_factory_QueryInterface`, `class_factory_AddRef`,
-//!   `class_factory_Release` and `class_factory_LockServer`: [`class_factory_query_interface`],
+//! - Class factory methods `wma_decoder_factory_CreateInstance`, `class_factory_QueryInterface`,
+//!   `class_factory_AddRef`, `class_factory_Release` and `class_factory_LockServer`:
+//!   [`wma_decoder_factory_create_instance`], [`class_factory_query_interface`],
 //!   [`class_factory_add_ref`], [`class_factory_release`], [`class_factory_lock_server`]
 //! - `DllGetClassObject` clsid dispatch: [`dll_get_class_object`]
 //! - `DllRegisterServer` and `DllUnregisterServer` step chains and their MFT and DMO
@@ -32,7 +33,7 @@ mod registration;
 
 pub use class_factory::{
     class_factory_add_ref, class_factory_lock_server, class_factory_query_interface,
-    class_factory_release, dll_get_class_object,
+    class_factory_release, dll_get_class_object, wma_decoder_factory_create_instance,
 };
 pub use exports::{dll_can_unload_now, is_export, EXPORTS};
 pub use guid::{

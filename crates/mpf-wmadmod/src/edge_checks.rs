@@ -158,6 +158,19 @@ fn unregister_s_false_from_resources_still_continues() {
 }
 
 #[test]
+fn create_instance_forwards_inputs_and_result() {
+    // Not oracle-derived: the C method directly forwards to winegstreamer_create_wma_decoder.
+    let outer = 0x1234usize;
+    let riid = IID_IUNKNOWN;
+    let result = wma_decoder_factory_create_instance(outer, &riid, |actual_outer, actual_riid| {
+        assert_eq!(actual_outer, outer);
+        assert_eq!(actual_riid, &riid);
+        Err(E_FAIL)
+    });
+    assert_eq!(result, Err(E_FAIL));
+}
+
+#[test]
 fn class_object_clsid_is_checked_before_riid() {
     // Derived from oracle rows 10 to 13: with a non-matching clsid, the riid is never used,
     // so even IClassFactory returns CLASS_E_CLASSNOTAVAILABLE.

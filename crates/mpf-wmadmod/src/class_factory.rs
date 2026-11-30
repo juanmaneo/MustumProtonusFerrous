@@ -3,6 +3,16 @@ use crate::guid::{
 };
 use crate::hresult::{HResult, CLASS_E_CLASSNOTAVAILABLE, E_NOINTERFACE, S_OK};
 
+/// `wma_decoder_factory_CreateInstance`. Forwards the outer object and requested interface to
+/// `winegstreamer_create_wma_decoder`; the callback models that external implementation.
+pub fn wma_decoder_factory_create_instance<T>(
+    outer: T,
+    riid: &Guid,
+    create_decoder: impl FnOnce(T, &Guid) -> Result<(), HResult>,
+) -> Result<(), HResult> {
+    create_decoder(outer, riid)
+}
+
 /// `class_factory_QueryInterface`. `Ok(())` sets `*out` to the factory and returns `S_OK`.
 /// `Err(hr)` sets `*out` to NULL and returns `hr`.
 pub fn class_factory_query_interface(riid: &Guid) -> Result<(), HResult> {
