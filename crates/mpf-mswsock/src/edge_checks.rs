@@ -79,6 +79,11 @@ fn wsa_recv_ex_returns_socket_error() {
 }
 
 #[test]
+fn oracle_output_matches_wsarecvex_probe() {
+    assert_eq!(oracle_expected_output(), "WSARecvEx=-1");
+}
+
+#[test]
 fn stub_record_passes_its_names_through() {
     // Not oracle-derived: the oracle only used mswsock.dll names. The C body copies its two
     // arguments into `ExceptionInformation` unchanged, so other names pass through as well.

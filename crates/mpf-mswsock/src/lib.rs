@@ -38,6 +38,13 @@ pub use stub::{
     EXCEPTION_WINE_STUB,
 };
 
+/// The deterministic output from the headless `WSARecvEx` probe.
+///
+/// Mirrors `WSARecvEx` and formats its return value as the probe's `WSARecvEx=...` line.
+pub fn oracle_expected_output() -> String {
+    format!("WSARecvEx={}", wsa_recv_ex())
+}
+
 #[cfg(test)]
 mod oracle_checks;
 
