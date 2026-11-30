@@ -49,7 +49,7 @@ cargo run -p mpf-conformance -- --oracle shlwapi
 ```
 
 The probe prints the Wine version from the image and compares deterministic API observations for
-`shlwapi`, `shell32`, `dsound`, `winhttp`, `wininet`, `bcrypt`, `version`, and `advapi32` against their Rust ports. Debian Bookworm currently
+`shlwapi`, `shell32`, `dsound`, `winhttp`, `wininet`, `bcrypt`, `version`, `advapi32`, and `amstream` against their Rust ports. Debian Bookworm currently
 provides Wine 8.0; this is a real Wine runtime, but it is not the pinned Wine
 11.22 source in `target/wine`, so version-sensitive results must be checked
 against the pinned source before being treated as final. The default seeded

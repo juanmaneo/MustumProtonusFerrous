@@ -15,6 +15,7 @@ COPY probes/wininet.c /oracle/wininet_probe.c
 COPY probes/bcrypt.c /oracle/bcrypt_probe.c
 COPY probes/version.c /oracle/version_probe.c
 COPY probes/advapi32.c /oracle/advapi32_probe.c
+COPY probes/amstream.c /oracle/amstream_probe.c
 COPY run-probe.sh /usr/local/bin/run-probe
 RUN x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
       /oracle/shlwapi_probe.c -o /oracle/shlwapi_probe.exe -lshlwapi \
@@ -32,6 +33,8 @@ RUN x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
       /oracle/version_probe.c -o /oracle/version_probe.exe -lversion \
     && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
       /oracle/advapi32_probe.c -o /oracle/advapi32_probe.exe -ladvapi32 \
+    && x86_64-w64-mingw32-gcc-posix -Wall -Wextra -O2 \
+      /oracle/amstream_probe.c -o /oracle/amstream_probe.exe -lole32 \
     && chmod 0755 /usr/local/bin/run-probe
 
 ENV WINEDEBUG=-all \

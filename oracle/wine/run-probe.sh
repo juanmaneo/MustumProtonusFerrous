@@ -2,7 +2,7 @@
 set -eu
 probe=${1:-shlwapi}
 case "$probe" in
-    shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32) ;;
+    shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32|amstream) ;;
     *) printf 'unknown probe: %s\n' "$probe" >&2; exit 2 ;;
 esac
 printf 'oracle_version='

@@ -247,6 +247,7 @@ name = "mpf-conformance"
 version = "0.1.0"
 dependencies = [
  "mpf-advapi32",
+ "mpf-amstream",
  "mpf-bcrypt",
  "mpf-dsound",
  "mpf-kernel32",

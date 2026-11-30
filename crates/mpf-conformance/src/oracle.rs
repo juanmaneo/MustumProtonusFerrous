@@ -14,6 +14,7 @@ const PROBES: &[(&str, fn() -> String)] = &[
     ("bcrypt", expected_bcrypt_output),
     ("version", expected_version_output),
     ("advapi32", expected_advapi32_output),
+    ("amstream", expected_amstream_output),
 ];
 
 /// The container runtime program and the oracle image to run probes in.
@@ -249,6 +250,68 @@ fn expected_advapi32_output() -> String {
     format!("create_nested={child_status}\nopen_parent={parent_status}")
 }
 
+fn expected_amstream_output() -> String {
+    use mpf_amstream::audio_data::{AudioData, WaveFormat};
+
+    let mut audio = AudioData::default();
+    let get_null = audio.get_format(None);
+
+    let mut current = WaveFormat {
+        format_tag: 0xdead,
+        channels: 0xdead,
+        samples_per_sec: 0xdead_beef,
+        avg_bytes_per_sec: 0xdead_beef,
+        block_align: 0xdead,
+        bits_per_sample: 0xdead,
+        extra_size: 0xdead,
+    };
+    let default_status = audio.get_format(Some(&mut current));
+    let default = current;
+
+    let set_null = audio.set_format(None);
+    let non_pcm = WaveFormat {
+        format_tag: 0xfffe,
+        channels: 2,
+        samples_per_sec: 44_100,
+        avg_bytes_per_sec: 176_400,
+        block_align: 4,
+        bits_per_sample: 16,
+        extra_size: 22,
+    };
+    let set_non_pcm = audio.set_format(Some(&non_pcm));
+    let pcm = WaveFormat {
+        format_tag: 1,
+        extra_size: 0,
+        ..non_pcm
+    };
+    let set_pcm = audio.set_format(Some(&pcm));
+    let updated_status = audio.get_format(Some(&mut current));
+
+    format!(
+        "get_null={:08x}\ndefault={:08x},{},{},{},{},{},{},{}\nset_null={:08x}\nset_non_pcm={:08x}\nset_pcm={:08x}\nupdated={:08x},{},{},{},{},{},{},{}",
+        get_null,
+        default_status,
+        default.format_tag,
+        default.channels,
+        default.samples_per_sec,
+        default.avg_bytes_per_sec,
+        default.block_align,
+        default.bits_per_sample,
+        default.extra_size,
+        set_null,
+        set_non_pcm,
+        set_pcm,
+        updated_status,
+        current.format_tag,
+        current.channels,
+        current.samples_per_sec,
+        current.avg_bytes_per_sec,
+        current.block_align,
+        current.bits_per_sample,
+        current.extra_size,
+    )
+}
+
 fn item_id_size(pidl: Option<&[u8]>, offset: usize) -> u16 {
     pidl.and_then(|bytes| bytes.get(offset..offset + 2))
         .map(|header| u16::from_le_bytes([header[0], header[1]]))
@@ -331,13 +394,21 @@ mod tests {
     }
 
     #[test]
+    fn amstream_probe_uses_the_wine_audio_data_format_contract() {
+        assert_eq!(
+            expected_amstream_output(),
+            "get_null=80004003\ndefault=00000000,1,1,11025,22050,2,16,0\nset_null=80004003\nset_non_pcm=80070057\nset_pcm=00000000\nupdated=00000000,1,2,44100,176400,4,16,0"
+        );
+    }
+
+    #[test]
     fn probe_table_lists_the_probes_built_into_the_image() {
         let names: Vec<_> = PROBES.iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
             [
                 "shlwapi", "shell32", "dsound", "winhttp", "wininet", "bcrypt", "version",
-                "advapi32",
+                "advapi32", "amstream",
             ]
         );
     }

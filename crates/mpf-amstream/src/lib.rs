@@ -4,7 +4,7 @@
 //! Ported, checked against the verbatim C source by `oracle_checks.rs`:
 //! - [`audio`]: the PCM media-type check of `audio_sink_ReceiveConnection` and the argument
 //!   check of `IAudioData::SetFormat`.
-//! - [`audio_data`]: the buffer initialization and metadata checks of `IAudioData`.
+//! - [`audio_data`]: the buffer initialization, metadata, and PCM format state of `IAudioData`.
 //! - [`video`]: the pixel format to subtype mapping `subtype_from_pf`, the stream format
 //!   compatibility check `is_format_compatible`, and the decision of `ddraw_sink_QueryAccept`.
 //!
