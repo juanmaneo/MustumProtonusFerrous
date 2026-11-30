@@ -99,6 +99,13 @@ fn deinitialize_drops_a_script_and_is_idempotent() {
 }
 
 #[test]
+fn proxy_script_stops_at_the_first_nul() {
+    let state = units("function FindProxyForURL() { return 'DIRECT'; }\0ignored");
+    let nul = state.iter().position(|&c| c == 0).unwrap();
+    assert_eq!(proxy_script(Some(&state)), Ok(&state[..nul]));
+}
+
+#[test]
 fn a_file_load_supplies_the_script_when_no_buffer_is_given() {
     let mut state = Some(units("old"));
     let outcome = initialize_script(&mut state, None, || Some(units("file")));

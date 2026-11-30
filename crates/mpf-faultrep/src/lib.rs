@@ -1,15 +1,15 @@
 //! Headless subset of Wine's `dlls/faultrep/faultrep.c` fault-report API.
 //!
 //! The ported function returns the value name and the last error that Wine's C
-//! body computes from its argument. The registry write, the ANSI wrapper and
-//! the report pipeline are not modelled.
+//! body computes from its argument, plus the `ReportFault` stub return value.
+//! The registry write, the ANSI wrapper and the report pipeline are not modelled.
 //!
 //! Ported (partial, the side effects are skipped):
 //! - `AddERExcludedApplicationW`: `excluded_application_value_name`; the registry write is skipped, and its key and data are `EXCLUSION_LIST_KEY` and `EXCLUSION_VALUE_DATA`.
+//! - `ReportFault`: `report_fault`; Wine's body ignores both arguments and returns `frrvOk`.
 //!
 //! Skipped:
 //! - `AddERExcludedApplicationA`: converts its name with `MultiByteToWideChar(CP_ACP, ...)`, a host code-page conversion, before calling the W export. Its own check tests only the converter's result, so porting it would mean inventing the conversion.
-//! - `ReportFault`: `FIXME` stub returning `frrvOk`; no logic to port.
 //! - The 11 other `faultrep.spec` entries (`CreateMinidump*`, `ReportEREvent*`, `ReportFaultDWM`, `ReportFaultFromQueue`, `ReportFaultToQueue`, `ReportHang`, `ReportKernelFault*`): `@ stub` in the spec, not implemented in `faultrep.c`.
 
 /// Win32 `ERROR_INVALID_PARAMETER`, the last error that a failed `AddERExcludedApplicationW` sets.
@@ -18,6 +18,8 @@ pub const ERROR_INVALID_PARAMETER: u32 = 87;
 pub const EXCLUSION_LIST_KEY: &str = "Software\\Microsoft\\PCHealth\\ErrorReporting\\ExclusionList";
 /// The `REG_DWORD` data stored under each excluded application's value name.
 pub const EXCLUSION_VALUE_DATA: u32 = 1;
+/// Wine's `frrvOk` value from `EFaultRepRetVal`.
+pub const FRRV_OK: u32 = 0;
 
 const BACKSLASH: u16 = b'\\' as u16;
 
@@ -43,6 +45,13 @@ pub fn excluded_application_value_name(app_file_name: Option<&[u16]>) -> Result<
     } else {
         Ok(value)
     }
+}
+
+/// Returns Wine's `ReportFault` result.
+///
+/// The Wine implementation is a stub: it logs the pointer and option value, ignores both, and returns `frrvOk`.
+pub fn report_fault(_exception_pointers: Option<usize>, _options: u32) -> u32 {
+    FRRV_OK
 }
 
 #[cfg(test)]
@@ -104,5 +113,13 @@ mod tests {
             "Software\\Microsoft\\PCHealth\\ErrorReporting\\ExclusionList"
         );
         assert_eq!(EXCLUSION_VALUE_DATA, 1);
+    }
+
+    #[test]
+    fn report_fault_matches_wine_stub() {
+        // Wine's errorrep.h declares frrvOk as the first EFaultRepRetVal variant, and faultrep.c returns it unconditionally.
+        assert_eq!(FRRV_OK, 0);
+        assert_eq!(report_fault(None, 0), FRRV_OK);
+        assert_eq!(report_fault(Some(0x1234), u32::MAX), FRRV_OK);
     }
 }

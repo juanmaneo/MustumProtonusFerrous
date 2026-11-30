@@ -1,9 +1,10 @@
-//! wlanapi subset for MPF: the argument checks of `WlanOpenHandle` and
-//! `WlanCloseHandle`, and the buffer behind `WlanAllocateMemory`.
+//! wlanapi subset for MPF: the argument checks of `WlanOpenHandle`,
+//! `WlanCloseHandle`, and `WlanEnumInterfaces`, plus the buffer behind
+//! `WlanAllocateMemory`.
 //!
 //! Reference Wine's `dlls/wlanapi/main.c` has bodies for 12 of the 39 entries in
-//! `wlanapi.spec`; the other 27 are spec-only `stub` entries. Three of the 12 are
-//! ported here, two of them only in part. The port takes no WLAN service, handle
+//! `wlanapi.spec`; the other 27 are spec-only `stub` entries. Four of the 12 are
+//! ported here, three of them only in part. The port takes no WLAN service, handle
 //! table, adapter, or registry input.
 //!
 //! Ported (table tests against a verbatim Wine C oracle, see the tests):
@@ -20,15 +21,17 @@
 //!   handle or a reserved argument fails with `ERROR_INVALID_PARAMETER`. `Ok(())`
 //!   means C would look the handle up in its table, which the port does not
 //!   model. That lookup returns `ERROR_INVALID_HANDLE` (6) unless the handle is open.
+//! - `WlanEnumInterfaces`, pre-allocation checks only, as `check_enum_interfaces`.
+//!   It validates the handle, reserved pointer, and output pointer in C's order,
+//!   then models the handle-table result using a caller-provided `handle_open`
+//!   flag. `Ok(())` means C would allocate and return its empty interface list.
 //!
 //! Divergences from the C bodies:
 //! - Pointers are passed as booleans that say whether they are non-null. The
 //!   caller holds the values.
 //! - The `FIXME` and `TRACE` logging is not modelled.
 //!
-//! Skipped (9 of the 12 bodies, and the 27 stubs):
-//! - `WlanEnumInterfaces`: a `FIXME` "semi-stub" that looks up a handle and
-//!   returns an empty list. Porting it would invent the list behaviour.
+//! Skipped (8 of the 12 bodies, and the 27 stubs):
 //! - `WlanFreeMemory`: `HeapFree` on a raw pointer. The owned `Vec` in
 //!   `allocate_memory` makes it unnecessary.
 //! - `WlanScan`, `WlanRegisterNotification`, `WlanGetAvailableNetworkList`,
@@ -40,6 +43,8 @@
 //! - No SSID or profile-string handling is ported. The C reference has none:
 //!   `WlanScan` takes a `DOT11_SSID` but is a stub.
 
+/// `ERROR_INVALID_HANDLE`: the handle is not open in Wine's handle table.
+pub const ERROR_INVALID_HANDLE: u32 = 6;
 /// `ERROR_NOT_ENOUGH_MEMORY`: the buffer could not be reserved.
 pub const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 /// `ERROR_NOT_SUPPORTED`: the client version is not 1 or 2.
@@ -92,6 +97,27 @@ pub fn check_open_handle(
 pub fn check_close_handle(handle_set: bool, reserved_set: bool) -> Result<(), u32> {
     if !handle_set || reserved_set {
         return Err(ERROR_INVALID_PARAMETER);
+    }
+    Ok(())
+}
+
+/// The pre-allocation checks of `WlanEnumInterfaces`.
+///
+/// The first three flags say whether the handle is non-null, whether the
+/// reserved argument is set, and whether the output pointer is non-null. If the
+/// parameters pass, `handle_open` models Wine's handle-table lookup. `Ok(())`
+/// means C would allocate and return an empty `WLAN_INTERFACE_INFO_LIST`.
+pub fn check_enum_interfaces(
+    handle_set: bool,
+    reserved_set: bool,
+    interface_list_set: bool,
+    handle_open: bool,
+) -> Result<(), u32> {
+    if !handle_set || reserved_set || !interface_list_set {
+        return Err(ERROR_INVALID_PARAMETER);
+    }
+    if !handle_open {
+        return Err(ERROR_INVALID_HANDLE);
     }
     Ok(())
 }
@@ -155,18 +181,31 @@ mod tests {
         ("C02", true, true, ERROR_INVALID_PARAMETER),
         ("C03", false, false, ERROR_INVALID_PARAMETER),
         ("C04", false, true, ERROR_INVALID_PARAMETER),
-        ("C05", true, false, 6),
+        ("C05", true, false, ERROR_INVALID_HANDLE),
         ("C06", true, true, ERROR_INVALID_PARAMETER),
-        ("C07", true, false, 6),
+        ("C07", true, false, ERROR_INVALID_HANDLE),
         ("C08", true, true, ERROR_INVALID_PARAMETER),
-        ("C09", true, false, 6),
-        ("C10", true, false, 6),
+        ("C09", true, false, ERROR_INVALID_HANDLE),
+        ("C10", true, false, ERROR_INVALID_HANDLE),
         ("C11", true, true, ERROR_INVALID_PARAMETER),
-        ("C12", true, false, 6),
-        ("C13", true, false, 6),
+        ("C12", true, false, ERROR_INVALID_HANDLE),
+        ("C13", true, false, ERROR_INVALID_HANDLE),
         ("C14", true, true, ERROR_INVALID_PARAMETER),
-        ("C15", true, false, 6),
+        ("C15", true, false, ERROR_INVALID_HANDLE),
         ("C16", true, true, ERROR_INVALID_PARAMETER),
+    ];
+
+    /// Oracle rows `E01`–`E07`: (id, handle non-null, reserved set, output
+    /// pointer non-null, handle open, the C return code). `E01`–`E03` are from
+    /// Wine's tests; the lookup rows follow `main.c` after the parameter checks.
+    const ENUM_ROWS: &[(&str, bool, bool, bool, bool, u32)] = &[
+        ("E01", false, false, true, false, ERROR_INVALID_PARAMETER),
+        ("E02", true, true, true, true, ERROR_INVALID_PARAMETER),
+        ("E03", true, false, false, true, ERROR_INVALID_PARAMETER),
+        ("E04", false, true, false, false, ERROR_INVALID_PARAMETER),
+        ("E05", true, false, true, false, ERROR_INVALID_HANDLE),
+        ("E06", true, false, true, true, 0),
+        ("E07", true, true, true, false, ERROR_INVALID_PARAMETER),
     ];
 
     fn code(result: Result<(), u32>) -> u32 {
@@ -199,6 +238,14 @@ mod tests {
                 Ok(())
             };
             assert_eq!(got, want, "{id}");
+        }
+    }
+
+    #[test]
+    fn enum_interfaces_matches_wine_oracle() {
+        for &(id, handle, reserved, interface_list, handle_open, ret) in ENUM_ROWS {
+            let got = check_enum_interfaces(handle, reserved, interface_list, handle_open);
+            assert_eq!(code(got), ret, "{id}");
         }
     }
 
@@ -263,14 +310,29 @@ mod tests {
     }
 
     #[test]
+    fn enum_interfaces_checks_parameters_before_handle_lookup() {
+        assert_eq!(check_enum_interfaces(false, false, true, true), Err(87));
+        assert_eq!(check_enum_interfaces(true, true, true, true), Err(87));
+        assert_eq!(check_enum_interfaces(true, false, false, true), Err(87));
+        assert_eq!(check_enum_interfaces(true, true, true, false), Err(87));
+    }
+
+    #[test]
+    fn enum_interfaces_reports_invalid_or_open_handle_after_parameters() {
+        assert_eq!(check_enum_interfaces(true, false, true, false), Err(6));
+        assert_eq!(check_enum_interfaces(true, false, true, true), Ok(()));
+    }
+
+    #[test]
     fn error_codes_match_winerror_h() {
         assert_eq!(
             [
+                ERROR_INVALID_HANDLE,
                 ERROR_NOT_ENOUGH_MEMORY,
                 ERROR_NOT_SUPPORTED,
                 ERROR_INVALID_PARAMETER
             ],
-            [8, 50, 87]
+            [6, 8, 50, 87]
         );
     }
 }

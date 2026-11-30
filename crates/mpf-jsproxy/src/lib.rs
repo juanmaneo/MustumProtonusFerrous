@@ -173,8 +173,10 @@ pub fn deinitialize_script(state: &mut Option<Vec<u16>>) {
 }
 
 /// The check at the start of `InternetGetProxyInfo`: returns the script to run, or `ERROR_CAN_NOT_COMPLETE` when none is loaded.
+///
+/// `include_pac_utils` measures and copies the script with `lstrlenW`/`lstrcpyW`, so an embedded NUL ends the script text.
 pub fn proxy_script(state: Option<&[u16]>) -> Result<&[u16], u32> {
-    state.ok_or(ERROR_CAN_NOT_COMPLETE)
+    state.map(wstr).ok_or(ERROR_CAN_NOT_COMPLETE)
 }
 
 #[cfg(test)]

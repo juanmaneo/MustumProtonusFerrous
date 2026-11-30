@@ -1,9 +1,10 @@
 //! ninput subset for MPF: the handle and property logic of `dlls/ninput` interaction contexts.
 //!
 //! Reference Wine's `dlls/ninput/main.c` has bodies for 12 of the 31 entries in
-//! `ninput.spec`; the other 19 are spec-only stubs with no C body. Four of the 12
-//! hold real state logic with no input device, window, or live injection state. They
-//! are ported here: the interaction context is a plain value that the caller owns.
+//! `ninput.spec`; the other 19 are spec-only stubs with no C body. Six of the 12
+//! hold real state or argument-check logic with no input device, window, or live
+//! injection state. They are ported here: the interaction context is a plain value
+//! that the caller owns.
 //!
 //! Ported (table tests against a verbatim Wine C oracle, see the tests):
 //! - `CreateInteractionContext` as `create_interaction_context`: the null out-slot
@@ -16,21 +17,21 @@
 //! - `SetPropertyInteractionContext` as `set_property_interaction_context`: the
 //!   handle check, the TRUE/FALSE check on `UI_FEEDBACK` and `FILTER_POINTERS`,
 //!   and `E_INVALIDARG` for any other property.
+//! - `GetInteractionConfigurationInteractionContext` and
+//!   `SetInteractionConfigurationInteractionContext` as the matching get/set
+//!   functions: the Wine argument checks and per-`INTERACTION_ID` flag storage.
 //!
 //! `MEASUREMENT_UNITS` is the one property that the C body does not handle. Both
 //! functions keep its Wine result: a get writes 0 and returns `E_NOTIMPL`, and a
 //! set returns `E_NOTIMPL` without storing anything. Nothing is implemented for it.
 //!
-//! Skipped (27 of 31 spec entries):
+//! Skipped (25 of 31 spec entries):
 //! - 19 spec-only entries with no body in `main.c`: nothing to port.
-//! - 8 bodies that log `FIXME`. Six are stubs that check a handle or arguments and
-//!   return a constant (or `E_NOTIMPL` for `ProcessInertiaInteractionContext`):
+//! - 6 bodies that log `FIXME` and only check a handle or arguments before returning
+//!   a constant (or `E_NOTIMPL` for `ProcessInertiaInteractionContext`):
 //!   `BufferPointerPacketsInteractionContext`, `GetStateInteractionContext`,
 //!   `RegisterOutputCallbackInteractionContext`, `ProcessBufferedPacketsInteractionContext`,
 //!   `ProcessInertiaInteractionContext`, and the undocumented ordinal 2502 (`NINPUT_2502`).
-//!   The other two are the interaction configuration pair `Get`/`SetInteractionConfigurationInteractionContext`,
-//!   marked "semi-stub" in C. They have real argument checks and storage, but the FIXME
-//!   rule keeps them out of this first pass.
 //!
 //! Divergences from the C bodies:
 //! - `E_OUTOFMEMORY` is not returned. Rust aborts on allocation failure, and the
@@ -59,8 +60,43 @@ pub const INTERACTION_CONTEXT_PROPERTY_INTERACTION_UI_FEEDBACK: u32 = 2;
 /// `INTERACTION_CONTEXT_PROPERTY_FILTER_POINTERS`.
 pub const INTERACTION_CONTEXT_PROPERTY_FILTER_POINTERS: u32 = 3;
 
+/// `INTERACTION_ID_NONE`.
+pub const INTERACTION_ID_NONE: u32 = 0;
+/// `INTERACTION_ID_MANIPULATION`.
+pub const INTERACTION_ID_MANIPULATION: u32 = 1;
+/// `INTERACTION_ID_TAP`.
+pub const INTERACTION_ID_TAP: u32 = 2;
+/// `INTERACTION_ID_SECONDARY_TAP`.
+pub const INTERACTION_ID_SECONDARY_TAP: u32 = 3;
+/// `INTERACTION_ID_HOLD`.
+pub const INTERACTION_ID_HOLD: u32 = 4;
+/// `INTERACTION_ID_DRAG`.
+pub const INTERACTION_ID_DRAG: u32 = 5;
+/// `INTERACTION_ID_CROSS_SLIDE`.
+pub const INTERACTION_ID_CROSS_SLIDE: u32 = 6;
+
+/// `INTERACTION_CONFIGURATION_FLAG_NONE`.
+pub const INTERACTION_CONFIGURATION_FLAG_NONE: u32 = 0;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION: u32 = 0x0000_0001;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_X`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_X: u32 = 0x0000_0002;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_Y`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_Y: u32 = 0x0000_0004;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING: u32 = 0x0000_0010;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_INERTIA`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_INERTIA: u32 = 0x0000_0020;
+/// `INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING_INERTIA`.
+pub const INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING_INERTIA: u32 = 0x0000_0080;
+/// `INTERACTION_CONFIGURATION_FLAG_TAP`.
+pub const INTERACTION_CONFIGURATION_FLAG_TAP: u32 = 0x0000_0001;
+/// `INTERACTION_CONFIGURATION_FLAG_MAX`.
+pub const INTERACTION_CONFIGURATION_FLAG_MAX: u32 = 0xFFFF_FFFF;
+
 const FALSE: u32 = 0;
 const TRUE: u32 = 1;
+const CONFIGURATION_COUNT: usize = INTERACTION_ID_CROSS_SLIDE as usize;
 
 /// An interaction context: the state behind a `HINTERACTIONCONTEXT`.
 ///
@@ -70,6 +106,16 @@ const TRUE: u32 = 1;
 pub struct InteractionContext {
     filter_pointers: bool,
     ui_feedback: bool,
+    config_flags: [u32; CONFIGURATION_COUNT],
+}
+
+/// `INTERACTION_CONTEXT_CONFIGURATION`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InteractionContextConfiguration {
+    /// The `INTERACTION_ID` to get or set.
+    pub interaction_id: u32,
+    /// The `INTERACTION_CONFIGURATION_FLAGS` value for `interaction_id`.
+    pub enable: u32,
 }
 
 impl InteractionContext {
@@ -78,6 +124,7 @@ impl InteractionContext {
         Self {
             filter_pointers: true,
             ui_feedback: true,
+            config_flags: [INTERACTION_CONFIGURATION_FLAG_NONE; CONFIGURATION_COUNT],
         }
     }
 }
@@ -168,6 +215,79 @@ pub fn set_property_interaction_context(
     }
 }
 
+/// `SetInteractionConfigurationInteractionContext`: stores flags by interaction id.
+///
+/// `count` controls how many entries from `configuration` are used. A shorter Rust
+/// slice is treated like an invalid argument because there is no safe equivalent of
+/// reading past the end of a C array.
+pub fn set_interaction_configuration_interaction_context(
+    handle: Option<&mut InteractionContext>,
+    count: u32,
+    configuration: Option<&[InteractionContextConfiguration]>,
+) -> i32 {
+    let Some(context) = handle else {
+        return E_HANDLE;
+    };
+    if count == 0 {
+        return E_INVALIDARG;
+    }
+    let Some(configuration) = configuration else {
+        return E_POINTER;
+    };
+    let Some(configuration) = configuration.get(..count as usize) else {
+        return E_INVALIDARG;
+    };
+
+    if configuration
+        .iter()
+        .any(|entry| !is_valid_interaction_id(entry.interaction_id))
+    {
+        return E_INVALIDARG;
+    }
+
+    for entry in configuration {
+        context.config_flags[config_index(entry.interaction_id)] = entry.enable;
+    }
+
+    S_OK
+}
+
+/// `GetInteractionConfigurationInteractionContext`: reads flags by interaction id.
+///
+/// `count` controls how many entries from `configuration` are validated and filled.
+/// A zero count succeeds before checking the output pointer, matching Wine.
+pub fn get_interaction_configuration_interaction_context(
+    handle: Option<&InteractionContext>,
+    count: u32,
+    configuration: Option<&mut [InteractionContextConfiguration]>,
+) -> i32 {
+    let Some(context) = handle else {
+        return E_HANDLE;
+    };
+    if count == 0 {
+        return S_OK;
+    }
+    let Some(configuration) = configuration else {
+        return E_POINTER;
+    };
+    let Some(configuration) = configuration.get_mut(..count as usize) else {
+        return E_INVALIDARG;
+    };
+
+    if configuration
+        .iter()
+        .any(|entry| !is_valid_interaction_id(entry.interaction_id))
+    {
+        return E_INVALIDARG;
+    }
+
+    for entry in configuration {
+        entry.enable = context.config_flags[config_index(entry.interaction_id)];
+    }
+
+    S_OK
+}
+
 /// The `BOOL` value of a word: `FALSE` and `TRUE` only. The whole word is compared.
 fn bool_from_word(value: u32) -> Option<bool> {
     match value {
@@ -175,6 +295,14 @@ fn bool_from_word(value: u32) -> Option<bool> {
         TRUE => Some(true),
         _ => None,
     }
+}
+
+fn is_valid_interaction_id(interaction_id: u32) -> bool {
+    (INTERACTION_ID_MANIPULATION..=INTERACTION_ID_CROSS_SLIDE).contains(&interaction_id)
+}
+
+fn config_index(interaction_id: u32) -> usize {
+    (interaction_id - 1) as usize
 }
 
 #[cfg(test)]
@@ -195,6 +323,13 @@ mod tests {
     type GetCase = (&'static str, bool, u32, bool, i32, u32, State);
     /// `(id, handle live, property, value, status, state)`.
     type SetCase = (&'static str, bool, u32, u32, i32, State);
+
+    fn config(interaction_id: u32, enable: u32) -> InteractionContextConfiguration {
+        InteractionContextConfiguration {
+            interaction_id,
+            enable,
+        }
+    }
 
     fn live_context() -> Option<InteractionContext> {
         let mut slot = None;
@@ -350,6 +485,212 @@ mod tests {
             );
             assert_eq!(read_state(context.as_ref()), Some((1, 1)));
         }
+    }
+
+    #[test]
+    fn interaction_configuration_matches_wine_tests() {
+        // Mirrors target/wine/dlls/ninput/tests/ninput.c:test_configuration().
+        let mut context = live_context();
+        let mut output = [config(INTERACTION_ID_MANIPULATION, SENTINEL)];
+
+        assert_eq!(
+            get_interaction_configuration_interaction_context(None, 1, Some(&mut output)),
+            E_HANDLE
+        );
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                0,
+                Some(&mut output)
+            ),
+            S_OK
+        );
+        assert_eq!(
+            get_interaction_configuration_interaction_context(context.as_ref(), 1, None),
+            E_POINTER
+        );
+
+        output[0] = config(INTERACTION_ID_NONE, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            E_INVALIDARG
+        );
+        output[0] = config(INTERACTION_ID_CROSS_SLIDE + 1, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            E_INVALIDARG
+        );
+
+        for id in INTERACTION_ID_MANIPULATION..=INTERACTION_ID_CROSS_SLIDE {
+            output[0] = config(id, SENTINEL);
+            assert_eq!(
+                get_interaction_configuration_interaction_context(
+                    context.as_ref(),
+                    1,
+                    Some(&mut output)
+                ),
+                S_OK,
+                "id {id}"
+            );
+            assert_eq!(
+                output[0],
+                config(id, INTERACTION_CONFIGURATION_FLAG_NONE),
+                "id {id}"
+            );
+        }
+
+        assert_eq!(
+            set_interaction_configuration_interaction_context(None, 0, None),
+            E_HANDLE
+        );
+        assert_eq!(
+            set_interaction_configuration_interaction_context(context.as_mut(), 0, None),
+            E_INVALIDARG
+        );
+        assert_eq!(
+            set_interaction_configuration_interaction_context(context.as_mut(), 1, None),
+            E_POINTER
+        );
+
+        let mut input = [config(
+            INTERACTION_ID_NONE,
+            INTERACTION_CONFIGURATION_FLAG_NONE,
+        )];
+        assert_eq!(
+            set_interaction_configuration_interaction_context(context.as_mut(), 1, Some(&input)),
+            E_INVALIDARG
+        );
+        input[0] = config(
+            INTERACTION_ID_CROSS_SLIDE + 1,
+            INTERACTION_CONFIGURATION_FLAG_NONE,
+        );
+        assert_eq!(
+            set_interaction_configuration_interaction_context(context.as_mut(), 1, Some(&input)),
+            E_INVALIDARG
+        );
+
+        input[0] = config(
+            INTERACTION_ID_MANIPULATION,
+            INTERACTION_CONFIGURATION_FLAG_MAX,
+        );
+        assert_eq!(
+            set_interaction_configuration_interaction_context(context.as_mut(), 1, Some(&input)),
+            S_OK
+        );
+        output[0] = config(INTERACTION_ID_MANIPULATION, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            S_OK
+        );
+        assert_eq!(output[0].enable, INTERACTION_CONFIGURATION_FLAG_MAX);
+
+        let test_config = [
+            config(
+                INTERACTION_ID_MANIPULATION,
+                INTERACTION_CONFIGURATION_FLAG_MANIPULATION
+                    | INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_X
+                    | INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_Y
+                    | INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING
+                    | INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_INERTIA
+                    | INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING_INERTIA,
+            ),
+            config(INTERACTION_ID_TAP, INTERACTION_CONFIGURATION_FLAG_TAP),
+        ];
+        assert_eq!(
+            set_interaction_configuration_interaction_context(
+                context.as_mut(),
+                test_config.len() as u32,
+                Some(&test_config),
+            ),
+            S_OK
+        );
+
+        output[0] = config(INTERACTION_ID_MANIPULATION, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            S_OK
+        );
+        assert_eq!(output[0], test_config[0]);
+
+        let mut output_pair = [
+            config(INTERACTION_ID_TAP, SENTINEL),
+            config(INTERACTION_ID_MANIPULATION, SENTINEL),
+        ];
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                output_pair.len() as u32,
+                Some(&mut output_pair),
+            ),
+            S_OK
+        );
+        assert_eq!(output_pair, [test_config[1], test_config[0]]);
+
+        output[0] = config(INTERACTION_ID_DRAG, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            S_OK
+        );
+        assert_eq!(
+            output[0],
+            config(INTERACTION_ID_DRAG, INTERACTION_CONFIGURATION_FLAG_NONE)
+        );
+    }
+
+    #[test]
+    fn interaction_configuration_validation_order_matches_wine() {
+        let mut context = live_context();
+        let mut output = [config(INTERACTION_ID_MANIPULATION, SENTINEL)];
+
+        assert_eq!(
+            get_interaction_configuration_interaction_context(context.as_ref(), 0, None),
+            S_OK
+        );
+        assert_eq!(
+            set_interaction_configuration_interaction_context(
+                context.as_mut(),
+                2,
+                Some(&[
+                    config(INTERACTION_ID_TAP, INTERACTION_CONFIGURATION_FLAG_TAP),
+                    config(INTERACTION_ID_NONE, INTERACTION_CONFIGURATION_FLAG_MAX),
+                ]),
+            ),
+            E_INVALIDARG
+        );
+
+        output[0] = config(INTERACTION_ID_TAP, SENTINEL);
+        assert_eq!(
+            get_interaction_configuration_interaction_context(
+                context.as_ref(),
+                1,
+                Some(&mut output)
+            ),
+            S_OK
+        );
+        assert_eq!(
+            output[0],
+            config(INTERACTION_ID_TAP, INTERACTION_CONFIGURATION_FLAG_NONE)
+        );
     }
 
     #[test]

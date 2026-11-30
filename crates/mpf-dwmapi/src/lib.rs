@@ -1,11 +1,11 @@
-//! dwmapi subset for MPF: the deterministic logic of two `dlls/dwmapi` exports.
+//! dwmapi subset for MPF: deterministic logic from `dlls/dwmapi` exports.
 //!
 //! Reference Wine's `dlls/dwmapi/dwmapi_main.c` has bodies for 25 of the 85
-//! entries in `dwmapi.spec`; the other 60 are spec-only stubs. Two of the 25
-//! compute a result from their arguments alone. They are ported here with the
-//! host state passed in as parameters: the `RtlGetVersion` result, the display
-//! mode query, and the performance counter values. No window handle, compositor,
-//! or live clock is read.
+//! entries in `dwmapi.spec`; the other 60 are spec-only stubs. Three of the 25
+//! have deterministic behavior that can be ported without live windows or a
+//! compositor. Host state is passed in as parameters where Wine reads it: the
+//! `RtlGetVersion` result, the display mode query, and the performance counter
+//! values.
 //!
 //! Ported (table tests against a verbatim Wine C oracle, see the tests):
 //! - `DwmIsCompositionEnabled` as `is_composition_enabled`: the null check, and
@@ -16,6 +16,8 @@
 //!   the 60 Hz fallback, and the refresh period and vblank arithmetic. The `HWND`
 //!   argument is unused in C, so the port does not take it. The display mode query
 //!   and the performance counters are parameters.
+//! - `DwmGetTransportAttributes` as `get_transport_attributes`: Wine ignores all
+//!   output pointers and returns `DWM_E_COMPOSITIONDISABLED`.
 //!
 //! Divergences from the C bodies:
 //! - Where C divides by zero, or evaluates `i64::MIN / -1`, the C process traps.
@@ -23,14 +25,13 @@
 //! - The `FIXME`, `WARN` and `TRACE` logging, and the `static` once-only flags that
 //!   gate it, are not modelled.
 //!
-//! Skipped (83 of 85 spec entries):
+//! Skipped (82 of 85 spec entries):
 //! - 60 spec-only entries with no body in `dwmapi_main.c`: nothing to port.
-//! - 21 entries whose body only logs `FIXME` and returns a constant (`S_OK`,
-//!   `E_NOTIMPL`, `FALSE`, or `DWM_E_COMPOSITIONDISABLED`): `DwmEnableComposition`,
+//! - 20 entries whose body only logs `FIXME` and returns a constant (`S_OK`,
+//!   `E_NOTIMPL`, or `FALSE`): `DwmEnableComposition`,
 //!   `DwmExtendFrameIntoClientArea`, `DwmGetColorizationColor`,
 //!   `DwmInvalidateIconicBitmaps`, `DwmSetWindowAttribute`,
-//!   `DwmGetGraphicsStreamClient`, `DwmGetTransportAttributes`,
-//!   `DwmUnregisterThumbnail`, `DwmEnableMMCSS`,
+//!   `DwmGetGraphicsStreamClient`, `DwmUnregisterThumbnail`, `DwmEnableMMCSS`,
 //!   `DwmGetGraphicsStreamTransformHint`, `DwmEnableBlurBehindWindow`,
 //!   `DwmDefWindowProc`, `DwmRegisterThumbnail`, `DwmAttachMilContent`,
 //!   `DwmDetachMilContent`, `DwmUpdateThumbnailProperties`,
@@ -53,6 +54,8 @@ pub const E_FAIL: i32 = 0x8000_4005u32 as i32;
 pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
 /// `MILERR_MISMATCHED_SIZE`: returned when `cbSize` is not `sizeof(DWM_TIMING_INFO)`.
 pub const MILERR_MISMATCHED_SIZE: i32 = 0x8898_0090u32 as i32;
+/// `DWM_E_COMPOSITIONDISABLED`: returned by `DwmGetTransportAttributes` in Wine.
+pub const DWM_E_COMPOSITIONDISABLED: i32 = 0x8898_0708u32 as i32;
 
 /// `sizeof(DWM_TIMING_INFO)` on x86-64, the value that `cbSize` must hold.
 const DWM_TIMING_INFO_SIZE: u32 = 320;
@@ -145,6 +148,16 @@ pub fn is_composition_enabled(enabled: Option<&mut bool>, version: Option<OsVers
     *enabled = version
         .is_some_and(|version| version.major > 6 || (version.major == 6 && version.minor >= 3));
     S_OK
+}
+
+/// `DwmGetTransportAttributes`: Wine ignores all output pointers and returns
+/// `DWM_E_COMPOSITIONDISABLED`.
+pub fn get_transport_attributes(
+    _is_remoting: Option<&mut bool>,
+    _is_connected: Option<&mut bool>,
+    _generation: Option<&mut u32>,
+) -> i32 {
+    DWM_E_COMPOSITIONDISABLED
 }
 
 /// `get_display_frequency`: the refresh rate in hertz, or the 60 Hz fallback.
@@ -327,6 +340,31 @@ mod tests {
             E_INVALIDARG
         );
         assert_eq!(is_composition_enabled(None, None), E_INVALIDARG);
+    }
+
+    #[test]
+    fn transport_attributes_matches_wine_body() {
+        // Wine's DwmGetTransportAttributes body logs the three pointers and returns
+        // DWM_E_COMPOSITIONDISABLED without dereferencing any of them.
+        assert_eq!(
+            get_transport_attributes(None, None, None),
+            DWM_E_COMPOSITIONDISABLED
+        );
+
+        let mut is_remoting = true;
+        let mut is_connected = true;
+        let mut generation = 0xA5A5_A5A5;
+        assert_eq!(
+            get_transport_attributes(
+                Some(&mut is_remoting),
+                Some(&mut is_connected),
+                Some(&mut generation),
+            ),
+            DWM_E_COMPOSITIONDISABLED
+        );
+        assert!(is_remoting);
+        assert!(is_connected);
+        assert_eq!(generation, 0xA5A5_A5A5);
     }
 
     #[test]

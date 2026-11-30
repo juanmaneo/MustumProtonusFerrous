@@ -8,8 +8,11 @@
 //! - `PSetupEnumMonitor`: `enum_monitor_name`. Given the monitor names (the
 //!   slice that Wine's `monitorinfo_t` would hold), an index and a buffer
 //!   capacity in WCHARs, it returns the name plus its NUL, or the size the
-//!   caller needs, or "no more items". The `HANDLE` is replaced by the slice,
-//!   `*psize` by `capacity`, and the write into `buffer` by the returned `Vec`.
+//!   caller needs, or "no more items". The richer `enum_monitor_name_call`
+//!   also reports Wine's resulting `*psize`: unchanged on success or "no more
+//!   items", and changed to the required length when the buffer is too small.
+//!   The `HANDLE` is replaced by the slice, and the write into `buffer` by the
+//!   returned `Vec`.
 //!   Divergence: Wine's `lstrlenW` reads past a name that has no NUL, which is
 //!   undefined behaviour here. A name without a NUL ends at its slice end.
 //!   Wine also crashes on a NULL `psize` or `buffer`; the port takes neither.
@@ -49,6 +52,60 @@ impl EnumMonitorError {
     }
 }
 
+/// A successful `PSetupEnumMonitor`-style call.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnumMonitorSuccess {
+    /// The monitor name copied to the caller's buffer, including its trailing NUL.
+    pub copied: Vec<u16>,
+    /// The resulting `*psize` value. Wine leaves it as the input capacity on success.
+    pub size: usize,
+}
+
+/// A failed `PSetupEnumMonitor`-style call.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnumMonitorFailure {
+    /// Why the call failed.
+    pub error: EnumMonitorError,
+    /// The resulting `*psize` value. Wine changes it only for `ERROR_INSUFFICIENT_BUFFER`.
+    pub size: usize,
+}
+
+/// Models one `PSetupEnumMonitor` call, including Wine's `*psize` output rule.
+///
+/// The name is read up to its first NUL, as `lstrlenW` does. On success, Wine copies
+/// `len + 1` WCHARs and leaves `*psize` unchanged. If the buffer is too small, Wine
+/// stores `len + 1` in `*psize` and reports `ERROR_INSUFFICIENT_BUFFER`. If `index`
+/// is out of range, Wine reports `ERROR_NO_MORE_ITEMS` without changing `*psize`.
+pub fn enum_monitor_name_call(
+    names: &[&[u16]],
+    index: usize,
+    capacity: usize,
+) -> Result<EnumMonitorSuccess, EnumMonitorFailure> {
+    let Some(name) = names.get(index) else {
+        return Err(EnumMonitorFailure {
+            error: EnumMonitorError::NoMoreItems,
+            size: capacity,
+        });
+    };
+    let len = name
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(name.len());
+    let needed = len + 1;
+    if needed > capacity {
+        return Err(EnumMonitorFailure {
+            error: EnumMonitorError::InsufficientBuffer { needed },
+            size: needed,
+        });
+    }
+    let mut copied = name[..len].to_vec();
+    copied.push(0);
+    Ok(EnumMonitorSuccess {
+        copied,
+        size: capacity,
+    })
+}
+
 /// Returns the monitor name at `index` with its NUL terminator, as Wine's `PSetupEnumMonitor` copies it.
 ///
 /// The name is read up to its first NUL, as `lstrlenW` does. The copy has `len + 1` units and is returned only when that count is at most `capacity`. Otherwise the error carries the count the caller must allocate.
@@ -57,20 +114,9 @@ pub fn enum_monitor_name(
     index: usize,
     capacity: usize,
 ) -> Result<Vec<u16>, EnumMonitorError> {
-    let Some(name) = names.get(index) else {
-        return Err(EnumMonitorError::NoMoreItems);
-    };
-    let len = name
-        .iter()
-        .position(|&unit| unit == 0)
-        .unwrap_or(name.len());
-    let needed = len + 1;
-    if needed > capacity {
-        return Err(EnumMonitorError::InsufficientBuffer { needed });
-    }
-    let mut copied = name[..len].to_vec();
-    copied.push(0);
-    Ok(copied)
+    enum_monitor_name_call(names, index, capacity)
+        .map(|success| success.copied)
+        .map_err(|failure| failure.error)
 }
 
 #[cfg(test)]
@@ -85,6 +131,16 @@ mod tests {
         let wide_names: Vec<Vec<u16>> = names.iter().map(|name| wide(name)).collect();
         let slices: Vec<&[u16]> = wide_names.iter().map(Vec::as_slice).collect();
         enum_monitor_name(&slices, index, capacity)
+    }
+
+    fn run_call(
+        names: &[&str],
+        index: usize,
+        capacity: usize,
+    ) -> Result<EnumMonitorSuccess, EnumMonitorFailure> {
+        let wide_names: Vec<Vec<u16>> = names.iter().map(|name| wide(name)).collect();
+        let slices: Vec<&[u16]> = wide_names.iter().map(Vec::as_slice).collect();
+        enum_monitor_name_call(&slices, index, capacity)
     }
 
     /// What one `PSetupEnumMonitor` call did, as the oracle reports it.
@@ -142,6 +198,31 @@ mod tests {
         assert_eq!(
             run(&["A"], usize::MAX, 0),
             Err(EnumMonitorError::NoMoreItems)
+        );
+    }
+
+    #[test]
+    fn call_reports_wine_psize_mutation_rules() {
+        assert_eq!(
+            run_call(&["Local Port"], 0, 12),
+            Ok(EnumMonitorSuccess {
+                copied: wide("Local Port\0"),
+                size: 12,
+            })
+        );
+        assert_eq!(
+            run_call(&["Local Port"], 0, 10),
+            Err(EnumMonitorFailure {
+                error: EnumMonitorError::InsufficientBuffer { needed: 11 },
+                size: 11,
+            })
+        );
+        assert_eq!(
+            run_call(&["Local Port"], 1, 123),
+            Err(EnumMonitorFailure {
+                error: EnumMonitorError::NoMoreItems,
+                size: 123,
+            })
         );
     }
 

@@ -1,11 +1,13 @@
 //! Headless subset of Wine's `dlls/credui/credui_main.c`.
 //!
-//! Ported (2 of the 21 `credui.spec` entries):
+//! Ported (4 of the 21 `credui.spec` entries):
 //! - `CredUIParseUserNameW`: [`cred_ui_parse_user_name_w`]. A name with a `\` splits at the first one into domain and user. Otherwise a name with an `@` splits at the last one into user and domain. Otherwise the whole name is the user and the domain is empty. The buffer capacities are the C `ulMaxUserChars` and `ulMaxDomainChars`, and nothing is written on error. The port keeps Wine's split rules and error codes, including one boundary where Wine checks the `@` case one unit stricter than the data needs. The oracle confirms that behaviour, so the port keeps it.
 //! - `CredUIConfirmCredentialsW` and pending credentials staging: [`PendingCredentials`], [`SavedCredential`]. Replaces Wine's process-global `pending_credentials_list` with an explicit store and a caller-supplied vault writer callback mirroring `save_credentials` / `CredWriteW`.
+//! - `CredUIStoreSSOCredW`: [`cred_ui_store_sso_cred_w`]. Wine's stub logs its arguments and returns `ERROR_SUCCESS` without validating or storing anything.
+//! - `CredUIReadSSOCredW`: [`cred_ui_read_sso_cred_w`]. Wine's stub writes `NULL` to `ppszUsername` when that out pointer is present, then returns `ERROR_NOT_FOUND`.
 //!
-//! Skipped (19 entries, not ported):
-//! - FIXME stubs, 8 entries: bodies that log `FIXME` and return a fixed value or nothing: `CredUIInitControls`, `CredUIStoreSSOCredA(W)`, `CredUIReadSSOCredA(W)`, `CredUIPromptForWindowsCredentialsW`, `CredPackAuthenticationBufferW`, `CredUnPackAuthenticationBufferW`. Porting them would invent behaviour.
+//! Skipped (17 entries, not ported):
+//! - FIXME stubs, 6 entries: bodies that log `FIXME` and return a fixed value or nothing: `CredUIInitControls`, `CredUIStoreSSOCredA`, `CredUIReadSSOCredA`, `CredUIPromptForWindowsCredentialsW`, `CredPackAuthenticationBufferW`, `CredUnPackAuthenticationBufferW`. Porting them would invent behaviour.
 //! - Spec names with no C body, 9 entries: `CredUICmdLinePromptForCredentialsA(W)`, `CredUIConfirmCredentialsA`, `CredUIParseUserNameA`, `CredUIPromptForCredentialsA`, `DllGetClassObject`, `DllCanUnloadNow`, `DllRegisterServer`, `DllUnregisterServer`.
 //! - Dialog-driven, 2 entries: `CredUIPromptForCredentialsW` and `SspiPromptForCredentialsW`. Both have deterministic argument checks, but a successful call looks up the credential vault and then shows a dialog, so the arguments alone do not decide the result.
 //!
@@ -29,6 +31,34 @@ pub const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 
 const BACKSLASH: u16 = b'\\' as u16;
 const AT: u16 = b'@' as u16;
+
+/// Stores a single sign-on credential, matching Wine's `CredUIStoreSSOCredW` stub.
+///
+/// Wine logs the arguments but does not validate or store them, and always
+/// returns [`ERROR_SUCCESS`].
+pub fn cred_ui_store_sso_cred_w(
+    _realm: Option<&[u16]>,
+    _username: Option<&[u16]>,
+    _password: Option<&[u16]>,
+    _persist: bool,
+) -> u32 {
+    ERROR_SUCCESS
+}
+
+/// Reads a single sign-on credential, matching Wine's `CredUIReadSSOCredW` stub.
+///
+/// Wine does not validate `pszRealm`. If `ppszUsername` is non-NULL, it writes
+/// `NULL` through it, then returns [`ERROR_NOT_FOUND`]. The `Option<Vec<u16>>`
+/// represents the pointed-to `PWSTR`: `None` is the Rust equivalent of `NULL`.
+pub fn cred_ui_read_sso_cred_w(
+    _realm: Option<&[u16]>,
+    username: Option<&mut Option<Vec<u16>>>,
+) -> u32 {
+    if let Some(username) = username {
+        *username = None;
+    }
+    ERROR_NOT_FOUND
+}
 
 /// Splits `user_name` into `user` and `domain`, as Wine's `CredUIParseUserNameW` does.
 ///
@@ -137,6 +167,34 @@ mod tests {
         let rc =
             cred_ui_parse_user_name_w(name, Some(user.as_mut_slice()), Some(domain.as_mut_slice()));
         (rc, user, domain)
+    }
+
+    #[test]
+    fn store_sso_cred_w_matches_wine_stub() {
+        assert_eq!(
+            cred_ui_store_sso_cred_w(None, None, None, false),
+            ERROR_SUCCESS
+        );
+        assert_eq!(
+            cred_ui_store_sso_cred_w(
+                Some(&wide("realm")),
+                Some(&wide("alice")),
+                Some(&wide("secret")),
+                true,
+            ),
+            ERROR_SUCCESS
+        );
+    }
+
+    #[test]
+    fn read_sso_cred_w_nulls_output_when_present_and_returns_not_found() {
+        let mut username = Some(wide("stale"));
+
+        let rc = cred_ui_read_sso_cred_w(Some(&wide("realm")), Some(&mut username));
+
+        assert_eq!(rc, ERROR_NOT_FOUND);
+        assert_eq!(username, None);
+        assert_eq!(cred_ui_read_sso_cred_w(None, None), ERROR_NOT_FOUND);
     }
 
     #[test]

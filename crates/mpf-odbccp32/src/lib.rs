@@ -1,16 +1,17 @@
-//! Headless subset of Wine's `dlls/odbccp32/odbccp32.c` data source name checks.
+//! Headless subset of Wine's `dlls/odbccp32/odbccp32.c` data source name checks and fixed installer stubs.
 //!
-//! The two ported exports are pure functions of their string argument. Each C
+//! The ported exports are pure or deterministic functions of their arguments. Each C
 //! body also calls `clear_errors`, which empties Wine's process-wide installer
 //! error stack. That stack is not modelled, so the port has no side effect; the
 //! oracle counts these calls and always sees exactly one per call.
 //!
-//! Ported (exact, pure string checks):
+//! Ported:
 //! - `SQLValidDSN`: `valid_dsn`. Rejects a null, empty or over-long name, and any name containing a character from `INVALID_DSN_CHARS`. Only the bytes before the first NUL are checked.
 //! - `SQLValidDSNW`: `valid_dsn_w`. The same rules over 16-bit units, so a surrogate pair counts as two units.
+//! - `SQLRemoveDriverManager`: `remove_driver_manager`. Always succeeds and writes a fixed usage count when an output slot is supplied.
 //!
-//! Skipped (55 of the 57 `odbccp32.spec` entries):
-//! - Stubs, 23 entries: bodies that only log `FIXME` and fail or return fixed values, and spec-only names with no C body (`SQLCreateDataSourceEx(W)`, `SelectTransDlg`, `SQLLoadDriverListBox`, `SQLLoadDataSourcesListBox`). Porting them would invent behaviour. This group includes `ODBCCPlApplet`, `SQLCreateDataSource(W)`, `SQLGetAvailableDrivers(W)`, `SQLGetTranslator(W)`, `SQLInstallODBC(W)`, `SQLManageDataSources`, `SQLPostInstallerError(W)`, `SQLRemoveDefaultDataSource`, `SQLRemoveDriverManager` (it returns a fixed `TRUE` and usage count), and the file DSN calls `SQLReadFileDSN(W)` and `SQLWriteFileDSN(W)`.
+//! Skipped (54 of the 57 `odbccp32.spec` entries):
+//! - Stubs, 22 entries: bodies that only log `FIXME` and fail or return fixed values, and spec-only names with no C body (`SQLCreateDataSourceEx(W)`, `SelectTransDlg`, `SQLLoadDriverListBox`, `SQLLoadDataSourcesListBox`). Porting them would invent behaviour. This group includes `ODBCCPlApplet`, `SQLCreateDataSource(W)`, `SQLGetAvailableDrivers(W)`, `SQLGetTranslator(W)`, `SQLInstallODBC(W)`, `SQLManageDataSources`, `SQLPostInstallerError(W)`, `SQLRemoveDefaultDataSource`, and the file DSN calls `SQLReadFileDSN(W)` and `SQLWriteFileDSN(W)`.
 //! - Registry DSN and driver configuration, 12 entries: `SQLConfigDataSource(W)`, `SQLConfigDriver(W)`, `SQLWriteDSNToIni(W)`, `SQLRemoveDSNFromIni(W)`, `SQLWritePrivateProfileString(W)`, `SQLGetPrivateProfileString(W)`. They read or write the registry and load driver modules.
 //! - Driver and translator install, remove and list, 16 entries: `SQLInstallDriver(W)`, `SQLInstallDriverEx(W)`, `SQLInstallDriverManager(W)`, `SQLGetInstalledDrivers(W)`, `SQLInstallTranslator(W)`, `SQLInstallTranslatorEx(W)`, `SQLRemoveDriver(W)`, `SQLRemoveTranslator(W)`. They depend on registry, driver manager and installer state.
 //! - Installer error stack and config mode, 4 entries: `SQLInstallerError(W)`, `SQLGetConfigMode`, `SQLSetConfigMode`. The error stack and the config mode are process-wide state.
@@ -35,6 +36,16 @@ pub fn valid_dsn_w(name: Option<&[u16]>) -> bool {
     is_valid_dsn(name, |unit| {
         u8::try_from(unit).is_ok_and(|byte| INVALID_DSN_CHARS.contains(&byte))
     })
+}
+
+/// Removes the ODBC driver manager, as Wine's fixed `SQLRemoveDriverManager` stub does.
+///
+/// Wine always returns success and, when `usage_count` is non-null, writes `1`.
+pub fn remove_driver_manager(usage_count: Option<&mut u32>) -> bool {
+    if let Some(usage_count) = usage_count {
+        *usage_count = 1;
+    }
+    true
 }
 
 fn is_valid_dsn<T, F>(name: Option<&[T]>, is_invalid: F) -> bool
@@ -140,6 +151,16 @@ mod tests {
         assert!(!valid_dsn(Some(&[])));
         assert!(!valid_dsn_w(None));
         assert!(!valid_dsn_w(Some(&[])));
+    }
+
+    #[test]
+    fn remove_driver_manager_matches_wine_stub() {
+        // target/wine/dlls/odbccp32/odbccp32.c:1584-1590.
+        assert!(remove_driver_manager(None));
+
+        let mut usage_count = 0xcafe;
+        assert!(remove_driver_manager(Some(&mut usage_count)));
+        assert_eq!(usage_count, 1);
     }
 
     #[test]

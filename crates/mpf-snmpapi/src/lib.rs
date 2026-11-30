@@ -1,15 +1,18 @@
-//! snmpapi subset for MPF: the OID, `AsnAny` and VarBind helpers of `dlls/snmpapi`.
+//! snmpapi subset for MPF: the OID, octet-string, `AsnAny` and VarBind helpers of
+//! `dlls/snmpapi`.
 //!
 //! Reference Wine's `dlls/snmpapi/main.c` has bodies for 24 of the 45 entries in
-//! `snmpapi.spec`; the other 21 are spec-only stubs. Thirteen of the 24 are ported
-//! here. They work on plain values: an OID is a `Vec<u32>`, an `AsnAny` is an enum,
-//! and a VarBind pairs an OID with an `AsnAny`. No SNMP session, transport, registry
-//! or live agent state is read.
+//! `snmpapi.spec`; the other 21 are spec-only stubs. Seventeen of the 24 are ported
+//! here. They work on plain values: an OID is a `Vec<u32>`, an octet string is a
+//! `Vec<u8>`, an `AsnAny` is an enum, and a VarBind pairs an OID with an `AsnAny`.
+//! No SNMP session, transport, registry or live agent state is read.
 //!
 //! Ported (table tests against a verbatim Wine C oracle, see the tests):
 //! - `SnmpUtilOidNCmp` as `oid_ncmp` and `SnmpUtilOidCmp` as `oid_cmp`.
 //! - `SnmpUtilOidCpy` as `oid_cpy`, `SnmpUtilOidAppend` as `oid_append` and
 //!   `SnmpUtilOidFree` as `oid_free`.
+//! - `SnmpUtilOctetsCpy` as `octets_cpy`, `SnmpUtilOctetsFree` as `octets_free`,
+//!   `SnmpUtilOctetsNCmp` as `octets_ncmp` and `SnmpUtilOctetsCmp` as `octets_cmp`.
 //! - `SnmpUtilIdsToA` as `ids_to_a` and `SnmpUtilOidToA` as `oid_to_a`.
 //! - `SnmpUtilAsnAnyCpy` as `asn_any_cpy` and `SnmpUtilAsnAnyFree` as `asn_any_free`.
 //! - `SnmpUtilVarBindCpy` as `varbind_cpy`, `SnmpUtilVarBindFree` as `varbind_free`,
@@ -29,10 +32,13 @@
 //! - The C NULL and empty pointer states are not separate. `None` stands for a NULL
 //!   pointer where C accepts one, and an empty `Vec` for a zero-length OID.
 //! - `asn_any_free` ignores the C `dynamic` flag: every byte string is owned.
+//! - `octets_ncmp` only compares bytes available in both slices. The C body reads
+//!   exactly `count` bytes and has undefined behaviour when the supplied streams are
+//!   shorter.
 //! - `TRACE`, `WARN` and `FIXME` logging is not modelled. Nor is the allocation
 //!   failure branch of `SnmpUtilOidAppend`.
 //!
-//! Skipped (32 of 45 spec entries):
+//! Skipped (28 of 45 spec entries):
 //! - 21 spec-only entries with no body in `main.c`: nothing to port.
 //! - `SnmpSvcGetUptime`: reports the live tick count since `DllMain`.
 //! - `DllMain`: not in the spec. It only records the start time.
@@ -40,9 +46,6 @@
 //! - `SnmpUtilMemAlloc`, `SnmpUtilMemReAlloc` and `SnmpUtilMemFree`: thin allocator
 //!   wrappers with no logic to port.
 //! - `SnmpUtilPrintOid` and `SnmpUtilPrintAsnAny`: their bodies only log `TRACE`.
-//! - `SnmpUtilOctetsCpy`, `SnmpUtilOctetsFree`, `SnmpUtilOctetsNCmp` and
-//!   `SnmpUtilOctetsCmp`: octet-string helpers outside this first pass. They are a
-//!   follow-up candidate.
 
 /// The error of the C bodies that return `SNMPAPI_ERROR`.
 pub struct SnmpError;
@@ -141,6 +144,50 @@ pub fn oid_free(oid: Option<&mut Vec<u32>>) {
     if let Some(oid) = oid {
         *oid = Vec::new();
     }
+}
+
+/// `SnmpUtilOctetsCpy`: `dst` takes a copy of `src`, or is emptied when `src` is `None`.
+pub fn octets_cpy(dst: Option<&mut Vec<u8>>, src: Option<&[u8]>) -> Result<(), SnmpError> {
+    let Some(dst) = dst else {
+        return Err(SnmpError);
+    };
+    match src {
+        Some(src) => *dst = src.to_vec(),
+        None => dst.clear(),
+    }
+    Ok(())
+}
+
+/// `SnmpUtilOctetsFree`: empties the octet string. A `None` value changes nothing.
+pub fn octets_free(octets: Option<&mut Vec<u8>>) {
+    if let Some(octets) = octets {
+        octets.clear();
+    }
+}
+
+/// `SnmpUtilOctetsNCmp`: compares at most `count` bytes. A `None` operand gives 0.
+pub fn octets_ncmp(octets1: Option<&[u8]>, octets2: Option<&[u8]>, count: u32) -> i32 {
+    let (Some(octets1), Some(octets2)) = (octets1, octets2) else {
+        return 0;
+    };
+    for (a, b) in octets1.iter().zip(octets2).take(count as usize) {
+        let diff = i32::from(*a) - i32::from(*b);
+        if diff != 0 {
+            return diff;
+        }
+    }
+    0
+}
+
+/// `SnmpUtilOctetsCmp`: orders by length first, then by byte difference.
+pub fn octets_cmp(octets1: &[u8], octets2: &[u8]) -> i32 {
+    if octets1.len() < octets2.len() {
+        return -1;
+    }
+    if octets1.len() > octets2.len() {
+        return 1;
+    }
+    octets_ncmp(Some(octets1), Some(octets2), octets1.len() as u32)
 }
 
 /// `SnmpUtilIdsToA`: the dotted decimal text of `ids`, cut short once the 513-character
@@ -284,6 +331,11 @@ mod tests {
         }
     }
 
+    fn dump_octets(bytes: &[u8]) -> String {
+        let parts: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        format!("octets[{}]", parts.concat())
+    }
+
     fn dump_vb(vb: &VarBind) -> String {
         format!(
             "vb{{name={} value={}}}",
@@ -330,6 +382,47 @@ mod tests {
     #[test]
     fn oid_to_a_of_none_is_the_null_oid_text() {
         assert_eq!(oid_to_a(None), NULL_OID);
+    }
+
+    #[test]
+    fn octets_cpy_none_source_empties_dst() {
+        let mut dst = vec![0xaa, 0xbb];
+        assert!(octets_cpy(Some(&mut dst), None).is_ok());
+        assert_eq!(dump_octets(&dst), "octets[]");
+    }
+
+    #[test]
+    fn octets_cpy_none_dst_fails() {
+        assert!(octets_cpy(None, Some(&[1, 2, 3])).is_err());
+    }
+
+    #[test]
+    fn octets_free_clears_bytes() {
+        let mut octets = vec![1, 2, 3];
+        octets_free(Some(&mut octets));
+        assert_eq!(dump_octets(&octets), "octets[]");
+        octets_free(None);
+    }
+
+    #[test]
+    fn octets_ncmp_matches_wine_byte_difference() {
+        let a = [b'1', b'2', b'3', b'4'];
+        let b = [b'5', b'6', b'7', b'8'];
+        assert_eq!(octets_ncmp(None, None, 1), 0);
+        assert_eq!(octets_ncmp(Some(&a), None, 1), 0);
+        assert_eq!(octets_ncmp(None, Some(&b), 1), 0);
+        assert_eq!(octets_ncmp(Some(&a), Some(&a), 0), 0);
+        assert_eq!(octets_ncmp(Some(&a), Some(&a), 4), 0);
+        assert_eq!(octets_ncmp(Some(&a), Some(&b), 4), -4);
+        assert_eq!(octets_ncmp(Some(&b), Some(&a), 4), 4);
+    }
+
+    #[test]
+    fn octets_cmp_orders_by_length_before_bytes() {
+        assert_eq!(octets_cmp(b"1234", b"123"), 1);
+        assert_eq!(octets_cmp(b"123", b"1234"), -1);
+        assert_eq!(octets_cmp(b"123", b"124"), -1);
+        assert_eq!(octets_cmp(b"125", b"124"), 1);
     }
 
     #[test]
