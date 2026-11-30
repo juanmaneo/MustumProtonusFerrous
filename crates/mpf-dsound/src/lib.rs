@@ -15,8 +15,9 @@
 //! - The 3D vector helpers from sound3d.c: [`Vector`] and the functions beside it
 //! - speaker_config_to_channel_mask from primary.c: [`speaker_config_to_channel_mask`]
 //! - The initialization and output behavior of IDirectSound::GetCaps,
-//!   IDirectSound::GetSpeakerConfig, IDirectSound::SetSpeakerConfig,
-//!   IDirectSound8::VerifyCertification and IDirectSound8::Compact from dsound.c
+//!   IDirectSound::SetCooperativeLevel, IDirectSound::GetSpeakerConfig,
+//!   IDirectSound::SetSpeakerConfig, IDirectSound8::VerifyCertification and
+//!   IDirectSound8::Compact from dsound.c
 //! - The HRESULT values from winerror.h and dsound.h, and MAKE_DSHRESULT
 //!
 //! Skipped:
@@ -55,8 +56,9 @@ pub use create::{
     direct_sound_create8, direct_sound_full_duplex_create,
 };
 pub use device_methods::{
-    compact, get_caps, get_speaker_config, set_speaker_config, verify_certification,
-    DirectSoundCaps, DSCAPS_CERTIFIED, DSCAPS_SIZE, DSSCL_PRIORITY, DS_CERTIFIED, DS_UNCERTIFIED,
+    compact, get_caps, get_speaker_config, set_cooperative_level, set_speaker_config,
+    verify_certification, DirectSoundCaps, DSCAPS_CERTIFIED, DSCAPS_SIZE, DSSCL_EXCLUSIVE,
+    DSSCL_NORMAL, DSSCL_PRIORITY, DSSCL_WRITEPRIMARY, DS_CERTIFIED, DS_UNCERTIFIED,
 };
 pub use exports::{export, export_by_ordinal, Export, ExportKind, EXPORTS};
 pub use hresult::{

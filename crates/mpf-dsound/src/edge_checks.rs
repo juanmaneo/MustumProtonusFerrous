@@ -498,6 +498,44 @@ fn verify_certification_checks_initialization_and_capability_flag() {
 }
 
 #[test]
+fn cooperative_level_reopens_only_for_writeprimary_transitions_and_commits_on_success() {
+    let mut reopen_called = false;
+    assert_eq!(
+        set_cooperative_level(None, DSSCL_NORMAL, |_| {
+            reopen_called = true;
+            DS_OK
+        }),
+        (DSERR_UNINITIALIZED, None)
+    );
+    assert!(!reopen_called);
+
+    assert_eq!(
+        set_cooperative_level(Some(DSSCL_NORMAL), DSSCL_EXCLUSIVE, |_| panic!("no reopen")),
+        (DS_OK, Some(DSSCL_EXCLUSIVE))
+    );
+
+    let mut forcewave = None;
+    assert_eq!(
+        set_cooperative_level(Some(DSSCL_NORMAL), DSSCL_WRITEPRIMARY, |force| {
+            forcewave = Some(force);
+            DS_OK
+        }),
+        (DS_OK, Some(DSSCL_WRITEPRIMARY))
+    );
+    assert_eq!(forcewave, Some(true));
+
+    forcewave = None;
+    assert_eq!(
+        set_cooperative_level(Some(DSSCL_WRITEPRIMARY), DSSCL_PRIORITY, |force| {
+            forcewave = Some(force);
+            E_FAIL
+        }),
+        (E_FAIL, Some(DSSCL_WRITEPRIMARY))
+    );
+    assert_eq!(forcewave, Some(false));
+}
+
+#[test]
 fn compact_requires_initialization_and_priority_cooperative_level() {
     assert_eq!(compact(None), DSERR_UNINITIALIZED);
     assert_eq!(compact(Some(1)), DSERR_PRIOLEVELNEEDED);

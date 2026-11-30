@@ -41,6 +41,7 @@ int main(void)
     DWORD config, certified;
     DSCAPS caps;
     HRESULT hr, get_status, null_status, set_status, certification_status, caps_status;
+    HRESULT cooperative_status;
 
     hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 1;
@@ -95,6 +96,9 @@ int main(void)
     printf("speaker_get_null_uninitialized=0x%08lx\n", (unsigned long)null_status);
     set_status = IDirectSound_SetSpeakerConfig(sound, DSSPEAKER_STEREO);
     printf("speaker_set_uninitialized=0x%08lx\n", (unsigned long)set_status);
+
+    cooperative_status = IDirectSound_SetCooperativeLevel(sound, NULL, DSSCL_NORMAL);
+    printf("cooperative_uninitialized=0x%08lx\n", (unsigned long)cooperative_status);
 
     caps.dwSize = sizeof(caps);
     caps.dwFlags = 0xdeadbeef;

@@ -5,7 +5,10 @@ use crate::hresult::{Hresult, DSERR_INVALIDPARAM, DSERR_UNINITIALIZED, DS_OK};
 pub const DSCAPS_CERTIFIED: u32 = 0x0000_0040;
 pub const DS_CERTIFIED: u32 = 0;
 pub const DS_UNCERTIFIED: u32 = 1;
+pub const DSSCL_NORMAL: u32 = 1;
 pub const DSSCL_PRIORITY: u32 = 2;
+pub const DSSCL_EXCLUSIVE: u32 = 3;
+pub const DSSCL_WRITEPRIMARY: u32 = 4;
 pub const DSCAPS_SIZE: u32 = 24 * 4;
 
 /// Portable representation of the 32-bit DSCAPS fields used by Wine's GetCaps implementation.
@@ -114,6 +117,32 @@ pub fn verify_certification(device_flags: Option<u32>, certified: &mut u32) -> H
         DS_UNCERTIFIED
     };
     DS_OK
+}
+
+/// Implements IDirectSound8Impl_SetCooperativeLevel, excluding the device locks. Reopening is
+/// delegated so the caller can supply the result of DSOUND_ReopenDevice.
+pub fn set_cooperative_level(
+    current_priority_level: Option<u32>,
+    requested_priority_level: u32,
+    reopen_device: impl FnOnce(bool) -> Hresult,
+) -> (Hresult, Option<u32>) {
+    let Some(current_priority_level) = current_priority_level else {
+        return (DSERR_UNINITIALIZED, None);
+    };
+
+    let status = if (requested_priority_level == DSSCL_WRITEPRIMARY)
+        != (current_priority_level == DSSCL_WRITEPRIMARY)
+    {
+        reopen_device(requested_priority_level == DSSCL_WRITEPRIMARY)
+    } else {
+        DS_OK
+    };
+
+    if status as i32 >= 0 {
+        (status, Some(requested_priority_level))
+    } else {
+        (status, Some(current_priority_level))
+    }
 }
 
 /// Implements IDirectSound8Impl_Compact. The device must be initialized and the cooperative

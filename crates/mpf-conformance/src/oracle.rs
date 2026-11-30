@@ -181,6 +181,10 @@ fn expected_dsound_output() -> String {
     let get_status = mpf_dsound::get_speaker_config(None, Some(&mut speaker_config));
     let get_null_status = mpf_dsound::get_speaker_config(None, None);
     let set_status = mpf_dsound::set_speaker_config(false, mpf_dsound::DSSPEAKER_STEREO);
+    let (cooperative_status, _) =
+        mpf_dsound::set_cooperative_level(None, mpf_dsound::DSSCL_NORMAL, |_| {
+            panic!("uninitialized devices do not reopen")
+        });
     let mut certified = 0xdead_beef;
     let certification_status = mpf_dsound::verify_certification(None, &mut certified);
     let certification_null_status = mpf_dsound::verify_certification(None, &mut certified);
@@ -194,7 +198,7 @@ fn expected_dsound_output() -> String {
     let caps_null_status = mpf_dsound::get_caps(None, None);
 
     format!(
-        "query_iunknown=0x{unknown_status:08x},same={}\nquery_unsupported=0x{unsupported_status:08x},ppv_null={}\nquery_null_out=0x{null_status:08x}\nspeaker_get_uninitialized=0x{get_status:08x},unchanged={}\nspeaker_get_null_uninitialized=0x{get_null_status:08x}\nspeaker_set_uninitialized=0x{set_status:08x}\ncaps_uninitialized=0x{caps_status:08x},unchanged={}\ncaps_null_uninitialized=0x{caps_null_status:08x}\ncertification_uninitialized=0x{certification_status:08x},unchanged={}\ncertification_null_uninitialized=0x{certification_null_status:08x}\ncompact_uninitialized=0x{compact_status:08x}",
+        "query_iunknown=0x{unknown_status:08x},same={}\nquery_unsupported=0x{unsupported_status:08x},ppv_null={}\nquery_null_out=0x{null_status:08x}\nspeaker_get_uninitialized=0x{get_status:08x},unchanged={}\nspeaker_get_null_uninitialized=0x{get_null_status:08x}\nspeaker_set_uninitialized=0x{set_status:08x}\ncooperative_uninitialized=0x{cooperative_status:08x}\ncaps_uninitialized=0x{caps_status:08x},unchanged={}\ncaps_null_uninitialized=0x{caps_null_status:08x}\ncertification_uninitialized=0x{certification_status:08x},unchanged={}\ncertification_null_uninitialized=0x{certification_null_status:08x}\ncompact_uninitialized=0x{compact_status:08x}",
         u8::from(same),
         u8::from(unsupported.is_none()),
         u8::from(speaker_config == 0xdead_beef),
@@ -373,7 +377,7 @@ mod tests {
     fn dsound_probe_output_matches_query_interface_and_device_method_behavior() {
         assert_eq!(
             expected_dsound_output(),
-            "query_iunknown=0x00000000,same=1\nquery_unsupported=0x80004002,ppv_null=1\nquery_null_out=0x80004003\nspeaker_get_uninitialized=0x887800aa,unchanged=1\nspeaker_get_null_uninitialized=0x887800aa\nspeaker_set_uninitialized=0x887800aa\ncaps_uninitialized=0x887800aa,unchanged=1\ncaps_null_uninitialized=0x887800aa\ncertification_uninitialized=0x887800aa,unchanged=1\ncertification_null_uninitialized=0x887800aa\ncompact_uninitialized=0x887800aa"
+            "query_iunknown=0x00000000,same=1\nquery_unsupported=0x80004002,ppv_null=1\nquery_null_out=0x80004003\nspeaker_get_uninitialized=0x887800aa,unchanged=1\nspeaker_get_null_uninitialized=0x887800aa\nspeaker_set_uninitialized=0x887800aa\ncooperative_uninitialized=0x887800aa\ncaps_uninitialized=0x887800aa,unchanged=1\ncaps_null_uninitialized=0x887800aa\ncertification_uninitialized=0x887800aa,unchanged=1\ncertification_null_uninitialized=0x887800aa\ncompact_uninitialized=0x887800aa"
         );
     }
 
