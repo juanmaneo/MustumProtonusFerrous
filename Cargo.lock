@@ -2740,6 +2740,10 @@ name = "mpf-wlanapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wlanui"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-wldap32"
 version = "0.1.0"
 
@@ -2752,7 +2756,19 @@ name = "mpf-wmadmod"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wmasf"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wmi"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-wmilib_sys"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wminet_utils"
 version = "0.1.0"
 
 [[package]]
@@ -2781,6 +2797,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-wofutil"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wow32"
 version = "0.1.0"
 
 [[package]]
@@ -2833,6 +2853,10 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-wuapi"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-wuaueng"
 version = "0.1.0"
 
 [[package]]
@@ -3005,6 +3029,14 @@ version = "0.1.0"
 
 [[package]]
 name = "mpf-xolehlp"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xpsprint"
+version = "0.1.0"
+
+[[package]]
+name = "mpf-xpssvcs"
 version = "0.1.0"
 
 [[package]]

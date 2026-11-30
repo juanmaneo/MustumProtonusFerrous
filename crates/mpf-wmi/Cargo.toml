@@ -1,0 +1,8 @@
+[package]
+name = "mpf-wmi"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "wmi.dll build contract"
+
+[dependencies]

@@ -761,3 +761,11 @@ dlls/wing.dll16 mpf-wing_dll16 partial
 dlls/winnls.dll16 mpf-winnls_dll16 partial
 dlls/winsqlite3 mpf-winsqlite3 partial
 dlls/wintab.dll16 mpf-wintab_dll16 partial
+dlls/wlanui mpf-wlanui partial
+dlls/wmasf mpf-wmasf partial
+dlls/wmi mpf-wmi partial
+dlls/wminet_utils mpf-wminet_utils partial
+dlls/wow32 mpf-wow32 partial
+dlls/wuaueng mpf-wuaueng partial
+dlls/xpsprint mpf-xpsprint partial
+dlls/xpssvcs mpf-xpssvcs partial
