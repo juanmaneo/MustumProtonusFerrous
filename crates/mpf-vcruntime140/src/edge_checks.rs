@@ -110,3 +110,77 @@ fn size_and_alignment_normalization() {
     assert_eq!(normalize_alignment(POINTER_SIZE), POINTER_SIZE);
     assert_eq!(normalize_alignment(POINTER_SIZE * 2), POINTER_SIZE * 2);
 }
+
+#[test]
+fn array_new_forms_delegate_to_scalar_new_forms() {
+    let mut attempts = Vec::new();
+    let mut retries = 0;
+    let result = operator_new_array(
+        0,
+        |size| {
+            attempts.push(size);
+            (attempts.len() == 2).then_some(42)
+        },
+        |size| {
+            assert_eq!(size, 1);
+            retries += 1;
+            true
+        },
+    );
+    assert_eq!(result, Ok(42));
+    assert_eq!(attempts, [1, 1]);
+    assert_eq!(retries, 1);
+
+    let mut calls = 0;
+    let result = operator_new_array_nothrow::<u8>(
+        3,
+        |_| None,
+        |_| {
+            calls += 1;
+            false
+        },
+    );
+    assert_eq!(result, None);
+    assert_eq!(calls, 1);
+}
+
+#[test]
+fn aligned_array_new_forms_delegate_to_scalar_aligned_forms() {
+    let mut observed = None;
+    let result = operator_new_array_aligned(
+        2,
+        1,
+        |size, alignment| {
+            observed = Some((size, alignment));
+            Some(7)
+        },
+        |_| false,
+    );
+    assert_eq!(result, Ok(7));
+    assert_eq!(observed, Some((2, POINTER_SIZE)));
+
+    let mut calls = 0;
+    let result = operator_new_array_aligned_nothrow::<u8>(
+        0,
+        64,
+        |_, _| None,
+        |_| {
+            calls += 1;
+            false
+        },
+    );
+    assert_eq!(result, None);
+    assert_eq!(calls, 1);
+}
+
+#[test]
+fn array_delete_forms_delegate_to_scalar_delete_forms() {
+    let mut freed = Vec::new();
+    operator_delete_array(Some(11), |ptr| freed.push(ptr));
+    operator_delete_array::<u8>(None, |_| panic!("null array delete must not free"));
+    operator_delete_array_aligned(Some(12), |ptr| freed.push(ptr));
+    operator_delete_array_aligned::<u8>(None, |_| {
+        panic!("null aligned array delete must not free")
+    });
+    assert_eq!(freed, [11, 12]);
+}

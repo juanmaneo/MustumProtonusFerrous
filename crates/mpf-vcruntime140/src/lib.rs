@@ -10,10 +10,12 @@
 //!   [`__telemetry_main_invoke_trigger`], [`__telemetry_main_return_trigger`]
 //! - `_Init_thread_header`, `_Init_thread_footer` and `_Init_thread_abort`: [`InitThreadState`],
 //!   [`HeaderOutcome`]
-//! - `operator new`, its nothrow and aligned forms, and the `operator delete` forms: [`operator_new`],
-//!   [`operator_new_nothrow`], [`operator_new_aligned`], [`operator_new_aligned_nothrow`],
-//!   [`operator_delete`], [`operator_delete_aligned`], [`BadAlloc`], [`normalize_size`],
-//!   [`normalize_alignment`], [`POINTER_SIZE`]
+//! - `operator new`, its nothrow and aligned forms, the `operator new[]` delegating forms, and the
+//!   `operator delete` forms: [`operator_new`], [`operator_new_nothrow`], [`operator_new_aligned`],
+//!   [`operator_new_aligned_nothrow`], [`operator_new_array`], [`operator_new_array_nothrow`],
+//!   [`operator_new_array_aligned`], [`operator_new_array_aligned_nothrow`], [`operator_delete`],
+//!   [`operator_delete_aligned`], [`operator_delete_array`], [`operator_delete_array_aligned`],
+//!   [`BadAlloc`], [`normalize_size`], [`normalize_alignment`], [`POINTER_SIZE`]
 //!
 //! Skipped:
 //! - `__vcrt_InitializeCriticalSectionEx`: it returns the OS result of `InitializeCriticalSectionEx`.
@@ -22,7 +24,6 @@
 //!   variable calls. [`InitThreadState::header`] returns [`HeaderOutcome::Wait`] where the C loop waits.
 //! - `typeinfo.c` (a vtable alias in asm) and `typeinfo_root.cpp` (glue that passes a zeroed
 //!   `SLIST_HEADER` to `__std_type_info_destroy_list`).
-//! - `operator new[]` and `operator delete[]`: the C bodies only delegate to the scalar operators.
 //! - The `FIXME` and `TRACE` output, the calling conventions, the `-arch` and `-norelay` spec
 //!   attributes, and `EXCEPTION_RECORD.ExceptionAddress`.
 
@@ -38,8 +39,10 @@ pub use misc::{
     __telemetry_main_invoke_trigger, __telemetry_main_return_trigger, __uncaught_exceptions,
 };
 pub use new_delete::{
-    normalize_alignment, normalize_size, operator_delete, operator_delete_aligned, operator_new,
-    operator_new_aligned, operator_new_aligned_nothrow, operator_new_nothrow, BadAlloc,
+    normalize_alignment, normalize_size, operator_delete, operator_delete_aligned,
+    operator_delete_array, operator_delete_array_aligned, operator_new, operator_new_aligned,
+    operator_new_aligned_nothrow, operator_new_array, operator_new_array_aligned,
+    operator_new_array_aligned_nothrow, operator_new_array_nothrow, operator_new_nothrow, BadAlloc,
     POINTER_SIZE,
 };
 pub use stub::{

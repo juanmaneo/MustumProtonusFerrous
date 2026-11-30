@@ -43,6 +43,24 @@ pub fn operator_new_nothrow<P>(
     operator_new(size, malloc, callnewh).ok()
 }
 
+/// `operator new[](size_t)`. The C++ array operator delegates to `operator new(size_t)`.
+pub fn operator_new_array<P>(
+    size: usize,
+    malloc: impl FnMut(usize) -> Option<P>,
+    callnewh: impl FnMut(usize) -> bool,
+) -> Result<P, BadAlloc> {
+    operator_new(size, malloc, callnewh)
+}
+
+/// `operator new[](size_t, const std::nothrow_t&)`. The array operator delegates to its scalar counterpart.
+pub fn operator_new_array_nothrow<P>(
+    size: usize,
+    malloc: impl FnMut(usize) -> Option<P>,
+    callnewh: impl FnMut(usize) -> bool,
+) -> Option<P> {
+    operator_new_nothrow(size, malloc, callnewh)
+}
+
 /// `operator new(size_t, std::align_val_t)`. It calls `_aligned_malloc` with the normalized alignment
 /// until one succeeds, with the same `callnewh` rules as [`operator_new`].
 pub fn operator_new_aligned<P>(
@@ -65,6 +83,26 @@ pub fn operator_new_aligned_nothrow<P>(
     operator_new_aligned(size, alignment, aligned_malloc, callnewh).ok()
 }
 
+/// `operator new[](size_t, std::align_val_t)`. The C++ array operator delegates to the scalar aligned operator.
+pub fn operator_new_array_aligned<P>(
+    size: usize,
+    alignment: usize,
+    aligned_malloc: impl FnMut(usize, usize) -> Option<P>,
+    callnewh: impl FnMut(usize) -> bool,
+) -> Result<P, BadAlloc> {
+    operator_new_aligned(size, alignment, aligned_malloc, callnewh)
+}
+
+/// `operator new[](size_t, std::align_val_t, const std::nothrow_t&)`. The array operator delegates to its scalar counterpart.
+pub fn operator_new_array_aligned_nothrow<P>(
+    size: usize,
+    alignment: usize,
+    aligned_malloc: impl FnMut(usize, usize) -> Option<P>,
+    callnewh: impl FnMut(usize) -> bool,
+) -> Option<P> {
+    operator_new_aligned_nothrow(size, alignment, aligned_malloc, callnewh)
+}
+
 /// `operator delete(void *)`: frees a non-null pointer. Every unaligned delete overload delegates to it.
 pub fn operator_delete<P>(ptr: Option<P>, free: impl FnOnce(P)) {
     if let Some(p) = ptr {
@@ -76,4 +114,14 @@ pub fn operator_delete<P>(ptr: Option<P>, free: impl FnOnce(P)) {
 /// aligned delete overload delegates to it.
 pub fn operator_delete_aligned<P>(ptr: Option<P>, aligned_free: impl FnOnce(P)) {
     operator_delete(ptr, aligned_free);
+}
+
+/// `operator delete[](void *)`. The C++ array operator delegates to scalar `operator delete`.
+pub fn operator_delete_array<P>(ptr: Option<P>, free: impl FnOnce(P)) {
+    operator_delete(ptr, free);
+}
+
+/// `operator delete[](void *, std::align_val_t)`. The C++ array operator delegates to scalar aligned `operator delete`.
+pub fn operator_delete_array_aligned<P>(ptr: Option<P>, aligned_free: impl FnOnce(P)) {
+    operator_delete_aligned(ptr, aligned_free);
 }
