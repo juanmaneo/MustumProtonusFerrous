@@ -50,6 +50,25 @@ fn sig_of(store: &Cryptxml, doc: Handle) -> Handle {
 }
 
 #[test]
+fn oracle_expected_output_matches_probe_sequence() {
+    assert_eq!(
+        oracle_expected_output(),
+        concat!(
+            "open_null_blob=80070057\n",
+            "open=00000000\n",
+            "initial_status_hr=00000000\n",
+            "initial_error=00000001\n",
+            "initial_info=00000000\n",
+            "verify_doc=80092106\n",
+            "after_verify_status_hr=00000000\n",
+            "after_verify_error=00000001\n",
+            "after_verify_info=00000000\n",
+            "close=00000000"
+        )
+    );
+}
+
+#[test]
 fn oracle_layout() {
     // layout sizeof_status=12 sizeof_doc_ctx=40 sizeof_signature=176
     assert_eq!(STATUS_SIZE, 12);
