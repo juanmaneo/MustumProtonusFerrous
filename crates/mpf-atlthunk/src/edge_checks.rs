@@ -7,6 +7,11 @@
 use super::*;
 
 #[test]
+fn oracle_output_matches_the_forwarded_argument_model() {
+    assert_eq!(oracle_expected_output(), "forwarded_first_arg=0x12345678");
+}
+
+#[test]
 fn x86_64_zero_displacement() {
     // Not oracle-derived: arg and proc sit exactly at the end of their fields.
     let thunk = 0x1000;

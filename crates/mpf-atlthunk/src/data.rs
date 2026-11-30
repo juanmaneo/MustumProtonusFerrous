@@ -14,6 +14,13 @@ impl ThunkData {
         self.proc_ = proc_;
         self.arg = arg;
     }
+
+    /// Returns the configured argument in place of the caller's first argument,
+    /// as the thunk code created by `alloc_thunk_pool` and exposed by
+    /// `AtlThunk_DataToCode` does.
+    pub fn forward_first_argument(&self, _original: u64) -> u64 {
+        self.arg
+    }
 }
 
 #[cfg(test)]
@@ -28,6 +35,16 @@ mod tests {
 
         assert_eq!(data.proc_, 0x1234_5678_9abc_def0);
         assert_eq!(data.arg, 0xfedc_ba98_7654_3210);
+    }
+
+    #[test]
+    fn thunk_replaces_the_callers_first_argument() {
+        let data = ThunkData {
+            proc_: 0x9876,
+            arg: 0x1234,
+        };
+
+        assert_eq!(data.forward_first_argument(0xdead), 0x1234);
     }
 
     #[test]
