@@ -112,6 +112,25 @@ pub fn is_csymf(c: i32) -> bool {
     u8::try_from(c).is_ok_and(|b| b.is_ascii_alphabetic() || b == b'_')
 }
 
+/// Quotient and remainder returned by [`lldiv`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LldivResult {
+    pub quot: i64,
+    pub rem: i64,
+}
+
+/// Divides two signed 64-bit integers, truncating the quotient toward zero.
+///
+/// Mirrors the `lldiv` export in Wine's `ucrtbase.spec` and the behavior covered
+/// by `dlls/ucrtbase/tests/misc.c::test_lldiv`. As in C, `divisor` must be
+/// nonzero, and the quotient must be representable as an `i64`.
+pub fn lldiv(dividend: i64, divisor: i64) -> LldivResult {
+    LldivResult {
+        quot: dividend / divisor,
+        rem: dividend % divisor,
+    }
+}
+
 fn copy_terminated(buffer: &mut [u8], text: &[u8]) {
     let Some(last) = buffer.len().checked_sub(1) else {
         return;

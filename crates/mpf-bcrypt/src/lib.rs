@@ -9,7 +9,9 @@
 //!   buffer parsing of `BCryptKeyDerivation` (`derive_key_pbkdf2_checks`,
 //!   `pbkdf2_params`).
 //! - [`property`]: `BCryptGetProperty` and `BCryptSetProperty` for those
-//!   algorithms (`get_alg_property`, `set_alg_property`).
+//!   algorithms (`get_property`, `get_alg_property`, `set_alg_property`). The
+//!   public getter also validates Wine's handle, property-name, and result-size
+//!   arguments in call order.
 //! - [`key`]: the AES key length check and the derived key copy
 //!   (`validate_len_aes`, `derive_key_raw`).
 //! - [`rng`]: the handle, buffer, and zero-length checks of `BCryptGenRandom`;

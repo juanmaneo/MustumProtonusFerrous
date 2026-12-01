@@ -120,6 +120,92 @@ pub fn il_remove_last_id(pidl: &mut [u8]) -> bool {
     }
 }
 
+/// Compares two PIDLs by item names, case-insensitively.
+///
+/// Supports ANSI filesystem PIDL item types used by Wine's `ILIsEqual` path;
+/// malformed lists or item types without a supported simple name return `None`.
+pub fn il_is_equal(first: &[u8], second: &[u8]) -> Option<bool> {
+    let first_items = named_items(first)?;
+    let second_items = named_items(second)?;
+
+    Some(
+        first_items.len() == second_items.len()
+            && first_items
+                .iter()
+                .zip(&second_items)
+                .all(|((first_name, _), (second_name, _))| {
+                    first_name.eq_ignore_ascii_case(second_name)
+                }),
+    )
+}
+
+/// Tests whether `parent` is a prefix of `child` by case-insensitive item name.
+///
+/// When `immediate` is true, `child` must contain exactly one additional item.
+pub fn il_is_parent(parent: &[u8], child: &[u8], immediate: bool) -> Option<bool> {
+    let parent_items = named_items(parent)?;
+    let child_items = named_items(child)?;
+
+    if parent_items.len() > child_items.len()
+        || !parent_items
+            .iter()
+            .zip(&child_items)
+            .all(|((parent_name, _), (child_name, _))| parent_name.eq_ignore_ascii_case(child_name))
+    {
+        return Some(false);
+    }
+
+    Some(!immediate || child_items.len() == parent_items.len() + 1)
+}
+
+/// Returns the byte offset in `child` of the first item after a matching prefix.
+///
+/// An empty `parent` matches from offset zero; equal lists return the terminator offset.
+pub fn il_find_child(parent: &[u8], child: &[u8]) -> Option<usize> {
+    let parent_items = named_items(parent)?;
+    let child_items = named_items(child)?;
+
+    if parent_items.len() > child_items.len()
+        || !parent_items
+            .iter()
+            .zip(&child_items)
+            .all(|((parent_name, _), (child_name, _))| parent_name.eq_ignore_ascii_case(child_name))
+    {
+        return None;
+    }
+
+    if parent_items.len() == child_items.len() {
+        il_get_size(child)?.checked_sub(2)
+    } else {
+        Some(child_items[parent_items.len()].1)
+    }
+}
+
+fn named_items(pidl: &[u8]) -> Option<Vec<(&[u8], usize)>> {
+    let size = il_get_size(pidl)?;
+    let mut items = Vec::new();
+    let mut offset = 0;
+
+    while offset < size - 2 {
+        let item_size = read_item_size(pidl, offset)?;
+        let end = offset.checked_add(item_size)?;
+        let item = pidl.get(offset..end)?;
+        items.push((item_name(item)?, offset));
+        offset = end;
+    }
+
+    Some(items)
+}
+
+fn item_name(item: &[u8]) -> Option<&[u8]> {
+    // PT_FOLDER1, PT_FOLDER, PT_VALUE, and PT_IESPECIAL2 use FileStruct names.
+    if !matches!(item.get(2)?, 0x30 | 0x31 | 0x32 | 0xb1) {
+        return None;
+    }
+
+    item.get(14..)?.split(|byte| *byte == 0).next()
+}
+
 fn read_item_size(pidl: &[u8], offset: usize) -> Option<usize> {
     let bytes = pidl.get(offset..)?.get(..2)?;
     Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
@@ -263,7 +349,10 @@ mod tests {
         let first = pidl(&[file_item("Docs"), file_item("a.txt")]);
         let second = pidl(&[file_item("DOCS"), file_item("A.TXT")]);
         assert_eq!(il_is_equal(&first, &second), Some(true));
-        assert_eq!(il_is_equal(&first, &pidl(&[file_item("Docs")])), Some(false));
+        assert_eq!(
+            il_is_equal(&first, &pidl(&[file_item("Docs")])),
+            Some(false)
+        );
         assert_eq!(il_is_equal(&[0, 0], &[0, 0]), Some(true));
         assert_eq!(il_is_equal(&[0, 0], &first), Some(false));
     }

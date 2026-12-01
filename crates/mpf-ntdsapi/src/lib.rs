@@ -437,6 +437,16 @@ mod tests {
             40,
             Want::Spn("class/[::1]:443/ref"),
         ),
+        // Wine's test_DsMakeSpn uses this scoped IPv6 host with a referrer.
+        (
+            Some("class"),
+            Some("21DA:00D3:0000:2F3B:02AA:00FF:FE28:9C5A%2"),
+            None,
+            555,
+            Some("referrer"),
+            80,
+            Want::Spn("class/21DA:00D3:0000:2F3B:02AA:00FF:FE28:9C5A%2:555/referrer"),
+        ),
         (
             Some("class"),
             Some("host"),

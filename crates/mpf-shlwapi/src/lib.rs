@@ -286,7 +286,8 @@ pub fn path_skip_leading_slashes(path: Option<&[u16]>) -> Option<&[u16]> {
     })
 }
 
-pub fn path_is_network_path(path: &[u16]) -> bool {
+/// `PathIsRootW`: reports whether `path` consists of only a recognized root.
+pub fn path_is_root(path: &[u16]) -> bool {
     let len = wlen(path);
     if len == 0 {
         return false;
@@ -1835,6 +1836,40 @@ mod tests {
     }
 
     #[test]
+    fn path_is_root_public_api_matches_wine_root_boundaries() {
+        for root in [
+            "\\\\",
+            "\\",
+            "C:\\",
+            "\\\\server",
+            "\\\\server\\share",
+            "\\\\?\\C:\\",
+            "\\\\?\\UNC\\server\\share",
+            "\\\\?\\Volume{12345678-1234-1234-1234-123456789abc}\\",
+        ] {
+            assert!(path_is_root(&w(root)), "{root:?}");
+        }
+        for non_root in [
+            "",
+            "C:",
+            "C:\\folder",
+            "\\\\server\\",
+            "\\\\server\\share\\",
+            "\\\\?\\unknown",
+            "//server/share",
+        ] {
+            assert!(!path_is_root(&w(non_root)), "{non_root:?}");
+        }
+        assert!(path_is_root(&[
+            b'C' as u16,
+            b':' as u16,
+            b'\\' as u16,
+            0,
+            b'x' as u16
+        ]));
+    }
+
+    #[test]
     fn skip_root_requires_complete_drive_or_unc_root() {
         assert_eq!(path_skip_root(&w("C:\\dir")), Some(3));
         assert_eq!(path_skip_root(&w("\\\\server\\share\\dir")), Some(15));
@@ -2873,9 +2908,15 @@ mod tests {
             Some(&w("/a")[..])
         );
         assert_eq!(path_skip_leading_slashes(Some(&w("//"))), Some(&w("")[..]));
-        assert_eq!(path_skip_leading_slashes(Some(&w("/a"))), Some(&w("/a")[..]));
+        assert_eq!(
+            path_skip_leading_slashes(Some(&w("/a"))),
+            Some(&w("/a")[..])
+        );
         assert_eq!(path_skip_leading_slashes(Some(&w("/"))), Some(&w("/")[..]));
-        assert_eq!(path_skip_leading_slashes(Some(&w("a//b"))), Some(&w("a//b")[..]));
+        assert_eq!(
+            path_skip_leading_slashes(Some(&w("a//b"))),
+            Some(&w("a//b")[..])
+        );
         assert_eq!(path_skip_leading_slashes(Some(&w(""))), Some(&w("")[..]));
         assert_eq!(path_skip_leading_slashes(None), None);
     }

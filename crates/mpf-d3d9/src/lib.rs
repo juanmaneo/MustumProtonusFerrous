@@ -5,6 +5,7 @@ pub const EXPORT_DECLARATIONS: usize = 15;
 pub const STUB_DECLARATIONS: usize = 3;
 pub const BUILD_INPUTS: usize = 12;
 pub mod perf;
+pub mod validator;
 
 #[cfg(test)]
 mod tests {
@@ -50,5 +51,30 @@ mod tests {
         let perf = perf::PerfState::default();
         assert_eq!(perf.status(), 0);
         assert!(!perf.query_repeat_frame());
+    }
+
+    #[test]
+    fn shader_validator_exposes_wine_stub_behavior() {
+        let validator = validator::create_shader_validator();
+        assert!(std::ptr::eq(
+            validator,
+            validator::create_shader_validator()
+        ));
+
+        let mut output = Some(validator);
+        assert_eq!(
+            validator.query_interface(&mut output),
+            validator::E_NOINTERFACE
+        );
+        assert!(output.is_none());
+        assert_eq!(validator.add_ref(), 2);
+        assert_eq!(validator.release(), 1);
+
+        assert_eq!(validator.begin(None, 0, 1), validator::S_OK);
+        assert_eq!(
+            validator.instruction(Some("shader.ps"), 17, &[0x0000_ffff]),
+            validator::S_OK
+        );
+        assert_eq!(validator.end(), validator::S_OK);
     }
 }

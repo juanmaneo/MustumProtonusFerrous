@@ -35,6 +35,8 @@
 //!   because no non-ASCII character folds to one of `L`, `D`, `A`, `P` or `:`.
 
 pub mod dn_with_binary;
+/// Portable `ADsGetObject` authentication fallback policy.
+pub mod object_open;
 /// Portable value representation of the ActiveDS variant-array helper results.
 pub mod variant_array;
 

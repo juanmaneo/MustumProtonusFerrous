@@ -154,6 +154,47 @@ fn out_of_range_data_type_is_an_error() {
 }
 
 #[test]
+fn operand_lengths_match_the_full_count_field_range() {
+    let max_const = (4 << 29) | (15 << 25);
+    let max_ext = (5 << 29) | (15 << 25);
+
+    assert_eq!(token_len(max_const), 61);
+    assert_eq!(token_len(max_ext), 16);
+    assert_eq!(
+        decode_token(max_const),
+        Ok(VertexToken::ConstMem { count: 15 })
+    );
+    assert_eq!(
+        decode_token(max_ext),
+        Ok(VertexToken::Ext { count: 15, info: 0 })
+    );
+}
+
+#[test]
+fn token_fields_are_limited_to_their_declared_masks() {
+    assert_eq!(
+        decode_token((1 << 29) | 0x10),
+        Ok(VertexToken::Stream { number: 0 })
+    );
+    assert_eq!(
+        decode_token((3 << 29) | (2 << 20) | (2 << 16) | 1),
+        Ok(VertexToken::TessNormal {
+            input: 2,
+            output: 1,
+            data_type: DataType::Float3,
+        })
+    );
+}
+
+#[test]
+fn tessellator_registers_are_validated() {
+    assert_eq!(
+        decode_token((3 << 29) | (1 << 16) | 17),
+        Err(VertexTokenError::UnknownRegister(17))
+    );
+}
+
+#[test]
 fn errors_render_their_offending_value() {
     assert_eq!(
         VertexTokenError::UnknownRegister(17).to_string(),

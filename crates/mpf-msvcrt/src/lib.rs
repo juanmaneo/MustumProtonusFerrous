@@ -925,9 +925,7 @@ pub fn memicmp(a: &[u8], b: &[u8], count: usize) -> Option<i32> {
         a.iter()
             .zip(b)
             .map(|(&left, &right)| (lower_byte(left), lower_byte(right)))
-            .find_map(|(left, right)| {
-                (left != right).then_some(i32::from(left) - i32::from(right))
-            })
+            .find_map(|(left, right)| (left != right).then_some(i32::from(left) - i32::from(right)))
             .unwrap_or(0),
     )
 }

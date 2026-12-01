@@ -5,6 +5,8 @@
 //! - `compute_access_masks`: [`compute_access_masks`], returning [`AccessMasks`]
 //! - The row logic of `update_access_list`, with its `SI_ACCESS_GENERAL` filter and the
 //!   `(mask & bits) == mask` test behind each X/- cell: [`access_rows`]
+//! - Deterministic decision logic in `CreateSecurityPage`, `EditSecurity`,
+//!   `security_page_init_dlg`, access-name loading, and `DllMain`.
 //!
 //! Skipped:
 //! - `GetSecurityDescriptorDacl`, `GetAce`, `EqualSid`: OS security calls. The port takes the
@@ -12,8 +14,9 @@
 //!   not modelled because a slice cannot fail.
 //! - `load_formatstr`, `get_sid_name` (`LookupAccountSidW`), `add_user`, `init_users`:
 //!   resource text, account lookup and listview insertion.
-//! - `init_access_list`, `create_image_list`, `security_page_*`, `CreateSecurityPage`,
-//!   `EditSecurity`, `DllMain`: dialog, image list, property sheet and module plumbing.
+//! - `init_access_list`, `create_image_list`, dialog/control handling, property-sheet creation,
+//!   and module plumbing: these require Windows UI and loader APIs. The decision logic for
+//!   `CreateSecurityPage`, `EditSecurity`, page initialization, and `DllMain` is ported below.
 //! - The `FIXME` and `ERR` traces.
 //!
 //! - The DACL presence bit and pointer are modeled separately by [`Dacl`]: a missing DACL/query
@@ -25,6 +28,132 @@ pub const ACCESS_ALLOWED_ACE_TYPE: u8 = 0x0;
 pub const ACCESS_DENIED_ACE_TYPE: u8 = 0x1;
 /// `SI_ACCESS_GENERAL` from `include/aclui.h`.
 pub const SI_ACCESS_GENERAL: u32 = 0x0002_0000;
+/// `SI_PAGE_TITLE` from `include/aclui.h`.
+pub const SI_PAGE_TITLE: u32 = 0x0000_0040;
+/// `PSP_USETITLE` from `include/prsht.h`.
+pub const PSP_USETITLE: u32 = 0x0000_0008;
+
+/// An error returned by one of the security-information callbacks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecurityCallError {
+    message: String,
+}
+
+impl SecurityCallError {
+    /// Creates a callback error retaining its diagnostic message.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+/// Failure stages while `CreateSecurityPage` gathers object information and creates a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SecurityPageError {
+    ObjectInformation(SecurityCallError),
+    PageCreation(SecurityCallError),
+    SecurityDescriptor(SecurityCallError),
+    AccessRights(SecurityCallError),
+}
+
+/// Failure stages reported by the `EditSecurity` wrapper.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditSecurityError {
+    ObjectInformation(SecurityCallError),
+    PageCreation(SecurityPageError),
+}
+
+/// Whether an access-entry name is literal text or a resource identifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessName<'a> {
+    Literal(&'a str),
+    ResourceId(u32),
+}
+
+/// A deterministic resource-loading failure useful to callers that need a typed error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessNameError {
+    ResourceNotFound(u32),
+}
+
+/// Reasons passed to `DllMain`, with nonstandard values preserved for completeness.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DllReason {
+    ProcessAttach,
+    ProcessDetach,
+    ThreadAttach,
+    ThreadDetach,
+    Other(u32),
+}
+
+/// Portable action selected by `DllMain` for a loader notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DllMainAction {
+    Noop,
+    InitializeAndDisableThreadNotifications,
+}
+
+/// Models the ordered failure handling of `CreateSecurityPage`.
+///
+/// Object information is requested before property-page creation; if it fails, the callback
+/// is not invoked, just as the native function returns before attempting page creation.
+pub fn create_security_page_decision(
+    object_information: Result<(), SecurityCallError>,
+    page_creation: impl FnOnce() -> Result<(), SecurityCallError>,
+) -> Result<(), SecurityPageError> {
+    object_information.map_err(SecurityPageError::ObjectInformation)?;
+    page_creation().map_err(SecurityPageError::PageCreation)
+}
+
+/// Models the ordered callbacks during `security_page_init_dlg`.
+pub fn security_page_init_decision(
+    security_descriptor: Result<(), SecurityCallError>,
+    access_rights: impl FnOnce() -> Result<(), SecurityCallError>,
+) -> Result<(), SecurityPageError> {
+    security_descriptor.map_err(SecurityPageError::SecurityDescriptor)?;
+    access_rights().map_err(SecurityPageError::AccessRights)
+}
+
+/// Models the ordered failure handling of `EditSecurity`.
+pub fn edit_security_decision(
+    object_information: Result<(), SecurityCallError>,
+    page_creation: impl FnOnce() -> Result<(), SecurityPageError>,
+) -> Result<(), EditSecurityError> {
+    object_information.map_err(EditSecurityError::ObjectInformation)?;
+    page_creation().map_err(EditSecurityError::PageCreation)
+}
+
+/// Returns the property-sheet title flag when `SI_PAGE_TITLE` is set.
+pub fn page_title_flags(object_flags: u32) -> u32 {
+    if object_flags & SI_PAGE_TITLE != 0 {
+        PSP_USETITLE
+    } else {
+        0
+    }
+}
+
+/// Resolves a literal access name directly, or loads a resource-backed name.
+pub fn resolve_access_name(
+    name: AccessName<'_>,
+    load_resource: impl FnOnce(u32) -> Result<String, AccessNameError>,
+) -> Result<String, AccessNameError> {
+    match name {
+        AccessName::Literal(text) => Ok(text.to_owned()),
+        AccessName::ResourceId(id) => load_resource(id),
+    }
+}
+
+/// Selects the deterministic action taken by Wine's `DllMain`.
+pub fn dll_main_decision(reason: DllReason) -> DllMainAction {
+    match reason {
+        DllReason::ProcessAttach => DllMainAction::InitializeAndDisableThreadNotifications,
+        DllReason::ProcessDetach
+        | DllReason::ThreadAttach
+        | DllReason::ThreadDetach
+        | DllReason::Other(_) => DllMainAction::Noop,
+    }
+}
 
 /// An ACE, reduced to the fields the C code reads. `sid` is the operand of `EqualSid`, so
 /// SID equality is whatever `S: PartialEq` defines.

@@ -179,6 +179,11 @@ pub fn get_client_rect(hwnd: Hwnd) -> Option<Rect> {
     })
 }
 
+/// IsWindow: returns whether `hwnd` refers to a live window.
+pub fn is_window(hwnd: Hwnd) -> bool {
+    with_state(|st| st.windows.contains_key(&hwnd))
+}
+
 /// Queries a window's class, title and style.
 pub fn window_info(hwnd: Hwnd) -> Option<(String, String, u32)> {
     with_state(|st| {

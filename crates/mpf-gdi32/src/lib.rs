@@ -64,6 +64,7 @@ struct GdiState {
     om: ObjectManager,
     dcs: HashMap<Hdc, Hdc>, // dc -> selected object (0 = none)
     objects: HashMap<Hdc, GdiObject>,
+    default_bitmap: Option<Hdc>,
 }
 
 impl GdiState {
@@ -77,11 +78,14 @@ impl GdiState {
 static STATE: Mutex<Option<GdiState>> = Mutex::new(None);
 
 fn with_state<R>(f: impl FnOnce(&mut GdiState) -> R) -> R {
-    let mut guard = STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = STATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     f(guard.get_or_insert(GdiState {
         om: ObjectManager::new(),
         dcs: HashMap::new(),
         objects: HashMap::new(),
+        default_bitmap: None,
     }))
 }
 
@@ -106,8 +110,27 @@ pub fn create_compatible_dc(_hdc: Hdc) -> Hdc {
 }
 
 /// CreateBitmap: creates an in-memory bitmap object, returns its handle.
+/// Zero width or height returns the shared 1x1 monochrome default bitmap.
 pub fn create_bitmap(width: i32, height: i32, bpp: i32) -> Hdc {
-    if width <= 0 || height <= 0 || bpp <= 0 {
+    if width == 0 || height == 0 {
+        return with_state(|st| {
+            if let Some(handle) = st.default_bitmap {
+                return handle;
+            }
+            let handle = st.insert_object(
+                BITMAP_TAG,
+                GdiObject {
+                    width: 1,
+                    height: 1,
+                    bpp: 1,
+                    ..GdiObject::new(GdiObjectKind::Bitmap)
+                },
+            );
+            st.default_bitmap = Some(handle);
+            handle
+        });
+    }
+    if width < 0 || height < 0 || bpp <= 0 {
         return 0;
     }
     with_state(|st| {
@@ -187,12 +210,17 @@ pub fn select_object(dc: Hdc, obj: Hdc) -> Hdc {
 
 /// DeleteObject: deletes a GDI object; true on success.
 pub fn delete_object(obj: Hdc) -> bool {
-    with_state(|st| match st.objects.remove(&obj) {
-        Some(_) => {
-            st.om.close_handle(obj);
-            true
+    with_state(|st| {
+        if st.default_bitmap == Some(obj) {
+            return false;
         }
-        None => false,
+        match st.objects.remove(&obj) {
+            Some(_) => {
+                st.om.close_handle(obj);
+                true
+            }
+            None => false,
+        }
     })
 }
 
@@ -274,8 +302,27 @@ mod tests {
     }
 
     #[test]
+    fn zero_sized_bitmap_returns_shared_default_bitmap() {
+        let zero_width = create_bitmap(0, 10, 32);
+        let zero_height = create_bitmap(10, 0, 32);
+
+        assert_ne!(zero_width, 0);
+        assert_eq!(zero_height, zero_width);
+        assert_eq!(
+            object_info(zero_width),
+            Some((GdiObjectKind::Bitmap, 1, 1, 1))
+        );
+        assert_eq!(get_object_type(zero_width), Some(OBJ_BITMAP));
+        assert!(!delete_object(zero_width));
+        assert_eq!(
+            object_info(zero_width),
+            Some((GdiObjectKind::Bitmap, 1, 1, 1))
+        );
+    }
+
+    #[test]
     fn invalid_bitmap_params_fail() {
-        assert_eq!(create_bitmap(0, 10, 32), 0);
+        assert_eq!(create_bitmap(-1, 10, 32), 0);
         assert_eq!(create_bitmap(10, -1, 32), 0);
         assert_eq!(create_bitmap(10, 10, 0), 0);
     }

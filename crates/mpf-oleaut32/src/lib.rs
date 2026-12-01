@@ -19,6 +19,14 @@ pub type VarResult<T> = Result<T, i32>;
 /// Wine's `VARIANT_BOOL`, a 16-bit signed integer.
 pub type VariantBool = i16;
 
+/// Converts a `CY` value's scaled 64-bit integer representation to `R8`.
+///
+/// `CY` stores its value multiplied by 10,000, matching Wine's
+/// `VarR8FromCy` implementation.
+pub fn var_r8_from_cy(value: i64) -> VarResult<f64> {
+    Ok(value as f64 / 10_000.0)
+}
+
 /// `VARIANT_TRUE`, all bits set.
 pub const VARIANT_TRUE: VariantBool = -1;
 
@@ -283,6 +291,17 @@ mod tests {
     fn variant_bool_constants_match_wtypes() {
         assert_eq!(VARIANT_TRUE, -1);
         assert_eq!(VARIANT_FALSE, 0);
+    }
+
+    #[test]
+    fn r8_from_cy_uses_currency_scale() {
+        assert_eq!(var_r8_from_cy(0), Ok(0.0));
+        assert_eq!(var_r8_from_cy(10_000), Ok(1.0));
+        assert_eq!(var_r8_from_cy(15_000), Ok(1.5));
+        assert_eq!(var_r8_from_cy(-6_000), Ok(-0.6));
+        assert_eq!(var_r8_from_cy(-15_000), Ok(-1.5));
+        assert_eq!(var_r8_from_cy(i64::MAX), Ok(i64::MAX as f64 / 10_000.0));
+        assert_eq!(var_r8_from_cy(i64::MIN), Ok(i64::MIN as f64 / 10_000.0));
     }
 
     #[test]

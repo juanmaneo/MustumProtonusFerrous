@@ -290,6 +290,28 @@ impl Registry {
         }
     }
 
+    /// RegDeleteValueW: removes a named value, including the default value
+    /// when `name` is empty.
+    pub fn reg_delete_value_w(&mut self, key: u64, name: &str) -> u32 {
+        let Some((root, path)) = self.open.get(&key).cloned() else {
+            return ERROR_INVALID_HANDLE;
+        };
+        match self
+            .hives
+            .get_mut(&root)
+            .and_then(|h| h.keys.get_mut(&path))
+        {
+            Some(values) => {
+                if values.remove(name).is_some() {
+                    ERROR_SUCCESS
+                } else {
+                    ERROR_FILE_NOT_FOUND
+                }
+            }
+            None => ERROR_INVALID_HANDLE,
+        }
+    }
+
     /// RegSetValueW: sets the default value of `subkey` under `key`, creating
     /// the subkey if needed. Only REG_SZ with data is accepted.
     pub fn reg_set_value_w(
@@ -768,6 +790,33 @@ mod tests {
         let k2 = reg.reg_create_key_ex_w(RootKey::Users, "X").unwrap();
         assert!(reg.hives.contains_key(&RootKey::Users));
         assert_eq!(reg.reg_close_key(k2), ERROR_SUCCESS);
+    }
+
+    #[test]
+    fn reg_delete_value_w_removes_named_and_default_values() {
+        let mut reg = Registry::new();
+        let key = reg
+            .reg_create_key_ex_w(RootKey::LocalMachine, "Software\\Wine")
+            .unwrap();
+
+        assert_eq!(
+            reg.reg_set_value_ex_w(key, "name", RegValue::String("value".into())),
+            ERROR_SUCCESS
+        );
+        assert_eq!(reg.reg_delete_value_w(key, "name"), ERROR_SUCCESS);
+        assert_eq!(
+            reg.reg_query_value_ex_w(key, "name"),
+            Err(ERROR_FILE_NOT_FOUND)
+        );
+        assert_eq!(reg.reg_delete_value_w(key, "name"), ERROR_FILE_NOT_FOUND);
+
+        assert_eq!(
+            reg.reg_set_value_ex_w(key, "", RegValue::Dword(7)),
+            ERROR_SUCCESS
+        );
+        assert_eq!(reg.reg_delete_value_w(key, ""), ERROR_SUCCESS);
+        assert_eq!(reg.reg_query_value_ex_w(key, ""), Err(ERROR_FILE_NOT_FOUND));
+        assert_eq!(reg.reg_delete_value_w(9999, "name"), ERROR_INVALID_HANDLE);
     }
 
     #[test]

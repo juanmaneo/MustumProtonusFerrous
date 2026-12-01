@@ -10,9 +10,22 @@ use mpf_rpcrt4::Uuid;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+static NEXT_CURRENT_PROCESS_ID: AtomicU32 = AtomicU32::new(1);
 
 thread_local! {
     static STATE: RefCell<Option<Rc<dyn Any>>> = RefCell::new(None);
+    static CURRENT_PROCESS_ID: u32 = allocate_current_process_id();
+}
+
+fn allocate_current_process_id() -> u32 {
+    loop {
+        let id = NEXT_CURRENT_PROCESS_ID.fetch_add(1, Ordering::Relaxed);
+        if id != 0 {
+            return id;
+        }
+    }
 }
 
 /// Replaces this thread's state object, retaining the new value and releasing
@@ -24,6 +37,14 @@ pub fn co_set_state(state: Option<Rc<dyn Any>>) {
 /// Returns a retained reference to this thread's state object, if any.
 pub fn co_get_state() -> Option<Rc<dyn Any>> {
     STATE.with(|slot| slot.borrow().clone())
+}
+
+/// Returns this thread's stable, nonzero COM process identifier.
+///
+/// Despite its name, `CoGetCurrentProcess` returns a COM identifier that is
+/// distinct for each thread, not the operating system's process ID.
+pub fn co_get_current_process() -> u32 {
+    CURRENT_PROCESS_ID.with(|id| *id)
 }
 
 /// Compares two optional GUID byte arrays, with `None` representing the nil GUID.

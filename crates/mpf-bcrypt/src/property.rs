@@ -63,6 +63,29 @@ pub fn get_alg_property(
     }
 }
 
+/// Reads an algorithm property through the `BCryptGetProperty` call boundary.
+/// Wine validates the handle before checking `prop` and `ret_size`; an invalid
+/// handle returns `InvalidHandle`, while a null property or result-size pointer
+/// returns `InvalidParameter`. On a valid call, `ret_size` receives Wine's
+/// reported byte count, including when the property query itself fails.
+pub fn get_property(
+    alg: Option<&Algorithm>,
+    prop: Option<&[u16]>,
+    buf: Option<&mut [u8]>,
+    size: u32,
+    ret_size: Option<&mut u32>,
+) -> Status {
+    let Some(alg) = alg else {
+        return Status::InvalidHandle;
+    };
+    let (Some(prop), Some(ret_size)) = (prop, ret_size) else {
+        return Status::InvalidParameter;
+    };
+    let (status, reported_size) = get_alg_property(alg, prop, buf, size);
+    *ret_size = reported_size;
+    status
+}
+
 /// Properties that every algorithm shares, or `None` when the name is not one of
 /// them.
 fn generic_property(id: AlgId, prop: &[u16], buf: Option<&mut [u8]>, size: u32) -> Option<Reply> {
@@ -293,4 +316,65 @@ fn wide_string(text: &str, scale: u32, buf: Option<&mut [u8]>, size: u32) -> Rep
         buf[..bytes.len()].copy_from_slice(&bytes);
     }
     (Status::Success, ret)
+}
+
+#[cfg(test)]
+mod api_tests {
+    use super::get_property;
+    use crate::algorithm::{AlgId, Algorithm};
+    use crate::Status;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
+    #[test]
+    fn validates_handle_property_and_result_size_pointer_in_wine_order() {
+        let property = wide("ObjectLength");
+        let mut ret_size = 0xdead_beef;
+        assert_eq!(
+            get_property(None, None, None, 0, Some(&mut ret_size)),
+            Status::InvalidHandle
+        );
+        assert_eq!(ret_size, 0xdead_beef);
+
+        let aes = Algorithm::new(AlgId::Aes, 0);
+        assert_eq!(
+            get_property(Some(&aes), None, None, 4, Some(&mut ret_size)),
+            Status::InvalidParameter
+        );
+        assert_eq!(ret_size, 0xdead_beef);
+        assert_eq!(
+            get_property(Some(&aes), Some(&property), None, 4, None),
+            Status::InvalidParameter
+        );
+        assert_eq!(ret_size, 0xdead_beef);
+    }
+
+    #[test]
+    fn copies_the_reported_size_for_success_and_buffer_too_small() {
+        let aes = Algorithm::new(AlgId::Aes, 0);
+        let property = wide("ObjectLength");
+        let mut ret_size = 0;
+
+        assert_eq!(
+            get_property(Some(&aes), Some(&property), None, 4, Some(&mut ret_size)),
+            Status::Success
+        );
+        assert_eq!(ret_size, 4);
+
+        let mut output = [0xAA; 4];
+        assert_eq!(
+            get_property(
+                Some(&aes),
+                Some(&property),
+                Some(&mut output),
+                0,
+                Some(&mut ret_size),
+            ),
+            Status::BufferTooSmall
+        );
+        assert_eq!(ret_size, 4);
+        assert_eq!(output, [0xAA; 4]);
+    }
 }

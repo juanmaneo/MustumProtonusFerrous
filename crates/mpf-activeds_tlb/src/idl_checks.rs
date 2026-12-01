@@ -1,150 +1,243 @@
-//! Checks for the ported interfaces and coclasses against `include/iads.idl`.
+//! Checks the public enum tables and lookups against the twelve enum blocks in Wine's
+//! `include/iads.idl`, included by `dlls/activeds.tlb/activeds_tlb.idl`.
 //!
-//! The expected rows are transcribed from the IDL, in IDL order. Each interface's method count
-//! is the number of `HRESULT` methods in its body, so inherited methods are not counted.
+//! The port exposes those enum constants and tables, but not the IDL's interface or coclass
+//! metadata. These expected rows preserve the complete IDL order and value for every enumerator.
 
 use super::*;
 
-/// `(name, iid, base, method count)` for each interface of `include/iads.idl`.
-const IDL_INTERFACES: &[(&str, &str, &str, u32)] = &[
+/// `(table name, `(member name, value)` rows)` in IDL declaration order.
+const IDL_ENUMS: &[(&str, &[(&str, u32)])] = &[
     (
-        "IADsContainer",
-        "001677d0-fd16-11ce-abc4-02608c9e7553",
-        "IDispatch",
-        11,
+        "ADS_RIGHTS_ENUM",
+        &[
+            ("ADS_RIGHT_DS_CREATE_CHILD", 0x00000001),
+            ("ADS_RIGHT_DS_DELETE_CHILD", 0x00000002),
+            ("ADS_RIGHT_ACTRL_DS_LIST", 0x00000004),
+            ("ADS_RIGHT_DS_SELF", 0x00000008),
+            ("ADS_RIGHT_DS_READ_PROP", 0x00000010),
+            ("ADS_RIGHT_DS_WRITE_PROP", 0x00000020),
+            ("ADS_RIGHT_DS_DELETE_TREE", 0x00000040),
+            ("ADS_RIGHT_DS_LIST_OBJECT", 0x00000080),
+            ("ADS_RIGHT_DS_CONTROL_ACCESS", 0x00000100),
+            ("ADS_RIGHT_DELETE", 0x00010000),
+            ("ADS_RIGHT_READ_CONTROL", 0x00020000),
+            ("ADS_RIGHT_WRITE_DAC", 0x00040000),
+            ("ADS_RIGHT_WRITE_OWNER", 0x00080000),
+            ("ADS_RIGHT_SYNCHRONIZE", 0x00100000),
+            ("ADS_RIGHT_ACCESS_SYSTEM_SECURITY", 0x00200000),
+            ("ADS_RIGHT_GENERIC_ALL", 0x10000000),
+            ("ADS_RIGHT_GENERIC_EXECUTE", 0x20000000),
+            ("ADS_RIGHT_GENERIC_WRITE", 0x40000000),
+            ("ADS_RIGHT_GENERIC_READ", 0x80000000),
+        ],
     ),
     (
-        "IADs",
-        "FD8256D0-FD15-11CE-ABC4-02608C9E7553",
-        "IDispatch",
-        13,
+        "ADS_AUTHENTICATION_ENUM",
+        &[
+            ("ADS_SECURE_AUTHENTICATION", 0x1),
+            ("ADS_USE_ENCRYPTION", 0x2),
+            ("ADS_USE_SSL", 0x2),
+            ("ADS_READONLY_SERVER", 0x4),
+            ("ADS_PROMPT_CREDENTIALS", 0x8),
+            ("ADS_NO_AUTHENTICATION", 0x10),
+            ("ADS_FAST_BIND", 0x20),
+            ("ADS_USE_SIGNING", 0x40),
+            ("ADS_USE_SEALING", 0x80),
+            ("ADS_USE_DELEGATION", 0x100),
+            ("ADS_SERVER_BIND", 0x200),
+            ("ADS_NO_REFERRAL_CHASING", 0x400),
+            ("ADS_AUTH_RESERVED", 0x80000000),
+        ],
     ),
     (
-        "IADsObjectOptions",
-        "46F14FDA-232B-11D1-A808-00C04FD8D5A8",
-        "IDispatch",
-        2,
+        "ADS_SEARCHPREF_ENUM",
+        &[
+            ("ADS_SEARCHPREF_ASYNCHRONOUS", 0),
+            ("ADS_SEARCHPREF_DEREF_ALIASES", 1),
+            ("ADS_SEARCHPREF_SIZE_LIMIT", 2),
+            ("ADS_SEARCHPREF_TIME_LIMIT", 3),
+            ("ADS_SEARCHPREF_ATTRIBTYPES_ONLY", 4),
+            ("ADS_SEARCHPREF_SEARCH_SCOPE", 5),
+            ("ADS_SEARCHPREF_TIMEOUT", 6),
+            ("ADS_SEARCHPREF_PAGESIZE", 7),
+            ("ADS_SEARCHPREF_PAGED_TIME_LIMIT", 8),
+            ("ADS_SEARCHPREF_CHASE_REFERRALS", 9),
+            ("ADS_SEARCHPREF_SORT_ON", 10),
+            ("ADS_SEARCHPREF_CACHE_RESULTS", 11),
+            ("ADS_SEARCHPREF_DIRSYNC", 12),
+            ("ADS_SEARCHPREF_TOMBSTONE", 13),
+            ("ADS_SEARCHPREF_VLV", 14),
+            ("ADS_SEARCHPREF_ATTRIBUTE_QUERY", 15),
+            ("ADS_SEARCHPREF_SECURITY_MASK", 16),
+            ("ADS_SEARCHPREF_DIRSYNC_FLAG", 17),
+            ("ADS_SEARCHPREF_EXTENDED_DN", 18),
+        ],
     ),
     (
-        "IADsMembers",
-        "451A0030-72EC-11CF-B03B-00AA006E0975",
-        "IDispatch",
-        4,
-    ),
-    ("IADsGroup", "27636B00-410F-11CF-B1FF-02608C9E7553", "IADs", 6),
-    ("IADsUser", "3E37E320-17E2-11CF-ABC4-02608C9E7553", "IADs", 91),
-    (
-        "IDirectorySearch",
-        "109BA8EC-92F0-11D0-A790-00C04FD8D5A8",
-        "IUnknown",
-        10,
+        "ADS_CHASE_REFERRALS_ENUM",
+        &[
+            ("ADS_CHASE_REFERRALS_NEVER", 0),
+            ("ADS_CHASE_REFERRALS_SUBORDINATE", 0x20),
+            ("ADS_CHASE_REFERRALS_EXTERNAL", 0x40),
+            ("ADS_CHASE_REFERRALS_ALWAYS", 0x60),
+        ],
     ),
     (
-        "IDirectoryObject",
-        "e798de2c-22e4-11d0-84fe-00c04fd8d503",
-        "IUnknown",
-        5,
+        "ADS_STATUSENUM",
+        &[
+            ("ADS_STATUS_S_OK", 0),
+            ("ADS_STATUS_INVALID_SEARCHPREF", 1),
+            ("ADS_STATUS_INVALID_SEARCHPREFVALUE", 2),
+        ],
     ),
     (
-        "IADsOpenDSObject",
-        "ddf2891e-0f9c-11d0-8ad4-00c04fd8d503",
-        "IDispatch",
-        1,
+        "ADSTYPEENUM",
+        &[
+            ("ADSTYPE_INVALID", 0),
+            ("ADSTYPE_DN_STRING", 1),
+            ("ADSTYPE_CASE_EXACT_STRING", 2),
+            ("ADSTYPE_CASE_IGNORE_STRING", 3),
+            ("ADSTYPE_PRINTABLE_STRING", 4),
+            ("ADSTYPE_NUMERIC_STRING", 5),
+            ("ADSTYPE_BOOLEAN", 6),
+            ("ADSTYPE_INTEGER", 7),
+            ("ADSTYPE_OCTET_STRING", 8),
+            ("ADSTYPE_UTC_TIME", 9),
+            ("ADSTYPE_LARGE_INTEGER", 10),
+            ("ADSTYPE_PROV_SPECIFIC", 11),
+            ("ADSTYPE_OBJECT_CLASS", 12),
+            ("ADSTYPE_CASEIGNORE_LIST", 13),
+            ("ADSTYPE_OCTET_LIST", 14),
+            ("ADSTYPE_PATH", 15),
+            ("ADSTYPE_POSTALADDRESS", 16),
+            ("ADSTYPE_TIMESTAMP", 17),
+            ("ADSTYPE_BACKLINK", 18),
+            ("ADSTYPE_TYPEDNAME", 19),
+            ("ADSTYPE_HOLD", 20),
+            ("ADSTYPE_NETADDRESS", 21),
+            ("ADSTYPE_REPLICAPOINTER", 22),
+            ("ADSTYPE_FAXNUMBER", 23),
+            ("ADSTYPE_EMAIL", 24),
+            ("ADSTYPE_NT_SECURITY_DESCRIPTOR", 25),
+            ("ADSTYPE_UNKNOWN", 26),
+            ("ADSTYPE_DN_WITH_BINARY", 27),
+            ("ADSTYPE_DN_WITH_STRING", 28),
+        ],
     ),
     (
-        "IADsPathname",
-        "d592aed4-f420-11d0-a36e-00c04fb950dc",
-        "IDispatch",
-        11,
+        "ADS_SCOPEENUM",
+        &[
+            ("ADS_SCOPE_BASE", 0),
+            ("ADS_SCOPE_ONELEVEL", 1),
+            ("ADS_SCOPE_SUBTREE", 2),
+        ],
     ),
     (
-        "IADsADSystemInfo",
-        "5bb11929-afd1-11d2-9cb9-0000f87a369e",
-        "IDispatch",
-        13,
+        "ADS_PASSWORD_ENCODING_ENUM",
+        &[
+            ("ADS_PASSWORD_ENCODE_REQUIRE_SSL", 0),
+            ("ADS_PASSWORD_ENCODE_CLEAR", 1),
+        ],
     ),
     (
-        "IADsDNWithBinary",
-        "7e99c0a2-f935-11d2-ba96-00c04fb6d0d1",
-        "IDispatch",
-        4,
+        "ADS_OPTION_ENUM",
+        &[
+            ("ADS_OPTION_SERVERNAME", 0),
+            ("ADS_OPTION_REFERRALS", 1),
+            ("ADS_OPTION_PAGE_SIZE", 2),
+            ("ADS_OPTION_SECURITY_MASK", 3),
+            ("ADS_OPTION_MUTUAL_AUTH_STATUS", 4),
+            ("ADS_OPTION_QUOTA", 5),
+            ("ADS_OPTION_PASSWORD_PORTNUMBER", 6),
+            ("ADS_OPTION_PASSWORD_METHOD", 7),
+            ("ADS_OPTION_ACCUMULATIVE_MODIFICATION", 8),
+            ("ADS_OPTION_SKIP_SID_LOOKUP", 9),
+        ],
     ),
     (
-        "IADsDNWithString",
-        "370df02e-f934-11d2-ba96-00c04fb6d0d1",
-        "IDispatch",
-        4,
+        "ADS_SECURITY_INFO_ENUM",
+        &[
+            ("ADS_SECURITY_INFO_OWNER", 0x1),
+            ("ADS_SECURITY_INFO_GROUP", 0x2),
+            ("ADS_SECURITY_INFO_DACL", 0x4),
+            ("ADS_SECURITY_INFO_SACL", 0x8),
+        ],
+    ),
+    (
+        "ADS_SETTYPE_ENUM",
+        &[
+            ("ADS_SETTYPE_FULL", 1),
+            ("ADS_SETTYPE_PROVIDER", 2),
+            ("ADS_SETTYPE_SERVER", 3),
+            ("ADS_SETTYPE_DN", 4),
+        ],
+    ),
+    (
+        "ADS_FORMAT_ENUM",
+        &[
+            ("ADS_FORMAT_WINDOWS", 1),
+            ("ADS_FORMAT_WINDOWS_NO_SERVER", 2),
+            ("ADS_FORMAT_WINDOWS_DN", 3),
+            ("ADS_FORMAT_WINDOWS_PARENT", 4),
+            ("ADS_FORMAT_X500", 5),
+            ("ADS_FORMAT_X500_NO_SERVER", 6),
+            ("ADS_FORMAT_X500_DN", 7),
+            ("ADS_FORMAT_X500_PARENT", 8),
+            ("ADS_FORMAT_SERVER", 9),
+            ("ADS_FORMAT_PROVIDER", 10),
+            ("ADS_FORMAT_LEAF", 11),
+        ],
     ),
 ];
 
-/// `(name, clsid, implemented interface)` for each coclass of `include/iads.idl`.
-const IDL_COCLASSES: &[(&str, &str, &str)] = &[
-    (
-        "Pathname",
-        "080d0d78-f421-11d0-a36e-00c04fb950dc",
-        "IADsPathname",
-    ),
-    (
-        "ADSystemInfo",
-        "50b6327f-afd1-11d2-9cb9-0000f87a369e",
-        "IADsADSystemInfo",
-    ),
-    (
-        "DNWithBinary",
-        "7e99c0a3-f935-11d2-ba96-00c04fb6d0d1",
-        "IADsDNWithBinary",
-    ),
-    (
-        "DNWithString",
-        "334857cc-f934-11d2-ba96-00c04fb6d0d1",
-        "IADsDNWithString",
-    ),
-];
-
 #[test]
-fn interfaces_match_the_idl() {
-    assert_eq!(INTERFACES.len(), IDL_INTERFACES.len());
-    for (interface, (name, iid, base, methods)) in INTERFACES.iter().zip(IDL_INTERFACES) {
-        assert_eq!(interface.name, *name);
-        assert_eq!(interface.iid, *iid, "{name}");
-        assert_eq!(interface.base, *base, "{name}");
-        assert_eq!(interface.methods, *methods, "{name}");
-    }
-}
+fn public_enum_tables_and_lookups_match_the_idl() {
+    let public_enums: &[(&str, &[Member])] = &[
+        ("ADS_RIGHTS_ENUM", ADS_RIGHTS_ENUM),
+        ("ADS_AUTHENTICATION_ENUM", ADS_AUTHENTICATION_ENUM),
+        ("ADS_SEARCHPREF_ENUM", ADS_SEARCHPREF_ENUM),
+        ("ADS_CHASE_REFERRALS_ENUM", ADS_CHASE_REFERRALS_ENUM),
+        ("ADS_STATUSENUM", ADS_STATUSENUM),
+        ("ADSTYPEENUM", ADSTYPEENUM),
+        ("ADS_SCOPEENUM", ADS_SCOPEENUM),
+        ("ADS_PASSWORD_ENCODING_ENUM", ADS_PASSWORD_ENCODING_ENUM),
+        ("ADS_OPTION_ENUM", ADS_OPTION_ENUM),
+        ("ADS_SECURITY_INFO_ENUM", ADS_SECURITY_INFO_ENUM),
+        ("ADS_SETTYPE_ENUM", ADS_SETTYPE_ENUM),
+        ("ADS_FORMAT_ENUM", ADS_FORMAT_ENUM),
+    ];
 
-#[test]
-fn coclasses_match_the_idl() {
-    assert_eq!(COCLASSES.len(), IDL_COCLASSES.len());
-    for (coclass, (name, clsid, interface)) in COCLASSES.iter().zip(IDL_COCLASSES) {
-        assert_eq!(coclass.name, *name);
-        assert_eq!(coclass.clsid, *clsid, "{name}");
-        assert_eq!(coclass.interface, *interface, "{name}");
-    }
-}
+    assert_eq!(public_enums.len(), IDL_ENUMS.len());
+    for ((table_name, members), (expected_table_name, expected_members)) in
+        public_enums.iter().zip(IDL_ENUMS)
+    {
+        assert_eq!(table_name, expected_table_name);
+        assert_eq!(members.len(), expected_members.len(), "{table_name}");
 
-#[test]
-fn every_coclass_implements_a_ported_interface() {
-    for coclass in COCLASSES {
-        assert!(
-            INTERFACES
+        for (index, (member, (expected_name, expected_value))) in
+            members.iter().zip(*expected_members).enumerate()
+        {
+            assert_eq!(member.name, *expected_name, "{table_name}[{index}] name");
+            assert_eq!(
+                member.value, *expected_value,
+                "{table_name}.{expected_name}"
+            );
+            assert_eq!(
+                member_value(members, expected_name),
+                Some(*expected_value),
+                "{table_name}.{expected_name} lookup"
+            );
+
+            let first_name_for_value = expected_members
                 .iter()
-                .any(|interface| interface.name == coclass.interface),
-            "{}",
-            coclass.name
-        );
-    }
-}
-
-#[test]
-fn every_base_is_ported_or_a_root_interface() {
-    for interface in INTERFACES {
-        let ported = INTERFACES
-            .iter()
-            .any(|base| base.name == interface.base);
-        assert!(
-            ported || matches!(interface.base, "IDispatch" | "IUnknown"),
-            "{}",
-            interface.name
-        );
+                .find(|(_, value)| value == expected_value)
+                .map(|(name, _)| *name);
+            assert_eq!(
+                member_name(members, *expected_value),
+                first_name_for_value,
+                "{table_name} value {expected_value:#x} lookup"
+            );
+        }
     }
 }

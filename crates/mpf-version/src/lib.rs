@@ -16,6 +16,8 @@
 //! - `fixed_file_info` (`_fetch_versioninfo`, locate step): reads the
 //!   `VS_FIXEDFILEINFO` from a version block, including the UTF-16 marker check.
 //! - `compare_file_versions`: the version and type mismatch bits of `VerInstallFileA`.
+//! - `ver_install_file_version_status`: the non-force version-info lookup and
+//!   comparison branch of `VerInstallFileA`, including a missing source resource.
 //! - `temp_file_tail` (the `strrchr` step): the tail of a temp path, from its last backslash.
 //! - `temp_file_outcome` (the `tmpfilelen` check): the buffer-size result for the temp name.
 //! - `ver_find_file_a` / `ver_find_file_w`: directory selection, status flags, and output-buffer sizing for `VerFindFileA/W`, with file existence and sharing facts supplied by the caller.
@@ -250,6 +252,29 @@ pub fn compare_file_versions(dest: &FixedFileInfo, src: &FixedFileInfo) -> u32 {
         xret |= VIF_MISMATCH | VIF_DIFFTYPE;
     }
     xret
+}
+
+/// Applies the version-info branch of `VerInstallFileA` after its file lookups.
+///
+/// With `force_install`, Wine skips version lookup and comparison. Otherwise,
+/// it compares versions only when destination info was fetched; if destination
+/// info exists but source info could not be fetched, Wine marks the source old
+/// (`VIF_MISMATCH | VIF_SRCOLD`). If destination info is unavailable, this
+/// branch leaves the result unchanged at zero.
+pub fn ver_install_file_version_status(
+    force_install: bool,
+    destination: Option<&FixedFileInfo>,
+    source: Option<&FixedFileInfo>,
+) -> u32 {
+    if force_install {
+        return 0;
+    }
+
+    match (destination, source) {
+        (Some(destination), Some(source)) => compare_file_versions(destination, source),
+        (Some(_), None) => VIF_MISMATCH | VIF_SRCOLD,
+        (None, _) => 0,
+    }
 }
 
 /// The temp-name tail from `strrchr(tmpfn, '\\')`, as `VerInstallFileA` uses

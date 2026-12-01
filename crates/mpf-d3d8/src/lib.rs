@@ -1,4 +1,10 @@
-//! Build-contract subset of Wine `dlls/d3d8`; runtime behavior is not reimplemented.
+//! Portable subsets of Wine `dlls/d3d8`.
+//!
+//! This crate includes build-contract metadata and a decoder for vertex declaration tokens.
+mod vertex_token;
+
+pub use vertex_token::{decode_token, token_len, DataType, VertexToken, VertexTokenError};
+
 pub const MODULE: &str = "d3d8.dll";
 pub const ARCHITECTURE: &str = "i386";
 pub const IMPORTS: &str = "dxguid uuid wined3d";

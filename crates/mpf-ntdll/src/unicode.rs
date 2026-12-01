@@ -125,6 +125,46 @@ pub fn rtl_equal_unicode_string(a: &WideString, b: &WideString) -> bool {
     a == b
 }
 
+/// Searches `main` using `search_chars`, like `RtlFindCharInUnicodeString`.
+///
+/// Flags 0 and 1 find a character present in `search_chars` from the start
+/// and end respectively; flags 2 and 3 find a character absent from it. On
+/// success, `position` is a byte offset: forward searches report the position
+/// after the match, while reverse searches report the position before it.
+/// A not-found result sets `position` to zero. Invalid flags return
+/// `STATUS_NOT_FOUND` without changing `position`, matching ntdll.
+pub fn rtl_find_char_in_unicode_string(
+    flags: i32,
+    main: &WideString,
+    search_chars: &WideString,
+    position: &mut u16,
+) -> NtStatus {
+    let is_member = |unit: &u16| search_chars.inner.contains(unit);
+    let found = match flags {
+        0 => main.inner.iter().position(is_member),
+        1 => main.inner.iter().rposition(is_member),
+        2 => main.inner.iter().position(|unit| !is_member(unit)),
+        3 => main.inner.iter().rposition(|unit| !is_member(unit)),
+        _ => return ntstatus::STATUS_NOT_FOUND,
+    };
+
+    match found {
+        Some(index) => {
+            let byte_offset = match flags {
+                0 | 2 => (index + 1) * 2,
+                1 | 3 => index * 2,
+                _ => unreachable!(),
+            };
+            *position = byte_offset as u16;
+            ntstatus::STATUS_SUCCESS
+        }
+        None => {
+            *position = 0;
+            ntstatus::STATUS_NOT_FOUND
+        }
+    }
+}
+
 /// RtlCopyUnicodeString: copies `src` into `dst` (truncating at dst's
 /// current capacity, like copying into a fixed UNICODE_STRING buffer).
 /// Returns STATUS_BUFFER_OVERFLOW when truncated, STATUS_SUCCESS otherwise.
@@ -309,6 +349,65 @@ pub fn rtl_integer_to_unicode_string(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn find_char_modes_match_wine_offsets() {
+        let main = WideString::from_utf8("This is a String");
+        let search = WideString::from_utf8("String");
+        let mut position = 12345;
+
+        assert_eq!(
+            rtl_find_char_in_unicode_string(0, &main, &search, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 6);
+        assert_eq!(
+            rtl_find_char_in_unicode_string(1, &main, &search, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 30);
+        assert_eq!(
+            rtl_find_char_in_unicode_string(2, &main, &search, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 2);
+        assert_eq!(
+            rtl_find_char_in_unicode_string(3, &main, &search, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 18);
+    }
+
+    #[test]
+    fn find_char_handles_misses_empty_sets_and_invalid_flags() {
+        let main = WideString::from_utf8("abcdefghijklmnopqrstuvwxyz");
+        let no_match = WideString::from_utf8("123");
+        let empty = WideString::new();
+        let mut position = 12345;
+
+        assert_eq!(
+            rtl_find_char_in_unicode_string(0, &main, &no_match, &mut position),
+            ntstatus::STATUS_NOT_FOUND
+        );
+        assert_eq!(position, 0);
+        assert_eq!(
+            rtl_find_char_in_unicode_string(2, &main, &empty, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 2);
+        assert_eq!(
+            rtl_find_char_in_unicode_string(3, &main, &empty, &mut position),
+            ntstatus::STATUS_SUCCESS
+        );
+        assert_eq!(position, 50);
+
+        position = 12345;
+        assert_eq!(
+            rtl_find_char_in_unicode_string(4, &main, &empty, &mut position),
+            ntstatus::STATUS_NOT_FOUND
+        );
+        assert_eq!(position, 12345);
+    }
 
     #[test]
     fn rtl_init_lengths() {

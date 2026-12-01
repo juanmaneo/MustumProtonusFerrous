@@ -4,8 +4,65 @@
 //! `-1` is EOF. The C locale defines classes only for ASCII, so EOF and bytes
 //! above 127 belong to no class. `toupper` and `tolower` map only ASCII.
 
+/// Ctype bit returned for uppercase ASCII letters by [`isctype`].
+pub const CTYPE_UPPER: i32 = 0x01;
+/// Ctype bit returned for lowercase ASCII letters by [`isctype`].
+pub const CTYPE_LOWER: i32 = 0x02;
+/// Ctype bit returned for ASCII decimal digits by [`isctype`].
+pub const CTYPE_DIGIT: i32 = 0x04;
+/// Ctype bit returned for ASCII whitespace by [`isctype`].
+pub const CTYPE_SPACE: i32 = 0x08;
+/// Ctype bit returned for ASCII punctuation by [`isctype`].
+pub const CTYPE_PUNCT: i32 = 0x10;
+/// Ctype bit returned for ASCII control characters by [`isctype`].
+pub const CTYPE_CONTROL: i32 = 0x20;
+/// Ctype bit returned for the space character by [`isctype`].
+pub const CTYPE_BLANK: i32 = 0x40;
+/// Ctype bit returned for ASCII hexadecimal digits by [`isctype`].
+pub const CTYPE_HEX: i32 = 0x80;
+/// Combined uppercase and lowercase letter bits.
+pub const CTYPE_ALPHA: i32 = CTYPE_UPPER | CTYPE_LOWER;
+
 fn ascii_byte(c: i32) -> Option<u8> {
     u8::try_from(c).ok()
+}
+
+/// Returns the ctype class bits for `c` selected by `mask`, like Wine's `_isctype`.
+///
+/// Only the ASCII C locale is modeled. The result is zero for EOF, values outside
+/// the byte range, and bytes above ASCII. A character can match multiple bits,
+/// such as an ASCII hexadecimal letter matching both its case and [`CTYPE_HEX`].
+pub fn isctype(c: i32, mask: i32) -> i32 {
+    let Some(byte) = ascii_byte(c) else {
+        return 0;
+    };
+
+    let mut classes = 0;
+    if byte.is_ascii_uppercase() {
+        classes |= CTYPE_UPPER;
+    }
+    if byte.is_ascii_lowercase() {
+        classes |= CTYPE_LOWER;
+    }
+    if byte.is_ascii_digit() {
+        classes |= CTYPE_DIGIT;
+    }
+    if isspace(c) {
+        classes |= CTYPE_SPACE;
+    }
+    if byte.is_ascii_punctuation() {
+        classes |= CTYPE_PUNCT;
+    }
+    if byte.is_ascii_control() {
+        classes |= CTYPE_CONTROL;
+    }
+    if byte == b' ' {
+        classes |= CTYPE_BLANK;
+    }
+    if byte.is_ascii_hexdigit() {
+        classes |= CTYPE_HEX;
+    }
+    classes & mask
 }
 
 pub fn isalpha(c: i32) -> bool {
@@ -79,6 +136,44 @@ mod tests {
         assert!(islower(i32::from(b'a')) && !islower(i32::from(b'A')));
         assert!(isxdigit(i32::from(b'F')) && isxdigit(i32::from(b'9')));
         assert!(!isxdigit(i32::from(b'g')));
+    }
+
+    #[test]
+    fn isctype_returns_selected_wine_ascii_class_bits() {
+        assert_eq!(
+            isctype(i32::from(b'A'), CTYPE_UPPER | CTYPE_HEX),
+            CTYPE_UPPER | CTYPE_HEX
+        );
+        assert_eq!(
+            isctype(i32::from(b'G'), CTYPE_UPPER | CTYPE_HEX),
+            CTYPE_UPPER
+        );
+        assert_eq!(
+            isctype(i32::from(b'g'), CTYPE_ALPHA | CTYPE_DIGIT),
+            CTYPE_LOWER
+        );
+        assert_eq!(
+            isctype(i32::from(b'7'), CTYPE_ALPHA | CTYPE_DIGIT | CTYPE_HEX),
+            CTYPE_DIGIT | CTYPE_HEX
+        );
+        assert_eq!(
+            isctype(i32::from(b' '), CTYPE_SPACE | CTYPE_BLANK | CTYPE_PUNCT),
+            CTYPE_SPACE | CTYPE_BLANK
+        );
+        assert_eq!(
+            isctype(i32::from(b'\t'), CTYPE_SPACE | CTYPE_CONTROL | CTYPE_BLANK),
+            CTYPE_SPACE | CTYPE_CONTROL
+        );
+        assert_eq!(
+            isctype(i32::from(b'!'), CTYPE_ALPHA | CTYPE_DIGIT | CTYPE_PUNCT),
+            CTYPE_PUNCT
+        );
+        assert_eq!(isctype(0, CTYPE_CONTROL | CTYPE_SPACE), CTYPE_CONTROL);
+        assert_eq!(isctype(0x7f, CTYPE_CONTROL), CTYPE_CONTROL);
+        assert_eq!(isctype(-1, CTYPE_UPPER | CTYPE_CONTROL), 0);
+        assert_eq!(isctype(0x80, CTYPE_UPPER | CTYPE_CONTROL), 0);
+        assert_eq!(isctype(256, CTYPE_UPPER | CTYPE_CONTROL), 0);
+        assert_eq!(isctype(i32::from(b'A'), 0), 0);
     }
 
     #[test]
