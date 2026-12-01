@@ -3,6 +3,6 @@ name = "mpf-d3dx10_39"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dx10_39 subset for MPF: version check and @ stub exception records"
+description = "d3dx10_39 Wine export map, version check, and @ stub exception records"
 
 [dependencies]

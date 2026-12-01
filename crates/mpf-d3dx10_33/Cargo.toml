@@ -3,6 +3,6 @@ name = "mpf-d3dx10_33"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dx10_33 subset for MPF: the D3DX10CheckVersion argument check"
+description = "d3dx10_33 spec export resolution and D3DX10CheckVersion for MPF"
 
 [dependencies]

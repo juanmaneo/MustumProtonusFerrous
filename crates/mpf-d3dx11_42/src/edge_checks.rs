@@ -30,3 +30,36 @@ fn off_by_one_and_wrap_values_are_rejected() {
         assert!(!check_version(7, x));
     }
 }
+
+#[test]
+fn every_spec_import_resolves_to_the_matching_d3dx11_symbol() {
+    assert_eq!(IMPORT_MODULES, ["d3dcompiler", "d3dx11"]);
+    assert_eq!(IMPORT_EXPORT_MODULE, "d3dx11");
+    assert_eq!(IMPORT_EXPORTS.len(), 24);
+
+    for &name in &IMPORT_EXPORTS {
+        assert_eq!(
+            resolve_export(name),
+            Some(ExportTarget {
+                module: "d3dx11",
+                symbol: name,
+            }),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn local_stub_and_unknown_exports_have_no_import_target() {
+    for name in [
+        "D3DX11CheckVersion",
+        "D3DX11ComputeNormalMap",
+        "D3DX11CreateThreadPump",
+        "D3DX11CompileFromResourceA",
+        "D3DX11Missing",
+        "d3dx11compilefromfilea",
+        "",
+    ] {
+        assert_eq!(resolve_export(name), None, "{name}");
+    }
+}

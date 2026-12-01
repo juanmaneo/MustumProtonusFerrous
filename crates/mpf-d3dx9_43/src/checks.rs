@@ -75,6 +75,28 @@ fn stub_table_matches_spec_order_and_count() {
 }
 
 #[test]
+fn wine_spec_export_targets_resolve_aliases_and_known_implementation() {
+    assert_eq!(
+        wine_spec_export_target("D3DXComputeTangent"),
+        Some(WINE_SPEC_STUB_TARGET)
+    );
+    assert_eq!(
+        wine_spec_export_target("D3DXComputeTangentFrame"),
+        Some(WINE_SPEC_STUB_TARGET)
+    );
+    assert_eq!(
+        wine_spec_export_target("D3DXCheckVersion"),
+        Some("D3DXCheckVersion")
+    );
+}
+
+#[test]
+fn wine_spec_export_target_returns_none_for_unknown_or_unmodeled_exports() {
+    assert_eq!(wine_spec_export_target("NotAnExport"), None);
+    assert_eq!(wine_spec_export_target("D3DXAssembleShader"), None);
+}
+
+#[test]
 fn stub_export_records_match_stub_table() {
     for export in STUB_EXPORTS {
         let record = stub_export(export).expect("missing stub export");

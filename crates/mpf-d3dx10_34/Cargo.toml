@@ -3,6 +3,6 @@ name = "mpf-d3dx10_34"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dx10_34 subset for MPF: the D3DX10CheckVersion argument check"
+description = "d3dx10_34 version check and spec export map for MPF"
 
 [dependencies]

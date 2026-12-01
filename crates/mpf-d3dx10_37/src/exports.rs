@@ -1,3 +1,5 @@
+use crate::{wine_spec_unimplemented_stub, StubException};
+
 /// How `dlls/d3dx10_37/d3dx10_37.spec` exports a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportKind {
@@ -7,6 +9,22 @@ pub enum ExportKind {
     Stdcall,
     /// `@ stdcall NAME(...) dll.NAME`: forwarded to the named DLL.
     Forward(&'static str),
+}
+
+/// The result of resolving an export from `d3dx10_37.spec`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportResolution {
+    /// A `@ stub` export and the exception Wine raises when it is called.
+    Stub(StubException),
+    /// A non-forwarded stdcall implemented by the DLL.
+    Local,
+    /// A spec forward to a DLL and symbol.
+    Forward {
+        /// Destination DLL, without a `.dll` suffix.
+        module: &'static str,
+        /// Destination export symbol.
+        symbol: &'static str,
+    },
 }
 
 /// The `d3dx10_37.spec` export table, in spec order.
@@ -407,4 +425,20 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .iter()
         .find(|(export, _)| *export == name)
         .map(|&(_, kind)| kind)
+}
+
+/// Resolve an export to its local implementation, Wine stub record, or forwarded symbol.
+///
+/// Forwarded symbols are represented as `(module, symbol)`; in this spec each forward names the
+/// same symbol in its destination DLL. Names are matched exactly, including case.
+#[must_use]
+pub fn resolve_export(name: &str) -> Option<ExportResolution> {
+    let (symbol, kind) = EXPORTS.iter().find(|(export, _)| *export == name)?;
+    Some(match *kind {
+        ExportKind::Stub => {
+            ExportResolution::Stub(wine_spec_unimplemented_stub("d3dx10_37.dll", symbol))
+        }
+        ExportKind::Stdcall => ExportResolution::Local,
+        ExportKind::Forward(module) => ExportResolution::Forward { module, symbol },
+    })
 }

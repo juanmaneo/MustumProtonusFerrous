@@ -1,9 +1,13 @@
 //! Source-grounded subset of Wine's `dlls/msvcp110`.
 //!
 //! `msvcp110/Makefile.in` selects the shared `../msvcp90/string.c` implementation.
-//! The `_Yarn<char>` export family in `msvcp110.spec` uses that implementation;
-//! this crate ports its nullable C-string state and value operations without
-//! exposing native pointers or allocator details.
+//! This crate ports the `_Yarn<char>` constructor, copy/assignment, `_Tidy`,
+//! `_C_str`/`c_str`, and `_Empty`/`empty` behavior, plus the exported
+//! `_Yarn<wchar_t>` default constructor, C-string assignment, `_Tidy`,
+//! `_C_str`, and `_Empty` behavior. The `msvcp90/tests/string.c` tests exercise
+//! `basic_string`, not Yarn directly. These are portable value models, not DLL
+//! ABI shims: native pointer identity, allocation failures, and calling
+//! conventions are intentionally outside the model.
 
 /// A safe model of Wine's `_Yarn<char>` nullable string buffer.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -51,6 +55,61 @@ impl YarnChar {
     }
 
     /// True only when the stored pointer is null, as `_Yarn_char_empty` tests it.
+    pub fn is_empty(&self) -> bool {
+        self.storage.is_none()
+    }
+
+    /// Releases the owned string and restores the null state.
+    pub fn tidy(&mut self) {
+        self.storage = None;
+    }
+}
+
+/// A portable model of Wine's exported `_Yarn<wchar_t>` subset.
+///
+/// UTF-16 code units are used because Windows `wchar_t` strings use 16-bit
+/// units. This models null-terminated content, not native pointer identity or
+/// allocation behavior.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct YarnWchar {
+    storage: Option<Vec<u16>>,
+}
+
+impl YarnWchar {
+    /// Constructs the default null-string state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Constructs from a nullable NUL-terminated UTF-16 string.
+    pub fn from_c_str(value: Option<&[u16]>) -> Self {
+        let mut result = Self::new();
+        result.assign_c_str(value);
+        result
+    }
+
+    /// Replaces the value while preserving null versus non-null empty strings.
+    pub fn assign_c_str(&mut self, value: Option<&[u16]>) {
+        self.storage = value.map(|units| {
+            let end = units
+                .iter()
+                .position(|&unit| unit == 0)
+                .unwrap_or(units.len());
+            let mut value = units[..end].to_vec();
+            value.push(0);
+            value
+        });
+    }
+
+    /// Returns a NUL-terminated view; a null object uses its embedded NUL.
+    pub fn c_str(&self) -> &[u16] {
+        match &self.storage {
+            Some(value) => value,
+            None => &[0],
+        }
+    }
+
+    /// True only when the stored pointer is null, as `_Yarn_wchar__Empty` tests it.
     pub fn is_empty(&self) -> bool {
         self.storage.is_none()
     }

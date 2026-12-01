@@ -3,6 +3,6 @@ name = "mpf-d3dx10_38"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dx10_38 subset for MPF: version check and the D3DX10CreateReduction stub record"
+description = "d3dx10_38 subset for MPF: version check, Wine spec export resolver, and stub record"
 
 [dependencies]

@@ -14,6 +14,9 @@ pub const SPEC_EXPORT_DECLARATIONS: usize = 2497;
 /// Stub declarations in the spec.
 pub const SPEC_STUB_DECLARATIONS: usize = 465;
 
+/// Export aliases and forwarded targets declared by Wine's `msvcr120.spec`.
+pub mod exports;
+
 #[cfg(test)]
 mod tests {
     use super::*;

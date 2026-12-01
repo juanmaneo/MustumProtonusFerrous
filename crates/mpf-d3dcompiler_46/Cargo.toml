@@ -3,6 +3,6 @@ name = "mpf-d3dcompiler_46"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dcompiler_46 subset for MPF: the @ stub exception records of d3dcompiler_46.spec"
+description = "d3dcompiler_46 subset for MPF: Wine export-to-parent-source mapping and @ stub exception records"
 
 [dependencies]

@@ -4,8 +4,18 @@
 //! exchange used by the seven exports in `msvcp140_1.spec`. Allocation itself,
 //! aligned allocation, RTTI/vtables, and C++ exception raising remain host-side.
 
+/// Callable export names in the order declared by Wine's `msvcp140_1.spec`.
+pub const EXPORTS: [&str; 7] = [
+    "_Aligned_get_default_resource",
+    "_Aligned_new_delete_resource",
+    "_Aligned_set_default_resource",
+    "_Unaligned_get_default_resource",
+    "_Unaligned_new_delete_resource",
+    "_Unaligned_set_default_resource",
+    "null_memory_resource",
+];
 /// The number of callable exports listed in `msvcp140_1.spec`.
-pub const EXPORT_COUNT: usize = 7;
+pub const EXPORT_COUNT: usize = EXPORTS.len();
 /// Minimum alignment used by `NEW_ALIGNMENT = 2 * sizeof(void*)` on this host.
 pub const NEW_ALIGNMENT: usize = 2 * core::mem::size_of::<usize>();
 
@@ -76,8 +86,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn export_count_and_default_alignment_match_source_contract() {
-        assert_eq!(EXPORT_COUNT, 7);
+    fn export_mapping_and_default_alignment_match_source_contract() {
+        assert_eq!(
+            EXPORTS,
+            [
+                "_Aligned_get_default_resource",
+                "_Aligned_new_delete_resource",
+                "_Aligned_set_default_resource",
+                "_Unaligned_get_default_resource",
+                "_Unaligned_new_delete_resource",
+                "_Unaligned_set_default_resource",
+                "null_memory_resource",
+            ]
+        );
+        assert_eq!(EXPORT_COUNT, EXPORTS.len());
         assert_eq!(NEW_ALIGNMENT, 2 * core::mem::size_of::<usize>());
     }
 

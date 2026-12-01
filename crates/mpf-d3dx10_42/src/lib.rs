@@ -8,6 +8,7 @@
 //!
 //! Ported:
 //! - `D3DX10CheckVersion` from `d3dx10_42_main.c`: [`d3dx10_check_version`].
+//! - Wine spec export resolution: [`resolve_export`] and [`ExportResolution`].
 //!
 //! Skipped, parent-source bodies (`dlls/d3dx9_36`):
 //! - `d3dx10_compiler.c`: `D3DX10CreateEffectFromMemory`, `D3DX10CreateEffectFromFileA` and
@@ -22,6 +23,7 @@
 //!
 //! Oracle provenance: see `oracle_checks.rs`.
 
+mod exports;
 mod version;
 
 #[cfg(test)]
@@ -29,4 +31,5 @@ mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
 
+pub use exports::{resolve_export, ExportResolution};
 pub use version::d3dx10_check_version;

@@ -5,13 +5,17 @@
 //!   D3DX10 SDK version this DLL was built against (`version.rs`).
 //!
 //! Skipped:
-//! - The inherited export bodies: `Makefile.in` sets `PARENTSRC = ../d3dx9_36`, so those C bodies
-//!   are shared from `dlls/d3dx9_36`; the spec also forwards selected exports to `d3dx10_43`.
-//!   They are mostly COM, graphics, file, and decoder operations, not local portable logic.
+//! - Most exported functions are inherited from `dlls/d3dx9_36` via `PARENTSRC` or forwarded by
+//!   the spec to `d3dx10_43`. Their target mapping is available through [`export_target`]; the
+//!   function bodies are mostly COM, graphics, file, and decoder operations.
 //! - There are no `@ stub` exports in `d3dx10_40.spec`.
 
+mod exports;
 mod version;
 
+pub use exports::{
+    export_kind, export_target, resolve_export, ExportKind, ExportResolution, EXPORTS,
+};
 pub use version::d3dx10_check_version;
 
 #[cfg(test)]

@@ -8,6 +8,20 @@ pub enum ExportKind {
     Forward(&'static str),
 }
 
+/// Resolution of an exported name in the `d3dx10_36.spec` export table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportResolution {
+    /// The name is implemented by this DLL.
+    Local,
+    /// The name is forwarded to `symbol` in `dll`.
+    Forward {
+        /// Target DLL from the Wine spec.
+        dll: &'static str,
+        /// Target symbol from the Wine spec.
+        symbol: &'static str,
+    },
+}
+
 /// The `d3dx10_36.spec` export table, in spec order.
 pub const EXPORTS: [(&str, ExportKind); 180] = [
     ("D3DX10CreateThreadPump", ExportKind::Forward("d3dx10_43")),
@@ -405,4 +419,21 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .iter()
         .find(|(n, _)| *n == name)
         .map(|&(_, kind)| kind)
+}
+
+/// Resolves an exported name to its local implementation or explicit forward target.
+///
+/// Wine's `d3dx10_36.spec` forwards each name to the same symbol name in the target DLL.
+pub fn resolve_export(name: &str) -> Option<ExportResolution> {
+    let &(exported_name, kind) = EXPORTS
+        .iter()
+        .find(|(exported_name, _)| *exported_name == name)?;
+
+    Some(match kind {
+        ExportKind::Stdcall => ExportResolution::Local,
+        ExportKind::Forward(dll) => ExportResolution::Forward {
+            dll,
+            symbol: exported_name,
+        },
+    })
 }

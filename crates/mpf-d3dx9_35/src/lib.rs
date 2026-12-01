@@ -12,8 +12,10 @@
 //! - Wine's actual exception raising/control flow; [`wine_spec_unimplemented_stub`] returns the
 //!   exception record instead of raising it.
 
+mod exports;
 mod stub;
 
+pub use exports::{resolve_export_target, EXPORT_TARGETS};
 pub use stub::{
     d3dx9_35_stub, stub_export, wine_spec_unimplemented_stub, StubException, D3DX9_35_DLL_NAME,
     D3DX_SDK_VERSION, D3D_SDK_VERSION, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, STUB_EXPORTS,

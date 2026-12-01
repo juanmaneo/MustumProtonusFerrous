@@ -45,3 +45,40 @@ fn export_kind_misses_unknown_names() {
     assert_eq!(export_kind("d3dx10checkversion"), None);
     assert_eq!(export_kind(""), None);
 }
+
+#[test]
+fn resolve_export_reports_names_and_targets() {
+    assert_eq!(
+        resolve_export("D3DX10CheckVersion"),
+        Some(ExportResolution::Local)
+    );
+    assert_eq!(
+        resolve_export("D3DX10CreateDevice"),
+        Some(ExportResolution::Forward {
+            dll: "d3dx10_43",
+            symbol: "D3DX10CreateDevice",
+        })
+    );
+    assert_eq!(
+        resolve_export("D3DX10DisassembleEffect"),
+        Some(ExportResolution::Forward {
+            dll: "d3dx10_39",
+            symbol: "D3DX10DisassembleEffect",
+        })
+    );
+    assert_eq!(
+        resolve_export("D3DX10GetDriverLevel"),
+        Some(ExportResolution::Forward {
+            dll: "d3dx10_37",
+            symbol: "D3DX10GetDriverLevel",
+        })
+    );
+}
+
+#[test]
+fn resolve_export_misses_unknown_names() {
+    assert_eq!(resolve_export("D3DX10Missing"), None);
+    assert_eq!(resolve_export("D3DX10CheckVersio"), None);
+    assert_eq!(resolve_export("d3dx10checkversion"), None);
+    assert_eq!(resolve_export(""), None);
+}

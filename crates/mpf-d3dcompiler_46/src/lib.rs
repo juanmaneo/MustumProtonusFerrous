@@ -1,28 +1,33 @@
-//! Port of the local part of Wine's `dlls/d3dcompiler_46`.
+//! Port of the local export and stub behavior of Wine's `dlls/d3dcompiler_46`.
 //!
-//! `d3dcompiler_46` sets `PARENTSRC = ../d3dcompiler_43` in `Makefile.in`, so its C bodies
-//! live in `dlls/d3dcompiler_43`. The only local files are `Makefile.in`,
-//! `d3dcompiler_46.spec` and `tests/`. This crate therefore models only the spec's stub
-//! records. Verdict: `partial`.
+//! Wine's `dlls/d3dcompiler_46/Makefile.in` sets `PARENTSRC = ../d3dcompiler_43` and
+//! `-DD3D_COMPILER_VERSION=46`. The parent C sources are compiled into `d3dcompiler_46.dll`;
+//! this is not a runtime forward to `d3dcompiler_43.dll`. [`EXPORTS`] and
+//! [`parent_implementation`] record which exports resolve to those parent-source symbols, and
+//! which are local stubs. Verdict: `partial`.
 //!
 //! Ported:
-//! - The nine `@ stub` exports of `d3dcompiler_46.spec`, which winebuild points at
-//!   `__wine_spec_unimplemented_stub`: [`debug_set_mute`], [`d3d_compress_shaders`],
-//!   [`d3d_decompress_shaders`], [`d3d_disassemble_10_effect`], [`d3d_disassemble_11_trace`],
-//!   [`d3d_disassemble_region`], [`d3d_get_trace_instruction_offsets`],
-//!   [`d3d_return_failure_1`] and [`d3d_set_blob_part`], with
-//!   [`wine_spec_unimplemented_stub`] and [`StubException`] (`stub.rs`).
+//! - `d3dcompiler_46.spec`'s 25 export records: [`EXPORTS`], [`ExportKind`], [`export_kind`],
+//!   and [`parent_implementation`].
+//! - The nine `@ stub` exports, which winebuild points at `__wine_spec_unimplemented_stub`:
+//!   [`debug_set_mute`], [`d3d_compress_shaders`], [`d3d_decompress_shaders`],
+//!   [`d3d_disassemble_10_effect`], [`d3d_disassemble_11_trace`], [`d3d_disassemble_region`],
+//!   [`d3d_get_trace_instruction_offsets`], [`d3d_return_failure_1`] and
+//!   [`d3d_set_blob_part`], with [`wine_spec_unimplemented_stub`] and [`StubException`]
+//!   (`stub.rs`).
 //!
 //! Skipped:
-//! - The non-stub exports of `d3dcompiler_46.spec` (`D3DAssemble`, `D3DCompile`,
-//!   `D3DCompile2`, `D3DCompileFromFile`, `D3DCreateBlob`, `D3DDisassemble`,
-//!   `D3DGetBlobPart`, `D3DGetDebugInfo`, the signature getters, `D3DPreprocess`,
-//!   `D3DReadFileToBlob`, `D3DReflect`, `D3DStripShader` and `D3DWriteBlobToFile`).
-//!   Their bodies are in `dlls/d3dcompiler_43`, which this crate does not port. The
-//!   `d3dcompiler_43` crate covers part of that tree.
+//! - The C bodies of the parent-source exports, including `D3DAssemble`. The
+//!   `d3dcompiler_43` crate covers only part of that tree.
 //! - The `TRACE` output that the C code writes through `wine_dbgstr_*`. It is diagnostics only.
 
+mod exports;
 mod stub;
+
+pub use exports::{
+    export_kind, parent_implementation, ExportKind, ParentImplementation, D3D_COMPILER_VERSION,
+    EXPORTS, PARENT_SOURCE,
+};
 
 pub use stub::{
     d3d_compress_shaders, d3d_decompress_shaders, d3d_disassemble_10_effect,

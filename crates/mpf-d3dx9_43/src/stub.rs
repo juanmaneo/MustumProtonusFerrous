@@ -13,6 +13,24 @@ pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 /// Module name passed by winebuild for this DLL's unimplemented stubs.
 pub const D3DX9_43_DLL_NAME: &str = "d3dx9_43.dll";
 
+/// Wine's shared implementation target for `@ stub` exports.
+pub const WINE_SPEC_STUB_TARGET: &str = "__wine_spec_unimplemented_stub";
+
+/// Resolves a Wine spec export name to its implementation target.
+///
+/// The spec's `@ stub` entries share Wine's unimplemented-stub target. Other exports
+/// inherit their same-named target from `d3dx9_36`; this crate models only
+/// `D3DXCheckVersion` among those exports.
+pub fn wine_spec_export_target(export: &str) -> Option<&'static str> {
+    if STUB_EXPORTS.contains(&export) {
+        Some(WINE_SPEC_STUB_TARGET)
+    } else if export == "D3DXCheckVersion" {
+        Some("D3DXCheckVersion")
+    } else {
+        None
+    }
+}
+
 /// The exception record that `__wine_spec_unimplemented_stub` raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StubException {
@@ -110,6 +128,10 @@ pub const STUB_EXPORTS: [&str; 63] = [
 
 /// Returns the Wine stub exception record for a name in [`STUB_EXPORTS`].
 pub fn stub_export(function: &str) -> Option<StubException> {
+    if wine_spec_export_target(function) != Some(WINE_SPEC_STUB_TARGET) {
+        return None;
+    }
+
     STUB_EXPORTS
         .iter()
         .find(|&&name| name == function)

@@ -24,7 +24,7 @@ mod exports;
 mod stub;
 mod version;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{export_kind, resolve_export, ExportKind, ExportResolution, EXPORTS};
 pub use stub::{
     d3dx10_create_reduction, d3dx10_get_driver_level, wine_spec_unimplemented_stub, StubException,
     EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,

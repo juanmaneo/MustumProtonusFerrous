@@ -8,7 +8,7 @@
 //!   [`D3D10_SDK_VERSION`].
 //! - `d3dx10_36.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]. The table has
 //!   172 forwards (to `d3dx10_43`, `d3dx10_39` and `d3dx10_37`) and 8 `@ stdcall` names without a
-//!   forward.
+//!   forward. [`resolve_export`] resolves each exported name to its local or forwarded symbol.
 //!
 //! Skipped:
 //! - The `@ stdcall` names without a forward that have bodies in `dlls/d3dx9_36`:
@@ -24,7 +24,7 @@
 mod exports;
 mod version;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{export_kind, resolve_export, ExportKind, ExportResolution, EXPORTS};
 pub use version::{d3dx10_check_version, D3D10_SDK_VERSION};
 
 #[cfg(test)]

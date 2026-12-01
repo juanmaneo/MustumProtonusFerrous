@@ -19,6 +19,25 @@ pub const INITIAL_CRT_DBG_FLAG: i32 = 0;
 static CRT_BREAK_ALLOC: AtomicI32 = AtomicI32::new(INITIAL_CRT_BREAK_ALLOC);
 static CRT_DBG_FLAG: AtomicI32 = AtomicI32::new(INITIAL_CRT_DBG_FLAG);
 
+mod exports;
+
+pub use exports::{resolve_export_target, Export, ExportTarget, EXPORTS};
+
+/// Current value of Wine's `_crtAssertBusy` global (initialized to `-1`).
+pub const fn crt_assert_busy() -> i32 {
+    INITIAL_CRT_ASSERT_BUSY
+}
+
+/// Current value of Wine's `_crtBreakAlloc` global.
+pub fn crt_break_alloc() -> i32 {
+    CRT_BREAK_ALLOC.load(Ordering::SeqCst)
+}
+
+/// Current value of Wine's `_crtDbgFlag` global.
+pub fn crt_dbg_flag() -> i32 {
+    CRT_DBG_FLAG.load(Ordering::SeqCst)
+}
+
 /// Model `_CrtSetBreakAlloc`: set the allocation number and return its old value.
 pub fn crt_set_break_alloc(new_value: i32) -> i32 {
     CRT_BREAK_ALLOC.swap(new_value, Ordering::SeqCst)

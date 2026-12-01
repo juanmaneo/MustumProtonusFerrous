@@ -14,6 +14,10 @@ pub const SPEC_EXPORT_DECLARATIONS: usize = 2066;
 /// Stub declarations in the spec.
 pub const SPEC_STUB_DECLARATIONS: usize = 313;
 
+mod exports;
+
+pub use exports::{resolve_export, EXPORT_ALIASES};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,5 +30,21 @@ mod tests {
         assert_eq!(SPEC_EXPORT_DECLARATIONS, 2066);
         assert_eq!(SPEC_STUB_DECLARATIONS, 313);
         assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+    }
+
+    #[test]
+    fn explicit_export_aliases_cover_function_data_and_forward_targets() {
+        assert_eq!(EXPORT_ALIASES.len(), 555);
+        assert_eq!(resolve_export("_calloc_crt"), Some("calloc"));
+        assert_eq!(resolve_export("_HUGE"), Some("MSVCRT__HUGE"));
+        assert_eq!(
+            resolve_export("__threadhandle"),
+            Some("kernel32.GetCurrentThread")
+        );
+    }
+
+    #[test]
+    fn unknown_exports_have_no_resolved_target() {
+        assert_eq!(resolve_export("not_an_msvcr100_export"), None);
     }
 }
