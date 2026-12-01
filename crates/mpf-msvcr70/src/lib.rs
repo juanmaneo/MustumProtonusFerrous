@@ -1,7 +1,7 @@
-//! Build-contract subset of Wine's `dlls/msvcr70`.
+//! Export-resolution port of Wine's `dlls/msvcr70`.
 //!
-//! Wine selects the shared `../msvcrt` implementation for this versioned CRT;
-//! the runtime exports are not reimplemented in this metadata-only crate.
+//! Wine shares most runtime code from `../msvcrt`; this crate independently models the explicit
+//! export aliases and forward targets declared by `msvcr70.spec`.
 
 pub const MODULE: &str = "msvcr70.dll";
 pub const PARENT_SOURCE: &str = "../msvcrt";
@@ -9,6 +9,10 @@ pub const ARCHITECTURE: &str = "i386";
 pub const SPEC_EXPORT_DECLARATIONS: usize = 836;
 pub const SPEC_STUB_DECLARATIONS: usize = 26;
 pub const SOURCE_FILES: usize = 39;
+
+mod exports;
+
+pub use exports::{resolve_export_target, ExportTarget, EXPORT_TARGETS};
 
 #[cfg(test)]
 mod tests {

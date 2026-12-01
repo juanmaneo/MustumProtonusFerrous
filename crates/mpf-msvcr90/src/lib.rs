@@ -9,6 +9,10 @@ pub const SPEC_EXPORT_DECLARATIONS: usize = 1568;
 pub const SPEC_STUB_DECLARATIONS: usize = 142;
 pub const SOURCE_FILES: usize = 40;
 
+mod forwarders;
+
+pub use forwarders::{resolve_export_target, ExportTarget, EXPORT_TARGETS};
+
 #[cfg(test)]
 mod tests {
     use super::*;

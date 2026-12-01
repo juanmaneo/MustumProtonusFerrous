@@ -1,7 +1,11 @@
 //! Build-contract subset of Wine's `dlls/msvcr80`.
 //!
-//! Wine shares the `../msvcrt` runtime sources; this crate records the module
-//! and spec inventory without claiming to implement the runtime exports.
+//! Wine shares the `../msvcrt` runtime sources. This crate records the module and spec inventory,
+//! plus the explicit export aliases declared by the spec; it does not implement the runtime.
+
+mod exports;
+
+pub use exports::{resolve_export, ExportTarget, EXPORT_TARGETS};
 
 pub const MODULE: &str = "msvcr80.dll";
 pub const PARENT_SOURCE: &str = "../msvcrt";
