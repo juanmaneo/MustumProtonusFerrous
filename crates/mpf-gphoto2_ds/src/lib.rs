@@ -14,7 +14,10 @@ pub mod files;
 pub mod image;
 
 pub use capability::{capability, CapabilityAction, CapabilityInput, CapabilityOutput, Container};
-pub use files::{camera_file_list, file_name_into, is_supported_jpeg, CameraFile, CameraFolder};
+pub use files::{
+    camera_file_list, file_name_into, is_supported_jpeg, open_camera_file, CameraBackendError,
+    CameraFile, CameraFileReader, CameraFileType, CameraFolder, FileAccessStatus, OpenedCameraFile,
+};
 pub use image::{DecodedImage, ImageInfo, ImageSession, MemoryTransfer, NativeDib};
 
 /// The sole `gphoto2.ds.spec` export.

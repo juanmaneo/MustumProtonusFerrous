@@ -3,6 +3,6 @@ name = "mpf-d3dcompiler_40"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "d3dcompiler_40 subset for MPF: the export table of d3dcompiler_40.spec and the @ stub exception records"
+description = "d3dcompiler_40 subset for MPF: the export table of d3dcompiler_40.spec, the @ stub exception records, and the DXBC signature-part selection of D3DGetBlobPart"
 
 [dependencies]

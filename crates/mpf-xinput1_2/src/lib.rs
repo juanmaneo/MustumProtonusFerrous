@@ -5,11 +5,10 @@
 //!
 //! Ported:
 //! - `xinput1_2.spec` export table and module name: [`MODULE_NAME`], [`EXPORTS`], [`is_export`].
-//! - Portable argument checks and guide-button masking from `dlls/xinput1_3/main.c` for the 5
-//!   exported functions (`XInputGetState`, `XInputSetState`, `XInputGetCapabilities`,
-//!   `XInputGetDSoundAudioDeviceGuids`): [`mask_guide_button`], [`validate_state_call`],
-//!   [`validate_set_state_index`], [`check_capabilities_args`],
-//!   [`get_dsound_audio_device_guids`].
+//! - Portable argument checks, guide-button masking, HID value scaling, and hat-switch mapping
+//!   from `dlls/xinput1_3/main.c`: [`mask_guide_button`], [`scale_hid_value`],
+//!   [`hat_switch_buttons`], [`validate_state_call`], [`validate_set_state_index`],
+//!   [`check_capabilities_args`], and [`get_dsound_audio_device_guids`].
 //!
 //! Skipped:
 //! - HID device enumeration, update thread, critical sections, and Win32 I/O in `xinput1_3/main.c`.
@@ -21,10 +20,11 @@ mod xinput;
 
 pub use exports::{is_export, EXPORTS, MODULE_NAME};
 pub use xinput::{
-    check_capabilities_args, get_dsound_audio_device_guids, mask_guide_button,
-    validate_set_state_index, validate_state_call, ERROR_BAD_ARGUMENTS, ERROR_DEVICE_NOT_CONNECTED,
-    ERROR_NOT_SUPPORTED, ERROR_SUCCESS, XINPUT_DEVSUBTYPE_GAMEPAD, XINPUT_FLAG_GAMEPAD,
-    XINPUT_GAMEPAD_GUIDE, XUSER_MAX_COUNT,
+    check_capabilities_args, get_dsound_audio_device_guids, hat_switch_buttons, mask_guide_button,
+    scale_hid_value, validate_set_state_index, validate_state_call, ERROR_BAD_ARGUMENTS,
+    ERROR_DEVICE_NOT_CONNECTED, ERROR_NOT_SUPPORTED, ERROR_SUCCESS, XINPUT_DEVSUBTYPE_GAMEPAD,
+    XINPUT_FLAG_GAMEPAD, XINPUT_GAMEPAD_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_LEFT,
+    XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_GUIDE, XUSER_MAX_COUNT,
 };
 
 #[cfg(test)]

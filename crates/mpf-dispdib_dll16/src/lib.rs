@@ -1,13 +1,13 @@
 //! Portable logic from Wine's `dlls/dispdib.dll16/dispdib.c` and
 //! `dlls/dispdib.dll16/dispdib.dll16.spec`.
 //!
-//! `DisplayDib` ignores its DIB header pointer, pixel pointer and flags, writes
-//! only a `FIXME` trace, and returns `DISPLAYDIB_NOERROR` on every call. The
-//! Win16 calling convention and `-ret16` ABI detail are recorded as metadata,
-//! not implemented as a platform ABI.
+//! `DisplayDib` ignores its DIB header pointer, pixel pointer and flags and
+//! returns `DISPLAYDIB_NOERROR` on every call. The Win16 calling convention and
+//! `-ret16` ABI detail are recorded as metadata, not implemented as a platform
+//! ABI.
 //!
-//! Skipped: the `FIXME` diagnostic (logging only), VGA/GDI display takeover
-//! (not implemented by this source), and Win16 ABI/calling convention details.
+//! Skipped: Wine's FIXME logging and VGA/GDI display takeover (not implemented
+//! by this source), along with Win16 ABI/calling convention details.
 
 use std::ffi::{c_char, c_void};
 
@@ -71,9 +71,9 @@ pub const EXPORTS: [Export; 1] = [Export {
 
 /// `DisplayDib` from `dlls/dispdib.dll16/dispdib.c`.
 ///
-/// The C body does not inspect either pointer or `flags`; it only logs a `FIXME`
-/// and returns `DISPLAYDIB_NOERROR`. Pointers are represented with their native
-/// Rust pointer types, but this function never dereferences them.
+/// Returns `DISPLAYDIB_NOERROR` without inspecting either pointer or `flags`.
+/// Wine also emits a FIXME diagnostic, which this portable slice omits;
+/// pointers are never dereferenced.
 pub fn display_dib(_lpbi: *const c_void, _lp_bits: *const c_char, _flags: u16) -> u16 {
     DISPLAYDIB_NOERROR
 }

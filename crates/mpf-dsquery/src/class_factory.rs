@@ -20,7 +20,7 @@ impl ClassFactory {
     }
 
     /// `ClassFactory_QueryInterface`: supports `IUnknown` and `IClassFactory` only.
-    pub fn query_interface(&mut self, iid: &Guid, out: &mut Option<Interface>) -> Hresult {
+    pub fn query_interface(&self, iid: &Guid, out: &mut Option<Interface>) -> Hresult {
         if iid.is_equal(&IID_ICLASSFACTORY) || iid.is_equal(&IID_IUNKNOWN) {
             self.refs.add_ref();
             *out = Some(Interface::IClassFactory);
@@ -32,12 +32,12 @@ impl ClassFactory {
     }
 
     /// `ClassFactory_AddRef`.
-    pub fn add_ref(&mut self) -> u32 {
+    pub fn add_ref(&self) -> u32 {
         self.refs.add_ref()
     }
 
     /// `ClassFactory_Release`. A zero return corresponds to the C object being freed.
-    pub fn release(&mut self) -> u32 {
+    pub fn release(&self) -> u32 {
         self.refs.release()
     }
 

@@ -10,6 +10,8 @@
 //!   `XInputGetDSoundAudioDeviceGuids`): [`mask_guide_button`], [`validate_state_call`],
 //!   [`validate_set_state_index`], [`check_capabilities_args`],
 //!   [`get_dsound_audio_device_guids`].
+//! - Cached-state publishing and the `XInputGetState` packet/GUIDE behavior: [`XInputState`],
+//!   [`publish_current_state`], [`get_state`].
 //!
 //! Skipped:
 //! - HID device enumeration, update thread, critical sections, and Win32 I/O in `xinput1_3/main.c`.
@@ -21,10 +23,10 @@ mod xinput;
 
 pub use exports::{is_export, EXPORTS, MODULE_NAME};
 pub use xinput::{
-    check_capabilities_args, get_dsound_audio_device_guids, mask_guide_button,
-    validate_set_state_index, validate_state_call, ERROR_BAD_ARGUMENTS, ERROR_DEVICE_NOT_CONNECTED,
-    ERROR_NOT_SUPPORTED, ERROR_SUCCESS, XINPUT_DEVSUBTYPE_GAMEPAD, XINPUT_FLAG_GAMEPAD,
-    XINPUT_GAMEPAD_GUIDE, XUSER_MAX_COUNT,
+    check_capabilities_args, get_dsound_audio_device_guids, get_state, mask_guide_button,
+    publish_current_state, validate_set_state_index, validate_state_call, XInputState,
+    ERROR_BAD_ARGUMENTS, ERROR_DEVICE_NOT_CONNECTED, ERROR_NOT_SUPPORTED, ERROR_SUCCESS,
+    XINPUT_DEVSUBTYPE_GAMEPAD, XINPUT_FLAG_GAMEPAD, XINPUT_GAMEPAD_GUIDE, XUSER_MAX_COUNT,
 };
 
 #[cfg(test)]

@@ -35,8 +35,8 @@ pub use dialog::{
 };
 pub use exports::{Export, EXPORTS};
 pub use file::{
-    FileDialogHook, OpenFileName16, OpenFileName32Fields, OFN_ENABLEHOOK, OFN_ENABLETEMPLATE,
-    OFN_ENABLETEMPLATEHANDLE,
+    file_hook_call16, FileDialogHook, FileHookCall16, OpenFileName16, OpenFileName32Fields,
+    OFN_ENABLEHOOK, OFN_ENABLETEMPLATE, OFN_ENABLETEMPLATEHANDLE,
 };
 pub use font::{copy_logfont16_to_32, LogFont16, LogFont32, LF_FACESIZE};
 pub use print::{
@@ -80,5 +80,7 @@ pub fn font_enum_proc(_font: u32, _metrics: u32, _font_type: u16, _lparam: isize
 
 #[cfg(test)]
 mod edge_checks;
+#[cfg(test)]
+mod hook_checks;
 #[cfg(test)]
 mod oracle_checks;

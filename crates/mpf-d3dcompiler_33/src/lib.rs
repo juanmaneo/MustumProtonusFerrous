@@ -17,9 +17,11 @@
 //! - The ordinal form of the stub record, used only for exports without a name. Every export
 //!   here has a name.
 
+mod dxbc;
 mod exports;
 mod stub;
 
+pub use dxbc::{get_signature_sections, BlobPartError, SignaturePart, SignatureSection};
 pub use exports::{export_kind, implementation_name, ExportKind, EXPORTS};
 pub use stub::{
     d3d_disassemble_effect, debug_set_mute, wine_spec_unimplemented_stub, StubException,

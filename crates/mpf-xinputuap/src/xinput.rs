@@ -6,6 +6,8 @@ pub const ERROR_NOT_SUPPORTED: u32 = 50;
 pub const ERROR_BAD_ARGUMENTS: u32 = 160;
 /// `ERROR_DEVICE_NOT_CONNECTED` from `include/winerror.h`.
 pub const ERROR_DEVICE_NOT_CONNECTED: u32 = 1167;
+/// `ERROR_EMPTY` from `include/winerror.h`, returned by `XInputGetKeystroke` when no input edge exists.
+pub const ERROR_EMPTY: u32 = 4306;
 
 /// `XUSER_MAX_COUNT` from `include/xinput.h`.
 pub const XUSER_MAX_COUNT: u32 = 4;

@@ -26,6 +26,21 @@ pub struct FrameSegment {
     pub limit: u32,
 }
 
+/// The pointer and size fields read from a successful `AVIStreamGetFrame` result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BitmapFrame {
+    pub ptr: u32,
+    pub bi_size: u32,
+    pub bi_size_image: u32,
+}
+
+/// State Wine allocates around the backend `PGETFRAME` returned by `AVIStreamGetFrameOpen`.
+#[derive(Debug)]
+pub struct FrameHandle<T> {
+    backend: T,
+    mapping: FrameWrapper,
+}
+
 /// Cached state held in Wine's `frame_wrapper16` (excluding the underlying `PGETFRAME`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameWrapper {
@@ -111,5 +126,39 @@ impl FrameWrapper {
 
     pub const fn buffer(&self) -> (u32, u32) {
         (self.ptr, self.size)
+    }
+}
+
+impl<T> FrameHandle<T> {
+    /// Models `AVIStreamGetFrameOpen16`: a failed backend open creates no wrapper.
+    pub fn open(backend: Option<T>) -> Option<Self> {
+        Some(Self {
+            backend: backend?,
+            mapping: FrameWrapper::default(),
+        })
+    }
+
+    /// Models `AVIStreamGetFrame16` for a non-null wrapper.
+    ///
+    /// The mapped size is `biSize + biSizeImage` in 32-bit `DWORD` arithmetic, as in Wine.
+    /// `None` means the backend returned no frame; cached selectors remain unchanged.
+    pub fn get_frame(
+        &mut self,
+        pos: i32,
+        get_frame: impl FnOnce(&mut T, i32) -> Option<BitmapFrame>,
+        free_selector: impl FnMut(u16),
+        allocate: impl FnOnce(u16) -> u16,
+    ) -> Option<SegmentedPointer> {
+        let frame = get_frame(&mut self.backend, pos)?;
+        let size = frame.bi_size.wrapping_add(frame.bi_size_image);
+        self.mapping.map(frame.ptr, size, free_selector, allocate)
+    }
+
+    /// Models `AVIStreamGetFrameClose16`: returns the backend result and then frees selectors.
+    pub fn close(self, close: impl FnOnce(T) -> u32, free_selector: impl FnMut(u16)) -> u32 {
+        let hr = close(self.backend);
+        let mut mapping = self.mapping;
+        mapping.free(free_selector);
+        hr
     }
 }

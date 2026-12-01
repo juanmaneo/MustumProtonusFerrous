@@ -16,9 +16,83 @@ pub const XINPUT_FLAG_GAMEPAD: u32 = 0x0000_0001;
 /// `XINPUT_DEVSUBTYPE_GAMEPAD` from `include/xinput.h`.
 pub const XINPUT_DEVSUBTYPE_GAMEPAD: u8 = 0x01;
 
+/// D-pad button values from `include/xinput.h`.
+pub const XINPUT_GAMEPAD_DPAD_UP: u16 = 0x0001;
+pub const XINPUT_GAMEPAD_DPAD_DOWN: u16 = 0x0002;
+pub const XINPUT_GAMEPAD_DPAD_LEFT: u16 = 0x0004;
+pub const XINPUT_GAMEPAD_DPAD_RIGHT: u16 = 0x0008;
+
 /// `XInputGetState` clears `XINPUT_GAMEPAD_GUIDE` from `state->Gamepad.wButtons`.
 pub fn mask_guide_button(buttons: u16) -> u16 {
     buttons & !XINPUT_GAMEPAD_GUIDE
+}
+
+/// Converts an HID value through Wine's `sign_extend`/`scale_value` behavior in
+/// `dlls/xinput1_3/main.c` into an XInput axis or trigger range.
+///
+/// Invalid logical ranges, values outside the logical range, and widths outside `1..=32` map to
+/// zero. Scaling uses Wine's `MulDiv` rounding behavior without floating-point arithmetic.
+pub fn scale_hid_value(
+    value: u32,
+    bit_size: u8,
+    logical_min: i32,
+    logical_max: i32,
+    target_min: i32,
+    target_max: i32,
+) -> i32 {
+    if bit_size == 0 || bit_size > 32 || logical_min > logical_max {
+        return 0;
+    }
+
+    let raw = if logical_min >= 0 {
+        i64::from(value)
+    } else if bit_size == 32 {
+        i64::from(i32::from_ne_bytes(value.to_ne_bytes()))
+    } else {
+        let sign = 1u32 << (bit_size - 1);
+        i64::from(value.wrapping_sub((value & sign).wrapping_shl(1)) as i32)
+    };
+
+    if raw < i64::from(logical_min) || raw > i64::from(logical_max) {
+        return 0;
+    }
+
+    let logical_span = i64::from(logical_max) - i64::from(logical_min);
+    if logical_span == 0 {
+        return 0;
+    }
+
+    let input_offset = raw - i64::from(logical_min);
+    let target_span = i64::from(target_max) - i64::from(target_min);
+    let scaled = mul_div(input_offset * target_span, logical_span);
+    i32::try_from(i64::from(target_min) + scaled).unwrap_or(-1)
+}
+
+fn mul_div(numerator: i64, denominator: i64) -> i64 {
+    let product = i128::from(numerator);
+    let divisor = i128::from(denominator);
+    let mut quotient = product / divisor;
+    let remainder = product % divisor;
+    if remainder.abs() * 2 >= divisor.abs() {
+        quotient += if (product < 0) ^ (divisor < 0) { -1 } else { 1 };
+    }
+    i64::try_from(quotient).unwrap_or(-1)
+}
+
+/// Maps the HID hat-switch values used by Wine's `read_controller_state()` to XInput D-pad bits.
+/// Values 0 and outside 1..=8 add no direction bits.
+pub fn hat_switch_buttons(value: u32) -> u16 {
+    match value {
+        1 => XINPUT_GAMEPAD_DPAD_UP,
+        2 => XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_RIGHT,
+        3 => XINPUT_GAMEPAD_DPAD_RIGHT,
+        4 => XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_DPAD_DOWN,
+        5 => XINPUT_GAMEPAD_DPAD_DOWN,
+        6 => XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT,
+        7 => XINPUT_GAMEPAD_DPAD_LEFT,
+        8 => XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_UP,
+        _ => 0,
+    }
 }
 
 /// Argument validation performed by `xinput_get_state` in `dlls/xinput1_3/main.c`.

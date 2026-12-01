@@ -47,7 +47,7 @@ fn dll_get_class_object_follows_iid_check_then_class_lookup_order() {
 
 #[test]
 fn class_factory_supports_only_iunknown_and_iclassfactory() {
-    let mut factory = ClassFactory::default();
+    let factory = ClassFactory::default();
     let mut out = None;
     assert_eq!(factory.query_interface(&IID_IUNKNOWN, &mut out), S_OK);
     assert_eq!(out, Some(Interface::IClassFactory));
@@ -107,13 +107,13 @@ fn common_query_creation_and_query_interface_preserve_com_identity() {
     );
     assert_eq!(out, Some(Interface::ICommonQuery));
 
-    let mut query = CommonQuery::default();
+    let query = CommonQuery::default();
     let mut out = sentinel();
     assert_eq!(query.query_interface(&IID_IUNKNOWN, &mut out), S_OK);
     assert_eq!(out, Some(Interface::ICommonQuery));
     assert_eq!(query.release(), 0);
 
-    let mut query = CommonQuery::new();
+    let query = CommonQuery::new();
     let mut out = None;
     assert_eq!(query.query_interface(&IID_ICOMMON_QUERY, &mut out), S_OK);
     assert_eq!(out, Some(Interface::ICommonQuery));
@@ -159,7 +159,7 @@ fn named_stub_records_match_wine_stub_helper_arguments() {
 
 #[test]
 fn failed_common_query_interface_request_clears_the_out_pointer() {
-    let mut query = CommonQuery::new();
+    let query = CommonQuery::new();
     let mut out = sentinel();
     let unsupported_iid = Guid {
         data1: 0xdead_beef,

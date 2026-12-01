@@ -1,4 +1,4 @@
-//! The `ICommonQuery` object and the methods implemented by `main.c`.
+//! The `ICommonQuery` object and the methods documented by Wine's `main.c`.
 
 use crate::com::{Hresult, RefCount, E_NOINTERFACE, E_NOTIMPL, S_OK};
 use crate::guid::{Guid, IID_ICOMMON_QUERY, IID_IUNKNOWN};
@@ -25,7 +25,7 @@ impl CommonQuery {
     }
 
     /// `CommonQuery_QueryInterface`: supports only `IUnknown` and `ICommonQuery`.
-    pub fn query_interface(&mut self, iid: &Guid, out: &mut Option<Interface>) -> Hresult {
+    pub fn query_interface(&self, iid: &Guid, out: &mut Option<Interface>) -> Hresult {
         if iid.is_equal(&IID_ICOMMON_QUERY) || iid.is_equal(&IID_IUNKNOWN) {
             self.refs.add_ref();
             *out = Some(Interface::ICommonQuery);
@@ -37,12 +37,12 @@ impl CommonQuery {
     }
 
     /// `CommonQuery_AddRef`.
-    pub fn add_ref(&mut self) -> u32 {
+    pub fn add_ref(&self) -> u32 {
         self.refs.add_ref()
     }
 
     /// `CommonQuery_Release`. A zero return corresponds to the C object being freed.
-    pub fn release(&mut self) -> u32 {
+    pub fn release(&self) -> u32 {
         self.refs.release()
     }
 
@@ -53,7 +53,7 @@ impl CommonQuery {
     }
 
     pub(crate) fn create(iid: &Guid, out: &mut Option<Interface>) -> Hresult {
-        let mut query = Self::new();
+        let query = Self::new();
         query.query_interface(iid, out)
     }
 }

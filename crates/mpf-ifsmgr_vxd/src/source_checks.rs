@@ -198,3 +198,58 @@ fn unimplemented_and_unknown_controls_return_false_without_dispatch() {
         assert_eq!(output.is_some(), supported, "control code {code}");
     }
 }
+
+#[test]
+fn failed_controls_leave_the_callers_output_untouched() {
+    // In ifsmgr.c, codes 102, 103, and the default case return FALSE before
+    // assigning pOut. Model that visible result without claiming pointer checks.
+    let sentinel = Win32ApiRequest {
+        proid: 0xdead_beef,
+        eax: 0x1111_2222,
+        ebx: 0x3333_4444,
+        error: 0x55aa,
+        pad: 0xaa55,
+        ..Win32ApiRequest::default()
+    };
+
+    for code in [IFS_IOCTL_GET_RES, IFS_IOCTL_GET_NETPRO_NAME_A, 0, u32::MAX] {
+        let mut output = sentinel;
+        let mut dispatched = false;
+        let succeeded =
+            device_io_control_into(code, &Win32ApiRequest::default(), &mut output, |_, _| {
+                dispatched = true
+            });
+
+        assert!(!succeeded, "control code {code}");
+        assert!(!dispatched, "control code {code}");
+        assert_eq!(output, sentinel, "control code {code}");
+    }
+}
+
+#[test]
+fn successful_control_writes_the_converted_context_to_output() {
+    let input = Win32ApiRequest {
+        eax: 0x1234,
+        ebx: 0x5678,
+        ..Win32ApiRequest::default()
+    };
+    let mut output = Win32ApiRequest {
+        proid: 0xdead_beef,
+        error: 0xabcd,
+        pad: 0x1234,
+        ..Win32ApiRequest::default()
+    };
+
+    let succeeded =
+        device_io_control_into(IFS_IOCTL_2F, &input, &mut output, |interrupt, context| {
+            assert_eq!(interrupt, 0x2f);
+            context.eax = 0x9abc;
+        });
+
+    assert!(succeeded);
+    assert_eq!(output.eax, 0x9abc);
+    assert_eq!(output.ebx, input.ebx);
+    assert_eq!(output.proid, 0);
+    assert_eq!(output.error, 0);
+    assert_eq!(output.pad, 0);
+}

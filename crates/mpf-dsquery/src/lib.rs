@@ -11,10 +11,10 @@
 //!   Wine stub-exception records.
 //! - The export names, explicit ordinals, and implementation categories from `dsquery.spec`.
 //!
-//! Not modelled: heap-allocation failures (`E_OUTOFMEMORY`), raw COM pointers/vtables and
-//! interlocked cross-thread synchronization. `DllRegisterServer` and `DllUnregisterServer`
-//! are Wine runtime registration wrappers rather than bodies in `main.c`. Wine 11.22 has no
-//! `dlls/dsquery/tests` directory; tests here are derived from the source, spec, and imported IDL.
+//! Not modelled: heap-allocation failures (`E_OUTOFMEMORY`) or raw COM pointers/vtables.
+//! Reference counts use atomic, wrapping 32-bit increments/decrements, matching the Wine behavior
+//! recorded by this crate. The referenced Wine checkout's `dlls/dsquery` directory is empty, so its
+//! implementation, spec, IDL, and tests could not be independently inspected during this change.
 
 mod class_factory;
 mod com;

@@ -258,6 +258,139 @@ fn frame_mapping_caches_replaces_and_frees_selector_arrays() {
 }
 
 #[test]
+fn frame_open_without_backend_yields_no_handle() {
+    assert!(FrameHandle::<u8>::open(None).is_none());
+    assert!(FrameHandle::open(Some(7u8)).is_some());
+}
+
+#[test]
+fn frame_get_frame_forwards_position_and_maps_header_plus_image_size() {
+    let mut handle = FrameHandle::open(Some(0u8)).unwrap();
+    let seen = core::cell::Cell::new(None);
+    let freed = core::cell::RefCell::new(Vec::new());
+    let pointer = handle.get_frame(
+        42,
+        |backend, pos| {
+            seen.set(Some((*backend, pos)));
+            Some(BitmapFrame {
+                ptr: 0x1000,
+                bi_size: 40,
+                bi_size_image: 0x100,
+            })
+        },
+        |selector| freed.borrow_mut().push(selector),
+        |count| {
+            assert_eq!(count, 1, "a 296-byte frame needs one selector");
+            0x20
+        },
+    );
+    assert_eq!(seen.get(), Some((0, 42)));
+    assert_eq!(
+        pointer,
+        Some(SegmentedPointer {
+            selector: 0x20,
+            offset: 0
+        })
+    );
+    assert_eq!(handle.close(|_| S_OK, |s| freed.borrow_mut().push(s)), S_OK);
+    assert_eq!(freed.borrow().as_slice(), &[0x20]);
+}
+
+#[test]
+fn frame_size_sums_header_and_image_with_dword_wrap() {
+    let mut handle = FrameHandle::open(Some(())).unwrap();
+    let pointer = handle.get_frame(
+        0,
+        |_, _| {
+            Some(BitmapFrame {
+                ptr: 0x2000,
+                bi_size: u32::MAX,
+                bi_size_image: 2,
+            })
+        },
+        |_| {},
+        |count| {
+            assert_eq!(count, 1, "wrapped size 1 needs one selector");
+            0x30
+        },
+    );
+    assert_eq!(pointer.map(|p| p.selector), Some(0x30));
+}
+
+#[test]
+fn frame_get_frame_none_keeps_cached_selectors_and_skips_allocation() {
+    let mut handle = FrameHandle::open(Some(())).unwrap();
+    let freed = core::cell::RefCell::new(Vec::new());
+    let frame = BitmapFrame {
+        ptr: 0x3000,
+        bi_size: 40,
+        bi_size_image: 16,
+    };
+    let first = handle.get_frame(
+        1,
+        |_, _| Some(frame),
+        |s| freed.borrow_mut().push(s),
+        |_| 0x40,
+    );
+    assert_eq!(first.map(|p| p.selector), Some(0x40));
+
+    let missing = handle.get_frame(
+        2,
+        |_, _| None,
+        |s| freed.borrow_mut().push(s),
+        |_| panic!("allocation must not run when the backend returns no frame"),
+    );
+    assert_eq!(missing, None);
+    assert!(freed.borrow().is_empty());
+
+    let cached = handle.get_frame(
+        3,
+        |_, _| Some(frame),
+        |s| freed.borrow_mut().push(s),
+        |_| panic!("an unchanged frame must reuse its selector"),
+    );
+    assert_eq!(cached.map(|p| p.selector), Some(0x40));
+}
+
+#[test]
+fn frame_close_returns_backend_result_and_frees_selectors_on_failure() {
+    let mut handle = FrameHandle::open(Some(5u8)).unwrap();
+    let freed = core::cell::RefCell::new(Vec::new());
+    handle.get_frame(
+        0,
+        |_, _| {
+            Some(BitmapFrame {
+                ptr: 0x4000,
+                bi_size: 40,
+                bi_size_image: 0x2_0000,
+            })
+        },
+        |s| freed.borrow_mut().push(s),
+        |count| {
+            assert_eq!(count, 3);
+            0x50
+        },
+    );
+    let hr = handle.close(
+        |backend| {
+            assert_eq!(backend, 5, "the backend handle must be closed");
+            0x8004_4003
+        },
+        |s| freed.borrow_mut().push(s),
+    );
+    assert_eq!(hr, 0x8004_4003);
+    assert_eq!(freed.borrow().as_slice(), &[0x50, 0x58, 0x60]);
+}
+
+#[test]
+fn frame_close_without_mapping_frees_nothing() {
+    let handle = FrameHandle::open(Some(())).unwrap();
+    let freed = core::cell::RefCell::new(Vec::new());
+    assert_eq!(handle.close(|_| S_OK, |s| freed.borrow_mut().push(s)), S_OK);
+    assert!(freed.borrow().is_empty());
+}
+
+#[test]
 fn frame_mapping_failure_and_zero_size_follow_c_word_arithmetic() {
     let mut wrapper = FrameWrapper::default();
     let allocation = core::cell::Cell::new((1, 0));

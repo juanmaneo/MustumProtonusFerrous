@@ -37,6 +37,123 @@ fn mask_guide_button_clears_only_guide_bit() {
 }
 
 #[test]
+fn hat_switch_maps_all_directions_and_diagonals() {
+    assert_eq!(
+        hat_switch_buttons(0),
+        0,
+        "neutral hat should add no D-pad bits"
+    );
+    assert_eq!(
+        hat_switch_buttons(1),
+        XINPUT_GAMEPAD_DPAD_UP,
+        "hat 1 should map up"
+    );
+    assert_eq!(
+        hat_switch_buttons(2),
+        XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_RIGHT,
+        "hat 2 should map up-right"
+    );
+    assert_eq!(
+        hat_switch_buttons(3),
+        XINPUT_GAMEPAD_DPAD_RIGHT,
+        "hat 3 should map right"
+    );
+    assert_eq!(
+        hat_switch_buttons(4),
+        XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_DPAD_DOWN,
+        "hat 4 should map down-right"
+    );
+    assert_eq!(
+        hat_switch_buttons(5),
+        XINPUT_GAMEPAD_DPAD_DOWN,
+        "hat 5 should map down"
+    );
+    assert_eq!(
+        hat_switch_buttons(6),
+        XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT,
+        "hat 6 should map down-left"
+    );
+    assert_eq!(
+        hat_switch_buttons(7),
+        XINPUT_GAMEPAD_DPAD_LEFT,
+        "hat 7 should map left"
+    );
+    assert_eq!(
+        hat_switch_buttons(8),
+        XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_UP,
+        "hat 8 should map up-left"
+    );
+    assert_eq!(
+        hat_switch_buttons(9),
+        0,
+        "unsupported hat value should add no D-pad bits"
+    );
+}
+
+#[test]
+fn hid_values_scale_and_sign_extend_like_wine() {
+    assert_eq!(
+        scale_hid_value(0x8000, 16, -32768, 32767, -32768, 32767),
+        -32768,
+        "signed-axis minimum should remain the XInput minimum"
+    );
+    assert_eq!(
+        scale_hid_value(0x7fff, 16, -32768, 32767, -32768, 32767),
+        32767,
+        "signed-axis maximum should remain the XInput maximum"
+    );
+    assert_eq!(
+        scale_hid_value(0, 16, -32768, 32767, -32768, 32767),
+        0,
+        "signed-axis zero should map to the center"
+    );
+    assert_eq!(
+        scale_hid_value(0, 8, 0, 255, 0, 255),
+        0,
+        "unsigned-trigger minimum should remain zero"
+    );
+    assert_eq!(
+        scale_hid_value(255, 8, 0, 255, 0, 255),
+        255,
+        "unsigned-trigger maximum should remain 255"
+    );
+    assert_eq!(
+        scale_hid_value(127, 8, 0, 255, 0, 100),
+        50,
+        "intermediate values should scale into the target range"
+    );
+    assert_eq!(
+        scale_hid_value(0x80, 8, -128, 127, -32768, 32767),
+        -32768,
+        "signed eight-bit minimum should sign-extend and scale"
+    );
+}
+
+#[test]
+fn hid_values_outside_or_without_a_valid_logical_range_map_to_zero() {
+    assert_eq!(
+        scale_hid_value(256, 8, 0, 255, 0, 255),
+        0,
+        "value above logical maximum should map to zero"
+    );
+    assert_eq!(
+        scale_hid_value(0, 8, 10, 0, 0, 255),
+        0,
+        "inverted logical range should map to zero"
+    );
+    assert_eq!(
+        scale_hid_value(u32::MAX, 8, 0, 255, 0, 255),
+        0,
+        "unsigned raw values beyond the logical range should map to zero"
+    );
+    assert_eq!(
+        scale_hid_value(0, 0, 0, 255, 0, 255),
+        0,
+        "zero-bit HID value should map to zero"
+    );
+}
+
+#[test]
 fn state_and_set_state_validation() {
     for i in 0..XUSER_MAX_COUNT {
         assert_eq!(validate_state_call(i, true), ERROR_SUCCESS);

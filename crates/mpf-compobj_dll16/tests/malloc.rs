@@ -84,8 +84,8 @@ fn allocations_support_size_and_reallocation_semantics() {
     );
     assert_eq!(
         allocator.did_alloc(&allocation),
-        1,
-        "DidAlloc should identify an allocation owned by this allocator"
+        -1,
+        "Wine's DidAlloc implementation always reports that it cannot determine ownership"
     );
 
     let resized = allocator
@@ -103,8 +103,8 @@ fn allocations_support_size_and_reallocation_semantics() {
     );
     assert_eq!(
         allocator.did_alloc(&resized),
-        0,
-        "a freed allocation should no longer be owned"
+        -1,
+        "Wine's DidAlloc result does not change after the allocation is freed"
     );
 }
 

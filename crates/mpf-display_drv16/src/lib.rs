@@ -5,8 +5,9 @@
 //!   `CURSORINFO16` size ([`inquire16`]).
 //! - `MoveCursor16` delegates its unsigned coordinates to `SetCursorPos`
 //!   ([`move_cursor16`], whose callback represents the external Win32 call).
-//! - `GetDriverResourceID16` maps queried resource ID 3 to 1 and passes other
-//!   IDs through ([`get_driver_resource_id16`]).
+//! - `GetDriverResourceID16` maps queried resource ID 3 to 1, widens other IDs,
+//!   and ignores its resource-name pointer ([`get_driver_resource_id16_with_name`],
+//!   [`get_driver_resource_id16`]).
 //! - `DISPLAY_SetCursor`, `CheckCursor16`, and `UserRepaintDisable16` have no
 //!   state-changing behavior in their C bodies ([`display_set_cursor16`],
 //!   [`check_cursor16`], [`user_repaint_disable16`]).
@@ -51,14 +52,25 @@ pub fn move_cursor16(set_cursor_pos: impl FnOnce(i32, i32), absolute_x: u16, abs
     set_cursor_pos(i32::from(absolute_x), i32::from(absolute_y));
 }
 
-/// `GetDriverResourceID16` (`DISPLAY.450`). `lpsResName` is unused by the C
-/// implementation and is therefore intentionally absent from this portable API.
-pub const fn get_driver_resource_id16(queried_resource_id: u16) -> u32 {
+/// `GetDriverResourceID16` (`DISPLAY.450`) with the same arguments as Wine's
+/// implementation. `lpsResName` is intentionally not dereferenced: Wine selects
+/// resource 1 solely when `wQueriedResID` is 3, and otherwise returns that WORD
+/// widened to a DWORD. The raw pointer may therefore be null.
+pub const fn get_driver_resource_id16_with_name(
+    queried_resource_id: u16,
+    _resource_name: *const std::ffi::c_char,
+) -> u32 {
     if queried_resource_id == 3 {
         1
     } else {
         queried_resource_id as u32
     }
+}
+
+/// Convenience form of [`get_driver_resource_id16_with_name`] for callers that
+/// do not need to supply Wine's unused resource-name pointer.
+pub const fn get_driver_resource_id16(queried_resource_id: u16) -> u32 {
+    get_driver_resource_id16_with_name(queried_resource_id, std::ptr::null())
 }
 
 /// `DISPLAY_SetCursor` (`DISPLAY.102`) is a FIXME-only stub in `display.c`.

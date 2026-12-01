@@ -37,6 +37,25 @@ fn resource_id_three_selects_resource_one_and_other_ids_pass_through() {
 }
 
 #[test]
+fn resource_name_pointer_does_not_affect_the_id_mapping_or_require_a_string() {
+    use std::ffi::CString;
+
+    let oem_bin = CString::new("OEMBIN").unwrap();
+    let unrelated_name = CString::new("not a resource name used by Wine").unwrap();
+
+    assert_eq!(get_driver_resource_id16_with_name(3, std::ptr::null()), 1);
+    assert_eq!(get_driver_resource_id16_with_name(3, oem_bin.as_ptr()), 1);
+    assert_eq!(
+        get_driver_resource_id16_with_name(3, unrelated_name.as_ptr()),
+        1
+    );
+    assert_eq!(
+        get_driver_resource_id16_with_name(u16::MAX, oem_bin.as_ptr()),
+        u32::from(u16::MAX)
+    );
+}
+
+#[test]
 fn spec_exports_keep_ordinals_names_and_stub_classification() {
     // Entries transcribed from display.drv16.spec. The first 31 entries include
     // the ATI exports; the three later relocated exports are 39-41.

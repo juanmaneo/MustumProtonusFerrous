@@ -16,6 +16,61 @@ pub const XINPUT_FLAG_GAMEPAD: u32 = 0x0000_0001;
 /// `XINPUT_DEVSUBTYPE_GAMEPAD` from `include/xinput.h`.
 pub const XINPUT_DEVSUBTYPE_GAMEPAD: u8 = 0x01;
 
+/// The state fields used by Wine's `set_current_state`, `get_current_state`, and `XInputGetState`.
+/// This deliberately models the portable state payload, not the Win32 controller/HID machinery.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct XInputState {
+    pub packet_number: u32,
+    pub buttons: u16,
+    pub left_trigger: u8,
+    pub right_trigger: u8,
+    pub left_thumb_x: i16,
+    pub left_thumb_y: i16,
+    pub right_thumb_x: i16,
+    pub right_thumb_y: i16,
+}
+
+/// Port of `set_current_state` in `dlls/xinput1_3/main.c`.
+///
+/// Publishing a state copies its contents and advances its packet number, skipping zero because
+/// `get_current_state` treats a zero packet number as no available state. Passing `None` clears
+/// the cached state, matching Wine's null-state branch.
+pub fn publish_current_state(current: &mut XInputState, next: Option<&XInputState>) {
+    let Some(next) = next else {
+        *current = XInputState::default();
+        return;
+    };
+
+    *current = *next;
+    current.packet_number = current.packet_number.wrapping_add(1);
+    if current.packet_number == 0 {
+        current.packet_number = 1;
+    }
+}
+
+/// Portable result and output handling for Wine's `XInputGetState` after its controller refresh.
+///
+/// The implementation copies the sampled state for a valid index. A zero packet number triggers
+/// one refresh and second read; this portable slice accepts the post-refresh sample directly and
+/// yields `ERROR_DEVICE_NOT_CONNECTED` if its packet number is still zero. On success the public
+/// `XInputGetState` wrapper removes the GUIDE bit. Invalid arguments leave the output untouched.
+pub fn get_state(index: u32, state: Option<&mut XInputState>, sampled: XInputState) -> u32 {
+    let Some(state) = state else {
+        return ERROR_BAD_ARGUMENTS;
+    };
+    if index >= XUSER_MAX_COUNT {
+        return ERROR_BAD_ARGUMENTS;
+    }
+
+    *state = sampled;
+    if sampled.packet_number == 0 {
+        return ERROR_DEVICE_NOT_CONNECTED;
+    }
+
+    state.buttons = mask_guide_button(state.buttons);
+    ERROR_SUCCESS
+}
+
 /// `XInputGetState` clears `XINPUT_GAMEPAD_GUIDE` from `state->Gamepad.wButtons`.
 pub fn mask_guide_button(buttons: u16) -> u16 {
     buttons & !XINPUT_GAMEPAD_GUIDE

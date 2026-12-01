@@ -22,7 +22,11 @@ fn display_dib_returns_noerror_for_each_observed_argument_shape() {
     ];
 
     for (lpbi, lp_bits, flags) in cases {
-        assert_eq!(display_dib(lpbi, lp_bits, flags), DISPLAYDIB_NOERROR);
+        assert_eq!(
+            display_dib(lpbi, lp_bits, flags),
+            DISPLAYDIB_NOERROR,
+            "Wine's stub should return NOERROR for every argument shape"
+        );
     }
 }
 

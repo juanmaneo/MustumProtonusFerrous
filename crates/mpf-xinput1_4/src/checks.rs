@@ -113,3 +113,82 @@ fn portable_validation_and_masking() {
     );
     assert_eq!(check_capabilities_args(0, 0, true, 0x02), ERROR_SUCCESS);
 }
+
+#[test]
+fn get_state_and_get_state_ex_differ_only_in_guide_button_masking() {
+    let snapshot = XInputState {
+        packet_number: 17,
+        gamepad: XInputGamepad {
+            buttons: XINPUT_GAMEPAD_GUIDE | 0x0005,
+            left_trigger: 31,
+            right_trigger: 7,
+            left_thumb_x: -1234,
+            left_thumb_y: 2345,
+            right_thumb_x: i16::MIN,
+            right_thumb_y: i16::MAX,
+        },
+    };
+    let mut standard = XInputState::default();
+    let mut extended = XInputState::default();
+
+    assert_eq!(
+        get_state(2, Some(&mut standard), Some(snapshot)),
+        ERROR_SUCCESS
+    );
+    assert_eq!(
+        get_state_ex(2, Some(&mut extended), Some(snapshot)),
+        ERROR_SUCCESS
+    );
+    assert_eq!(standard.packet_number, snapshot.packet_number);
+    assert_eq!(standard.gamepad.buttons, 0x0005);
+    assert_eq!(extended, snapshot);
+    assert_eq!(standard.gamepad.left_trigger, snapshot.gamepad.left_trigger);
+    assert_eq!(
+        standard.gamepad.right_trigger,
+        snapshot.gamepad.right_trigger
+    );
+    assert_eq!(standard.gamepad.left_thumb_x, snapshot.gamepad.left_thumb_x);
+    assert_eq!(standard.gamepad.left_thumb_y, snapshot.gamepad.left_thumb_y);
+    assert_eq!(
+        standard.gamepad.right_thumb_x,
+        snapshot.gamepad.right_thumb_x
+    );
+    assert_eq!(
+        standard.gamepad.right_thumb_y,
+        snapshot.gamepad.right_thumb_y
+    );
+}
+
+#[test]
+fn get_state_rejects_null_output_and_out_of_range_index() {
+    let snapshot = XInputState::default();
+    let mut output = XInputState {
+        packet_number: 99,
+        ..XInputState::default()
+    };
+
+    assert_eq!(get_state(0, None, Some(snapshot)), ERROR_BAD_ARGUMENTS);
+    assert_eq!(
+        get_state(XUSER_MAX_COUNT, Some(&mut output), Some(snapshot)),
+        ERROR_BAD_ARGUMENTS
+    );
+    assert_eq!(
+        get_state(XUSER_MAX_COUNT + 1, Some(&mut output), Some(snapshot)),
+        ERROR_BAD_ARGUMENTS
+    );
+    assert_eq!(output.packet_number, 99);
+}
+
+#[test]
+fn get_state_returns_device_not_connected_when_snapshot_is_absent() {
+    let mut output = XInputState {
+        packet_number: 99,
+        ..XInputState::default()
+    };
+
+    assert_eq!(
+        get_state(0, Some(&mut output), None),
+        ERROR_DEVICE_NOT_CONNECTED
+    );
+    assert_eq!(output.packet_number, 99);
+}

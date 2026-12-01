@@ -2,6 +2,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+/// HRESULT returned by Wine's `IMalloc16_fnQueryInterface` for unsupported IIDs.
+pub const OLE_E_ENUM_NOMORE: i32 = 0x8004_0002u32 as i32;
+
 static NEXT_ALLOCATOR_ID: AtomicU64 = AtomicU64::new(1);
 static NEXT_ALLOCATION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -130,24 +133,32 @@ impl MallocAllocator {
             .copied()
     }
 
-    /// Returns 1 for an owned allocation and 0 otherwise, matching Wine's `DidAlloc` body.
+    /// Queries the allocator for one of the two interfaces supported by Wine.
+    ///
+    /// Wine returns the same interface pointer for `IUnknown` and `IMalloc`, without incrementing
+    /// its COM reference count. Unsupported IIDs return `OLE_E_ENUM_NOMORE`.
+    pub fn query_interface(&self, iid: &crate::Guid) -> Result<Self, i32> {
+        let supported = ["_IID_IUnknown", "_IID_IMalloc"]
+            .into_iter()
+            .filter_map(crate::legacy_guid)
+            .any(|supported_iid| supported_iid == *iid);
+        if supported {
+            Ok(self.clone())
+        } else {
+            Err(OLE_E_ENUM_NOMORE)
+        }
+    }
+
+    /// Returns -1 for every pointer, matching Wine's `IMalloc16_fnDidAlloc` body.
     #[must_use]
-    pub fn did_alloc(&self, allocation: &Allocation) -> i16 {
-        i16::from(self.owns(*allocation))
+    pub const fn did_alloc(&self, _allocation: &Allocation) -> i16 {
+        -1
     }
 
     /// Returns `None`, matching Wine's `IMalloc16_fnHeapMinimize` body.
     #[must_use]
     pub const fn heap_minimize(&self) -> Option<()> {
         None
-    }
-
-    fn owns(&self, allocation: Allocation) -> bool {
-        allocation.allocator_id == self.id
-            && self
-                .lock()
-                .allocations
-                .contains_key(&allocation.allocation_id)
     }
 
     fn lock(&self) -> MutexGuard<'_, AllocatorData> {

@@ -158,6 +158,45 @@ fn unregister_type_library_failure_is_returned_unchanged() {
 }
 
 #[test]
+fn win_module_init_rejects_wrong_size_and_keeps_pending_data() {
+    // AtlWinModuleInit (atl.c) returns E_INVALIDARG when cbSize != sizeof(*winmod) and does not
+    // touch the module, so pending create-window data survives.
+    let module = AtlWinModule::default();
+    atl_win_module_add_create_wnd_data(&module, 7, 0xdead_0001)
+        .expect("adding pending data should succeed");
+
+    assert_eq!(
+        atl_win_module_init(&module, 0x30, 0x38).expect("invalid size should not lock the list"),
+        E_INVALIDARG
+    );
+    assert_eq!(
+        atl_win_module_extract_create_wnd_data(&module, 7)
+            .expect("extracting pending data should succeed"),
+        Some(0xdead_0001),
+        "a rejected AtlWinModuleInit must leave the create-window list unchanged"
+    );
+}
+
+#[test]
+fn win_module_init_at_exact_size_resets_the_pending_list() {
+    // AtlWinModuleInit sets m_pCreateWndList to NULL after the size check succeeds.
+    let module = AtlWinModule::default();
+    atl_win_module_add_create_wnd_data(&module, 7, 0xdead_0001)
+        .expect("adding pending data should succeed");
+
+    assert_eq!(
+        atl_win_module_init(&module, 0x38, 0x38).expect("initializing exact size should succeed"),
+        S_OK
+    );
+    assert_eq!(
+        atl_win_module_extract_create_wnd_data(&module, 7)
+            .expect("extracting cleared data should succeed"),
+        None,
+        "a successful AtlWinModuleInit must clear the create-window list"
+    );
+}
+
+#[test]
 fn atl90_spec_stubs_identify_the_module_and_export() {
     let stubs = [
         (atl_set_error_info(), "AtlSetErrorInfo"),

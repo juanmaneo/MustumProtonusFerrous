@@ -97,27 +97,45 @@ pub const fn context_to_request(context: &InterruptContext) -> Win32ApiRequest {
 }
 
 /// Dispatches the two implemented `DeviceIoControl` codes through an interrupt
-/// handler and returns the translated output request. `None` corresponds to
-/// Wine returning `FALSE` for an unsupported code.
+/// handler and writes the translated result to `output`. Returns `true` for
+/// control codes 100/101 and `false` for unsupported codes. On failure, the
+/// output request is left unchanged, matching the C switch's early returns.
 ///
 /// The callback stands in for Wine's platform-specific
 /// `__wine_call_int_handler16`; it receives interrupt `0x21` for
 /// [`IFS_IOCTL_21`] or `0x2f` for [`IFS_IOCTL_2F`] and may mutate the context.
+/// As in Wine, this models the switch/context behavior only—not native pointer
+/// validity, buffer lengths, or the Win32 call ABI.
+pub fn device_io_control_into(
+    control_code: u32,
+    input: &Win32ApiRequest,
+    output: &mut Win32ApiRequest,
+    interrupt_handler: impl FnOnce(u8, &mut InterruptContext),
+) -> bool {
+    let interrupt = match control_code {
+        IFS_IOCTL_21 => 0x21,
+        IFS_IOCTL_2F => 0x2f,
+        _ => return false,
+    };
+
+    let mut context = request_to_context(input);
+    interrupt_handler(interrupt, &mut context);
+    *output = context_to_request(&context);
+    true
+}
+
+/// Dispatches the two implemented `DeviceIoControl` codes and returns the
+/// translated output request. `None` corresponds to Wine returning `FALSE`
+/// for an unsupported code. Use [`device_io_control_into`] when the caller's
+/// existing output value must be preserved on failure.
 #[must_use]
 pub fn device_io_control(
     control_code: u32,
     input: &Win32ApiRequest,
     interrupt_handler: impl FnOnce(u8, &mut InterruptContext),
 ) -> Option<Win32ApiRequest> {
-    let interrupt = match control_code {
-        IFS_IOCTL_21 => 0x21,
-        IFS_IOCTL_2F => 0x2f,
-        _ => return None,
-    };
-
-    let mut context = request_to_context(input);
-    interrupt_handler(interrupt, &mut context);
-    Some(context_to_request(&context))
+    let mut output = Win32ApiRequest::default();
+    device_io_control_into(control_code, input, &mut output, interrupt_handler).then_some(output)
 }
 
 #[cfg(test)]
