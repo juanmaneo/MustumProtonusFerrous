@@ -1,52 +1,55 @@
 //! version subset for MPF: the headless logic of `dlls/version/version.c`.
 //!
-//! Reference Wine's `dlls/version` implements only `VerInstallFileA/W`; the
-//! other exports forward to `dlls/kernelbase`. This crate ports the pure
-//! decision helpers that `VerInstallFileA` applies to its inputs. They work on
-//! byte buffers and slices, with no file, registry, or heap access. Paths are
+//! Reference Wine's `dlls/version` source implements `VerInstallFileA/W`, the
+//! `_fetch_versioninfo` helper, and the `VIF_*` error mapping. Its other exports
+//! forward to `dlls/kernelbase`. This crate does no file, heap, or registry
+//! access itself. `ver_install_file_a` runs the `VerInstallFileA` decision flow
+//! over the `VersionFileSystem` trait, which the caller implements. Paths are
 //! ANSI byte slices without a trailing NUL.
 //!
-//! Ported (pure logic, verified against the reference by table tests):
+//! Ported (verified against the reference by table tests):
 //! - `error_to_vif` (`_error2vif`): maps a Win32 error to a `VIF_*` bit.
 //! - `validate_ver_install_file_source`: checks the required source pointers at the
 //!   start of `VerInstallFileA` and returns `VIF_CANNOTREADSRC` when either is null.
 //! - `ver_install_file_names`: builds the source/destination paths and applies the
 //!   `destdir` null-or-empty fallback used by `VerInstallFileA`.
 //! - `lz_copy_error_to_vif`: the `LZCopy` error switch in `VerInstallFileA`.
+//! - `fetch_version_block` (`_fetch_versioninfo`, retry loop): reads a version block
+//!   through `VersionFileSystem`, growing the buffer to the block's declared length.
 //! - `fixed_file_info` (`_fetch_versioninfo`, locate step): reads the
 //!   `VS_FIXEDFILEINFO` from a version block, including the UTF-16 marker check.
+//! - `fetch_fixed_file_info`: `fetch_version_block` followed by `fixed_file_info`.
 //! - `compare_file_versions`: the version and type mismatch bits of `VerInstallFileA`.
 //! - `ver_install_file_version_status`: the non-force version-info lookup and
 //!   comparison branch of `VerInstallFileA`, including a missing source resource.
 //! - `temp_file_tail` (the `strrchr` step): the tail of a temp path, from its last backslash.
 //! - `temp_file_outcome` (the `tmpfilelen` check): the buffer-size result for the temp name.
-//! - `ver_find_file_a` / `ver_find_file_w`: directory selection, status flags, and output-buffer sizing for `VerFindFileA/W`, with file existence and sharing facts supplied by the caller.
+//! - `ver_install_file_a` (`VerInstallFileA`): the full decision flow, including the
+//!   `VIFF_FORCEINSTALL` temp-file reuse, the `VIFF_DONTDELETEOLD` stale-copy rule,
+//!   and the delete, move, and cleanup error bits.
+//! - `ver_install_file_w` (`VerInstallFileW`): wide-input conversion through a
+//!   caller-provided `VersionAnsiCodec`, followed by the A-export flow and its
+//!   `VIF_BUFFTOOSMALL` length update.
+//! - `ver_find_file_a` / `ver_find_file_w`: directory selection and status flags for
+//!   `VerFindFileA/W`, with file lookup and sharing facts supplied by the caller. Their
+//!   source is `dlls/kernelbase/version.c`, not `dlls/version`; this behavior has not
+//!   been re-checked against an independent reference table in this session.
 //!
-//! Partial: `VerInstallFileA` and `VerInstallFileW` are not exported as functions
-//! here. What remains of them is file orchestration. A caller would combine the
-//! helpers above into the `xret` value.
+//! Partial and skipped (reason per item):
+//! - `GetFileVersionInfoA/W`, `GetFileVersionInfoExA/W`, and
+//!   `GetFileVersionInfoSizeA/W`, `GetFileVersionInfoSizeExA/W`: forwarded to
+//!   `dlls/kernelbase`. Only the `_fetch_versioninfo` caller is modeled, through
+//!   `VersionFileSystem::version_info_block`.
+//! - `VerFindFileA/W`: forwarded to `dlls/kernelbase`. The directory and status logic is
+//!   ported with caller-supplied facts; the path lookups are not performed.
+//! - `VerLanguageNameA/W`: needs locale data; in `dlls/kernelbase/locale.c`.
+//! - `VerQueryValueA/W`: parses a version block; in `dlls/kernelbase/version.c`. The
+//!   translation lookup in `VerInstallFileA` has no effect on its result, so it is not
+//!   ported.
 //!
-//! Skipped exports (none is fully ported; reason per line):
-//! - `GetFileVersionInfoA`: reads version resources from a file; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoW`: reads version resources from a file; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoExA`: reads version resources from a file; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoExW`: reads version resources from a file; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoSizeA`: queries a file on disk; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoSizeW`: queries a file on disk; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoSizeExA`: queries a file on disk; in `dlls/kernelbase`.
-//! - `GetFileVersionInfoSizeExW`: queries a file on disk; in `dlls/kernelbase`.
-//! - The actual filesystem checks inside `VerFindFileA/W` are caller-supplied facts here; the wrappers and path lookup are not performed.
-//! - `VerLanguageNameA`: needs locale data; in `dlls/kernelbase/locale.c`.
-//! - `VerLanguageNameW`: needs locale data; in `dlls/kernelbase/locale.c`.
-//! - `VerQueryValueA`: parses a version block; pure, but in `dlls/kernelbase/version.c`.
-//! - `VerQueryValueW`: parses a version block; pure, but in `dlls/kernelbase/version.c`.
-//! - `VerInstallFileA`: partial (helpers above); file I/O, temp files, and moves are skipped.
-//! - `VerInstallFileW`: partial (helpers above); `WideCharToMultiByte` and file I/O are skipped.
-//!
-//! Also skipped, not exported: the `_fetch_versioninfo` retry loop (it calls
-//! `GetFileVersionInfoA` and the process heap), the `VerQueryValue` translation
-//! block (its body is a comment, so it has no effect), and the `TRACE`, `WARN`,
-//! and `FIXME` logging.
+//! Not modeled: process-heap allocation and its failure paths, the `TRACE`,
+//! `WARN`, and `FIXME` logging, and the contents of the LZ copy, which
+//! `VersionFileSystem::lz_copy` stands for.
 
 /// `VIF_TEMPFILE`: the temp file name was returned to the caller.
 pub const VIF_TEMPFILE: u32 = 0x0000_0001;
@@ -68,6 +71,21 @@ pub const VIF_OUTOFMEMORY: u32 = 0x0000_8000;
 pub const VIF_CANNOTREADSRC: u32 = 0x0001_0000;
 /// `VIF_BUFFTOOSMALL`: the caller's temp-name buffer is too small.
 pub const VIF_BUFFTOOSMALL: u32 = 0x0004_0000;
+/// `VIF_WRITEPROT`: the destination is read-only.
+pub const VIF_WRITEPROT: u32 = 0x0000_0040;
+/// `VIF_CANNOTCREATE`: the temp file could not be created.
+pub const VIF_CANNOTCREATE: u32 = 0x0000_0800;
+/// `VIF_CANNOTDELETE`: the destination could not be deleted.
+pub const VIF_CANNOTDELETE: u32 = 0x0000_1000;
+/// `VIF_CANNOTRENAME`: the temp file could not be moved to the destination.
+pub const VIF_CANNOTRENAME: u32 = 0x0000_2000;
+/// `VIF_CANNOTDELETECUR`: the stale copy in the current directory could not be deleted.
+pub const VIF_CANNOTDELETECUR: u32 = 0x0000_4000;
+
+/// `VIFF_FORCEINSTALL`: install without version checks, reusing a named temp file if it exists.
+pub const VIFF_FORCEINSTALL: u32 = 0x0000_0001;
+/// `VIFF_DONTDELETEOLD`: keep the stale copy in the current directory.
+pub const VIFF_DONTDELETEOLD: u32 = 0x0000_0002;
 
 /// `VFFF_ISSHAREDFILE`: install a shared file under the system directory.
 pub const VFFF_ISSHAREDFILE: u32 = 0x0001;
@@ -83,6 +101,8 @@ pub const VS_FFI_SIGNATURE: u32 = 0xfeef_04bd;
 
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_SHARING_VIOLATION: u32 = 32;
+
+const FILE_ATTRIBUTE_READONLY: u32 = 0x0000_0001;
 
 const LZERROR_BADINHANDLE: i32 = -1;
 const LZERROR_BADOUTHANDLE: i32 = -2;
@@ -331,6 +351,8 @@ pub struct VerFindFileInput<'a> {
     pub file_in_app_dir: bool,
     pub file_in_windows_dir: bool,
     pub file_in_system_dir: bool,
+    /// Whether `SearchPathA(NULL, filename, ...)` finds the file.
+    pub file_on_search_path: bool,
     pub current_file_exists: bool,
     pub current_file_exclusive_open_succeeds: bool,
 }
@@ -377,7 +399,7 @@ pub fn ver_find_file_a(input: VerFindFileInput<'_>) -> VerFindFileOutcome<'_> {
                 if !input.file_in_app_dir {
                     flags |= VFF_CURNEDEST;
                 }
-            } else if input.file_in_app_dir {
+            } else if input.file_on_search_path {
                 flags |= VFF_CURNEDEST;
             }
         }
@@ -430,10 +452,7 @@ pub fn ver_find_file_w(input: VerFindFileInput<'_>) -> VerFindFileOutcome<'_> {
         }
     }
 
-    if input.filename_present
-        && input.current_file_exists
-        && !input.current_file_exclusive_open_succeeds
-    {
+    if input.filename_present && !input.current_file_exclusive_open_succeeds {
         flags |= VFF_FILEINUSE;
     }
 
@@ -450,6 +469,320 @@ pub fn ver_find_file_w(input: VerFindFileInput<'_>) -> VerFindFileOutcome<'_> {
 pub fn ver_find_file_output_size(path: &[u8], capacity: u32) -> (u32, bool) {
     let required = path.len().saturating_add(1).min(u32::MAX as usize) as u32;
     (required, capacity < required)
+}
+
+/// The file-system and version-resource operations `VerInstallFileA` performs.
+/// Paths are ANSI byte slices without a trailing NUL.
+pub trait VersionFileSystem {
+    /// `LZOpenFileA(OF_READ)` on the source: whether it can be opened for reading.
+    fn can_open_source(&mut self, path: &[u8]) -> bool;
+    /// `GetFileAttributesA`: `None` when the path does not exist.
+    fn file_attributes(&mut self, path: &[u8]) -> Option<u32>;
+    /// `GetTempFileNameA(dir, "ver", 0, ...)`: a fresh name in `dir`, with the file created.
+    fn temp_file_name(&mut self, dir: &[u8]) -> Vec<u8>;
+    /// `OpenFile(OF_CREATE)`: creates or truncates the file, and reports success.
+    fn create_file(&mut self, path: &[u8]) -> bool;
+    /// `LZCopy`: copies the source into the open destination. Negative values are `LZERROR_*`.
+    fn lz_copy(&mut self, source: &[u8], dest: &[u8]) -> i32;
+    /// `GetFileVersionInfoA` with `capacity` bytes: the block, truncated to `capacity`,
+    /// or `None` when the file has no version resource.
+    fn version_info_block(&mut self, path: &[u8], capacity: u32) -> Option<Vec<u8>>;
+    /// `DeleteFileA`: the Win32 error code on failure.
+    fn delete_file(&mut self, path: &[u8]) -> Result<(), u32>;
+    /// `MoveFileA`: the Win32 error code on failure. `VerInstallFileA` deletes the
+    /// destination before it calls this, so the destination is absent.
+    fn move_file(&mut self, from: &[u8], to: &[u8]) -> Result<(), u32>;
+}
+
+/// `alloclen` in `_fetch_versioninfo`.
+const VERSION_BLOCK_INITIAL_LEN: u32 = 1000;
+
+/// The retry loop of `_fetch_versioninfo`: reads the block with a buffer of
+/// `alloclen` bytes, and grows the buffer to the block's declared length (its first
+/// WORD) when the buffer is smaller. Returns `None` when the file has no version
+/// resource or the block has no length word.
+pub fn fetch_version_block<F: VersionFileSystem>(fs: &mut F, path: &[u8]) -> Option<Vec<u8>> {
+    let mut capacity = VERSION_BLOCK_INITIAL_LEN;
+    loop {
+        let block = fs.version_info_block(path, capacity)?;
+        let declared = match block.get(..2) {
+            Some(&[lo, hi]) => u32::from(u16::from_le_bytes([lo, hi])),
+            _ => return None,
+        };
+        if capacity >= declared {
+            return Some(block);
+        }
+        capacity = declared;
+    }
+}
+
+/// `_fetch_versioninfo`: the version block of `path` and its `VS_FIXEDFILEINFO`.
+pub fn fetch_fixed_file_info<F: VersionFileSystem>(
+    fs: &mut F,
+    path: &[u8],
+) -> Option<FixedFileInfo> {
+    let block = fetch_version_block(fs, path)?;
+    fixed_file_info(&block)
+}
+
+/// Inputs of `VerInstallFileA`. Null C pointers are `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerInstallFileArgs<'a> {
+    pub flags: u32,
+    pub srcfilename: Option<&'a [u8]>,
+    pub destfilename: &'a [u8],
+    pub srcdir: Option<&'a [u8]>,
+    pub destdir: Option<&'a [u8]>,
+    pub curdir: Option<&'a [u8]>,
+    /// The caller's `tmpfile` buffer contents: a file name to reuse under `VIFF_FORCEINSTALL`.
+    pub tmpfile: &'a [u8],
+    /// The caller's `tmpfilelen`: the capacity of `tmpfile`, including the NUL.
+    pub tmpfilelen: u32,
+}
+
+/// The result of `VerInstallFileA`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerInstallFileOutcome {
+    /// The return value: `0`, or a `VIF_*` combination.
+    pub xret: u32,
+    /// The bytes the reference copies into `tmpfile` when `VIF_TEMPFILE` is set.
+    pub temp_name: Option<Vec<u8>>,
+    /// The value of `*tmpfilelen` after the call.
+    pub tmpfilelen: u32,
+}
+
+/// The process ANSI code-page conversion used by `VerInstallFileW`.
+///
+/// Wine delegates this to `WideCharToMultiByte(CP_ACP, ...)`. The caller supplies
+/// the active code page so this crate does not silently assume the host locale.
+pub trait VersionAnsiCodec {
+    /// Converts a UTF-16 string (without its terminating NUL) to the active ANSI code page.
+    fn wide_to_ansi(&self, text: &[u16]) -> Vec<u8>;
+}
+
+/// Inputs to `VerInstallFileW`, represented as UTF-16 strings without terminating NULs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerInstallFileWArgs<'a> {
+    pub flags: u32,
+    pub srcfilename: Option<&'a [u16]>,
+    pub destfilename: &'a [u16],
+    pub srcdir: Option<&'a [u16]>,
+    pub destdir: Option<&'a [u16]>,
+    pub curdir: Option<&'a [u16]>,
+    pub tmpfile: &'a [u16],
+    /// Capacity of the caller's wide temp-file buffer, in UTF-16 code units.
+    pub tmpfilelen: u32,
+}
+
+/// The scalar result of `VerInstallFileW`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerInstallFileWOutcome {
+    pub xret: u32,
+    /// Wine only updates the wide length on `VIF_BUFFTOOSMALL`; it passes the
+    /// intermediate A-export byte count through unchanged.
+    pub tmpfilelen: u32,
+}
+
+impl VerInstallFileOutcome {
+    fn without_temp(xret: u32, tmpfilelen: u32) -> Self {
+        Self {
+            xret,
+            temp_name: None,
+            tmpfilelen,
+        }
+    }
+}
+
+/// `VerInstallFileA`: copies the source to a temp file, checks its version against
+/// the destination, and moves it over the destination when the install proceeds.
+///
+/// When the result has `VIF_TEMPFILE`, the temp file is kept for the caller, and
+/// `temp_name` carries its tail. The `VIFF_FORCEINSTALL` reuse path never reaches
+/// that tail, because force leaves the version result at zero.
+pub fn ver_install_file_a<F: VersionFileSystem>(
+    fs: &mut F,
+    args: VerInstallFileArgs<'_>,
+) -> VerInstallFileOutcome {
+    let names = match ver_install_file_names(
+        args.srcdir,
+        args.srcfilename,
+        args.destdir,
+        args.destfilename,
+    ) {
+        Ok(names) => names,
+        Err(xret) => return VerInstallFileOutcome::without_temp(xret, args.tmpfilelen),
+    };
+    let VerInstallFileNames {
+        source,
+        destination,
+        destination_dir: pdest,
+    } = names;
+
+    if !fs.can_open_source(&source) {
+        return VerInstallFileOutcome::without_temp(VIF_CANNOTREADSRC, args.tmpfilelen);
+    }
+    if matches!(fs.file_attributes(&destination), Some(attr) if attr & FILE_ATTRIBUTE_READONLY != 0)
+    {
+        return VerInstallFileOutcome::without_temp(VIF_WRITEPROT, args.tmpfilelen);
+    }
+
+    let force = args.flags & VIFF_FORCEINSTALL != 0;
+    let tmpfn = match existing_temp_file(fs, pdest, args.tmpfile, force) {
+        Some(path) => path,
+        None => match copy_to_temp_file(fs, pdest, &source) {
+            Ok(path) => path,
+            Err(xret) => return VerInstallFileOutcome::without_temp(xret, args.tmpfilelen),
+        },
+    };
+
+    let dest_info = if force {
+        None
+    } else {
+        fetch_fixed_file_info(fs, &destination)
+    };
+    let src_info = match dest_info {
+        Some(_) => fetch_fixed_file_info(fs, &tmpfn),
+        None => None,
+    };
+    let mut xret = ver_install_file_version_status(force, dest_info.as_ref(), src_info.as_ref());
+
+    if xret != 0 {
+        let outcome = temp_file_outcome(temp_file_tail(&tmpfn), args.tmpfilelen);
+        xret |= outcome.flag();
+        return match outcome {
+            TempFile::BufferTooSmall => {
+                let _ = fs.delete_file(&tmpfn);
+                VerInstallFileOutcome::without_temp(xret, args.tmpfilelen)
+            }
+            TempFile::Copied { name, len } => VerInstallFileOutcome {
+                xret,
+                temp_name: Some(name.to_vec()),
+                tmpfilelen: len,
+            },
+        };
+    }
+
+    if let Err(error) = delete_if_present(fs, &destination) {
+        let _ = fs.delete_file(&tmpfn);
+        return VerInstallFileOutcome::without_temp(
+            error_to_vif(error) | VIF_CANNOTDELETE,
+            args.tmpfilelen,
+        );
+    }
+    if let Err(error) = delete_stale_copy(fs, &args, pdest) {
+        xret |= error_to_vif(error) | VIF_CANNOTDELETECUR;
+    }
+    if let Err(error) = fs.move_file(&tmpfn, &destination) {
+        xret |= error_to_vif(error) | VIF_CANNOTRENAME;
+        let _ = fs.delete_file(&tmpfn);
+    }
+    VerInstallFileOutcome::without_temp(xret, args.tmpfilelen)
+}
+
+/// `VerInstallFileW` converts its string inputs using the process ANSI code page
+/// before following the A-export implementation. Wine's output-buffer conversion
+/// on a successful return reads the A-call's uninitialized temp buffer; this safe
+/// model omits that undefined output and preserves only the deterministic result.
+pub fn ver_install_file_w<F: VersionFileSystem, C: VersionAnsiCodec>(
+    fs: &mut F,
+    codec: &C,
+    args: VerInstallFileWArgs<'_>,
+) -> VerInstallFileWOutcome {
+    let srcfilename = args.srcfilename.map(|text| codec.wide_to_ansi(text));
+    let destfilename = codec.wide_to_ansi(args.destfilename);
+    let srcdir = args.srcdir.map(|text| codec.wide_to_ansi(text));
+    let destdir = args.destdir.map(|text| codec.wide_to_ansi(text));
+    let curdir = args.curdir.map(|text| codec.wide_to_ansi(text));
+    let tmpfile = codec.wide_to_ansi(args.tmpfile);
+    let byte_capacity = args
+        .tmpfilelen
+        .wrapping_mul(std::mem::size_of::<u16>() as u32);
+
+    let outcome = ver_install_file_a(
+        fs,
+        VerInstallFileArgs {
+            flags: args.flags,
+            srcfilename: srcfilename.as_deref(),
+            destfilename: &destfilename,
+            srcdir: srcdir.as_deref(),
+            destdir: destdir.as_deref(),
+            curdir: curdir.as_deref(),
+            tmpfile: &tmpfile,
+            tmpfilelen: byte_capacity,
+        },
+    );
+
+    VerInstallFileWOutcome {
+        xret: outcome.xret,
+        tmpfilelen: if outcome.xret & VIF_BUFFTOOSMALL != 0 {
+            outcome.tmpfilelen
+        } else {
+            args.tmpfilelen
+        },
+    }
+}
+
+/// The `VIFF_FORCEINSTALL` shortcut: a non-empty `tmpfile` that already exists in
+/// `pdest` is used as the temp file, and the copy step is skipped.
+fn existing_temp_file<F: VersionFileSystem>(
+    fs: &mut F,
+    pdest: &[u8],
+    tmpfile: &[u8],
+    force: bool,
+) -> Option<Vec<u8>> {
+    if !force || tmpfile.is_empty() {
+        return None;
+    }
+    let path = join_with_backslash(pdest, tmpfile);
+    fs.file_attributes(&path).map(|_| path)
+}
+
+/// The temp-file copy of `VerInstallFileA`: creates a temp file in `pdest`, then
+/// copies the source into it. An LZ error that maps to a `VIF_*` bit is returned,
+/// and the temp file is left in place, as the reference does.
+fn copy_to_temp_file<F: VersionFileSystem>(
+    fs: &mut F,
+    pdest: &[u8],
+    source: &[u8],
+) -> Result<Vec<u8>, u32> {
+    let tmpfn = fs.temp_file_name(pdest);
+    if !fs.create_file(&tmpfn) {
+        return Err(VIF_CANNOTCREATE);
+    }
+    match lz_copy_error_to_vif(fs.lz_copy(source, &tmpfn)) {
+        0 => Ok(tmpfn),
+        xret => Err(xret),
+    }
+}
+
+/// `DeleteFileA` on `path` when it exists. A missing path is not an error.
+fn delete_if_present<F: VersionFileSystem>(fs: &mut F, path: &[u8]) -> Result<(), u32> {
+    if fs.file_attributes(path).is_some() {
+        fs.delete_file(path)
+    } else {
+        Ok(())
+    }
+}
+
+/// The stale copy of the destination in `curdir`, which `VerInstallFileA` removes
+/// unless `VIFF_DONTDELETEOLD` is set, `curdir` is empty, or `curdir` is the
+/// destination directory (`lstrcmpiA` equal).
+fn delete_stale_copy<F: VersionFileSystem>(
+    fs: &mut F,
+    args: &VerInstallFileArgs<'_>,
+    pdest: &[u8],
+) -> Result<(), u32> {
+    let curdir = match args.curdir {
+        Some(curdir)
+            if args.flags & VIFF_DONTDELETEOLD == 0
+                && !curdir.is_empty()
+                && !curdir.eq_ignore_ascii_case(pdest) =>
+        {
+            curdir
+        }
+        _ => return Ok(()),
+    };
+    delete_if_present(fs, &join_with_backslash(curdir, args.destfilename))
 }
 
 /// Reads a little-endian DWORD from the first four bytes of `bytes`.
@@ -497,6 +830,7 @@ mod tests {
             file_in_app_dir: false,
             file_in_windows_dir: true,
             file_in_system_dir: true,
+            file_on_search_path: false,
             current_file_exists: true,
             current_file_exclusive_open_succeeds: false,
         };
