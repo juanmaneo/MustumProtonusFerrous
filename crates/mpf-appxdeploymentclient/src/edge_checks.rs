@@ -163,7 +163,10 @@ fn activated_objects_have_independent_counts() {
 fn failed_activation_leaves_factory_count_unchanged() {
     // Not oracle rows: the oracle checks the allocation failure's result, not the factory count.
     let factory = ActivationFactory::default();
-    assert_eq!(factory.activate_instance(false).err(), Some(E_OUTOFMEMORY));
+    assert_eq!(
+        factory.activate_instance(false).err(),
+        Some(DeploymentError::OutOfMemory)
+    );
     assert_eq!(factory.ref_count(), 1);
 }
 

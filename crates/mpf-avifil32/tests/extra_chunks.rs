@@ -1,4 +1,4 @@
-use mpf_avifil32::{ExtraChunks, AVIERR_NODATA};
+use mpf_avifil32::{AviError, ExtraChunks};
 
 #[test]
 fn retained_chunk_preserves_size_and_reads_only_payload() {
@@ -21,6 +21,6 @@ fn requested_chunk_and_padding_chunks_are_not_appended() {
     chunks
         .read_chunk_data(0x6566_6768, &[3, 4], false, true)
         .expect("the requested chunk should end traversal without being retained");
-    assert_eq!(chunks.read_chunk(0x6162_6364, None), Err(AVIERR_NODATA));
-    assert_eq!(chunks.read_chunk(0x6566_6768, None), Err(AVIERR_NODATA));
+    assert_eq!(chunks.read_chunk(0x6162_6364, None), Err(AviError::NoData));
+    assert_eq!(chunks.read_chunk(0x6566_6768, None), Err(AviError::NoData));
 }

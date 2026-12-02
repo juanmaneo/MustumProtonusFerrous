@@ -15,6 +15,12 @@
 //!   [`atl_ax_win_class_specs`], [`WindowClassSpec`], [`CS_GLOBALCLASS`] and [`CS_DBLCLKS`].
 //!   The OS registration itself is not performed by this crate.
 //!
+//! - The export table of `atl80.spec` (`exports.rs`): [`ATL80_EXPORTS`], [`Export`],
+//!   [`ExportKind`], [`ArgType`], lookups by ordinal and name, and
+//!   [`atl80_stub_exception_by_name`] / [`atl80_stub_exception_by_ordinal`] with [`ExportError`].
+//! - The build data of `Makefile.in`, `atl80.manifest` and `tests/atl80.manifest`
+//!   (`module.rs`): [`atl80_module_info`], [`atl80_test_manifest_dependency`].
+//!
 //! Skipped:
 //! - `TRACE` output and `debugstr_guid`: diagnostics only.
 //! - The bodies of `AtlRegisterClassCategoriesHelper` and `AtlRegisterTypeLib`. They are in
@@ -28,10 +34,20 @@
 //!   is a slice in place of the `first`/`last` pointer pair.
 
 mod ax_win;
+mod exports;
+mod module;
 mod register;
 mod stub;
 
 pub use ax_win::{atl_ax_win_class_specs, WindowClassSpec, CS_DBLCLKS, CS_GLOBALCLASS};
+pub use exports::{
+    atl80_export_by_name, atl80_export_by_ordinal, atl80_stub_exception_by_name,
+    atl80_stub_exception_by_ordinal, ArgType, Export, ExportError, ExportKind, ATL80_EXPORTS,
+};
+pub use module::{
+    atl80_module_info, atl80_test_manifest_dependency, AssemblyIdentity, ManifestDependency,
+    ModuleInfo,
+};
 pub use register::{
     atl_com_module_register_server, failed, CatMapEntry, Guid, HInstance, Hresult, ObjMapEntry,
     S_OK,
@@ -49,3 +65,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod export_checks;

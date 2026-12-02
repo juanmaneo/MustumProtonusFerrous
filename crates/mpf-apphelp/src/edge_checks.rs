@@ -7,6 +7,12 @@
 use super::*;
 
 #[test]
+fn shell_object_accepts_null_flags_pointer_without_writing() {
+    // Wine's apphelp test passes NULL for flags and expects success.
+    assert!(apphelp_check_shell_object(None));
+}
+
+#[test]
 fn shell_object_clears_a_zero_flags_value_too() {
     // Not oracle-derived: no harness row used a zero pre-value. The C writes `*flags = 0`
     // unconditionally whenever the pointer is non-NULL.

@@ -1,7 +1,8 @@
 //! The `E_NOTIMPL` exports of `IPackageManager`, `IPackageManager2`, and `IActivationFactory` in Wine's
 //! `dlls/appxdeploymentclient/package.c`. Each body only emits a FIXME and returns `E_NOTIMPL`.
 
-use crate::hresult::{E_NOTIMPL, HRESULT};
+use crate::error::DeploymentError;
+use crate::hresult::HRESULT;
 
 /// One stub export. `FindPackagesByNamePublisher` is not listed because its NULL check is ported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +46,6 @@ pub enum StubExport {
 impl StubExport {
     /// The value the C body returns.
     pub fn result(self) -> HRESULT {
-        E_NOTIMPL
+        DeploymentError::NotImplemented.hresult()
     }
 }

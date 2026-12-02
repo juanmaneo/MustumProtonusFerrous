@@ -6,7 +6,8 @@
 //! Ported:
 //! - `adsldpc.spec` export table and architecture-aware invocation: [`EXPORTS`], [`StubExport`],
 //!   [`Arch`], [`find_export`], [`find_export_for_arch`], [`dispatch_export`], [`DispatchError`]
-//! - `MODULE = adsldpc.dll` from `Makefile.in`, the module name every stub passes
+//! - `MODULE = adsldpc.dll` and `EXTRADLLFLAGS = -Wb,--prefer-native` from `Makefile.in`:
+//!   [`MODULE_NAME`], [`EXTRA_DLL_FLAGS`], [`prefers_native`]; the module name every stub passes
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
 //! - one helper per export, 189 in all, each returning the record its stub raises (re-exported
@@ -17,15 +18,18 @@
 //!   never returns, so there is no return value to port.
 //! - The `ExceptionRecord` (NULL) and `ExceptionAddress` fields, which the C body sets but the
 //!   record shape does not expose.
-//! - The `-Wb,--prefer-native` link flag in `Makefile.in`.
+//! - Acting on `-Wb,--prefer-native`: it only changes how winebuild marks the built DLL, which
+//!   is not part of the Wine source in this directory.
 
 mod dispatch;
 mod exports;
+mod module;
 mod stub;
 mod stubs;
 
 pub use dispatch::{dispatch_export, DispatchError};
 pub use exports::{find_export, find_export_for_arch, Arch, StubExport, EXPORTS};
+pub use module::{prefers_native, EXTRA_DLL_FLAGS, MODULE_NAME};
 pub use stub::{
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
@@ -36,3 +40,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod module_checks;

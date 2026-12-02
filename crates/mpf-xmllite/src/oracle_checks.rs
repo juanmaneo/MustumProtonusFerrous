@@ -186,10 +186,10 @@ fn w05_char_entity() {
     );
 }
 
-// surrogate d83d de00 -> 0x00000000 =&#x1F600;
+// surrogate de00 d83d (low, high) -> 0x00000000 =&#x1F600;
 #[test]
 fn w06_surrogate_entity() {
-    let entity = surrogate_entity(0xd83d, 0xde00).unwrap();
+    let entity = surrogate_entity(0xde00, 0xd83d).unwrap();
     assert_eq!(String::from_utf16(&entity).unwrap(), "&#x1F600;");
 }
 

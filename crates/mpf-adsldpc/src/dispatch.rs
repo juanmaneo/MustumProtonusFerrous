@@ -1,8 +1,6 @@
 use crate::wine_spec_unimplemented_stub;
-use crate::{find_export, Arch, StubException};
+use crate::{find_export, Arch, StubException, MODULE_NAME};
 use std::fmt;
-
-const ADSLDPC_DLL_NAME: &str = "adsldpc.dll";
 
 /// Why an export could not be dispatched for a target architecture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,5 +50,5 @@ pub fn dispatch_export(name: &str, target_arch: Arch) -> Result<StubException, D
         }
     }
 
-    Ok(wine_spec_unimplemented_stub(ADSLDPC_DLL_NAME, export.name))
+    Ok(wine_spec_unimplemented_stub(MODULE_NAME, export.name))
 }

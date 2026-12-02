@@ -1,11 +1,10 @@
+use crate::module::ATL80_DLL_NAME;
+
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
-
-/// The module name `winebuild` passes to stubs, from `MODULE = atl80.dll` in `dlls/atl80/Makefile.in`.
-const ATL80_DLL_NAME: &str = "atl80.dll";
 
 /// The record that `__wine_spec_unimplemented_stub` raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

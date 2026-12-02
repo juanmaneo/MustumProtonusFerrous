@@ -29,6 +29,63 @@ pub fn install_file_result(first: u32, retry: impl FnOnce() -> u32) -> InstallRe
     }
 }
 
+/// Properties passed on the `ERROR_PRODUCT_VERSION` retry.
+pub const REINSTALL_PROPERTIES: &str = "REINSTALL=ALL REINSTALLMODE=vomus";
+
+/// `install_file`, with the native MSI call supplied by the host.
+/// Callback strings exclude the terminating NUL.
+pub fn install_file(
+    file_name: &[u16],
+    mut msi: impl FnMut(&[u16], Option<&str>) -> u32,
+) -> InstallRes {
+    let file_name = crate::c_str(file_name);
+    let first = msi(file_name, None);
+    install_file_result(first, || msi(file_name, Some(REINSTALL_PROPERTIES)))
+}
+
+/// `install_from_file` control flow. The host canonicalizes with long paths enabled,
+/// then opens the file and obtains its final DOS path (without a terminating NUL).
+/// Either operation failing permits the search to continue. Allocation failures and
+/// the native final-path buffer resize loop are not modeled.
+pub fn install_from_file(
+    dir: &[u16],
+    subdir: &[u16],
+    file_name: &[u16],
+    canonicalize: impl FnOnce(&[u16]) -> Option<Vec<u16>>,
+    final_path_of_open: impl FnOnce(&[u16]) -> Option<Vec<u16>>,
+    msi: impl FnMut(&[u16], Option<&str>) -> u32,
+) -> InstallRes {
+    let path = crate::build_install_path(dir, subdir, file_name);
+    let Some(canonical) = canonicalize(&path) else {
+        return InstallRes::Next;
+    };
+    let Some(final_path) = final_path_of_open(crate::c_str(&canonical)) else {
+        return InstallRes::Next;
+    };
+    let Some(target) = install_target(crate::c_str(&final_path)) else {
+        return InstallRes::Next;
+    };
+    install_file(target, msi)
+}
+
+/// `install_from_cache`: delete an unverifiable copy and continue searching;
+/// otherwise install it, including the product-version retry. Delete errors are ignored.
+pub fn install_from_cache(
+    cache_file: Option<&[u16]>,
+    sha_check: impl FnOnce(&[u16]) -> bool,
+    delete: impl FnOnce(&[u16]),
+    msi: impl FnMut(&[u16], Option<&str>) -> u32,
+) -> InstallRes {
+    let Some(file) = cache_file.map(crate::c_str) else {
+        return InstallRes::Next;
+    };
+    if !sha_check(file) {
+        delete(file);
+        return InstallRes::Next;
+    }
+    install_file(file, msi)
+}
+
 /// The end of `install_from_file`. `final_path` is the path from `GetFinalPathNameByHandleW`.
 /// A path of 6 WCHARs or fewer gives `None`, which is `INSTALL_NEXT`. Otherwise a `\\?\` prefix in
 /// front of a drive letter is removed, and the result is what gets installed.

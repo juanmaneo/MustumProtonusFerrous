@@ -1,5 +1,5 @@
 //! Port of the portable logic in Wine's `dlls/amsi/main.c`, `dlls/amsi/amsi.spec`,
-//! and the `__wine_spec_unimplemented_stub` handler in `libs/winecrt0/stub.c`.
+//! and the winecrt0 default bodies that amsi.dll links in (`libs/winecrt0/`).
 //!
 //! Ported:
 //! - `AmsiInitialize`, `AmsiOpenSession`: the fixed handle `0xdeadbeef` is stored
@@ -15,15 +15,22 @@
 //! - `@ stub` exports (`AmsiUacInitialize`, `AmsiUacScan`, `AmsiUacUninitialize`,
 //!   `DllGetClassObject`): the exception record raised by [`wine_spec_unimplemented_stub`],
 //!   including its two-entry argument array
+//! - winecrt0 defaults for amsi.dll's `-private` exports and entry point: `DllMain`
+//!   ([`dll_main`]), `DllCanUnloadNow` ([`dll_can_unload_now`]), `DllRegisterServer` and
+//!   `DllUnregisterServer` ([`dll_register_server`], [`dll_unregister_server`]), with the
+//!   resource loop of `__wine_register_resources` ([`wine_register_resources`]) and
+//!   `__wine_unregister_resources` ([`wine_unregister_resources`])
 //!
 //! Skipped:
 //! - Input arguments that the C bodies only pass to `FIXME` tracing and never read
 //!   (`appname`, `context`, `session`, `buffer`, `length`, `name`, `string`).
 //! - A NULL out pointer: the C bodies store through it and crash. The port takes `&mut`,
 //!   so this input is not representable (see the excluded oracle vector).
-//! - `DllCanUnloadNow`, `DllRegisterServer`, `DllUnregisterServer`: declared `-private` in
-//!   `amsi.spec` but with no body in `dlls/amsi/main.c`, so there is no behaviour to port.
-//!   [`export_kind`] classifies them only.
+//! - `DllMain`'s `DisableThreadLibraryCalls` call: reported as a flag in [`DllMainOutcome`],
+//!   not performed. The `__wine_init_so_dll` call on attach is Unix-side loader setup.
+//! - The ATL registrar (`atl100.dll`) is abstracted as the [`Registrar`] trait. Registry script
+//!   contents are not interpreted, and resource lookup failures are not modelled: resources
+//!   are passed in as already-loaded strings.
 //! - Export ordinals: `amsi.spec` gives none, so they come from winebuild's assignment rules,
 //!   which were not verified here.
 //! - Session and context lifecycle beyond the fixed handle: the C bodies keep no state, so
@@ -32,6 +39,7 @@
 //! - The ntdll `RtlRaiseException` path: it is not part of the amsi DLL's own code.
 
 mod api;
+mod dll_defaults;
 mod spec;
 mod stub;
 
@@ -42,12 +50,19 @@ pub use api::{
     AMSI_RESULT_BLOCKED_BY_ADMIN_END, AMSI_RESULT_BLOCKED_BY_ADMIN_START, AMSI_RESULT_CLEAN,
     AMSI_RESULT_DETECTED, AMSI_RESULT_NOT_DETECTED, FAKE_HANDLE, S_OK,
 };
+pub use dll_defaults::{
+    dll_can_unload_now, dll_main, dll_register_server, dll_unregister_server,
+    wine_register_resources, wine_unregister_resources, DllMainOutcome, Registrar,
+    AMSI_REGISTRY_RESOURCES, DLL_PROCESS_ATTACH, DLL_PROCESS_DETACH, DLL_THREAD_ATTACH,
+    DLL_THREAD_DETACH, E_NOINTERFACE, S_FALSE,
+};
 pub use spec::{
     export_kind, stdcall_argument_count, stdcall_parameters, stdcall_stack_bytes_i386, ExportKind,
     SpecType, AMSI_DLL_NAME,
 };
 pub use stub::{
-    wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
+    amsi_stub_exception, wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE,
+    EXCEPTION_WINE_STUB,
 };
 
 #[cfg(test)]

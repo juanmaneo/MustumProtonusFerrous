@@ -1,6 +1,7 @@
 //! The `apiset` records of Wine's `dlls/apisetschema/apisetschema.spec`, in spec order.
 
-use crate::schema::Schema;
+use crate::hash::hash_bytes;
+use crate::schema::{Entry, Schema, Value};
 
 /// The 672 records of `apisetschema.spec`: the name, and its value when the line has one. The spec has at most
 /// one value per line. Generated from the spec by listing each `apiset NAME = [VALUE]` line in order.
@@ -958,15 +959,30 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("ext-ms-windowscore-deviceinfo-l1-1-0", &[]),
 ];
 
-/// The schema that `apisetschema.spec` describes, built by feeding each record through `parse_line`.
+/// The schema that `apisetschema.spec` describes, built from the fixed records without reparsing them.
 pub fn apisetschema() -> Schema {
     let mut schema = Schema::default();
-    for (name, values) in RECORDS {
-        let values = values.join(" ");
-        let line = format!("apiset {name} = {values}");
-        schema
-            .parse_line(line.as_bytes())
-            .expect("apisetschema.spec records are valid");
+    for &(name, targets) in RECORDS {
+        let prefix = name.rsplit_once('-').map_or(name, |(prefix, _)| prefix);
+        let name_off = schema.pool.add(name.as_bytes(), name.len());
+        // The bundled spec contains only unnamed targets. Integration tests
+        // verify these fixed records against the fallible parser byte for byte.
+        let values = targets
+            .iter()
+            .map(|target| Value {
+                name_off: 0,
+                name_len: 0,
+                val_off: schema.pool.add(target.as_bytes(), target.len()),
+                val_len: target.len(),
+            })
+            .collect();
+        schema.entries.push(Entry {
+            name_off,
+            name_len: name.len(),
+            hash: hash_bytes(prefix.as_bytes()),
+            hash_len: prefix.len(),
+            values,
+        });
     }
     schema
 }

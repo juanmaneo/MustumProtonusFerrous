@@ -1,7 +1,10 @@
 //! Portable value representation of Wine's `ADsBuildVarArrayStr` and
 //! `ADsBuildVarArrayInt` helpers. The COM `SAFEARRAY` wrapper and allocation
-//! failures are not modeled; Rust vectors preserve the helpers' zero-based
-//! element order and empty-array behavior.
+//! failures are not modeled, except for a NULL BSTR element, which
+//! `SysAllocString` cannot allocate. Rust vectors preserve the helpers'
+//! zero-based element order and empty-array behavior.
+
+use crate::{nul_terminated, ValueError};
 
 /// A value stored in an Active Directory Services variant array.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,13 +21,25 @@ pub enum AdsVariant {
 pub fn build_var_array_str(values: &[&str]) -> Vec<AdsVariant> {
     values
         .iter()
-        .map(|value| AdsVariant::BStr((*value).to_owned()))
+        .map(|value| AdsVariant::BStr(nul_terminated(value).to_owned()))
         .collect()
 }
 
 /// Builds the values produced by Wine's `ADsBuildVarArrayInt`.
 pub fn build_var_array_int(values: &[u32]) -> Vec<AdsVariant> {
     values.iter().copied().map(AdsVariant::I4).collect()
+}
+
+/// Builds the values produced by Wine's `ADsBuildVarArrayStr`. A `None` element is a NULL BSTR:
+/// `SysAllocString(NULL)` returns NULL, so the whole array fails with `E_OUTOFMEMORY`.
+pub fn try_build_var_array_str(values: &[Option<&str>]) -> Result<Vec<AdsVariant>, ValueError> {
+    values
+        .iter()
+        .map(|value| match value {
+            Some(value) => Ok(AdsVariant::BStr(nul_terminated(value).to_owned())),
+            None => Err(ValueError::OutOfMemory),
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 use crate::audio::WAVE_FORMAT_PCM;
 use crate::{Hresult, E_INVALIDARG, E_OUTOFMEMORY, E_POINTER, MS_E_NOTINIT, S_OK};
 
+#[derive(Debug)]
 enum Buffer<'a> {
     Borrowed(&'a mut [u8]),
     Owned(Vec<u8>),
@@ -76,22 +77,12 @@ pub struct AudioDataInfo<'a> {
 /// The backing storage is either Rust-owned (when `set_buffer` receives `None`) or borrowed from
 /// the caller. For a borrowed buffer, the slice must be at least as large as the requested size;
 /// a shorter slice is rejected to preserve Rust's memory-safety guarantees.
+#[derive(Debug, Default)]
 pub struct AudioData<'a> {
     size: u32,
     data: Option<Buffer<'a>>,
     actual_data: u32,
     wave_format: WaveFormat,
-}
-
-impl Default for AudioData<'_> {
-    fn default() -> Self {
-        Self {
-            size: 0,
-            data: None,
-            actual_data: 0,
-            wave_format: WaveFormat::default(),
-        }
-    }
 }
 
 impl<'a> AudioData<'a> {
@@ -234,6 +225,40 @@ mod tests {
             crate::E_OUTOFMEMORY
         );
         assert_eq!(audio_data.get_info().unwrap_err(), MS_E_NOTINIT);
+    }
+
+    #[test]
+    fn failed_replacement_discards_previous_buffer() {
+        let mut audio_data = AudioData::default();
+        assert_eq!(audio_data.set_buffer(8, None), S_OK);
+        assert_eq!(audio_data.set_actual(5), S_OK);
+
+        assert_eq!(
+            audio_data.set_buffer_with_allocator(16, None, |_| Err(crate::E_OUTOFMEMORY)),
+            crate::E_OUTOFMEMORY
+        );
+        assert_eq!(audio_data.get_info().unwrap_err(), MS_E_NOTINIT);
+    }
+
+    #[test]
+    fn failed_replacement_does_not_change_wave_format() {
+        let mut audio_data = AudioData::default();
+        let current_format = WaveFormat {
+            channels: 2,
+            samples_per_sec: 48_000,
+            avg_bytes_per_sec: 192_000,
+            block_align: 4,
+            ..WaveFormat::default()
+        };
+        assert_eq!(audio_data.set_format(Some(&current_format)), S_OK);
+        assert_eq!(
+            audio_data.set_buffer_with_allocator(16, None, |_| Err(crate::E_OUTOFMEMORY)),
+            crate::E_OUTOFMEMORY
+        );
+
+        let mut actual_format = WaveFormat::default();
+        assert_eq!(audio_data.get_format(Some(&mut actual_format)), S_OK);
+        assert_eq!(actual_format, current_format);
     }
 
     #[test]

@@ -418,15 +418,15 @@ fn char_entity_edges() {
 
 #[test]
 fn surrogate_entity_edges() {
-    assert_eq!(surrogate_entity(0xd800, 0xdc00), Ok(utf16("&#x10000;")));
-    assert_eq!(surrogate_entity(0xdbff, 0xdfff), Ok(utf16("&#x10FFFF;")));
-    for (high, low) in [
-        (0x41, 0xde00),
-        (0xd83d, 0x41),
+    assert_eq!(surrogate_entity(0xdc00, 0xd800), Ok(utf16("&#x10000;")));
+    assert_eq!(surrogate_entity(0xdfff, 0xdbff), Ok(utf16("&#x10FFFF;")));
+    for (low, high) in [
+        (0xde00, 0x41),
+        (0x41, 0xd83d),
         (0xdc00, 0xdc00),
-        (0xd800, 0xe000),
+        (0xe000, 0xd800),
     ] {
-        assert_eq!(surrogate_entity(high, low), Err(WC_E_XMLCHARACTER));
+        assert_eq!(surrogate_entity(low, high), Err(WC_E_XMLCHARACTER));
     }
 }
 

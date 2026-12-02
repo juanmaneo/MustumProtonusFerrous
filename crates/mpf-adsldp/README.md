@@ -1,0 +1,9 @@
+# mpf-adsldp scope
+
+This is a portable, partial model of Wine 11.22 `dlls/adsldp`, not a DLL or a COM implementation. The reference is not stub-only: its real code includes LDAP binding and search, schema discovery, column conversion, property caching, and system-information calls. Many other interface methods are Wine stubs.
+
+The crate models LDAP error mapping, LDAP path parsing, schema parsing/type lookup/table preparation, local search preferences and defaults, search parameter planning and non-paged row/column traversal, search-column conversion and synthetic ADsPath, open/retry routing, cached Get/GetEx shaping, schema paths, and GetInfoEx cache clearing and search preparation. Callers supply LDAP results and perform the schema check indicated by `open_path`; no network operation is performed. Property values retain portable ADS values instead of being converted into COM VARIANTs, dates, or DN COM objects.
+
+Not covered: LDAP transport, binding/authentication internals, schema queries, paging and paging errors, full GetInfoEx execution, COM objects and VARIANT/BSTR/SAFEARRAY behavior, allocation failures, connection-dependent options and controls, system-information APIs, and Wine's stubs. Wine's nested NAME list parsing is not modeled by the existing schema parser. The crate uses ASCII case folding and C-locale numeric whitespace, not all Wine locale behavior. Equal-key schema sort order is stable here but unspecified in Wine. An empty result row returns ADsPath once; Wine can repeat it if its LDAP BER iterator remains null. Malformed DN-with-binary data that would require unsafe reads or huge allocations is rejected, and the dangling host pointer in Wine's virtual-object branch is not reproduced. `parse_path` borrows the input rather than allocating BSTRs.
+
+Tests for the new portable APIs are source-derived and do not claim live LDAP or independently executed Wine results.

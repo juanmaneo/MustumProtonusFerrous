@@ -19,6 +19,11 @@ fn returns_slot_value(_celt: u32, celt_fetched: &mut u32) -> Hresult {
     *celt_fetched as Hresult
 }
 
+fn writes_count_and_returns_s_false(celt: u32, celt_fetched: &mut u32) -> Hresult {
+    *celt_fetched = celt + 2;
+    S_FALSE
+}
+
 fn returns_success_code_two(_celt: u32, celt_fetched: &mut u32) -> Hresult {
     *celt_fetched = 4;
     2
@@ -107,6 +112,25 @@ fn constants_are_pinned() {
 fn proxy_with_null_slot_gives_callee_a_zeroed_local() {
     // Not oracle-derived: the C local is uninitialised. The port zeroes it, so the callee sees 0.
     assert_eq!(enum_next_proxy(5, None, returns_slot_value), 0);
+}
+
+#[test]
+fn objects_proxy_with_null_slot_uses_a_private_local() {
+    // Wine replaces NULL with a local fetched slot; writes to that local are not visible to caller.
+    assert_eq!(
+        enum_objects_next_proxy(5, None, writes_count_and_returns_s_false),
+        S_FALSE
+    );
+}
+
+#[test]
+fn objects_proxy_with_slot_passes_the_caller_pointer_through() {
+    let mut slot = 0;
+    assert_eq!(
+        enum_objects_next_proxy(5, Some(&mut slot), writes_count_and_returns_s_false),
+        S_FALSE
+    );
+    assert_eq!(slot, 7);
 }
 
 #[test]

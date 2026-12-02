@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use crate::ThunkData;
 
-/// `THUNK_POOL_SIZE`: how many thunks fit in one 4096-byte page.
+/// `THUNK_POOL_SIZE`: how many thunks fit in one 4096-byte page. Returns 0 for a
+/// zero-sized encoding instead of dividing by zero.
 pub fn pool_capacity(code_size: usize) -> usize {
-    4096 / code_size
+    4096usize.checked_div(code_size).unwrap_or(0)
 }
 
 /// Byte offset of thunk `index` from the start of the code array
@@ -101,6 +102,16 @@ impl ThunkPool {
     /// Number of slots in the pool (`THUNK_POOL_SIZE`).
     pub fn capacity(&self) -> usize {
         self.slots.len()
+    }
+
+    /// True once every slot has been claimed by `allocate`.
+    pub fn is_exhausted(&self) -> bool {
+        self.counters.first_free as usize == self.slots.len()
+    }
+
+    /// True when `handle` was issued by this pool.
+    pub(crate) fn owns(&self, handle: &ThunkHandle) -> bool {
+        Arc::ptr_eq(&self.identity, &handle.pool)
     }
 
     /// Claims the next data slot, returning `None` after the pool is exhausted.

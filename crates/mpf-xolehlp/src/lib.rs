@@ -12,6 +12,18 @@ pub const S_OK: i32 = 0;
 /// The byte capacity of `XACTOPT.szDescription` in Wine's `transact.idl`.
 pub const DESCRIPTION_CAPACITY: usize = 40;
 
+/// Matches Wine's local host check in `is_local_machineA`.
+///
+/// A missing server or `"."` identifies the local computer; other names match
+/// the supplied local computer name without ASCII case sensitivity.
+pub fn is_local_machine(server: Option<&str>, computer_name: &str) -> bool {
+    let Some(server) = server else {
+        return true;
+    };
+
+    server == "." || server.eq_ignore_ascii_case(computer_name)
+}
+
 /// Portable value representation of Wine's `XACTOPT`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct XactOptions {

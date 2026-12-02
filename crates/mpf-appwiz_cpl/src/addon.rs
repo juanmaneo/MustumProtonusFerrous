@@ -6,6 +6,37 @@ pub enum Addon {
 }
 
 impl Addon {
+    /// Subkey below `HKCU\Software\Wine` used by `open_config_key`.
+    pub fn config_key(self) -> &'static str {
+        match self {
+            Self::Gecko => "MSHTML",
+            Self::Mono => "Dotnet",
+        }
+    }
+
+    /// Registry value overriding the download URL.
+    pub fn url_config_key(self) -> &'static str {
+        match self {
+            Self::Gecko => "GeckoUrl",
+            Self::Mono => "MonoUrl",
+        }
+    }
+
+    /// Registry value selecting a package directory.
+    pub fn dir_config_key(self) -> &'static str {
+        match self {
+            Self::Gecko => "GeckoCabDir",
+            Self::Mono => "MonoCabDir",
+        }
+    }
+
+    /// Installer dialog resource selected by `addons_info`.
+    pub fn dialog_id(self) -> u16 {
+        match self {
+            Self::Gecko => 1200,
+            Self::Mono => 1204,
+        }
+    }
     /// `GECKO_VERSION` or `MONO_VERSION`.
     pub fn version(self) -> &'static str {
         match self {

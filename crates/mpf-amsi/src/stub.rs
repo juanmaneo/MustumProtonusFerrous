@@ -23,6 +23,26 @@ pub struct StubException<'a> {
     pub function: &'a str,
 }
 
+/// Returns the exception record raised by a stub export declared in `amsi.spec`.
+///
+/// Returns `None` for implemented exports, private exports without a body, and unknown names.
+#[must_use]
+pub fn amsi_stub_exception(function: &str) -> Option<StubException<'static>> {
+    if crate::export_kind(function) != Some(crate::ExportKind::Stub) {
+        return None;
+    }
+    Some(wine_spec_unimplemented_stub(
+        crate::AMSI_DLL_NAME,
+        match function {
+            "AmsiUacInitialize" => "AmsiUacInitialize",
+            "AmsiUacScan" => "AmsiUacScan",
+            "AmsiUacUninitialize" => "AmsiUacUninitialize",
+            "DllGetClassObject" => "DllGetClassObject",
+            _ => return None,
+        },
+    ))
+}
+
 /// Models `__wine_spec_unimplemented_stub(module, function)`.
 pub fn wine_spec_unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubException<'a> {
     StubException {

@@ -1,6 +1,6 @@
 //! Port of `struct package_manager_statics` and the `IActivationFactory` methods in Wine's `dlls/appxdeploymentclient/package.c`.
 
-use crate::hresult::{E_NOINTERFACE, E_OUTOFMEMORY, HRESULT};
+use crate::error::DeploymentError;
 use crate::package_manager::PackageManager;
 use crate::query::{factory_accepts, Iid};
 use crate::refcount::RefCount;
@@ -22,9 +22,9 @@ impl Default for ActivationFactory {
 
 impl ActivationFactory {
     /// `factory_QueryInterface`. A successful query adds a reference.
-    pub fn query_interface(&self, iid: Iid) -> Result<(), HRESULT> {
+    pub fn query_interface(&self, iid: Iid) -> Result<(), DeploymentError> {
         if !factory_accepts(iid) {
-            return Err(E_NOINTERFACE);
+            return Err(DeploymentError::NoInterface);
         }
         self.add_ref();
         Ok(())
@@ -46,9 +46,12 @@ impl ActivationFactory {
 
     /// `factory_ActivateInstance`. `alloc_succeeds` models whether `calloc` returns memory.
     /// The static factory's count is not changed.
-    pub fn activate_instance(&self, alloc_succeeds: bool) -> Result<PackageManager, HRESULT> {
+    pub fn activate_instance(
+        &self,
+        alloc_succeeds: bool,
+    ) -> Result<PackageManager, DeploymentError> {
         if !alloc_succeeds {
-            return Err(E_OUTOFMEMORY);
+            return Err(DeploymentError::OutOfMemory);
         }
         Ok(PackageManager::activated())
     }

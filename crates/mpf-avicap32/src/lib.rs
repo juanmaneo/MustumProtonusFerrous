@@ -1,25 +1,36 @@
-//! Port of the portable logic in Wine's `dlls/avicap32/v4l.c`.
+//! Safe, host-driven subset of Wine 11.22's `dlls/avicap32`.
 //!
-//! Ported:
-//! - Device node name in `get_device_desc`, `snprintf(device, 16, "/dev/video%u", index)`:
-//!   [`device_node_path`]
-//! - Capture-device test on `caps.capabilities` and `caps.device_caps`: [`is_capture_device`]
-//! - Driver version text, `snprintf(version, 32, "%s v%u.%u.%u", ...)`: [`format_driver_version`]
-//! - ASCII subset of `v4l_umbstowcs`'s bounded, NUL-terminated output: [`convert_device_description`]
+//! Ported from `v4l.c`, `avicap32_main.c`, `unixlib.h`, and `avicap32.spec`:
+//! - Device paths, stat/query failure selection, capture-capability selection, and
+//!   bounded ASCII name/version descriptions through [`V4l2Backend`].
+//! - A/W description wrappers: independent buffer counts, UTF-16 termination, and
+//!   the ANSI wrapper's ignored conversion failures (ASCII-compatible single-byte ACP).
+//! - A/W window creation requests through [`WindowHost`], including NULL names,
+//!   UTF-16 preservation, ASCII widening, instance/geometry forwarding, and ignored IDs.
+//! - Class settings, tolerated registration errors, the unhandled-message range,
+//!   DLL class lifecycle/state ordering, and export declaration metadata.
 //!
-//! Skipped:
-//! - Window class registration, `capCreateCaptureWindowA/W` and `DllMain`: window and process state.
-//! - `capGetDriverDescriptionA`: `WideCharToMultiByte` with `CP_ACP` depends on the active code page.
-//! - `capGetDriverDescriptionW`: the Unix call. Its `lstrcpynW` UTF-16 caller-buffer copy is
-//!   modeled by [`copy_wide_c_string`].
-//! - `v4l_umbstowcs`: `ntdll_umbstowcs` converts through the Unix locale charset. Its length
-//!   argument is snprintf's untruncated return value, which reads past the 32-byte buffer when
-//!   it is 32 or more. That is not reproduced here.
-//! - The `stat`, `open`, `ioctl(VIDIOC_QUERYCAP)` and `close` calls in `get_device_desc`, and the
-//!   `NTSTATUS` values they select.
-//! - The `HAVE_LINUX_VIDEODEV2_H` stub that returns `STATUS_NOT_IMPLEMENTED`.
-//! - The `#else` of `#ifdef V4L2_CAP_DEVICE_CAPS`: [`is_capture_device`] follows the branch
-//!   that current headers compile.
+//! Remaining host responsibilities / limitations (this is not a complete DLL):
+//! - No native V4L2 backend: stat, open flags, EINTR ioctl retry, and descriptor close
+//!   are the backend's responsibility. Typed errors describe Wine's status selection.
+//! - No actual CreateWindowW/RegisterClassExW/UnregisterClassW/DefWindowProcW,
+//!   cursor loading, DisableThreadLibraryCalls, or __wine_init_unix_call execution.
+//!   Every window message must be default-forwarded; Wine implements no capture messages.
+//! - Non-ASCII ntdll_umbstowcs, RtlCreateUnicodeStringFromAsciiz and CP_ACP behavior
+//!   are not modeled; the new wrappers return explicit unsupported-text errors.
+//! - C strings and output counts are additionally slice-bounded. Malformed input
+//!   never reproduces C out-of-bounds reads, including snprintf's untruncated length.
+//! - The non-V4L2 build's STATUS_NOT_IMPLEMENTED stub, the legacy-header branch
+//!   without V4L2_CAP_DEVICE_CAPS, native/WOW64 Unix dispatch tables, and tracing
+//!   are not implemented. Dispatch has just one entry: get_device_desc.
+//! - Initial class registration receives instance zero, as in Wine. The host must
+//!   handle user32's substitution of the main executable instance for zero; this
+//!   crate deliberately does not substitute the later DLL instance.
+//!
+//! Wine 11.22's avicap32 directory contains no `tests/` directory. Separate Rust
+//! check modules exercise public APIs with source-derived cases and fake hosts.
+
+#![forbid(unsafe_code)]
 
 /// `V4L2_CAP_VIDEO_CAPTURE` from `linux/videodev2.h`.
 pub const V4L2_CAP_VIDEO_CAPTURE: u32 = 0x0000_0001;
@@ -27,7 +38,7 @@ pub const V4L2_CAP_VIDEO_CAPTURE: u32 = 0x0000_0001;
 pub const V4L2_CAP_DEVICE_CAPS: u32 = 0x8000_0000;
 
 /// `CAP_DESC_MAX` from `dlls/avicap32/unixlib.h`.
-const CAP_DESC_MAX: usize = 32;
+pub const CAP_DESC_MAX: usize = 32;
 
 /// `get_device_desc`'s device name, `snprintf(device, 16, "/dev/video%u", index)`.
 /// The longest result, `/dev/video65535`, is 15 bytes plus NUL, so the 16-byte buffer never truncates.
@@ -110,8 +121,25 @@ pub fn format_driver_version(driver: &[u8], version: u32) -> Vec<u8> {
     out
 }
 
+mod device;
+mod dllmain;
+mod window;
+
+pub use device::*;
+pub use dllmain::*;
+pub use window::*;
+
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod device_checks;
+
+#[cfg(test)]
+mod window_checks;
+
+#[cfg(test)]
+mod dllmain_checks;
 
 #[cfg(test)]
 mod edge_checks;

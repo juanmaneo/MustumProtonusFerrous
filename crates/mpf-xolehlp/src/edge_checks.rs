@@ -1,12 +1,30 @@
 //! Null-pointer and copy-isolation checks for the Wine method semantics.
 
-use crate::{TransactionOptions, XactOptions, DESCRIPTION_CAPACITY, E_INVALIDARG, S_OK};
+use crate::{
+    is_local_machine, TransactionOptions, XactOptions, DESCRIPTION_CAPACITY, E_INVALIDARG, S_OK,
+};
 
 fn options(timeout: u32, byte: u8) -> XactOptions {
     XactOptions {
         timeout,
         description: [byte; DESCRIPTION_CAPACITY],
     }
+}
+
+#[test]
+fn local_machine_check_accepts_null_and_dot() {
+    assert!(is_local_machine(None, "machine"));
+    assert!(is_local_machine(Some("."), "machine"));
+}
+
+#[test]
+fn local_machine_check_matches_machine_name_without_case() {
+    assert!(is_local_machine(Some("MaChInE"), "machine"));
+}
+
+#[test]
+fn local_machine_check_rejects_other_hosts() {
+    assert!(!is_local_machine(Some("remote"), "machine"));
 }
 
 #[test]

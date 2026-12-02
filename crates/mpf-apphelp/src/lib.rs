@@ -21,6 +21,10 @@
 //!   `__wine_spec_unimplemented_stub` path from `libs/winecrt0/stub.c`, which never
 //!   returns and raises `EXCEPTION_WINE_STUB` non-continuably: [`unimplemented_stub`],
 //!   [`StubException`]
+//! - Export table of `apphelp.spec` (13 `@ stdcall` signatures, 155 stubs) and the
+//!   `Makefile.in` module metadata: [`IMPLEMENTED_EXPORTS`], [`export_kind`], [`MODULE_NAME`],
+//!   [`PREFER_NATIVE`]
+//! - `tests/apphelp.c` (`test_ApphelpCheckShellObject`) is ported in `wine_test_checks`.
 //!
 //! Skipped:
 //! - `FIXME` and `TRACE` output, and the `debugstr_*` helpers.
@@ -33,6 +37,7 @@
 
 mod checks;
 mod database;
+mod export_table;
 mod perm_layers;
 mod stub_exports;
 mod stub_result;
@@ -44,6 +49,10 @@ pub use checks::{
 pub use database::{
     sdb_close_database, sdb_create_database, sdb_get_app_patch_dir, sdb_get_first_child,
     sdb_init_database, sdb_open_database, Handle, TagId, NULL_HANDLE, TAGID_NULL,
+};
+pub use export_table::{
+    export_kind, ExportKind, ImplementedExport, SpecArg, IMPLEMENTED_EXPORTS, MODULE_NAME,
+    PREFER_NATIVE, TOTAL_EXPORTS,
 };
 pub use perm_layers::{sdb_get_perm_layer_keys, sdb_set_perm_layer_keys, set_perm_layer_state};
 pub use stub_exports::{
@@ -57,3 +66,9 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod wine_test_checks;
+
+#[cfg(test)]
+mod export_table_checks;

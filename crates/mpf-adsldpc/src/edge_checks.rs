@@ -168,15 +168,8 @@ fn unrestricted_exports_are_available_on_every_arch_and_missing_exports_stay_mis
 fn dispatch_returns_stub_exception_for_each_available_export() {
     for export in EXPORTS {
         for target_arch in [Arch::Arm, Arch::I386, Arch::Win64] {
-            if export.arch.is_none() || export.arch == Some(target_arch) {
-                assert_eq!(
-                    dispatch_export(export.name, target_arch),
-                    Ok(wine_spec_unimplemented_stub("adsldpc.dll", export.name)),
-                    "{} on {target_arch:?}",
-                    export.name
-                );
-            } else {
-                let required = export.arch.expect("restricted export");
+            let restricted_to_other = export.arch.filter(|required| *required != target_arch);
+            if let Some(required) = restricted_to_other {
                 assert_eq!(
                     dispatch_export(export.name, target_arch),
                     Err(DispatchError::UnsupportedArchitecture {
@@ -184,6 +177,13 @@ fn dispatch_returns_stub_exception_for_each_available_export() {
                         required,
                         requested: target_arch,
                     }),
+                    "{} on {target_arch:?}",
+                    export.name
+                );
+            } else {
+                assert_eq!(
+                    dispatch_export(export.name, target_arch),
+                    Ok(wine_spec_unimplemented_stub("adsldpc.dll", export.name)),
                     "{} on {target_arch:?}",
                     export.name
                 );

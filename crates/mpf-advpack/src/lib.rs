@@ -11,15 +11,121 @@
 //! - `parse_del_node_rundll32` (`files.c`, `DelNodeRunDLL32W`): parses the filename and
 //!   deletion flags without performing file-system operations.
 //!
-//! Skipped: the other entries of `advpack.spec`. Each export reads or writes an INF,
-//! the registry, files, a cabinet, a window or a process, or is a `FIXME` stub. The
-//! cabinet extraction and INF installation that `LaunchINFSectionExW` performs after
-//! parsing are skipped. `get_dest_dir` and `set_ldids` depend on setupapi and the registry.
+//! - `install`: INF path/section selection, RunSetupCommand/LaunchINFSection routing,
+//!   ExecuteCab sequencing, CheckAdminRights, and adv_install stage order.
+//! - `per_user`: SetPerUserSecValuesW write plan and UserInstStubWrapperW's decision.
+//! - `files`: ExtractFiles selection/count check and DelNode dispatch.
+//! - `reg`: RegInstall `Strings` writes, RegisterOCX parsing, and OCX dispatch rules.
+//!
+//! Not ported (Wine FIXME stubs): NeedRebootInit/NeedReboot, RebootCheckOnInstall,
+//! RegRestoreAll, RegSaveRestore(OnINF), FileSaveRestore(OnINF), UserUnInstStubWrapper.
+//! Not ported (OS-bound): setupapi INF parsing/installation, registry access, cabinet
+//! decompression, process launch, file deletion/copying, version resources, IsNTAdmin,
+//! TranslateInfString, OpenINFEngine/CloseINFEngine, GetVersionFromFile, DllInstall.
+//! `AddDelBackupEntryW` with neither flag bit passes NULL to WritePrivateProfileStringW,
+//! which deletes the key, so `backup_entry_operations` reports `Delete` for those flags.
+
+mod files;
+mod install;
+mod per_user;
+mod reg;
+
+pub use files::{del_node_rundll32_with, del_node_with, select_cabinet_files, CabinetFile};
+pub use install::{
+    check_admin_rights, execute_cab_with, plan_execute_cab, plan_inf_install,
+    plan_launch_inf_section, plan_launch_inf_section_ex, plan_run_setup, run_advanced_install,
+    AdvancedStage, CabExtraction, ExecuteCabPlan, InfInstallPlan, InstallEnvironment, InstallError,
+    InstallStage, SetupPlan,
+};
+pub use per_user::{
+    set_per_user_values, user_stub_command, PerUserSection, PerUserStore, PerUserWrite,
+    RegistryValue, ACTIVE_SETUP_KEY,
+};
+pub use reg::{
+    invoke_ocx_registration, parse_register_ocx, reg_install_strings, should_register_ocx,
+};
+
+/// Windows HRESULT, following the workspace convention of sibling crates.
+pub type Hresult = i32;
+pub const S_OK: Hresult = 0;
+pub const E_FAIL: Hresult = 0x8000_4005u32 as i32;
+pub const E_INVALIDARG: Hresult = 0x8007_0057u32 as i32;
+
+/// Failure HRESULTs that Wine's advpack returns from the ported paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdvpackError {
+    /// `E_FAIL`.
+    Failed,
+    /// `E_INVALIDARG`.
+    InvalidArgument,
+}
+
+impl AdvpackError {
+    #[must_use]
+    pub const fn hresult(self) -> Hresult {
+        match self {
+            Self::Failed => E_FAIL,
+            Self::InvalidArgument => E_INVALIDARG,
+        }
+    }
+}
+
+/// A wide string up to its first NUL, like a C `LPCWSTR` read.
+fn wide_prefix(units: &[u16]) -> &[u16] {
+    let len = units.iter().take_while(|&&unit| unit != 0).count();
+    &units[..len]
+}
 
 const QUOTE: u16 = b'\'' as u16;
 const DOUBLE_QUOTE: u16 = b'"' as u16;
 const COLON: u16 = b':' as u16;
 const BACKSLASH: u16 = b'\\' as u16;
+
+/// The operation Wine selects for one filename in `AddDelBackupEntryW`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupEntryOperation {
+    /// Write the fixed backup metadata value.
+    Add(&'static str),
+    /// Remove the filename's backup entry (a NULL `WritePrivateProfileStringW` value).
+    Delete,
+}
+
+/// Returns the INI operation Wine selects for each filename in a double-NUL-terminated list.
+///
+/// `None` represents a null file-list pointer. An empty slice represents an empty first filename;
+/// either yields no operations, matching `AddDelBackupEntryW`'s early return. `files` contains
+/// optional names to represent the NUL-terminated list; iteration ends at its first `None` or
+/// empty name. Add-entry flag bit 0 selects `Add`; any other flags, including zero, leave
+/// Wine's value pointer NULL, which `WritePrivateProfileStringW` treats as a deletion.
+#[must_use]
+pub fn backup_entry_operations<'a>(
+    files: Option<&'a [Option<&'a str>]>,
+    flags: u32,
+) -> Option<Vec<(&'a str, BackupEntryOperation)>> {
+    let Some(files) = files else {
+        return Some(Vec::new());
+    };
+    if files
+        .first()
+        .is_none_or(|file| file.is_none_or(str::is_empty))
+    {
+        return Some(Vec::new());
+    }
+
+    let operation = if flags & 1 != 0 {
+        BackupEntryOperation::Add("-1,0,0,0,0,0,-1")
+    } else {
+        BackupEntryOperation::Delete
+    };
+
+    Some(
+        files
+            .iter()
+            .take_while(|file| file.is_some_and(|name| !name.is_empty()))
+            .filter_map(|file| file.map(|name| (name, operation)))
+            .collect(),
+    )
+}
 
 /// Strips one pair of single quotes from a NUL-terminated token, as `strip_quotes` does.
 ///

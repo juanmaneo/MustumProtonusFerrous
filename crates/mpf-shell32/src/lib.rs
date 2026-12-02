@@ -47,7 +47,7 @@ pub fn il_combine(first: Option<&[u8]>, second: Option<&[u8]>) -> Option<Vec<u8>
 /// `item` contains exactly the bytes described by its `cb` field; the returned
 /// PIDL is newly allocated and terminated. Neither input is modified.
 pub fn il_append_id(pidl: &[u8], item: &[u8], append: bool) -> Option<Vec<u8>> {
-    let item_size = usize::from(read_item_size(item, 0)?);
+    let item_size = read_item_size(item, 0)?;
     if item_size < 2 || item.len() != item_size {
         return None;
     }

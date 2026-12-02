@@ -527,6 +527,7 @@ fn error_codes_map_to_hresults() {
     assert_eq!(Error::Win32(5).hresult(), ACCESS_DENIED);
     // Not oracle-derived: HRESULT_FROM_WIN32 passes a non-positive code through unchanged.
     assert_eq!(Error::Win32(0x8000_0000).hresult(), 0x8000_0000);
+    assert_eq!(Error::ZeroDpi.hresult(), 0x8007_0057);
 }
 
 #[test]

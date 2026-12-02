@@ -53,8 +53,8 @@ pub fn char_entity(ch: u16) -> Vec<u16> {
 }
 
 /// `xmlwriter_WriteSurrogateCharEntity`: a hexadecimal reference to the code point of a
-/// surrogate pair.
-pub fn surrogate_entity(high: u16, low: u16) -> Result<Vec<u16>, i32> {
+/// surrogate pair. Arguments follow Wine's low-then-high order.
+pub fn surrogate_entity(low: u16, high: u16) -> Result<Vec<u16>, i32> {
     if !(is_high_surrogate(high) && is_low_surrogate(low)) {
         return Err(WC_E_XMLCHARACTER);
     }

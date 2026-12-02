@@ -9,6 +9,10 @@
 //!   `DllMain` release test: [`PoolCounters`]
 //! - A safe single-pool model tying slots to their data and code offsets, with
 //!   handles scoped to the pool that issued them: [`ThunkPool`], [`ThunkHandle`]
+//! - The `current_pool` lifecycle of `AtlThunk_AllocateData` and
+//!   `AtlThunk_FreeData` (lazy pool creation, retirement when full, page release
+//!   on the last free) and the `DllMain` detach release of an idle current pool,
+//!   as a per-instance model: [`ThunkAllocator`]
 //! - `AtlThunk_DataToCode` index-to-code offset: [`thunk_code_offset`]
 //! - `AtlThunk_InitData` target and argument assignment: [`ThunkData::init_data`]
 //! - The generated thunk's first-argument replacement (`alloc_thunk_pool`,
@@ -19,15 +23,24 @@
 //! - `CRITICAL_SECTION` statics and `Enter/LeaveCriticalSection`: locking.
 //! - `InterlockedIncrement` itself: the atomic primitive is the OS's job; the
 //!   increment and comparison it guards are ported in [`PoolCounters::free`].
-//! - The `current_pool` global and `DllMain` attach/detach: process state.
+//! - The process-wide `current_pool` static: the allocator model is an instance,
+//!   so the caller owns the process-wide state.
+//! - `DllMain` attach handling (`DisableThreadLibraryCalls`) and the reserved-
+//!   argument check at detach: the caller decides whether to call
+//!   [`ThunkAllocator::process_detach`].
+//! - Executing the generated thunk code: the model does not run machine code.
 //! - `TRACE` / `FIXME` and the unsupported-architecture stubs.
 
+mod allocator;
 mod data;
 mod encode;
+mod error;
 mod pool;
 
+pub use allocator::ThunkAllocator;
 pub use data::ThunkData;
 pub use encode::{encode_aarch64, encode_i386, encode_x86_64};
+pub use error::AtlThunkError;
 pub use pool::{pool_capacity, thunk_code_offset, PoolCounters, ThunkHandle, ThunkPool};
 
 /// Returns the deterministic forwarded argument printed by the headless
@@ -49,3 +62,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod allocator_checks;

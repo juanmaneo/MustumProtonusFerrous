@@ -1,6 +1,7 @@
 //! Port of `struct package_manager` and its `IPackageManager` methods in Wine's `dlls/appxdeploymentclient/package.c`.
 
-use crate::hresult::{E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, HRESULT};
+use crate::error::DeploymentError;
+use crate::hresult::HRESULT;
 use crate::query::{package_manager_view, Iid, View};
 use crate::refcount::RefCount;
 
@@ -19,8 +20,8 @@ impl PackageManager {
     }
 
     /// `package_manager_QueryInterface`. A successful query adds a reference, as `IInspectable_AddRef` does in C.
-    pub fn query_interface(&self, iid: Iid) -> Result<View, HRESULT> {
-        let view = package_manager_view(iid).ok_or(E_NOINTERFACE)?;
+    pub fn query_interface(&self, iid: Iid) -> Result<View, DeploymentError> {
+        let view = package_manager_view(iid).ok_or(DeploymentError::NoInterface)?;
         self.add_ref();
         Ok(view)
     }
@@ -45,7 +46,7 @@ impl PackageManager {
 /// but non-NULL string is accepted by the stub.
 pub fn find_packages_by_name_publisher(name: Option<&[u16]>, publisher: Option<&[u16]>) -> HRESULT {
     if name.is_none() || publisher.is_none() {
-        return E_INVALIDARG;
+        return DeploymentError::InvalidArgument.hresult();
     }
-    E_NOTIMPL
+    DeploymentError::NotImplemented.hresult()
 }

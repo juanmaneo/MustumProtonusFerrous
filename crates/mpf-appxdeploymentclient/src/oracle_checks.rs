@@ -15,10 +15,10 @@ fn hstring(s: &str) -> Vec<u16> {
 }
 
 /// `0` for success, the error code otherwise, as the harness prints it.
-fn hr_of<T>(result: Result<T, HRESULT>) -> u32 {
+fn hr_of<T>(result: Result<T, DeploymentError>) -> u32 {
     match result {
         Ok(_) => 0,
-        Err(hr) => hr as u32,
+        Err(error) => error.hresult() as u32,
     }
 }
 
@@ -47,7 +47,7 @@ fn pm_qi(iid: Iid) -> (u32, Option<View>, i32) {
 fn activate(alloc_succeeds: bool) -> (u32, Option<i32>) {
     match ActivationFactory::default().activate_instance(alloc_succeeds) {
         Ok(pm) => (0, Some(pm.ref_count())),
-        Err(hr) => (hr as u32, None),
+        Err(error) => (error.hresult() as u32, None),
     }
 }
 

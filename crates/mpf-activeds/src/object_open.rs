@@ -5,6 +5,41 @@
 
 use crate::{HResult, E_ADS_BAD_PATHNAME};
 
+/// The provider selected by Wine's `ADsOpenObject` path-prefix scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderMatch {
+    /// Provider name as registered, preserving its original spelling.
+    pub name: String,
+    /// Path remainder after the matched provider name and colon.
+    pub path_suffix: String,
+}
+
+/// Finds the first registered provider whose name matches the path before its colon.
+///
+/// Matching is ASCII-case-insensitive, and provider iteration order is preserved, as in Wine's
+/// registry enumeration loop.
+#[must_use]
+pub fn find_provider<'a>(
+    path: &str,
+    providers: impl IntoIterator<Item = &'a str>,
+) -> Option<ProviderMatch> {
+    providers.into_iter().find_map(|name| {
+        let prefix_end = name.len();
+        let prefix = path.get(..prefix_end)?;
+        let suffix = path.get(prefix_end..)?;
+
+        if prefix.eq_ignore_ascii_case(name) {
+            let path_suffix = suffix.strip_prefix(':')?;
+            Some(ProviderMatch {
+                name: name.to_owned(),
+                path_suffix: path_suffix.to_owned(),
+            })
+        } else {
+            None
+        }
+    })
+}
+
 /// `ADS_SECURE_AUTHENTICATION`, used by the first `ADsOpenObject` attempt.
 pub const ADS_SECURE_AUTHENTICATION: u32 = 1;
 

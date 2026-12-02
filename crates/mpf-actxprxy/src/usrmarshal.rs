@@ -12,9 +12,19 @@ pub const S_FALSE: Hresult = 1;
 /// to the `pceltFetched` out-parameter. The other arguments are not modelled.
 pub type NextFn = fn(celt: u32, celt_fetched: &mut u32) -> Hresult;
 
-/// `IEnumShellItems_Next_Proxy` and `IEnumObjects_Next_Proxy`. A NULL `pceltFetched` is replaced
-/// by a local, so the callee always receives a valid pointer.
+/// `IEnumShellItems_Next_Proxy`. A NULL `pceltFetched` is replaced by a local, so the callee always
+/// receives a valid pointer.
 pub fn enum_next_proxy(celt: u32, celt_fetched: Option<&mut u32>, next: NextFn) -> Hresult {
+    match celt_fetched {
+        Some(fetched) => next(celt, fetched),
+        // The C local is uninitialised. It is zeroed here, and the callee's value is discarded.
+        None => next(celt, &mut 0),
+    }
+}
+
+/// `IEnumObjects_Next_Proxy`. A NULL `pceltFetched` is replaced by a local, so the callee always
+/// receives a valid pointer.
+pub fn enum_objects_next_proxy(celt: u32, celt_fetched: Option<&mut u32>, next: NextFn) -> Hresult {
     match celt_fetched {
         Some(fetched) => next(celt, fetched),
         // The C local is uninitialised. It is zeroed here, and the callee's value is discarded.

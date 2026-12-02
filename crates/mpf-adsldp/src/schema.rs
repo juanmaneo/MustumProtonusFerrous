@@ -14,7 +14,7 @@ pub struct AttributeType {
 }
 
 /// `ADSTYPEENUM` from `iads.h`, limited to the types `get_schema_type` returns.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum AdsType {
     DnString = 1,
@@ -26,6 +26,49 @@ pub enum AdsType {
     LargeInteger = 10,
     NtSecurityDescriptor = 25,
     DnWithBinary = 27,
+}
+
+/// Schema entries prepared for Wine's single-name and multi-name lookup paths.
+/// Ties preserve input order; Wine's qsort leaves their order unspecified.
+#[derive(Default)]
+pub struct SchemaTable {
+    singles: Vec<AttributeType>,
+    multiples: Vec<AttributeType>,
+}
+
+impl SchemaTable {
+    /// Parses server-provided definitions, skipping invalid and unnamed entries.
+    pub fn from_definitions(input: &[Vec<u16>]) -> Self {
+        let mut table = Self::default();
+        for definition in input
+            .iter()
+            .filter_map(|value| crate::schema_parser::parse_schema_definition(value))
+        {
+            let attr = AttributeType {
+                names: definition.names,
+                syntax: definition.syntax,
+            };
+            match attr.names.len() {
+                0 => {}
+                1 => table.singles.push(attr),
+                _ => table.multiples.push(attr),
+            }
+        }
+        table
+            .singles
+            .sort_by(|a, b| icase_cmp(&a.names[0], &b.names[0]));
+        table.multiples.sort_by_key(|a| a.names.len());
+        table
+    }
+    pub fn singles(&self) -> &[AttributeType] {
+        &self.singles
+    }
+    pub fn multiples(&self) -> &[AttributeType] {
+        &self.multiples
+    }
+    pub fn get_type(&self, name: &[u16]) -> AdsType {
+        get_schema_type(name, &self.singles, &self.multiples)
+    }
 }
 
 /// Syntax OIDs that `get_schema_type` maps, in the order `schema.c` tests them.

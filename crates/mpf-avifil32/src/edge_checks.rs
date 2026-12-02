@@ -24,18 +24,18 @@ fn empty_store_reports_nodata_and_leaves_buffer() {
     let mut buf = [0xEE; 4];
     assert_eq!(
         store.read_chunk(0x6162_6364, Some(&mut buf)),
-        Err(AVIERR_NODATA)
+        Err(AviError::NoData)
     );
     assert_eq!(buf, [0xEE; 4]);
-    assert_eq!(store.read_chunk(0x6162_6364, None), Err(AVIERR_NODATA));
+    assert_eq!(store.read_chunk(0x6162_6364, None), Err(AviError::NoData));
 }
 
 #[test]
 fn missing_chunk_after_other_records_reports_nodata() {
     let mut store = ExtraChunks::default();
-    store.write_chunk(0x61, &[1, 2]);
-    store.write_chunk(0x62, &[3]);
-    assert_eq!(store.read_chunk(0x63, None), Err(AVIERR_NODATA));
+    store.write_chunk(0x61, &[1, 2]).unwrap();
+    store.write_chunk(0x62, &[3]).unwrap();
+    assert_eq!(store.read_chunk(0x63, None), Err(AviError::NoData));
 }
 
 #[test]
@@ -43,8 +43,8 @@ fn records_are_walked_by_their_own_sizes() {
     // An odd-sized record leaves the next header at an odd offset. C reads that header through a
     // misaligned pointer, which UBSan flags, so this case has no oracle row.
     let mut store = ExtraChunks::default();
-    store.write_chunk(0x61, &[1, 2, 3, 4, 5]);
-    store.write_chunk(0x62, &[6, 7, 8]);
+    store.write_chunk(0x61, &[1, 2, 3, 4, 5]).unwrap();
+    store.write_chunk(0x62, &[6, 7, 8]).unwrap();
     let mut buf = [0; 3];
     assert_eq!(store.read_chunk(0x62, Some(&mut buf)), Ok(3));
     assert_eq!(buf, [6, 7, 8]);
@@ -53,14 +53,16 @@ fn records_are_walked_by_their_own_sizes() {
 #[test]
 fn zero_length_buffer_gets_the_size_without_a_copy() {
     let mut store = ExtraChunks::default();
-    store.write_chunk(0x61, &[1, 2]);
+    store.write_chunk(0x61, &[1, 2]).unwrap();
     assert_eq!(store.read_chunk(0x61, Some(&mut [])), Ok(2));
 }
 
 #[test]
-#[should_panic(expected = "size > 0")]
-fn empty_chunk_panics_like_the_c_assert() {
-    ExtraChunks::default().write_chunk(0x61, &[]);
+fn empty_chunk_is_rejected_instead_of_tripping_the_c_assert() {
+    assert_eq!(
+        ExtraChunks::default().write_chunk(0x61, &[]),
+        Err(AviError::BadSize)
+    );
 }
 
 #[test]

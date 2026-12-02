@@ -8,10 +8,13 @@ pub(crate) const HASH_FACTOR: u32 = 31;
 /// then reads past the name.
 pub fn apiset_hash(name: &[u8]) -> Option<(u32, usize)> {
     let hash_len = name.iter().rposition(|&byte| byte == b'-')?;
-    let hash = name[..hash_len].iter().fold(0u32, |ret, &byte| {
+    Some((hash_bytes(&name[..hash_len]), hash_len))
+}
+
+pub(crate) fn hash_bytes(name: &[u8]) -> u32 {
+    name.iter().fold(0u32, |ret, &byte| {
         // `char` is signed on the reference platforms, so each byte is sign-extended before the addition.
         ret.wrapping_mul(HASH_FACTOR)
             .wrapping_add(byte as i8 as i32 as u32)
-    });
-    Some((hash, hash_len))
+    })
 }

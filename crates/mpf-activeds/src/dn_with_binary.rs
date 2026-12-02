@@ -5,7 +5,7 @@
 //! by [`crate::variant_array::AdsVariant`] are outside this model.
 
 use crate::variant_array::AdsVariant;
-use crate::{HResult, E_OUTOFMEMORY, S_OK};
+use crate::{nul_terminated, HResult, ValueError, E_OUTOFMEMORY, S_OK};
 
 /// The DN string and binary variant stored by an `IADsDNWithBinary` object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,10 +40,27 @@ impl DnWithBinary {
         self.dn.clone().ok_or(E_OUTOFMEMORY)
     }
 
-    /// `put_DNString`: stores the supplied string, including an empty string.
+    /// `put_DNString`. `None` is a NULL BSTR: the stored DN is cleared and the call fails with
+    /// `E_OUTOFMEMORY`, because `SysAllocString(NULL)` returns NULL. An empty string is stored.
+    pub fn put_dn_string(&mut self, value: Option<&str>) -> Result<(), ValueError> {
+        match value {
+            Some(value) => {
+                self.dn = Some(nul_terminated(value).to_owned());
+                Ok(())
+            }
+            None => {
+                self.dn = None;
+                Err(ValueError::OutOfMemory)
+            }
+        }
+    }
+
+    /// `put_DNString` with a string that is not a NULL BSTR.
     pub fn set_dn_string(&mut self, value: &str) -> HResult {
-        self.dn = Some(value.to_owned());
-        S_OK
+        match self.put_dn_string(Some(value)) {
+            Ok(()) => S_OK,
+            Err(error) => error.hresult(),
+        }
     }
 }
 

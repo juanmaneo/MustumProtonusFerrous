@@ -7,22 +7,34 @@
 //! - [`path::parse_ldap_path`] (`adsldp.c`, `parse_path`): splits an `LDAP:` path into host,
 //!   port and object.
 //! - [`search::SearchSettings`] (`adsldp.c`, `search_SetSearchPreference`): validates and applies
-//!   local search preferences.
+//!   local search preferences and returns Wine's per-preference statuses and overall HRESULT.
 //!
-//! Skipped: the ADS COM objects, LDAP bind and search execution, schema loading, registry access,
-//! VARIANT and BSTR handling, and the `FIXME` stubs. They need a directory server, the
-//! registry or COM. `parse_path` returns slices of its input instead of allocated BSTRs, so
-//! its out-of-memory failure has no counterpart here.
+//! Also modeled: [`column`] decoding and ADsPath, [`open`] routing, [`property`] cache
+//! behavior and GetInfoEx planning, schema table preparation, and search planning and iteration.
+//! LDAP transport, paging, COM/VARIANT conversion, connection-dependent options and system
+//! APIs are not implemented. See the crate's README for scope and safety differences.
 
 use std::cmp::Ordering;
 
+pub mod column;
+pub mod open;
 pub mod path;
+pub mod property;
 pub mod schema;
 pub mod schema_parser;
 pub mod search;
 
 /// An HRESULT, as a `u32` throughout the crate.
 pub type HResult = u32;
+
+/// Converts a Win32 error using `HRESULT_FROM_WIN32` semantics.
+pub fn hresult_from_win32(code: u32) -> HResult {
+    if (code as i32) <= 0 {
+        code
+    } else {
+        (code & 0xffff) | 0x8007_0000
+    }
+}
 
 /// `E_ADS_BAD_PATHNAME` from `adserr.h`.
 pub const E_ADS_BAD_PATHNAME: HResult = 0x8000_5000;
@@ -243,8 +255,18 @@ fn fold(unit: u16) -> u16 {
 }
 
 #[cfg(test)]
+mod column_checks;
+#[cfg(test)]
 mod edge_checks;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]
+mod open_checks;
+#[cfg(test)]
 mod oracle_checks;
+#[cfg(test)]
+mod property_checks;
+#[cfg(test)]
+mod schema_checks;
+#[cfg(test)]
+mod search_checks;

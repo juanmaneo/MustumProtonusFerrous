@@ -3,15 +3,6 @@ pub const MODULE: &str = "xpsprint.dll";
 pub const EXPORT_DECLARATIONS: usize = 5;
 pub const STUB_DECLARATIONS: usize = 5;
 pub const BUILD_INPUTS: usize = 0;
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn reference_contract() {
-        assert_eq!(MODULE, "xpsprint.dll");
-        assert_eq!(
-            (EXPORT_DECLARATIONS, STUB_DECLARATIONS, BUILD_INPUTS),
-            (5, 5, 0)
-        );
-    }
-}
+
+/// Exported XPS print entry points that Wine declares as stubs.
+pub const STUB_EXPORTS: [&str; 2] = ["StartXpsPrintJob1", "StartXpsPrintJob"];

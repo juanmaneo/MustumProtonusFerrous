@@ -67,6 +67,12 @@ fn hex_digit(c: u8) -> Option<u8> {
 
 /// The byte spelled by the two hex digits at `at` and `at + 1`. `s` must pass `is_well_formed`.
 fn hex_pair(s: &[u8], at: usize) -> u8 {
-    let digit = |i: usize| hex_digit(s[i]).expect("checked by is_well_formed");
-    (digit(at) << 4) | digit(at + 1)
+    // `is_well_formed` guarantees both digits, so an absent one is unreachable here.
+    match (
+        s.get(at).copied().and_then(hex_digit),
+        s.get(at + 1).copied().and_then(hex_digit),
+    ) {
+        (Some(high), Some(low)) => (high << 4) | low,
+        _ => 0,
+    }
 }

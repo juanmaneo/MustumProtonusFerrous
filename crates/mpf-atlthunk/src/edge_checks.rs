@@ -59,6 +59,11 @@ fn aarch64_zero_literal_offsets() {
 }
 
 #[test]
+fn pool_capacity_of_zero_sized_encoding_is_zero() {
+    assert_eq!(pool_capacity(0), 0);
+}
+
+#[test]
 fn thunk_code_offset_boundaries() {
     // Not oracle-derived: index * size, checked at the last slot of each pool.
     assert_eq!(thunk_code_offset(0, 13), 0);

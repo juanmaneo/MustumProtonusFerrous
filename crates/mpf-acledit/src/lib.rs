@@ -14,11 +14,48 @@
 //!   `EXCEPTION_WINE_STUB` with the module and function names as arguments, so
 //!   the port returns that exception. Ordinal lookup follows `acledit.spec`.
 //!
+//! - The full `acledit.spec` table (`spec` module): [`SPEC_ENTRIES`] with kinds,
+//!   ordinals and the private `DllMain`, plus [`call_export_by_ordinal`] dispatch.
+//!
 //! Skipped:
 //! - The `FIXME` trace in `FMExtensionProcW`: logging, no return value.
 //! - `DisableThreadLibraryCalls` itself: an OS call. Only the decision to call it
 //!   is modelled. The `inst` and `reserved` arguments of `DllMain` are unused.
 //! - `RaiseException` and SEH: the port returns the exception instead of raising it.
+
+mod spec;
+
+pub use spec::{
+    call_export_by_ordinal, export_ordinal, spec_entry_by_name, spec_entry_by_ordinal, ExportCall,
+    SpecEntry, SpecError, SpecKind, SPEC_ENTRIES,
+};
+
+/// A declared export target in `acledit.spec`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportTarget {
+    /// Implemented by the DLL's `FMExtensionProcW` entry point.
+    Local,
+    /// Declared as a Wine `stub` export.
+    Stub,
+}
+
+/// The six `stub` declarations in `acledit.spec`.
+pub const STUB_EXPORT_NAMES: [&str; 6] = STUB_EXPORTS;
+
+/// Resolves a public export name using `acledit.spec`.
+///
+/// Returns `None` for names not declared as public exports; the private `DllMain`
+/// declaration is intentionally excluded.
+#[must_use]
+pub fn resolve_export_target(name: &str) -> Option<ExportTarget> {
+    if name == "FMExtensionProcW" {
+        return Some(ExportTarget::Local);
+    }
+    if STUB_EXPORT_NAMES.contains(&name) {
+        return Some(ExportTarget::Stub);
+    }
+    None
+}
 
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;

@@ -7,6 +7,23 @@
 //!
 //! Skipped: all other exports are stubs that call `NtTerminateProcess` or only trace.
 
+/// NTSTATUS success code returned by Wine's initialization exports.
+pub const STATUS_SUCCESS: i32 = 0;
+
+/// Initializes the process emulation state.
+///
+/// Wine's `ProcessInit` export currently performs no work and returns `STATUS_SUCCESS`.
+pub const fn process_init() -> i32 {
+    STATUS_SUCCESS
+}
+
+/// Initializes the thread emulation state.
+///
+/// Wine's `ThreadInit` export currently performs no work and returns `STATUS_SUCCESS`.
+pub const fn thread_init() -> i32 {
+    STATUS_SUCCESS
+}
+
 /// Processor feature constants matching Windows `PF_*` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -70,6 +87,9 @@ const X86_FEATURES: u64 = (1u64 << ProcessorFeature::CompareExchangeDouble.index
 pub fn is_processor_feature_present(feature: u32) -> bool {
     feature < 64 && (X86_FEATURES & (1u64 << feature)) != 0
 }
+
+#[cfg(test)]
+mod init_checks;
 
 #[cfg(test)]
 mod edge_checks;

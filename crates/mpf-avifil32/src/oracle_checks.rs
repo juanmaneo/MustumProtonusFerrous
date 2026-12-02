@@ -77,8 +77,10 @@ fn run_op(store: &mut ExtraChunks, op: &str) -> String {
     let ckid = u32::from_str_radix(parts.next().unwrap(), 16).unwrap();
     let arg = parts.next().unwrap();
     if kind == "w" {
-        store.write_chunk(ckid, &unhex(arg));
-        return "00000000".into();
+        return match store.write_chunk(ckid, &unhex(arg)) {
+            Ok(()) => "00000000".into(),
+            Err(error) => format!("{:08x}", HResult::from(error)),
+        };
     }
     let cap = (arg != "-").then(|| arg.parse::<usize>().unwrap());
     let mut out = vec![0xEE; cap.unwrap_or(0)];
@@ -89,7 +91,7 @@ fn run_op(store: &mut ExtraChunks, op: &str) -> String {
     };
     let (hr, size) = match store.read_chunk(ckid, dst) {
         Ok(size) => (0, size),
-        Err(hr) => (hr, 0),
+        Err(error) => (HResult::from(error), 0),
     };
     let data = if cap.is_some() { hex(&out) } else { "-".into() };
     format!("{hr:08x}/{size}/{data}")
