@@ -203,6 +203,20 @@ pub fn path_find_extension(path: &[u16]) -> usize {
     last_point.unwrap_or(len)
 }
 
+/// `PathFindNextComponentW`: index just past the first backslash (and a
+/// directly following one), or the string length when there is none.
+/// Returns `None` for an empty path, where Wine returns NULL.
+pub fn path_find_next_component(path: &[u16]) -> Option<usize> {
+    let len = wlen(path);
+    if len == 0 {
+        return None;
+    }
+    Some(match path[..len].iter().position(|&c| c == BACKSLASH) {
+        Some(index) => index + 1 + usize::from(char_at(path, index + 1) == BACKSLASH),
+        None => len,
+    })
+}
+
 /// `PathIsRelativeW`: true for empty or NULL-like paths, and for paths that
 /// are neither UNC (`\\`) nor rooted (`X:`).
 pub fn path_is_relative(path: &[u16]) -> bool {
