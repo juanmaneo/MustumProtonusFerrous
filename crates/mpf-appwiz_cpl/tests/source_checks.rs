@@ -2,7 +2,7 @@
 //! and the Win32 values in Wine's `include/` headers. None of them were recorded from a Wine run.
 //! The Wine tree has no `dlls/appwiz.cpl/tests` directory to take them from.
 
-use crate::{
+use mpf_appwiz_cpl::{
     cache_file_path, cache_file_path_ensured, complete_download, cpl_getcount, cpl_inquire,
     install_file, install_from_cache, install_from_file, keep_first_file_name,
     registered_package_dir, stop_outcome, winebrowser_command_line, Addon, AddonMessage,

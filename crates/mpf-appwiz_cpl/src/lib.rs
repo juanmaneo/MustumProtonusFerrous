@@ -23,34 +23,48 @@
 //! - `DownloadProgress`: nonzero-only range and position updates.
 //! - `AddonMessage`, `winebrowser_command_line`: English resources and browser arguments.
 //! - `cpl_getcount`, `cpl_inquire`: applet count and resource replies.
+//! - `uninstall_roots`, `RegKey`, `RegValue`: the registry roots and value model that
+//!   `ReadApplicationsFromRegistry` reads.
+//! - `AppList`, `AppInfo`: `ResetApplicationList` and `ReadApplicationsFromRegistry`, including
+//!   id assignment, skipped entries, `NoModify` and `DisplayIcon` parsing, and MSI commands.
+//! - `button_state`: the Add/Remove, Support, and Modify states of `UpdateButtons`.
+//! - `run_uninstaller`, `format_first_string`: uninstall dispatch and the failure prompt.
+//! - `support_info`, `info_field_text`: the support dialog text of `SetInfoDialogText`.
+//! - `install_program_filter`, `AppWizMessage`: the file-dialog filter and the English strings.
 //!
-//! Not a complete DLL port: no Win32 ABI entry point, applet initialization/UI, application
-//! registry enumeration, list view, support/property-sheet dialogs, or uninstaller execution.
-//! Registry access, file/hash/MSI/network operations, COM binding, download UI/cancellation,
-//! binding release, and temporary-file cleanup remain host work. Browser system-directory
-//! buffer limits and native allocation-failure paths are not modeled. There is no `install_addon`
-//! driver: hosts compose source callbacks with `first_settled` in Wine's order. Its empty-architecture
-//! branch is unreachable for the x86_64 metadata used here.
+//! Not a complete DLL port: no Win32 ABI entry point, applet initialization or double-click
+//! handling, property sheets, list view columns and image lists, message boxes and dialog
+//! windows, or window messages. Registry enumeration, key deletion, process creation, file
+//! dialogs, and shell execution remain host work. Browser system-directory buffer limits and
+//! native allocation-failure paths are not modeled. There is no `install_addon` driver: hosts
+//! compose source callbacks with `first_settled` in Wine's order. Its empty-architecture branch is
+//! unreachable for the x86_64 metadata used here.
 //!
 //! Targets the x86_64 host, as the `__x86_64__` branches of `addons.c`.
 
 mod addon;
 mod applet;
+mod apps;
+mod dialogs;
 mod digest;
 mod download;
 mod install;
 mod paths;
+mod registry;
 mod url;
 
 #[cfg(test)]
 mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
-#[cfg(test)]
-mod source_checks;
 
 pub use addon::Addon;
 pub use applet::{cpl_getcount, cpl_inquire, CplInfo};
+pub use apps::{AppInfo, AppList};
+pub use dialogs::{
+    button_state, format_first_string, info_field_text, install_program_filter, run_uninstaller,
+    support_info, AppWizMessage, ButtonState, SupportInfo, UninstallButton, UninstallOutcome,
+};
 pub use digest::digest_matches;
 pub use download::{
     complete_download, keep_first_file_name, stop_outcome, winebrowser_command_line, AddonMessage,
@@ -65,6 +79,7 @@ pub use paths::{
     build_install_path, cache_file_path, cache_file_path_ensured, default_dir_candidates,
     registered_package_dir, CacheError,
 };
+pub use registry::{uninstall_roots, RegKey, RegRoot, RegValue, REG_DWORD};
 pub use url::{append_url_params, get_url, INTERNET_MAX_URL_LENGTH, REG_SZ};
 
 /// `start_params`. `Some(addon)` means the call returns TRUE and installs `addon`. `None` means

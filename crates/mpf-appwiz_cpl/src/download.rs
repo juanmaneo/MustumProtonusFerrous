@@ -72,12 +72,11 @@ pub fn complete_download(
     copy: impl FnOnce(&[u16], &[u16]),
 ) -> StopOutcome {
     let outcome = stop_outcome(hresult, msi_file, sha_check);
-    if outcome == StopOutcome::Install {
-        if let Some(file) = msi_file.map(c_str) {
-            crate::install_file(file, msi);
-            if let Some(cache) = cache_file() {
-                copy(file, c_str(&cache));
-            }
+    if let (StopOutcome::Install, Some(file)) = (outcome, msi_file) {
+        let file = c_str(file);
+        crate::install_file(file, msi);
+        if let Some(cache) = cache_file() {
+            copy(file, c_str(&cache));
         }
     }
     outcome

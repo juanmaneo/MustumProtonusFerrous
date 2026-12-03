@@ -24,12 +24,12 @@ pub fn append_url_params(
     let url = c_str(url);
     let suffix_len = "?arch="
         .len()
-        .checked_add(arch.encode_utf16().count())?
-        .checked_add("&v=".len())?
-        .checked_add(version.encode_utf16().count())?
-        .checked_add("&winev=".len())?
-        .checked_add(winev.map(|value| value.encode_utf16().count()).unwrap_or(0))?;
-    let output_len = url.len().checked_add(suffix_len)?;
+        .saturating_add(arch.encode_utf16().count())
+        .saturating_add("&v=".len())
+        .saturating_add(version.encode_utf16().count())
+        .saturating_add("&winev=".len())
+        .saturating_add(winev.map(|value| value.encode_utf16().count()).unwrap_or(0));
+    let output_len = url.len().saturating_add(suffix_len);
     if output_len >= INTERNET_MAX_URL_LENGTH {
         return None;
     }
