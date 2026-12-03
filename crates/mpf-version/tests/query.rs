@@ -39,6 +39,13 @@ fn nested_keys_match_case_insensitively_and_report_text_values() {
 }
 
 #[test]
+fn query_path_stops_at_the_first_nul() {
+    let root = node("Root", 0, 0, &node("Child", 1, 0, &[42]));
+    assert_eq!(query(&root, "Child\0\\Missing"), Some((36, 1, false)));
+    assert_eq!(query(&root, "\0Missing"), query(&root, ""));
+}
+
+#[test]
 fn missing_and_partial_keys_do_not_match() {
     let group = node("Group", 0, 1, &node("Name", 2, 1, &[65, 0, 0, 0]));
     let root = node("VS_VERSION_INFO", 0, 0, &group);

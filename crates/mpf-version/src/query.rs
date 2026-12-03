@@ -133,12 +133,14 @@ impl Node {
 
 /// Queries a 32-bit PE version block using ASCII-insensitive key matching.
 ///
-/// Empty path components are skipped. Returns `None` for a missing component or
+/// The path ends at the first NUL, and empty components are skipped. Returns `None` for a missing component or
 /// malformed node. Unlike Wine, this rejects values or children extending beyond
 /// their enclosing node. NE blocks and non-ASCII case folding are not supported.
 pub fn query_value_w(block: &[u8], sub_block: &[u16]) -> Option<VersionValue> {
     let mut node = Node::read(block, 0)?;
     for component in sub_block
+        .split(|&unit| unit == 0)
+        .next()?
         .split(|&unit| unit == u16::from(b'\\'))
         .filter(|component| !component.is_empty())
     {
