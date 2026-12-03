@@ -10,7 +10,8 @@
 //! - `CPCreateHash`: [`hash_len`], the MD5 and SHA-1 digest lengths.
 //! - `CPSignHash`: [`signature_len`], the length gate only; signing needs a live key.
 //! - `CPVerifySignature`: [`signature_len`], the same length gate.
-//! - `CPGenKey`: [`gen_key_params`], the bit length and low flags.
+//! - `CPGenKey`: [`gen_key_alg`] normalizes the algorithm/keyspec and [`gen_key_params`]
+//!   extracts the bit length and low flags. Key generation itself needs SymCrypt.
 //! - `CPGetProvParam`: [`provider_name`], [`copy_param`], [`next_base_alg`] and
 //!   [`next_legacy_alg`] for `PP_NAME`, `PP_ENUMALGS_EX` and `PP_ENUMALGS`.
 //! - `CPExportKey`: [`dss_blob_len`] and [`encode_dss_blob`], the DSS1/DSS2 key blob writer.
@@ -46,6 +47,7 @@ const CALG_MD5: u32 = 0x8003;
 const CALG_SHA1: u32 = 0x8004;
 const CALG_DSS_SIGN: u32 = 0x2200;
 const CALG_DH_SF: u32 = 0xaa01;
+const AT_KEYEXCHANGE: u32 = 1;
 const AT_SIGNATURE: u32 = 2;
 const DSS_SIGNATURE_LEN: u32 = 40;
 const DEFAULT_KEY_BITS: u32 = 1024;
@@ -89,6 +91,19 @@ pub enum KeyGenError {
     InvalidParameter,
     /// The bit length is not 512, 768 or 1024 (`NTE_BAD_FLAGS`).
     BadFlags,
+}
+
+/// Normalizes a `CPGenKey` keyspec or algorithm ID to a DSS/DH algorithm ID.
+///
+/// `AT_SIGNATURE` selects `CALG_DSS_SIGN`; `AT_KEYEXCHANGE` selects `CALG_DH_SF`.
+/// The algorithm IDs themselves are also accepted. Other IDs are rejected, as
+/// `generate_key` reports `NTE_BAD_ALGID` in Wine.
+pub fn gen_key_alg(algid: u32) -> Option<u32> {
+    match algid {
+        AT_SIGNATURE | CALG_DSS_SIGN => Some(CALG_DSS_SIGN),
+        AT_KEYEXCHANGE | CALG_DH_SF => Some(CALG_DH_SF),
+        _ => None,
+    }
 }
 
 /// Splits `CPGenKey` flags into `(bit length, low flags)`.
