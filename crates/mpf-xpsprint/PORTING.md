@@ -33,13 +33,16 @@ its stub contract**, not an XPS print implementation.
 
 ## Tests and sources
 
-`tests/exports.rs` is the only test file. It is public-API only and was written before the
+`tests/exports.rs` exercises the public API and was written before the
 implementation. Its first run failed to compile because `EXPORTS`, the resolvers and the stub
 record did not exist yet. Expectations come from `xpsprint.spec`, `Makefile.in`,
 `tools/winebuild/parser.c` (`assign_ordinals`), `tools/winebuild/import.c` (`output_stubs`),
 `dlls/ntdll/exception.c`, `include/winternl.h` (`EXCEPTION_WINE_STUB`) and `include/winnt.h`
 (`EXCEPTION_NONCONTINUABLE`).
 
-No conformance cases are seeded: `target/repos/wine/dlls/xpsprint/tests` does not exist. No C
-oracle run was made, so the expected values are derived from the Wine source, not captured from
-an executed build.
+`tests/live_oracle.rs` compares captured Wine exception records for the two print-job exports,
+ordinals 3 and 5, and a direct call to the `DllMain` export. The print-job rows came from
+`target/oracle/probes/stubprobe.exe`; the ordinal and `DllMain` rows came from
+`target/oracle/probes/xpsprint/ordinalprobe.exe`. The latter confirms the exported `DllMain`
+stub raises the recorded exception when called directly; it does not establish loader entry-point
+behavior.
