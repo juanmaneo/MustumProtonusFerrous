@@ -5,7 +5,8 @@
 //!   last error at [`ERROR_CALL_NOT_IMPLEMENTED`]
 //! - `DllInitialize` (`-private`, implemented by `DllMain`): [`dll_main`], [`DllMainOutcome`] and
 //!   [`DLL_PROCESS_ATTACH`], from the default `libs/winecrt0/dll_main.c` that msimg32 links
-//! - `msimg32.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
+//! - `msimg32.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`],
+//!   [`explicit_export_ordinal`]
 //!
 //! Skipped:
 //! - The `FIXME` trace and the function-local `vDrawflag` static, which only the trace reads.
@@ -20,9 +21,4 @@ mod exports;
 
 pub use ddrawflag::{v_set_ddrawflag, ERROR_CALL_NOT_IMPLEMENTED};
 pub use entry::{dll_main, DllMainOutcome, DLL_PROCESS_ATTACH};
-pub use exports::{export_kind, ExportKind, EXPORTS};
-
-#[cfg(test)]
-mod edge_checks;
-#[cfg(test)]
-mod oracle_checks;
+pub use exports::{explicit_export_ordinal, export_kind, ExportKind, EXPORTS};

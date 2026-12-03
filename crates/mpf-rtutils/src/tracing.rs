@@ -4,6 +4,9 @@ pub const INVALID_TRACEID: u32 = 0xFFFF_FFFF;
 /// `ERROR_OUTOFMEMORY` from `include/winerror.h`.
 pub const ERROR_OUTOFMEMORY: u32 = 14;
 
+/// `ERROR_INVALID_PARAMETER` from `include/winerror.h`.
+pub const ERROR_INVALID_PARAMETER: u32 = 87;
+
 /// What `TraceRegisterExA` returns: the id, and the last error it set (`None` when it set none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TraceRegistration {
@@ -20,7 +23,8 @@ pub fn trace_register_ex_w(_name: Option<&[u16]>, _flags: u32) -> u32 {
 /// `TraceRegisterExA` from `dlls/rtutils/tracing.c`. It converts `name` to UTF-16 in a buffer of
 /// the size `alloc` is asked for (`alloc` returns whether the allocation succeeded), calls
 /// [`trace_register_ex_w`], and frees the buffer. When the allocation fails it sets
-/// `ERROR_OUTOFMEMORY` and returns `INVALID_TRACEID`.
+/// `ERROR_OUTOFMEMORY` and returns `INVALID_TRACEID`. A null name leaves
+/// `ERROR_INVALID_PARAMETER` if allocation succeeds.
 pub fn trace_register_ex_a(
     name: Option<&[u8]>,
     flags: u32,
@@ -35,7 +39,11 @@ pub fn trace_register_ex_a(
     }
     TraceRegistration {
         id: trace_register_ex_w(Some(name_w.as_slice()), flags),
-        last_error: None,
+        last_error: if name.is_none() {
+            Some(ERROR_INVALID_PARAMETER)
+        } else {
+            None
+        },
     }
 }
 

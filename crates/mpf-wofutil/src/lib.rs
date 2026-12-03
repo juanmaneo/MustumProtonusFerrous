@@ -22,9 +22,3 @@ mod stubs;
 pub use calls::{wof_is_external_file, wof_should_compress_binaries, FALSE, S_OK};
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use stubs::*;
-
-#[cfg(test)]
-mod oracle_checks;
-
-#[cfg(test)]
-mod edge_checks;

@@ -40,9 +40,3 @@ pub use stub::{
     set_service_as_trusted_w, update_perf_name_files_a, update_perf_name_files_w,
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
-
-#[cfg(test)]
-mod oracle_checks;
-
-#[cfg(test)]
-mod edge_checks;

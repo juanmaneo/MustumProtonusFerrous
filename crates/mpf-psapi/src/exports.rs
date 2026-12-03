@@ -36,7 +36,16 @@ impl Export {
     /// The `.def` line that `winebuild --def -m32` writes for this export. The `=link` part
     /// is written only when the link name differs from the export name.
     pub fn def_line(&self) -> String {
-        let decorated = format!("{}@{}", self.name, self.stdcall_bytes());
+        self.format_def_line(&format!("{}@{}", self.name, self.stdcall_bytes()))
+    }
+
+    /// The `.def` line that `winebuild --def -m64` writes: as [`Export::def_line`] without the
+    /// `@N` byte count, which only exists on i386.
+    pub fn def_line_x64(&self) -> String {
+        self.format_def_line(self.name)
+    }
+
+    fn format_def_line(&self, decorated: &str) -> String {
         if self.name == self.link_name {
             format!("  {} @{}", decorated, self.ordinal)
         } else {

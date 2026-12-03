@@ -6,3 +6,6 @@ license.workspace = true
 description = "netutils subset for MPF: NetApiBuffer heap logic over a ProcessHeap trait, netutils.spec export table, and the __wine_spec_unimplemented_stub records for the 17 @ stub exports"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

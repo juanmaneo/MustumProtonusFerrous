@@ -467,13 +467,14 @@ fn oracle_trace_register_ex_w_rows() {
 
 #[test]
 fn oracle_trace_register_ex_a_rows() {
-    // row 03 a_null_ok alloc_ok=1 -> ret=0xffffffff err=0 asize=0
+    // row 03 a_null_ok alloc_ok=1 -> ret=0xffffffff asize=0; err=87 under real Wine 11.22
+    // (the earlier harness did not model MultiByteToWideChar failing on NULL)
     assert_eq!(
         call_a(None, 0, true),
         (
             TraceRegistration {
                 id: 0xFFFF_FFFF,
-                last_error: None
+                last_error: Some(87)
             },
             0
         )

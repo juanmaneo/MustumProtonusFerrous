@@ -1,11 +1,26 @@
-/// `IsDestinationReachableA` from `dlls/sensapi/sensapi.c`. The C body ignores the destination
-/// string and the `QOCINFO` pointer and returns `TRUE`, which is `true` here.
-pub fn is_destination_reachable_a() -> bool {
+/// Connection quality information corresponding to Wine's `QOCINFO`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QocInfo {
+    /// Size of the structure in bytes.
+    pub size: u32,
+    /// Connection flags.
+    pub flags: u32,
+    /// Incoming speed.
+    pub in_speed: u32,
+    /// Outgoing speed.
+    pub out_speed: u32,
+}
+
+/// Returns `true` without changing the optional quality information, as Wine does.
+pub fn is_destination_reachable_a(_destination: Option<&[u8]>, _qoc: Option<&mut QocInfo>) -> bool {
     true
 }
 
-/// `IsDestinationReachableW` from `dlls/sensapi/sensapi.c`. The C body ignores the destination
-/// string and the `QOCINFO` pointer and returns `TRUE`, which is `true` here.
-pub fn is_destination_reachable_w() -> bool {
+/// Returns `true` without changing the optional quality information, as Wine does.
+pub fn is_destination_reachable_w(
+    _destination: Option<&[u16]>,
+    _qoc: Option<&mut QocInfo>,
+) -> bool {
     true
 }

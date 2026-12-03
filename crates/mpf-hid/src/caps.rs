@@ -46,7 +46,10 @@ pub fn get_caps(p: &PreparsedData) -> Caps {
         input_report_byte_length: p.input.byte_length,
         output_report_byte_length: p.output.byte_length,
         feature_report_byte_length: p.feature.byte_length,
-        number_link_collection_nodes: p.link_collection_nodes,
+        // Rust-side policy, not C behaviour: the C field is a USHORT, so the count is
+        // clamped to u16::MAX rather than wrapped.
+        number_link_collection_nodes: u16::try_from(p.link_collection_nodes.len())
+            .unwrap_or(u16::MAX),
         number_input_button_caps: input.buttons,
         number_input_value_caps: input.values,
         number_input_data_indices: input.data_indices,

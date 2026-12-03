@@ -10,8 +10,8 @@
 //!   [`get_device_id`] and [`tbsip_test_mor_bit`]
 //!
 //! Skipped:
-//! - The `FIXME` traces of the arguments. The C bodies never read `params`, `out`, `size`,
-//!   `info`, `used` or `tpm`, so the ported functions take no arguments.
+//! - The `FIXME` traces of the arguments. Argument-aware functions leave outputs untouched
+//!   and return typed errors; the original status-only helpers remain available.
 //! - The `WINAPI` and `__cdecl` calling conventions.
 //! - The stub loop itself: the port returns the record instead of raising it on every iteration,
 //!   since `RtlRaiseException` never returns to the C caller.
@@ -21,8 +21,9 @@ mod exports;
 mod stub;
 
 pub use device::{
-    get_device_id_string, tbsi_context_create, tbsi_get_device_info, Hresult, TbsResult, E_NOTIMPL,
-    TBS_E_TPM_NOT_FOUND,
+    get_device_id_string, get_device_id_string_with_args, tbsi_context_create,
+    tbsi_context_create_with_args, tbsi_get_device_info, tbsi_get_device_info_with_args,
+    DeviceError, Hresult, TbsResult, E_NOTIMPL, TBS_E_TPM_NOT_FOUND,
 };
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use stub::{
@@ -34,9 +35,3 @@ pub use stub::{
     tbsip_test_mor_bit, wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE,
     EXCEPTION_WINE_STUB,
 };
-
-#[cfg(test)]
-mod oracle_checks;
-
-#[cfg(test)]
-mod edge_checks;

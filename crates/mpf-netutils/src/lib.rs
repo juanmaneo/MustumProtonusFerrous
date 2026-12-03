@@ -6,6 +6,7 @@
 //!   return values, over the process-heap calls supplied through [`ProcessHeap`]:
 //!   [`net_api_buffer_allocate`], [`net_api_buffer_free`], [`net_api_buffer_reallocate`],
 //!   [`net_api_buffer_size`]
+//! - `NetapipBufferAllocate`, the spec alias of `NetApiBufferAllocate`: [`netapip_buffer_allocate`]
 //! - `NERR_Success` and `ERROR_INVALID_PARAMETER`: [`NERR_SUCCESS`], [`ERROR_INVALID_PARAMETER`]
 //! - `netutils.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]. The
 //!   `NetapipBufferAllocate` export is an alias of `NetApiBufferAllocate`.
@@ -24,6 +25,8 @@ mod buffer;
 mod exports;
 mod stub;
 
+/// `NetapipBufferAllocate`, Wine's alias for [`net_api_buffer_allocate`].
+pub use buffer::net_api_buffer_allocate as netapip_buffer_allocate;
 pub use buffer::{
     net_api_buffer_allocate, net_api_buffer_free, net_api_buffer_reallocate, net_api_buffer_size,
     ProcessHeap, ERROR_INVALID_PARAMETER, NERR_SUCCESS,

@@ -6,3 +6,6 @@ license.workspace = true
 description = "sensapi subset for MPF: IsDestinationReachable and IsNetworkAlive return values, NETWORK_ALIVE flags, sensapi.spec export table"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

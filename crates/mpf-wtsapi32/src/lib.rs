@@ -3,15 +3,18 @@
 //! Ported:
 //! - WTSEnumerateProcessesExW and WTSEnumerateProcessesW: the argument checks (check_enumerate_processes_ex_w, check_enumerate_processes_w), the walk of the NT process chain (process_list::parse_process_list) and the output size (process_list::process_info_size).
 //! - WTSQuerySessionInformationA: the argument check (check_query_session_information) and the class routing (session_info_route_a).
+//! - WTSQuerySessionInformationW: the constant ConnectState and ClientProtocolType results (constant_session_info_w), and the WTSINFOW buffer for WTSSessionInfo from given values (session::session_info_w_buffer).
+//! - WTSEnumerateSessionsW: the single Console session buffer (session::enumerate_sessions_w_buffer).
 //!
 //! Skipped (each is a FIXME stub, or needs the OS, a session, a token or a handle):
 //! - The NtQuerySystemInformation buffer growth loop, OpenProcess, the token and SID copy, and the per-process user SID.
 //! - WTSEnumerateProcessesA and WTSEnumerateProcessesExA, and the other server and session exports (WTSOpenServer*, WTSLogoffSession, WTSConnectSession*, and the rest): FIXME stubs.
-//! - WTSQuerySessionInformationW: its user, computer and session classes read OS state. Its ConnectState and ClientProtocolType results are constants and are not ported.
+//! - WTSQuerySessionInformationW: the user name and computer name classes read OS state and are skipped.
 //! - The WCHAR to code page conversion in the A exports.
 //! - WTSFreeMemory, which is free.
 
 pub mod process_list;
+pub mod session;
 
 /// ERROR_INVALID_PARAMETER.
 pub const ERROR_INVALID_PARAMETER: u32 = 87;
@@ -24,6 +27,23 @@ pub const ERROR_INVALID_USER_BUFFER: u32 = 1784;
 const WTS_CONNECT_STATE: i32 = 8;
 const WTS_CLIENT_PROTOCOL_TYPE: i32 = 16;
 const WTS_SESSION_INFO: i32 = 24;
+
+/// A fixed result of WTSQuerySessionInformationW: an integer value stored in `size` bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConstantSessionInfo {
+    pub value: u32,
+    pub size: u32,
+}
+
+/// The constant result WTSQuerySessionInformationW gives for a class, or None when the class reads OS state or is unimplemented.
+/// WTSConnectState is WTSActive (0) as a 4-byte enum; WTSClientProtocolType is 0 as a 2-byte USHORT.
+pub fn constant_session_info_w(class: i32) -> Option<ConstantSessionInfo> {
+    match class {
+        WTS_CONNECT_STATE => Some(ConstantSessionInfo { value: 0, size: 4 }),
+        WTS_CLIENT_PROTOCOL_TYPE => Some(ConstantSessionInfo { value: 0, size: 2 }),
+        _ => None,
+    }
+}
 
 /// How WTSQuerySessionInformationA produces its result for a class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

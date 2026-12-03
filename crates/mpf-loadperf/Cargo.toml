@@ -6,3 +6,6 @@ license.workspace = true
 description = "loadperf subset for MPF: InstallPerfDll and LoadPerfCounterTextStrings/UnloadPerfCounterTextStrings A/W exports, and the stub exception for the spec's stub exports"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

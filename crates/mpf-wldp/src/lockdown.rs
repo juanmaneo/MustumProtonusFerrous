@@ -16,6 +16,34 @@ pub const FALSE: Bool = 0;
 /// `WLDP_LOCKDOWN_DEFINED_FLAG` from `include/wldp.h`.
 pub const WLDP_LOCKDOWN_DEFINED_FLAG: u32 = 0x8000_0000;
 
+/// `WLDP_LOCKDOWN_UNDEFINED` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_UNDEFINED: u32 = 0x0000_0000;
+/// `WLDP_LOCKDOWN_CONFIG_CI_FLAG` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_CONFIG_CI_FLAG: u32 = 0x0000_0001;
+/// `WLDP_LOCKDOWN_CONFIG_CI_AUDIT_FLAG` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_CONFIG_CI_AUDIT_FLAG: u32 = 0x0000_0002;
+/// `WLDP_LOCKDOWN_UMCIENFORCE_FLAG` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_UMCIENFORCE_FLAG: u32 = 0x0000_0004;
+/// `WLDP_LOCKDOWN_AUDIT_FLAG` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_AUDIT_FLAG: u32 = 0x0000_0008;
+/// `WLDP_LOCKDOWN_EXCLUSION_FLAG` from `include/wldp.h`.
+pub const WLDP_LOCKDOWN_EXCLUSION_FLAG: u32 = 0x0000_0010;
+
+/// `WLDP_HOST_ID` from `include/wldp.h`, in declaration order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WldpHostId {
+    Unknown = 0,
+    Global = 1,
+    Vba = 2,
+    Wsh = 3,
+    Powershell = 4,
+    Ie = 5,
+    Msi = 6,
+    All = 7,
+    Max = 8,
+}
+
 /// `WLDP_WINDOWS_LOCKDOWN_MODE_*` from `include/wldp.h`, in declaration order.
 pub const WLDP_WINDOWS_LOCKDOWN_MODE_UNLOCKED: u32 = 0;
 pub const WLDP_WINDOWS_LOCKDOWN_MODE_TRIAL: u32 = 1;

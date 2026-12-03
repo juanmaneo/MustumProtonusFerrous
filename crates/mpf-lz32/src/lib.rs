@@ -10,17 +10,22 @@
 //! - the `.def` body that `winebuild --def` derives from the table: [`def_body`]
 //! - `Makefile.in` constants: [`MODULE_NAME`], [`IMPORT_LIB`] and [`PRODUCT_VERSION`]
 //!
+//! - the SZDD routines the forwards resolve to in `dlls/kernel32/lzexpand.c`: [`LzReader`]
+//!   (`LZInit`/`LZRead`/`LZSeek`/`LZCopy`/`LZOpenFileA` read mode) and [`expanded_name`]
+//!
 //! Skipped:
-//! - The LZ routines (`LZOpenFile`, `LZRead`, `GetExpandedName` and the rest). The forwards
-//!   resolve to `dlls/kernel32/lzexpand.c`, which is a different component.
+//! - The handle table (`0x400..0x410`), `OFSTRUCT` filling, `LZOpenFile` modes other than read,
+//!   `LZStart`/`LZDone`, the file-time copy of `LZCopy`, and the wide-string wrappers.
 //! - `dlls/lz32/tests/lzexpand_main.c`, the test suite for the forwarded functions.
 //! - The `-Wl,-noentry` link flag, which only affects the PE entry point.
 //! - The `@ stub` model: `lz32.spec` has no stub entries.
 
 mod exports;
+mod lzexpand;
 mod module;
 
 pub use exports::{export, ArgKind, Export, EXPORTS};
+pub use lzexpand::{expanded_name, LzError, LzReader};
 pub use module::{def_body, IMPORT_LIB, MODULE_NAME, PRODUCT_VERSION};
 
 #[cfg(test)]

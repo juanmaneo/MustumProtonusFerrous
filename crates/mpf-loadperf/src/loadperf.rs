@@ -5,15 +5,21 @@ pub const ERROR_SUCCESS: u32 = 0;
 pub const ERROR_OUTOFMEMORY: u32 = 14;
 
 /// `strdupAW` from `loadperf_main.c`. A NULL `s` gives `Ok(None)`. For any other `s`, `convert`
-/// makes the wide copy, and a `None` from it (the `HeapAlloc` failing) gives
-/// `Err(ERROR_OUTOFMEMORY)`.
+/// makes the wide copy of the bytes before the first NUL (or the entire slice if no NUL is
+/// present). A `None` from it (the `HeapAlloc` failing) gives `Err(ERROR_OUTOFMEMORY)`.
+///
+/// # Errors
+/// Returns `ERROR_OUTOFMEMORY` if conversion fails.
 pub fn strdup_aw(
     s: Option<&[u8]>,
     convert: impl FnOnce(&[u8]) -> Option<Vec<u16>>,
 ) -> Result<Option<Vec<u16>>, u32> {
     match s {
         None => Ok(None),
-        Some(s) => convert(s).map(Some).ok_or(ERROR_OUTOFMEMORY),
+        Some(s) => {
+            let end = s.iter().position(|byte| *byte == 0).unwrap_or(s.len());
+            convert(&s[..end]).map(Some).ok_or(ERROR_OUTOFMEMORY)
+        }
     }
 }
 

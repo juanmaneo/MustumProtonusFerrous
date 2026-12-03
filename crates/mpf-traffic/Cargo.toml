@@ -6,3 +6,6 @@ license.workspace = true
 description = "traffic subset for MPF: TcRegisterClient and TcDeregisterClient return values, traffic.spec export table, and the 19 @ stub exports as StubException records"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

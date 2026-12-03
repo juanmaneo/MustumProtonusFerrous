@@ -17,5 +17,5 @@ const I386_PTR_SIZE: u32 = 4;
 /// `get_args_size` in `tools/winebuild/utils.c`. Each `long`, `ptr` and `wstr` takes one
 /// pointer-sized slot on i386.
 pub fn stack_bytes(args: &[ArgKind]) -> u32 {
-    I386_PTR_SIZE * args.len() as u32
+    args.iter().map(|_| I386_PTR_SIZE).sum()
 }

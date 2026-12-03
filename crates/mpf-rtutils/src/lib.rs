@@ -2,8 +2,8 @@
 //!
 //! Ported:
 //! - `TraceRegisterExW` and `TraceRegisterExA`: [`trace_register_ex_w`], [`trace_register_ex_a`],
-//!   [`TraceRegistration`], with `INVALID_TRACEID` and `ERROR_OUTOFMEMORY` from `include/rtutils.h`
-//!   and `include/winerror.h`
+//!   [`TraceRegistration`], with `INVALID_TRACEID` from `include/rtutils.h` and
+//!   `ERROR_INVALID_PARAMETER` and `ERROR_OUTOFMEMORY` from `include/winerror.h`
 //! - `rtutils.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
 //! - The 54 `@ stub` exports: [`wine_spec_unimplemented_stub`], [`StubException`], and one helper
 //!   per export (for example [`create_wait_event`]) that raises the record for its name
@@ -26,7 +26,8 @@ mod tracing;
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use stub::*;
 pub use tracing::{
-    trace_register_ex_a, trace_register_ex_w, TraceRegistration, ERROR_OUTOFMEMORY, INVALID_TRACEID,
+    trace_register_ex_a, trace_register_ex_w, TraceRegistration, ERROR_INVALID_PARAMETER,
+    ERROR_OUTOFMEMORY, INVALID_TRACEID,
 };
 
 #[cfg(test)]

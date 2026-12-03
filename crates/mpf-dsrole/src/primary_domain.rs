@@ -12,6 +12,30 @@ pub const PRIMARY_DOMAIN_INFO_OPERATION_STATE: i32 = 3;
 /// `DsRole_RoleStandaloneWorkstation`, the only role the Wine code reports.
 pub const ROLE_STANDALONE_WORKSTATION: u32 = 0;
 
+/// Failure of `DsRoleGetPrimaryDomainInformation`, one variant per Win32 code it returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum DsRoleError {
+    #[error("invalid parameter")]
+    InvalidParameter,
+    #[error("call not implemented for this info level")]
+    CallNotImplemented,
+    #[error("LSA policy open or buffer allocation failed")]
+    OutOfMemory,
+}
+
+impl DsRoleError {
+    /// The Win32 error code Wine returns for this failure.
+    #[must_use]
+    pub fn win32_code(self) -> u32 {
+        match self {
+            Self::InvalidParameter => ERROR_INVALID_PARAMETER,
+            Self::CallNotImplemented => ERROR_CALL_NOT_IMPLEMENTED,
+            Self::OutOfMemory => ERROR_OUTOFMEMORY,
+        }
+    }
+}
+
 /// Code path taken after the argument checks pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InfoRoute {
@@ -21,10 +45,18 @@ pub enum InfoRoute {
 
 /// Argument checks, in the order Wine applies them.
 pub fn route(has_buffer: bool, info_level: i32) -> Result<InfoRoute, u32> {
+    try_route(has_buffer, info_level).map_err(DsRoleError::win32_code)
+}
+
+/// Validates the output buffer and information level before dispatch.
+///
+/// # Errors
+/// Returns [`DsRoleError::InvalidParameter`] for a missing buffer or out-of-range level.
+pub fn try_route(has_buffer: bool, info_level: i32) -> Result<InfoRoute, DsRoleError> {
     if !has_buffer
         || !(PRIMARY_DOMAIN_INFO_BASIC..=PRIMARY_DOMAIN_INFO_OPERATION_STATE).contains(&info_level)
     {
-        return Err(ERROR_INVALID_PARAMETER);
+        return Err(DsRoleError::InvalidParameter);
     }
     if info_level == PRIMARY_DOMAIN_INFO_BASIC {
         Ok(InfoRoute::Basic)
@@ -83,19 +115,56 @@ pub struct Reply {
     pub buffer: Option<PrimaryDomainBasic>,
 }
 
+/// Typed form of [`get_primary_domain_information`].
+///
+/// # Errors
+/// Invalid arguments, unimplemented levels, and LSA/allocation failure, as [`DsRoleError`].
+pub fn try_get_primary_domain_information(q: &Query) -> Result<PrimaryDomainBasic, DsRoleError> {
+    query_info(q, try_route(q.has_buffer, q.info_level)?)
+}
+
+fn query_info(q: &Query, route: InfoRoute) -> Result<PrimaryDomainBasic, DsRoleError> {
+    match route {
+        InfoRoute::NotImplemented => Err(DsRoleError::CallNotImplemented),
+        InfoRoute::Basic if !q.policy_open || !q.alloc_ok => Err(DsRoleError::OutOfMemory),
+        InfoRoute::Basic => Ok(PrimaryDomainBasic {
+            machine_role: ROLE_STANDALONE_WORKSTATION,
+            domain_name_flat: copy_domain_name(q.domain_name),
+            alloc_size: basic_alloc_size(q.pointer_size, q.domain_name),
+        }),
+    }
+}
+
+/// Updates the output only after validating the arguments, clearing it on subsequent failure.
+///
+/// # Errors
+/// Returns the same errors as [`try_get_primary_domain_information`].
+pub fn get_primary_domain_information_into(
+    q: &Query,
+    output: &mut Option<PrimaryDomainBasic>,
+) -> Result<(), DsRoleError> {
+    let info_route = try_route(q.has_buffer, q.info_level)?;
+    *output = None;
+    *output = Some(query_info(q, info_route)?);
+    Ok(())
+}
+
+/// Releases an owned buffer returned by the query; `None` is accepted.
+/// This models ownership release, not the process heap's `HeapFree` behavior.
+pub fn free_memory(buffer: Option<PrimaryDomainBasic>) {
+    drop(buffer);
+}
+
+/// Win32-code form of [`try_get_primary_domain_information`].
 pub fn get_primary_domain_information(q: &Query) -> Reply {
-    let fail = |ret| Reply { ret, buffer: None };
-    match route(q.has_buffer, q.info_level) {
-        Err(ret) => fail(ret),
-        Ok(InfoRoute::NotImplemented) => fail(ERROR_CALL_NOT_IMPLEMENTED),
-        Ok(InfoRoute::Basic) if !q.policy_open || !q.alloc_ok => fail(ERROR_OUTOFMEMORY),
-        Ok(InfoRoute::Basic) => Reply {
+    match try_get_primary_domain_information(q) {
+        Ok(basic) => Reply {
             ret: ERROR_SUCCESS,
-            buffer: Some(PrimaryDomainBasic {
-                machine_role: ROLE_STANDALONE_WORKSTATION,
-                domain_name_flat: copy_domain_name(q.domain_name),
-                alloc_size: basic_alloc_size(q.pointer_size, q.domain_name),
-            }),
+            buffer: Some(basic),
+        },
+        Err(err) => Reply {
+            ret: err.win32_code(),
+            buffer: None,
         },
     }
 }

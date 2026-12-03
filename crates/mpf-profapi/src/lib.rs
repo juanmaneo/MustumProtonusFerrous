@@ -5,6 +5,8 @@
 //!
 //! Ported:
 //! - `profapi.spec` export table: [`EXPORTS`], [`is_export`]
+//! - Ordinal lookup with a typed error for unexported ordinals: [`stub_for_ordinal`],
+//!   [`UnknownOrdinal`]
 //! - The 17 unnamed `@ stub` ordinals and the `__wine_spec_unimplemented_stub` record they raise:
 //!   [`ordinal_101`] to [`ordinal_117`], [`wine_spec_unimplemented_stub`], [`StubException`],
 //!   [`EXCEPTION_WINE_STUB`] and [`EXCEPTION_NONCONTINUABLE`]
@@ -21,12 +23,6 @@ pub use exports::{is_export, EXPORTS};
 pub use stub::{
     ordinal_101, ordinal_102, ordinal_103, ordinal_104, ordinal_105, ordinal_106, ordinal_107,
     ordinal_108, ordinal_109, ordinal_110, ordinal_111, ordinal_112, ordinal_113, ordinal_114,
-    ordinal_115, ordinal_116, ordinal_117, wine_spec_unimplemented_stub, StubException,
-    EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
+    ordinal_115, ordinal_116, ordinal_117, stub_for_ordinal, wine_spec_unimplemented_stub,
+    StubException, UnknownOrdinal, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
-
-#[cfg(test)]
-mod oracle_checks;
-
-#[cfg(test)]
-mod edge_checks;

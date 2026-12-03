@@ -27,12 +27,49 @@ pub trait Nt {
     fn nt_create_transaction(&mut self, args: &NtCreateTransactionArgs<'_>) -> (NtStatus, Handle);
 }
 
+/// A nonzero NT status and its mapped Win32 error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NtStatusError {
+    /// Original NT status.
+    pub status: NtStatus,
+    /// Mapped Win32 error.
+    pub win32_error: u32,
+}
+
+impl std::fmt::Display for NtStatusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "NT status {:#010x}, Win32 error {}",
+            u32::from_ne_bytes(self.status.to_ne_bytes()),
+            self.win32_error
+        )
+    }
+}
+
+impl std::error::Error for NtStatusError {}
+
+/// Checks a Wine transaction status and updates the Win32 last error on failure.
+///
+/// # Errors
+/// Returns the original status and mapped Win32 error when the status is nonzero.
+pub fn check_ntstatus(nt: &mut impl Nt, status: NtStatus) -> Result<(), NtStatusError> {
+    if status == 0 {
+        return Ok(());
+    }
+    let win32_error = nt.nt_status_to_dos_error(status);
+    nt.set_last_error(win32_error);
+    Err(NtStatusError {
+        status,
+        win32_error,
+    })
+}
+
 /// `set_ntstatus` from `dlls/ktmw32/ktmw32_main.c`. A nonzero status sets the last error to its
 /// DOS error and returns `FALSE`. Zero returns `TRUE`.
 pub fn set_ntstatus(nt: &mut impl Nt, status: NtStatus) -> bool {
-    if status != 0 {
-        let error = nt.nt_status_to_dos_error(status);
-        nt.set_last_error(error);
+    match check_ntstatus(nt, status) {
+        Ok(()) => true,
+        Err(_error) => false,
     }
-    status == 0
 }

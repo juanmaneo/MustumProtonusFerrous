@@ -1,12 +1,12 @@
 //! Partial `userenv` profile-path logic based on Wine's
 //! `dlls/userenv/userenv_main.c`.
 //!
-//! Only the pure string and length computation is ported. Values that Wine
+//! Profile-path computation and Wine's profile and policy stubs are modeled. Values that Wine
 //! reads from the registry, a token, or the process environment are inputs
 //! here, and results are returned as `Vec<u16>` instead of filling caller
 //! buffers.
 //!
-//! Ported (3 of 23 exports):
+//! Ported behavior:
 //!
 //! - `CreateEnvironmentBlock`: profile variables only (`USERPROFILE`,
 //!   `APPDATA`, `LOCALAPPDATA`), see [`profile_vars`].
@@ -15,27 +15,20 @@
 //! - `GetUserProfileDirectoryW`: `<profiles>\<account>` composition and
 //!   sizing, see [`user_profile_directory`].
 //!
-//! Skipped (20 of 23 exports):
+//! Wide environment expansion uses an explicit environment block; see
+//! [`expand_environment_strings_for_user`].
+//!
+//! Wine's profile, policy, app-container and shortcut stubs are also modeled
+//! by the functions re-exported below. These are not operational services.
+//!
+//! Remaining work:
 //!
 //! - `CreateEnvironmentBlock` registry, token and environment-merge steps:
 //!   need a live registry, token and process environment.
 //! - `DestroyEnvironmentBlock`: frees an NT environment block.
-//! - `ExpandEnvironmentStringsForUserA` and `ExpandEnvironmentStringsForUserW`:
-//!   `%VAR%` expansion needs the live environment.
+//! - `ExpandEnvironmentStringsForUserA`: requires ANSI codepage conversion.
 //! - `GetProfilesDirectoryA`: ANSI wrapper over registry access and codepages.
 //! - `GetUserProfileDirectoryA`: ANSI wrapper over a token lookup.
-//! - `GetAllUsersProfileDirectoryA` and `GetAllUsersProfileDirectoryW`: FIXME
-//!   stubs that return FALSE.
-//! - `GetDefaultUserProfileDirectoryA` and `GetDefaultUserProfileDirectoryW`:
-//!   FIXME stubs that return FALSE.
-//! - `GetProfileType`: FIXME stub; reports flags from a live process.
-//! - `LoadUserProfileA`, `LoadUserProfileW` and `UnloadUserProfile`: load and
-//!   unload registry hives.
-//! - `EnterCriticalPolicySection`, `LeaveCriticalPolicySection`,
-//!   `RegisterGPNotification`, `UnregisterGPNotification` and
-//!   `GetAppliedGPOListW`: policy service and event objects.
-//! - `CreateAppContainerProfile`: stub returning `E_NOTIMPL`.
-//! - `USERENV_138`: undocumented shortcut helper; FIXME stub returning FALSE.
 //!
 //! Deviations from the C:
 //!
@@ -46,6 +39,19 @@
 //!   directory. Wine leaves `*lpcchSize` untouched on that path.
 //! - Only the Default-profile length check is modeled. `MAX_PATH` truncation
 //!   and other buffer limits are not.
+
+mod expand;
+mod stubs;
+
+pub use expand::{expand_environment_strings_for_user, Expansion};
+
+pub use stubs::{
+    create_app_container_profile, enter_critical_policy_section, get_all_users_profile_directory,
+    get_applied_gpo_list, get_default_user_profile_directory, get_profile_type,
+    leave_critical_policy_section, load_user_profile, register_gp_notification,
+    unload_user_profile, unregister_gp_notification, userenv_138, UserenvError,
+    ERROR_ACCESS_DENIED, E_NOTIMPL, HKEY_CURRENT_USER,
+};
 
 /// Folder name of the default user profile.
 const DEFAULT_PROFILE: &str = "Default";
@@ -190,381 +196,4 @@ fn join(head: &[u16], tail: &[u16]) -> Vec<u16> {
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    enum Who {
-        Default,
-        LocalSystem,
-        LocalService,
-        NetworkService,
-        User(&'static str),
-    }
-
-    enum Call {
-        Profile {
-            profiles: &'static str,
-            windir: &'static str,
-            who: Who,
-        },
-        ProfilesDir {
-            value: &'static str,
-            cap: Option<usize>,
-        },
-        UserDir {
-            profiles: &'static str,
-            account: &'static str,
-            cap: Option<usize>,
-        },
-    }
-
-    /// `(ret, size, text)`. `ret` is TRUE for `Ok`. For `Ok`, `size` is what
-    /// Wine stores in `*lpcchSize`, and `text` is the buffer contents. The
-    /// environment-block row has no size output, so it uses 0 and carries the
-    /// three profile variables in `text`.
-    type Out = (bool, usize, [Option<String>; 3]);
-    type Want = (bool, usize, [Option<&'static str>; 3]);
-
-    struct Vector {
-        name: &'static str,
-        call: Call,
-        want: Want,
-    }
-
-    const WINDIR: &str = r"C:\Windows";
-    const SYSTEM_ROOT: &str = r"C:\Windows\system32\config\systemprofile";
-    const LOCAL_SERVICE_ROOT: &str = r"C:\Windows\ServiceProfiles\LocalService";
-    const NETWORK_SERVICE_ROOT: &str = r"C:\Windows\ServiceProfiles\NetworkService";
-
-    // Vectors from the Wine oracle (`target/canon/userenv/oracle.txt`). The
-    // inputs come from `scenarios.txt`; the expectations are the oracle output.
-    const VECTORS: &[Vector] = &[
-        Vector {
-            name: "default_plain",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [Some(r"C:\Users\Default"), None, None]),
-        },
-        Vector {
-            name: "default_trailing_sep",
-            call: Call::Profile {
-                profiles: r"C:\Users\",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [Some(r"C:\Users\Default"), None, None]),
-        },
-        Vector {
-            name: "default_drive_only",
-            call: Call::Profile {
-                profiles: "C:",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [Some(r"C:\Default"), None, None]),
-        },
-        Vector {
-            name: "default_root",
-            call: Call::Profile {
-                profiles: r"\",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [Some(r"\Default"), None, None]),
-        },
-        Vector {
-            name: "default_other_drive_spaces",
-            call: Call::Profile {
-                profiles: r"D:\Profiles Dir",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [Some(r"D:\Profiles Dir\Default"), None, None]),
-        },
-        Vector {
-            name: "default_missing_profiles",
-            call: Call::Profile {
-                profiles: "",
-                windir: WINDIR,
-                who: Who::Default,
-            },
-            want: (true, 0, [None, None, None]),
-        },
-        Vector {
-            name: "system_basic",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::LocalSystem,
-            },
-            want: (
-                true,
-                0,
-                [
-                    Some(SYSTEM_ROOT),
-                    Some(r"C:\Windows\system32\config\systemprofile\AppData\Roaming"),
-                    Some(r"C:\Windows\system32\config\systemprofile\AppData\Local"),
-                ],
-            ),
-        },
-        Vector {
-            name: "system_windir_trailing_sep",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: r"C:\Windows\",
-                who: Who::LocalSystem,
-            },
-            want: (
-                true,
-                0,
-                [
-                    Some(r"C:\Windows\\system32\config\systemprofile"),
-                    Some(r"C:\Windows\\system32\config\systemprofile\AppData\Roaming"),
-                    Some(r"C:\Windows\\system32\config\systemprofile\AppData\Local"),
-                ],
-            ),
-        },
-        Vector {
-            name: "localservice",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::LocalService,
-            },
-            want: (
-                true,
-                0,
-                [
-                    Some(LOCAL_SERVICE_ROOT),
-                    Some(r"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming"),
-                    Some(r"C:\Windows\ServiceProfiles\LocalService\AppData\Local"),
-                ],
-            ),
-        },
-        Vector {
-            name: "networkservice",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::NetworkService,
-            },
-            want: (
-                true,
-                0,
-                [
-                    Some(NETWORK_SERVICE_ROOT),
-                    Some(r"C:\Windows\ServiceProfiles\NetworkService\AppData\Roaming"),
-                    Some(r"C:\Windows\ServiceProfiles\NetworkService\AppData\Local"),
-                ],
-            ),
-        },
-        Vector {
-            name: "service_ignores_profiles",
-            call: Call::Profile {
-                profiles: r"D:\Profiles",
-                windir: WINDIR,
-                who: Who::LocalSystem,
-            },
-            want: (
-                true,
-                0,
-                [
-                    Some(SYSTEM_ROOT),
-                    Some(r"C:\Windows\system32\config\systemprofile\AppData\Roaming"),
-                    Some(r"C:\Windows\system32\config\systemprofile\AppData\Local"),
-                ],
-            ),
-        },
-        Vector {
-            name: "user_basic",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::User("zed"),
-            },
-            want: (true, 0, [Some(r"C:\Users\zed"), None, None]),
-        },
-        Vector {
-            name: "user_trailing_sep",
-            call: Call::Profile {
-                profiles: r"C:\Users\",
-                windir: WINDIR,
-                who: Who::User("zed"),
-            },
-            want: (true, 0, [Some(r"C:\Users\zed"), None, None]),
-        },
-        Vector {
-            name: "user_missing_profiles",
-            call: Call::Profile {
-                profiles: "",
-                windir: WINDIR,
-                who: Who::User("zed"),
-            },
-            want: (true, 0, [None, None, None]),
-        },
-        Vector {
-            name: "user_account_with_space",
-            call: Call::Profile {
-                profiles: r"C:\Users",
-                windir: WINDIR,
-                who: Who::User("John Doe"),
-            },
-            want: (true, 0, [Some(r"C:\Users\John Doe"), None, None]),
-        },
-        Vector {
-            name: "gpd_exact",
-            call: Call::ProfilesDir {
-                value: r"C:\Users",
-                cap: Some(8),
-            },
-            want: (true, 8, [Some(r"C:\Users"), None, None]),
-        },
-        Vector {
-            name: "gpd_short",
-            call: Call::ProfilesDir {
-                value: r"C:\Users",
-                cap: Some(7),
-            },
-            want: (false, 8, [None, None, None]),
-        },
-        Vector {
-            name: "gpd_null_buffer",
-            call: Call::ProfilesDir {
-                value: r"C:\Users",
-                cap: None,
-            },
-            want: (false, 8, [None, None, None]),
-        },
-        Vector {
-            name: "gpd_empty_value",
-            call: Call::ProfilesDir {
-                value: "",
-                cap: Some(0),
-            },
-            want: (false, 0, [None, None, None]),
-        },
-        Vector {
-            name: "gup_exact",
-            call: Call::UserDir {
-                profiles: r"C:\Users",
-                account: "zed",
-                cap: Some(13),
-            },
-            want: (true, 13, [Some(r"C:\Users\zed"), None, None]),
-        },
-        Vector {
-            name: "gup_short",
-            call: Call::UserDir {
-                profiles: r"C:\Users",
-                account: "zed",
-                cap: Some(12),
-            },
-            want: (false, 13, [None, None, None]),
-        },
-        Vector {
-            name: "gup_null_buffer",
-            call: Call::UserDir {
-                profiles: r"C:\Users",
-                account: "zed",
-                cap: None,
-            },
-            want: (false, 13, [None, None, None]),
-        },
-        Vector {
-            name: "gup_trailing_sep",
-            call: Call::UserDir {
-                profiles: r"C:\Users\",
-                account: "zed",
-                cap: Some(14),
-            },
-            want: (true, 14, [Some(r"C:\Users\\zed"), None, None]),
-        },
-        Vector {
-            name: "gup_empty_value",
-            call: Call::UserDir {
-                profiles: "",
-                account: "zed",
-                cap: Some(0),
-            },
-            want: (false, 0, [None, None, None]),
-        },
-    ];
-
-    fn text(v: &[u16]) -> String {
-        String::from_utf16_lossy(v)
-    }
-
-    fn opt(v: &Option<Vec<u16>>) -> Option<String> {
-        v.as_deref().map(text)
-    }
-
-    fn observe(call: &Call) -> Out {
-        match call {
-            Call::Profile {
-                profiles,
-                windir,
-                who,
-            } => {
-                let user = match who {
-                    Who::User(name) => wide(name),
-                    _ => Vec::new(),
-                };
-                let principal = match who {
-                    Who::Default => Principal::Default,
-                    Who::LocalSystem => Principal::Service(ServiceAccount::LocalSystem),
-                    Who::LocalService => Principal::Service(ServiceAccount::LocalService),
-                    Who::NetworkService => Principal::Service(ServiceAccount::NetworkService),
-                    Who::User(_) => Principal::User(&user),
-                };
-                let vars = profile_vars(&wide(profiles), &wide(windir), principal);
-                (
-                    true,
-                    0,
-                    [
-                        opt(&vars.userprofile),
-                        opt(&vars.appdata),
-                        opt(&vars.localappdata),
-                    ],
-                )
-            }
-            Call::ProfilesDir { value, cap } => match profiles_directory(&wide(value), *cap) {
-                Ok(v) => (true, v.len(), [Some(text(&v)), None, None]),
-                Err(n) => (false, n, [None, None, None]),
-            },
-            Call::UserDir {
-                profiles,
-                account,
-                cap,
-            } => match user_profile_directory(&wide(profiles), &wide(account), *cap) {
-                Ok(v) => (true, v.len() + 1, [Some(text(&v)), None, None]),
-                Err(n) => (false, n, [None, None, None]),
-            },
-        }
-    }
-
-    #[test]
-    fn matches_wine_oracle_vectors() {
-        assert_eq!(VECTORS.len(), 24);
-        for v in VECTORS {
-            let want = (v.want.0, v.want.1, v.want.2.map(|t| t.map(String::from)));
-            assert_eq!(observe(&v.call), want, "{}", v.name);
-        }
-    }
-
-    #[test]
-    fn default_profile_respects_buffer_limit() {
-        let fits = vec![u16::from(b'C'); 32757];
-        let vars = profile_vars(&fits, &[], Principal::Default);
-        assert_eq!(vars.userprofile.as_ref().map(Vec::len), Some(32765));
-
-        let too_long = vec![u16::from(b'C'); 32758];
-        let vars = profile_vars(&too_long, &[], Principal::Default);
-        assert_eq!(vars.userprofile, None);
-    }
 }

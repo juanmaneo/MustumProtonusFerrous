@@ -4,10 +4,13 @@
 //! `dlls/normaliz` has no C sources, and its `Makefile.in` lists only `normaliz.spec`. Every entry
 //! in the spec is a forward to `kernel32`, so the DLL has no code of its own. The spec has no
 //! `@ stub` entries, so the `__wine_spec_unimplemented_stub` model used by `mpf-fontsub` does not
-//! apply. The port is partial: it covers the export table and the stack-size rule.
+//! apply. This crate models the DLL's exports and their Wine build metadata; it does not
+//! implement the forwarded functions.
 //!
 //! Ported:
 //! - the five `@ stdcall` forwards: [`EXPORTS`], [`Export`], [`find_export`], [`forward_target`]
+//! - ordinals, hints and `name@N` decoration: [`ordinal`], [`hint`], [`decorated_name`],
+//!   [`find_export_by_ordinal`]
 //! - the i386 stack bytes of each stdcall signature: [`stack_bytes`], [`ArgKind`]
 //!
 //! Skipped:
@@ -17,14 +20,16 @@
 //!   none of these types.
 //! - Stack sizes for x86_64 and ARM. `get_abi_name` in `tools/winebuild/utils.c` returns the bare
 //!   name on those arches, so there is no stack suffix to compute.
-//! - The `_name@N` decoration itself, which is winebuild output, and the ordinals, which the spec
-//!   leaves to winebuild.
+//! - Explicit ordinals, `kill_at`, thiscall/fastcall decoration: the spec uses none.
 
 mod args;
 mod exports;
 
 pub use args::{stack_bytes, ArgKind};
-pub use exports::{find_export, forward_target, Export, EXPORTS};
+pub use exports::{
+    decorated_name, find_export, find_export_by_ordinal, forward_target, hint, ordinal, Export,
+    EXPORTS, ORDINAL_BASE,
+};
 
 #[cfg(test)]
 mod oracle_checks;

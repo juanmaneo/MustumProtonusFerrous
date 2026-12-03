@@ -6,3 +6,4 @@ license.workspace = true
 description = "slc subset for MPF: SLGetWindowsInformationDWORD argument checks and result mapping"
 
 [dependencies]
+mpf-sppc = { path = "../mpf-sppc" }

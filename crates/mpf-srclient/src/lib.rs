@@ -10,11 +10,11 @@
 //!   [`wine_spec_unimplemented_stub`], [`StubException`], and one helper per export, such as
 //!   [`sysprep_cleanup`]
 //! - the `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE` values
+//! - the `@ stdcall` forwards `SRSetRestorePointA` and `SRSetRestorePointW`, re-exported from
+//!   `mpf-sfc_os`, which holds their code
 //! - the `MODULE = srclient.dll` file name that `winebuild` passes to every stub
 //!
 //! Skipped:
-//! - The `@ stdcall` forwards `SRSetRestorePointA` and `SRSetRestorePointW` to `sfc_os`. Their code
-//!   is in sfc_os, so the port records the forward targets and does not implement them.
 //! - The `__cdecl` calling convention and the assembly that `winebuild` generates for each stub.
 //! - The `for (;;)` loop in `__wine_spec_unimplemented_stub`: the port returns the record instead.
 //! - The ordinal-as-function form of the record. Every `@ stub` in `srclient.spec` has a name, so
@@ -24,6 +24,7 @@ mod exports;
 mod stub;
 
 pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use mpf_sfc_os::{sr_set_restore_point_a, sr_set_restore_point_w, Outcome, StateMgrStatus};
 pub use stub::{
     disable_sr, disable_sr_internal, enable_sr, enable_sr_ex, enable_sr_internal,
     set_sr_state_after_setup, sr_new_system_id, sr_remove_restore_point,

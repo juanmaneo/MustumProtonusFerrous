@@ -5,4 +5,8 @@ edition.workspace = true
 license.workspace = true
 description = "dsrole subset for MPF: primary domain info argument validation, stub return codes, and basic-info buffer layout"
 
+[lints.rust]
+unsafe_code = "forbid"
+
 [dependencies]
+thiserror = "2"

@@ -8,11 +8,12 @@
 //! - The 41 `@ stub` exports and the `__wine_spec_unimplemented_stub` record they raise:
 //!   [`wine_spec_unimplemented_stub`], [`StubException`], and one helper per export, such as
 //!   [`commit_complete`]
+//! - [`WineStubNt`] supplies Wine 11.22's NT transaction stub behavior without OS calls.
+//!   [`check_ntstatus`] keeps both the NT status and the Win32 error in a typed error.
 //!
 //! Skipped:
-//! - The NT calls (`NtCommitTransaction`, `NtRollbackTransaction`, `NtCreateTransaction`), the
-//!   `RtlNtStatusToDosError` table and `RtlSetLastWin32Error`. The caller supplies them through the
-//!   [`Nt`] trait.
+//! - Real NT transactions, thread-local Win32 error state and the full `RtlNtStatusToDosError`
+//!   table. Callers can supply their own [`Nt`] implementation.
 //! - The `WINAPI` and `__cdecl` calling conventions, and the `OBJECT_ATTRIBUTES` `Length` and
 //!   `SecurityQualityOfService` fields, which `InitializeObjectAttributes` fixes.
 //! - The `DesiredAccess` (always 0, `FIXME` in the C source) and the NULL `TmHandle` of
@@ -23,8 +24,11 @@ mod stub;
 mod timeout;
 mod transaction;
 mod unicode;
+mod wine_stub;
 
-pub use nt::{set_ntstatus, Handle, Nt, NtStatus, INVALID_HANDLE_VALUE};
+pub use nt::{
+    check_ntstatus, set_ntstatus, Handle, Nt, NtStatus, NtStatusError, INVALID_HANDLE_VALUE,
+};
 pub use stub::{
     commit_complete, commit_enlistment, commit_transaction_async, create_enlistment,
     create_resource_manager, create_transaction_manager, get_current_clock_transaction_manager,
@@ -47,6 +51,7 @@ pub use transaction::{
     ObjectAttributes, SecurityAttributes, OBJ_CASE_INSENSITIVE, OBJ_INHERIT,
 };
 pub use unicode::{init_unicode_string, UnicodeString};
+pub use wine_stub::WineStubNt;
 
 #[cfg(test)]
 mod oracle_checks;

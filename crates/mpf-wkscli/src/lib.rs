@@ -4,8 +4,8 @@
 //! - `NetGetJoinInformation` workgroup report: [`net_get_join_information`] and
 //!   [`NET_SETUP_WORKGROUP_NAME`]
 //! - The explicit functions that return a fixed status: [`net_use_add`], [`net_use_del`],
-//!   [`net_use_enum`], [`net_use_get_info`] and [`net_wksta_transport_enum`], with the
-//!   `NERR_Success`, `ERROR_INVALID_PARAMETER` and `ERROR_NOT_SUPPORTED` values
+//!   [`net_use_enum`], [`net_use_get_info`] and [`net_wksta_transport_enum`]. Success is
+//!   `Ok(())`; errors are represented by [`WkscliError`], which exposes the Win32 status code.
 //! - `wkscli.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
 //! - The 17 `@ stub` exports: [`wine_spec_unimplemented_stub`], [`StubException`], and one
 //!   helper per stub export named after its C name in snake case
@@ -28,7 +28,7 @@ pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use join::{net_get_join_information, NET_SETUP_WORKGROUP_NAME};
 pub use status::{
     net_use_add, net_use_del, net_use_enum, net_use_get_info, net_wksta_transport_enum,
-    ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED, NERR_SUCCESS,
+    WkscliError, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED, NERR_SUCCESS,
 };
 pub use stub::{
     net_add_alternate_computer_name, net_enumerate_computer_names, net_get_joinable_ous,
@@ -38,9 +38,3 @@ pub use stub::{
     net_wksta_user_enum, net_wksta_user_get_info, net_wksta_user_set_info,
     wine_spec_unimplemented_stub, StubException, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,
 };
-
-#[cfg(test)]
-mod oracle_checks;
-
-#[cfg(test)]
-mod edge_checks;

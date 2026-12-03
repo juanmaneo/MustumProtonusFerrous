@@ -131,7 +131,10 @@ impl Spec {
         PreparsedData {
             usage_page: self.device_page,
             usage: self.device_usage,
-            link_collection_nodes: self.link_nodes,
+            link_collection_nodes: vec![
+                LinkCollectionNode::default();
+                usize::from(self.link_nodes)
+            ],
             input: ReportCaps {
                 byte_length: self.input_len,
                 values: self.input.clone(),

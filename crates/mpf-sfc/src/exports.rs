@@ -18,6 +18,19 @@ impl Export {
     pub fn forward_target(&self) -> Option<(&'static str, &'static str)> {
         self.link_name.rsplit_once('.')
     }
+
+    /// Bytes of stdcall arguments on i386, from the signature in `sfc.spec`. Every argument type
+    /// (`long`, `ptr`, `str`, `wstr`) takes one 4-byte slot. An ordinal outside the table has no
+    /// signature and gives 0.
+    pub fn stack_bytes(&self) -> u16 {
+        let slots = match self.ordinal {
+            3 => 1,
+            10..=14 => 2,
+            15 | 16 => 3,
+            _ => 0,
+        };
+        slots * 4
+    }
 }
 
 /// The `dlls/sfc/sfc.spec` export table, in spec order.

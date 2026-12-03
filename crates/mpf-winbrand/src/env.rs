@@ -10,17 +10,19 @@ pub const STATUS_BUFFER_TOO_SMALL: NtStatus = 0xC000_0023u32 as i32;
 const PERCENT: u16 = b'%' as u16;
 const EQUALS: u16 = b'=' as u16;
 
+use crate::upcase_table::UPCASE;
+
 /// `ENV_FindVariable` from `dlls/ntdll/env.c`: the value of `name` in the environment block `env`.
 /// The block is a sequence of NUL-terminated `NAME=VALUE` entries, and an empty entry ends it.
-/// Names match ASCII case-insensitively, and the name must end at the first `=` after the first
-/// character of the entry.
+/// Names match using Wine's `RtlUpcaseUnicodeChar` mapping, and the name must end at the first `=` after the
+/// first character of the entry.
 pub fn find_environment_variable<'a>(env: &'a [u16], name: &[u16]) -> Option<&'a [u16]> {
     env.split(|&c| c == 0)
         .take_while(|entry| !entry.is_empty())
         .find(|entry| {
             entry.len() > name.len()
                 && entry[name.len()] == EQUALS
-                && eq_ignore_ascii_case(&entry[..name.len()], name)
+                && eq_ignore_case(&entry[..name.len()], name)
                 && entry
                     .iter()
                     .skip(1)
@@ -93,16 +95,15 @@ pub fn expand_environment_strings(
     (status, total_size)
 }
 
-fn eq_ignore_ascii_case(a: &[u16], b: &[u16]) -> bool {
+fn eq_ignore_case(a: &[u16], b: &[u16]) -> bool {
     a.iter()
         .zip(b)
-        .all(|(&x, &y)| upcase_ascii(x) == upcase_ascii(y))
+        .all(|(&x, &y)| upcase_unit(x) == upcase_unit(y))
 }
 
-fn upcase_ascii(c: u16) -> u16 {
-    if (b'a' as u16..=b'z' as u16).contains(&c) {
-        c - 0x20
-    } else {
-        c
-    }
+/// `RtlUpcaseUnicodeChar` of Wine 11.22, from the table captured under live Wine.
+fn upcase_unit(c: u16) -> u16 {
+    UPCASE
+        .binary_search_by_key(&c, |&(from, _)| from)
+        .map_or(c, |i| UPCASE[i].1)
 }

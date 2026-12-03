@@ -6,3 +6,4 @@ license.workspace = true
 description = "srclient subset for MPF: srclient.spec export table with ordinals and forwards, and the MODULE stub exception for its @ stub exports"
 
 [dependencies]
+mpf-sfc_os = { path = "../mpf-sfc_os" }

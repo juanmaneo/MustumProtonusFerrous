@@ -11,6 +11,7 @@
 //! - Lookup by name and by ordinal: [`export_by_name`], [`export_by_ordinal`]
 //! - The split of a forward target at its last `.`, as the loader does it:
 //!   [`Export::forward_target`]
+//! - The i386 stdcall argument bytes encoded by each spec signature: [`Export::stack_bytes`]
 //!
 //! Skipped:
 //! - The forwarded functions. They are the `sfc_os.dll` exports, ported in `mpf-sfc_os`.

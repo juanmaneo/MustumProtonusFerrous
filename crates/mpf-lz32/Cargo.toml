@@ -6,3 +6,7 @@ license.workspace = true
 description = "lz32 subset for MPF: lz32.spec export table with kernel32 forwards, winebuild .def body and Makefile constants"
 
 [dependencies]
+thiserror = "2"
+
+[lints.rust]
+unsafe_code = "forbid"

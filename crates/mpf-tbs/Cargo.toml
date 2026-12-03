@@ -6,3 +6,6 @@ license.workspace = true
 description = "tbs subset for MPF: fixed-result Tbsi and GetDeviceIDString returns, tbs.spec export table, @ stub exception records"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

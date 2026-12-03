@@ -10,13 +10,19 @@
 //! - `SLGetWindowsInformation`: [`get_windows_information`]; returns the stub HRESULT and leaves outputs untouched.
 //! - `SLGetWindowsInformationDWORD`: [`get_windows_information_dword`]; the licence query is the `query_license_value` argument.
 //!
-//! Skipped (39 of 41):
-//! - `SLClose`, `SLOpen`, `SLGetLicensingStatusInformation`: forwarded to `sppc` in the spec; not implemented here.
-//! - The 36 other `slc.spec` entries (`SLp*` and `SL*`): `@ stub` in the spec, with no body in `slc.c`.
+//! Forwarded (3 of 41), see [`EXPORTS`]: `SLClose`, `SLOpen` and `SLGetLicensingStatusInformation`
+//! are re-exported from `mpf-sppc`, as `slc.spec` forwards them to `sppc`.
+//!
+//! Stubs (36 of 41): the `@ stub` entries of `slc.spec` (`SLp*` and `SL*`), with no body in `slc.c`.
 //!
 //! Divergences from C:
 //! - The value name is read up to its first NUL, or to the end of the slice when there is none. A zero-length slice counts as an empty name. C would read past the buffer in both cases.
 //! - Wine's `RtlInitUnicodeString` clamps the byte length to `0xfffc`, so names are limited to 32,766 UTF-16 code units. The query closure receives that truncated name, matching Wine's SLC call path.
+
+mod exports;
+
+pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use mpf_sppc::{sl_close, sl_get_licensing_status_information, sl_open};
 
 /// Success HRESULT.
 pub const S_OK: i32 = 0;

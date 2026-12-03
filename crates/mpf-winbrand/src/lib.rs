@@ -19,8 +19,8 @@
 //! - The status checks in `BrandingFormatString` that cannot fire: the length query only
 //!   reports `STATUS_BUFFER_TOO_SMALL`, and the second call into a buffer of the queried length
 //!   always reports `STATUS_SUCCESS`. The checks were removed, not left uncovered.
-//! - Case folding beyond ASCII. Wine folds with the `RtlUpcaseUnicodeChar` table, which is not
-//!   ported.
+//! - Case folding uses a table captured from Wine 11.22's `RtlUpcaseUnicodeChar`, so it
+//!   matches that version only.
 //! - The `WINAPI` and `__cdecl` calling conventions and the OS heap: the allocator is a closure
 //!   argument.
 
@@ -28,6 +28,7 @@ mod env;
 mod exports;
 mod format;
 mod stub;
+mod upcase_table;
 
 pub use env::{
     expand_environment_strings, find_environment_variable, NtStatus, STATUS_BUFFER_TOO_SMALL,

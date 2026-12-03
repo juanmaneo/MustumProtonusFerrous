@@ -14,6 +14,7 @@ fn constants_are_pinned() {
     // and include/winnt.h.
     assert_eq!(INVALID_TRACEID, 0xFFFF_FFFF);
     assert_eq!(ERROR_OUTOFMEMORY, 14);
+    assert_eq!(ERROR_INVALID_PARAMETER, 87);
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
 }

@@ -6,3 +6,4 @@ license.workspace = true
 description = "faultrep subset for MPF: fault-report exclusion value names"
 
 [dependencies]
+mpf-advapi32 = { path = "../mpf-advapi32" }

@@ -1,4 +1,4 @@
-use crate::exports::EXPORTS;
+use crate::exports::{Export, EXPORTS};
 
 /// `MODULE` in `dlls/psapi/Makefile.in`.
 pub const MODULE_NAME: &str = "psapi.dll";
@@ -12,13 +12,22 @@ pub const PRODUCT_VERSION: [u16; 4] = [5, 1, 2600, 3264];
 /// `VER_FILEDESCRIPTION_STR` in `dlls/psapi/Makefile.in`.
 pub const FILE_DESCRIPTION: &str = "Wine Process Status Helper";
 
-/// The `.def` body that `winebuild --def -m32` writes for `psapi.spec`: the `LIBRARY` line and
-/// the `EXPORTS` block. The generated header comment is left out.
-pub fn def_body() -> String {
+fn body_with(line: fn(&Export) -> String) -> String {
     let mut body = format!("LIBRARY {MODULE_NAME}\n\nEXPORTS\n");
     for export in &EXPORTS {
-        body.push_str(&export.def_line());
+        body.push_str(&line(export));
         body.push('\n');
     }
     body
+}
+
+/// The `.def` body that `winebuild --def -m32` writes for `psapi.spec`: the `LIBRARY` line and
+/// the `EXPORTS` block. The generated header comment is left out.
+pub fn def_body() -> String {
+    body_with(Export::def_line)
+}
+
+/// The `.def` body that `winebuild --def -m64` writes: as [`def_body`] without `@N` counts.
+pub fn def_body_x64() -> String {
+    body_with(Export::def_line_x64)
 }

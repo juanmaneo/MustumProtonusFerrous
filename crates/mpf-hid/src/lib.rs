@@ -12,6 +12,7 @@
 //!   and `unset_usages` set and clear them, including buttons stored as array indices.
 //! - Data lists: `get_data` reads every value and button into `HidpData` items, and
 //!   `set_data` writes them back.
+//! - `get_link_collection_nodes` copies the link collection nodes.
 //! - Caps: `get_caps`, `get_value_caps`, `get_button_caps`,
 //!   `get_specific_value_caps`, `get_specific_button_caps`,
 //!   `max_usage_list_length`, `max_data_list_length` and
@@ -45,8 +46,6 @@
 //!   range, whatever usage was named.
 //!
 //! Skipped:
-//! - `HidP_GetLinkCollectionNodes`: the link node table is not modelled, so
-//!   `PreparsedData` records only the node count.
 //! - `HidP_TranslateUsagesToI8042ScanCodes`: a FIXME stub that returns
 //!   `STATUS_NOT_IMPLEMENTED`.
 //! - `hidd.c`: only `DeviceIoControl` wrappers.
@@ -57,6 +56,7 @@ mod bits;
 mod caps;
 mod data;
 mod enumerate;
+mod links;
 mod usage;
 mod value;
 
@@ -70,6 +70,7 @@ pub use caps::{
     initialize_report_for_id, max_data_list_length, max_usage_list_length,
 };
 pub use data::{get_data, set_data};
+pub use links::{get_link_collection_nodes, LinkCollectionError};
 pub use usage::{get_usages, get_usages_ex, set_usages, unset_usages};
 pub use value::{
     get_scaled_usage_value, get_usage_value, get_usage_value_array, set_scaled_usage_value,
@@ -174,16 +175,28 @@ pub struct ReportCaps {
     pub values: Vec<ValueCaps>,
 }
 
-/// The preparsed data of one device: the usage page and usage, the link collection
-/// count, and the caps of each report type.
+/// The preparsed data of one device: the usage page and usage, link collection
+/// nodes, and the caps of each report type.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PreparsedData {
     pub usage_page: u16,
     pub usage: u16,
-    pub link_collection_nodes: u16,
+    pub link_collection_nodes: Vec<LinkCollectionNode>,
     pub input: ReportCaps,
     pub output: ReportCaps,
     pub feature: ReportCaps,
+}
+
+/// `HIDP_LINK_COLLECTION_NODE` (without `IsAlias`, always 0): one link collection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinkCollectionNode {
+    pub link_usage_page: u16,
+    pub link_usage: u16,
+    pub parent: u16,
+    pub number_of_children: u16,
+    pub next_sibling: u16,
+    pub first_child: u16,
+    pub collection_type: u32,
 }
 
 impl PreparsedData {

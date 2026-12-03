@@ -40,3 +40,10 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .find(|(n, _)| *n == name)
         .map(|&(_, kind)| kind)
 }
+
+/// The export at 1-based `ordinal`, or `None` for 0 and past the last export. Wine assigns ordinals
+/// in spec order; `winedump -j export` on the Wine 11.22 `traffic.dll` shows 1 to 21 in this order.
+pub fn export_by_ordinal(ordinal: u16) -> Option<(&'static str, ExportKind)> {
+    let index = usize::from(ordinal).checked_sub(1)?;
+    EXPORTS.get(index).copied()
+}

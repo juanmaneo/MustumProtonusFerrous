@@ -1,3 +1,5 @@
+use crate::exports::EXPORTS;
+
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 
@@ -28,6 +30,30 @@ pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str
         module,
         function,
     }
+}
+
+/// Error for an ordinal that `profapi.spec` does not export.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnknownOrdinal(pub u16);
+
+impl std::fmt::Display for UnknownOrdinal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "profapi.dll does not export ordinal {}", self.0)
+    }
+}
+
+impl std::error::Error for UnknownOrdinal {}
+
+/// The record raised by the `@ stub` export at `ordinal`.
+///
+/// # Errors
+/// Returns [`UnknownOrdinal`] when `ordinal` is outside 101 to 117.
+pub fn stub_for_ordinal(ordinal: u16) -> Result<StubException, UnknownOrdinal> {
+    let index = usize::from(ordinal)
+        .checked_sub(101)
+        .ok_or(UnknownOrdinal(ordinal))?;
+    let function = EXPORTS.get(index).ok_or(UnknownOrdinal(ordinal))?;
+    Ok(wine_spec_unimplemented_stub(PROFAPI_DLL_NAME, function))
 }
 
 /// `@ stub` export 101 of `dlls/profapi/profapi.spec`, which has no name. The function is the decimal ordinal.

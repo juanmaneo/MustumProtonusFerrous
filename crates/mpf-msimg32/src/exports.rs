@@ -13,9 +13,11 @@ pub enum ExportKind {
     Private { implementation: &'static str },
 }
 
+const DDRAWFLAG_NAME: &str = "vSetDdrawflag";
+
 /// The `msimg32.spec` export table, in spec order.
 pub const EXPORTS: [(&str, ExportKind); 5] = [
-    ("vSetDdrawflag", ExportKind::CFunction),
+    (DDRAWFLAG_NAME, ExportKind::CFunction),
     (
         "AlphaBlend",
         ExportKind::Forward {
@@ -44,6 +46,12 @@ pub const EXPORTS: [(&str, ExportKind); 5] = [
         },
     ),
 ];
+
+/// The explicit ordinal `msimg32.spec` gives `name` (`1 stdcall vSetDdrawflag()`), or `None`
+/// for names with automatic (`@`) ordinals or that are not exported.
+pub fn explicit_export_ordinal(name: &str) -> Option<u16> {
+    (name == DDRAWFLAG_NAME).then_some(1)
+}
 
 /// The kind of `name`, or `None` when the spec does not export it. Names are case-sensitive.
 pub fn export_kind(name: &str) -> Option<ExportKind> {
