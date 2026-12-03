@@ -130,6 +130,57 @@ fn hid_values_scale_and_sign_extend_like_wine() {
 }
 
 #[test]
+fn one_bit_hid_values_are_not_sign_extended() {
+    assert_eq!(
+        scale_hid_value(1, 1, -1, 1, 0, 255),
+        255,
+        "a one-bit value should not be sign-extended, matching sign_extend() in xinput1_3"
+    );
+}
+
+#[test]
+fn zero_logical_span_yields_target_minimum_minus_one() {
+    assert_eq!(
+        scale_hid_value(5, 8, 5, 5, 0, 255),
+        -1,
+        "MulDiv with a zero divisor returns -1, so scale_value returns target_min - 1"
+    );
+    assert_eq!(
+        scale_hid_value(5, 8, 5, 5, -32768, 32767),
+        -32769,
+        "thumb minimum minus one is the value Wine truncates to SHORT"
+    );
+}
+
+#[test]
+fn scaled_result_outside_muldiv_range_yields_minus_one() {
+    assert_eq!(
+        scale_hid_value(255, 8, 0, 255, -1, i32::MAX),
+        -2,
+        "a quotient above i32::MAX makes MulDiv return -1, so the result is target_min - 1"
+    );
+    assert_eq!(
+        scale_hid_value(255, 8, 0, 255, i32::MAX, i32::MIN),
+        i32::MAX - 1,
+        "a quotient below -i32::MAX also makes MulDiv return -1"
+    );
+}
+
+#[test]
+fn muldiv_rounds_halves_away_from_zero() {
+    assert_eq!(
+        scale_hid_value(1, 8, 0, 2, 0, 1),
+        1,
+        "0.5 should round up when the product is positive"
+    );
+    assert_eq!(
+        scale_hid_value(1, 8, 0, 2, 1, 0),
+        0,
+        "-0.5 should round away from zero to -1 before adding target_min"
+    );
+}
+
+#[test]
 fn hid_values_outside_or_without_a_valid_logical_range_map_to_zero() {
     assert_eq!(
         scale_hid_value(256, 8, 0, 255, 0, 255),
