@@ -39,10 +39,6 @@ pub struct SessionInfo<'a> {
 /// Why a session buffer cannot be constructed from the supplied values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionBufferError {
-    /// The domain needs `units` UTF-16 units plus a terminator, more than the 17-unit field.
-    DomainTooLong { units: usize },
-    /// The user name needs `units` UTF-16 units plus a terminator, more than the 21-unit field.
-    UserNameTooLong { units: usize },
     /// The name pointer, `base` plus the struct size, does not fit in 64 bits.
     AddressOverflow { base: u64 },
 }
@@ -50,18 +46,6 @@ pub enum SessionBufferError {
 impl fmt::Display for SessionBufferError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DomainTooLong { units } => {
-                write!(
-                    f,
-                    "domain of {units} UTF-16 units does not fit WTSINFOW.Domain"
-                )
-            }
-            Self::UserNameTooLong { units } => {
-                write!(
-                    f,
-                    "user name of {units} UTF-16 units does not fit WTSINFOW.UserName"
-                )
-            }
             Self::AddressOverflow { base } => {
                 write!(
                     f,
@@ -78,14 +62,10 @@ impl std::error::Error for SessionBufferError {}
 ///
 /// Byte counters, the connect and logon timestamps, and the session's other fields stay zero, as Wine leaves them.
 ///
-/// # Errors
-/// Returns an error if either name does not fit, including its terminator.
-pub fn session_info_w_buffer(info: &SessionInfo<'_>) -> Result<Vec<u8>, SessionBufferError> {
-    let domain = terminated_units(info.domain, DOMAIN_UNITS)
-        .map_err(|units| SessionBufferError::DomainTooLong { units })?;
-    let user_name = terminated_units(info.user_name, USER_NAME_UNITS)
-        .map_err(|units| SessionBufferError::UserNameTooLong { units })?;
-
+/// A name that does not fit with its terminator leaves its field zero, because Wine ignores the failure of `GetComputerNameW` and `GetUserNameW`.
+pub fn session_info_w_buffer(info: &SessionInfo<'_>) -> Vec<u8> {
+    let domain = terminated_units(info.domain, DOMAIN_UNITS);
+    let user_name = terminated_units(info.user_name, USER_NAME_UNITS);
     let mut buf = vec![0u8; WTSINFOW_SIZE];
     put_bytes(&mut buf, STATE, &WTS_ACTIVE.to_le_bytes());
     put_bytes(&mut buf, SESSION_ID, &info.session_id.to_le_bytes());
@@ -93,7 +73,7 @@ pub fn session_info_w_buffer(info: &SessionInfo<'_>) -> Result<Vec<u8>, SessionB
     put_units(&mut buf, DOMAIN, &domain);
     put_units(&mut buf, USER_NAME, &user_name);
     put_bytes(&mut buf, CURRENT_TIME, &info.current_time.to_le_bytes());
-    Ok(buf)
+    buf
 }
 
 /// The WTS_SESSION_INFOW array with the single Console session, as WTSEnumerateSessionsW returns it.
@@ -118,13 +98,13 @@ pub fn enumerate_sessions_w_buffer(
     Ok(buf)
 }
 
-/// The UTF-16 units of text plus a terminator, or the unit count of text when it does not fit in field_units.
-fn terminated_units(text: &str, field_units: usize) -> Result<Vec<u16>, usize> {
+/// The UTF-16 units of text plus a terminator, or nothing when they do not fit in `field_units`.
+fn terminated_units(text: &str, field_units: usize) -> Vec<u16> {
     let units: Vec<u16> = text.encode_utf16().collect();
     if units.len() >= field_units {
-        return Err(units.len());
+        return Vec::new();
     }
-    Ok(terminated_vec(units))
+    terminated_vec(units)
 }
 
 fn terminated(text: &str) -> Vec<u16> {

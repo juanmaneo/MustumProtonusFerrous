@@ -40,7 +40,7 @@ fn wtsinfow_layout_matches_wine_win64() {
 
 #[test]
 fn session_info_fills_the_fields_wine_fills() {
-    let buf = session_info_w_buffer(&info("HOST", "neo")).expect("short names fit");
+    let buf = session_info_w_buffer(&info("HOST", "neo"));
     assert_eq!(buf.len(), WTSINFOW_SIZE, "the result is one whole WTSINFOW");
     assert_eq!(&buf[0..4], &0u32.to_le_bytes(), "State is WTSActive");
     assert_eq!(&buf[4..8], &3u32.to_le_bytes(), "SessionId is the caller's");
@@ -78,8 +78,7 @@ fn session_info_fills_the_fields_wine_fills() {
 fn session_info_accepts_names_that_exactly_fit() {
     let domain = "D".repeat(16);
     let user = "U".repeat(20);
-    let buf = session_info_w_buffer(&info(&domain, &user))
-        .expect("16 and 20 units plus a terminator fit");
+    let buf = session_info_w_buffer(&info(&domain, &user));
     assert_eq!(
         units_at(&buf, DOMAIN, 17),
         utf16(&format!("{domain}\0")),
@@ -93,30 +92,33 @@ fn session_info_accepts_names_that_exactly_fit() {
 }
 
 #[test]
-fn session_info_rejects_a_domain_without_room_for_the_terminator() {
+fn session_info_leaves_domain_empty_when_it_does_not_fit() {
+    let buf = session_info_w_buffer(&info(&"D".repeat(17), "u"));
     assert_eq!(
-        session_info_w_buffer(&info(&"D".repeat(17), "u")),
-        Err(SessionBufferError::DomainTooLong { units: 17 }),
-        "a 17-unit domain overflows the 17-unit field"
+        units_at(&buf, DOMAIN, 17),
+        vec![0; 17],
+        "Wine zero-initializes the domain field and ignores GetComputerNameW failure"
     );
 }
 
 #[test]
-fn session_info_rejects_a_user_name_without_room_for_the_terminator() {
+fn session_info_leaves_user_name_empty_when_it_does_not_fit() {
+    let buf = session_info_w_buffer(&info("d", &"U".repeat(21)));
     assert_eq!(
-        session_info_w_buffer(&info("d", &"U".repeat(21))),
-        Err(SessionBufferError::UserNameTooLong { units: 21 }),
-        "a 21-unit user name overflows the 21-unit field"
+        units_at(&buf, USER_NAME, 21),
+        vec![0; 21],
+        "Wine zero-initializes the user field and ignores GetUserNameW failure"
     );
 }
 
 #[test]
 fn session_info_counts_utf16_units_not_chars() {
     let astral = "\u{1F600}".repeat(9);
+    let buf = session_info_w_buffer(&info(&astral, "u"));
     assert_eq!(
-        session_info_w_buffer(&info(&astral, "u")),
-        Err(SessionBufferError::DomainTooLong { units: 18 }),
-        "each astral char is two UTF-16 units"
+        units_at(&buf, DOMAIN, 17),
+        vec![0; 17],
+        "each astral character occupies two UTF-16 units"
     );
 }
 
