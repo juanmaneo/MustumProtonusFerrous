@@ -2,18 +2,20 @@
 //!
 //! The ported function returns the value name and the last error that Wine's C
 //! body computes from its argument, plus the `ReportFault` stub return value.
-//! The registry write, the ANSI wrapper and the report pipeline are not modelled.
+//! The registry write, non-ASCII ANSI conversion, and report pipeline are not modelled.
 //!
 //! Ported (partial, the side effects are skipped):
 //! - `AddERExcludedApplicationW`: `excluded_application_value_name`; the registry write is skipped, and its key and data are `EXCLUSION_LIST_KEY` and `EXCLUSION_VALUE_DATA`.
+//! - `AddERExcludedApplicationA`: `excluded_application_value_name_a`; only ASCII names are converted, because every ANSI code page maps ASCII to the same UTF-16 units. Non-ASCII names are rejected, since the host code-page conversion is not modelled.
 //! - `ReportFault`: `report_fault`; Wine's body ignores both arguments and returns `frrvOk`.
 //!
 //! Skipped:
-//! - `AddERExcludedApplicationA`: converts its name with `MultiByteToWideChar(CP_ACP, ...)`, a host code-page conversion, before calling the W export. Its own check tests only the converter's result, so porting it would mean inventing the conversion.
 //! - The 11 other `faultrep.spec` entries (`CreateMinidump*`, `ReportEREvent*`, `ReportFaultDWM`, `ReportFaultFromQueue`, `ReportFaultToQueue`, `ReportHang`, `ReportKernelFault*`): `@ stub` in the spec, not implemented in `faultrep.c`.
 
 /// Win32 `ERROR_INVALID_PARAMETER`, the last error that a failed `AddERExcludedApplicationW` sets.
 pub const ERROR_INVALID_PARAMETER: u32 = 87;
+/// Win32 `ERROR_NO_UNICODE_TRANSLATION`, returned for ANSI names the port cannot convert.
+pub const ERROR_NO_UNICODE_TRANSLATION: u32 = 1113;
 /// The key under `HKEY_LOCAL_MACHINE` that `AddERExcludedApplicationW` writes its value to.
 pub const EXCLUSION_LIST_KEY: &str = "Software\\Microsoft\\PCHealth\\ErrorReporting\\ExclusionList";
 /// The `REG_DWORD` data stored under each excluded application's value name.
@@ -45,6 +47,24 @@ pub fn excluded_application_value_name(app_file_name: Option<&[u16]>) -> Result<
     } else {
         Ok(value)
     }
+}
+
+/// Returns the value name that `AddERExcludedApplicationA` registers, after converting `app_file_name` to UTF-16.
+///
+/// The name is cut at its first NUL byte, as a C string is.
+///
+/// # Errors
+///
+/// Returns `ERROR_NO_UNICODE_TRANSLATION` when the name has a non-ASCII byte before that NUL, because the host code page is not modelled. Otherwise the errors are those of [`excluded_application_value_name`].
+pub fn excluded_application_value_name_a(app_file_name: Option<&[u8]>) -> Result<Vec<u16>, u32> {
+    let bytes = app_file_name.ok_or(ERROR_INVALID_PARAMETER)?;
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    let name = &bytes[..end];
+    if !name.is_ascii() {
+        return Err(ERROR_NO_UNICODE_TRANSLATION);
+    }
+    let wide: Vec<u16> = name.iter().map(|&b| u16::from(b)).collect();
+    excluded_application_value_name(Some(&wide)).map(<[u16]>::to_vec)
 }
 
 /// Returns Wine's `ReportFault` result.
