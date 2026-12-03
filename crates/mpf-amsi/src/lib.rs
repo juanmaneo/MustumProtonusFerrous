@@ -24,8 +24,8 @@
 //! Skipped:
 //! - Input arguments that the C bodies only pass to `FIXME` tracing and never read
 //!   (`appname`, `context`, `session`, `buffer`, `length`, `name`, `string`).
-//! - A NULL out pointer: the C bodies store through it and crash. The port takes `&mut`,
-//!   so this input is not representable (see the excluded oracle vector).
+//! - A NULL out pointer on the `&mut` entry points: the C bodies store through it and crash,
+//!   so those signatures cannot take NULL. The `try_*` entry points report it as [`NullOutPointer`].
 //! - `DllMain`'s `DisableThreadLibraryCalls` call: reported as a flag in [`DllMainOutcome`],
 //!   not performed. The `__wine_init_so_dll` call on attach is Unix-side loader setup.
 //! - The ATL registrar (`atl100.dll`) is abstracted as the [`Registrar`] trait. Registry script

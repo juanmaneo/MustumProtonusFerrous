@@ -21,6 +21,21 @@ fn amsi_uac_scan_stub_raises_named_noncontinuable_wine_exception() {
 }
 
 #[test]
+fn every_stub_export_raises_its_own_name() {
+    // dlls/amsi/amsi.spec: @ stub AmsiUacInitialize, AmsiUacScan, AmsiUacUninitialize, DllGetClassObject.
+    for function in [
+        "AmsiUacInitialize",
+        "AmsiUacScan",
+        "AmsiUacUninitialize",
+        "DllGetClassObject",
+    ] {
+        let exception = amsi_stub_exception(function).expect("stub export must raise");
+        assert_eq!(exception.function, function);
+        assert_eq!(exception.module, AMSI_DLL_NAME);
+    }
+}
+
+#[test]
 fn implemented_amsi_exports_do_not_raise_a_stub_exception() {
     assert_eq!(
         amsi_stub_exception("AmsiScanBuffer"),

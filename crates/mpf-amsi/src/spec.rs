@@ -14,17 +14,23 @@ pub enum ExportKind {
     PrivateWithoutBody,
 }
 
+/// The `@ stub` exports in `amsi.spec`, in declaration order.
+pub(crate) const STUB_EXPORTS: [&str; 4] = [
+    "AmsiUacInitialize",
+    "AmsiUacScan",
+    "AmsiUacUninitialize",
+    "DllGetClassObject",
+];
+
 /// Returns how `amsi.spec` declares `name`, or `None` if it is not exported.
 pub fn export_kind(name: &str) -> Option<ExportKind> {
     match name {
         "AmsiCloseSession" | "AmsiInitialize" | "AmsiOpenSession" | "AmsiScanBuffer"
         | "AmsiScanString" | "AmsiUninitialize" => Some(ExportKind::Implemented),
-        "AmsiUacInitialize" | "AmsiUacScan" | "AmsiUacUninitialize" | "DllGetClassObject" => {
-            Some(ExportKind::Stub)
-        }
         "DllCanUnloadNow" | "DllRegisterServer" | "DllUnregisterServer" => {
             Some(ExportKind::PrivateWithoutBody)
         }
+        _ if STUB_EXPORTS.contains(&name) => Some(ExportKind::Stub),
         _ => None,
     }
 }

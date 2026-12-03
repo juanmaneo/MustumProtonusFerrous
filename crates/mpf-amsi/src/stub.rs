@@ -2,6 +2,8 @@
 //! export calls. The ntdll copy in `dlls/ntdll/exception.c` raises the same code and
 //! flags through `RtlRaiseException`; this port models the winecrt0 copy.
 
+use crate::spec::STUB_EXPORTS;
+
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
@@ -28,19 +30,8 @@ pub struct StubException<'a> {
 /// Returns `None` for implemented exports, private exports without a body, and unknown names.
 #[must_use]
 pub fn amsi_stub_exception(function: &str) -> Option<StubException<'static>> {
-    if crate::export_kind(function) != Some(crate::ExportKind::Stub) {
-        return None;
-    }
-    Some(wine_spec_unimplemented_stub(
-        crate::AMSI_DLL_NAME,
-        match function {
-            "AmsiUacInitialize" => "AmsiUacInitialize",
-            "AmsiUacScan" => "AmsiUacScan",
-            "AmsiUacUninitialize" => "AmsiUacUninitialize",
-            "DllGetClassObject" => "DllGetClassObject",
-            _ => return None,
-        },
-    ))
+    let function = STUB_EXPORTS.into_iter().find(|name| *name == function)?;
+    Some(wine_spec_unimplemented_stub(crate::AMSI_DLL_NAME, function))
 }
 
 /// Models `__wine_spec_unimplemented_stub(module, function)`.
