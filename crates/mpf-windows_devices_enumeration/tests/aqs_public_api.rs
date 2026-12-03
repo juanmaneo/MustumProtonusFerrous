@@ -15,6 +15,18 @@ fn public_query_parser_accepts_each_comparison_operator_form() {
         ("System.ItemNameDisplay:-\"alpha\"", 0x1_0002),
         ("System.ItemNameDisplay:≠\"alpha\"", 0x1_0002),
         ("System.ItemNameDisplay:<>\"alpha\"", 0x1_0002),
+        ("System.ItemNameDisplay:≤\"alpha\"", 6),
+        ("System.ItemNameDisplay:≥\"alpha\"", 5),
+        ("System.ItemNameDisplay:--\"alpha\"", 0x1_0002),
+        ("System.ItemNameDisplay ~<\"alpha\"", 0x2_0009),
+        ("System.ItemNameDisplay ~>\"alpha\"", 0x2_000a),
+        ("System.ItemNameDisplay ~=\"alpha\"", 0x2_000b),
+        ("System.ItemNameDisplay ~~\"alpha\"", 0x2_000b),
+        ("System.ItemNameDisplay ~!\"alpha\"", 0x3_000b),
+        ("System.ItemNameDisplay ~\"alpha\"", 0xb),
+        ("System.ItemNameDisplay $=\"alpha\"", 2),
+        ("System.ItemNameDisplay $$\"alpha\"", 2),
+        ("System.ItemNameDisplay $<\"alpha\"", 0x2_0009),
     ];
 
     for (query, expected_operator) in comparisons {
@@ -56,12 +68,58 @@ fn public_query_parser_preserves_grouping_and_boolean_precedence_markers() {
             .count(),
         2
     );
+
+    let nested =
+        parse_query("NOT (System.ItemNameDisplay:=\"a\" OR System.ItemNameDisplay:=\"b\")")
+            .expect("negated parenthesized disjunction should parse");
+    assert_eq!(
+        nested.iter().filter(|filter| filter.key.is_some()).count(),
+        2
+    );
+
+    let grouped_single = parse_query("(System.ItemNameDisplay:=\"a\")")
+        .expect("a single parenthesized comparison should parse");
+    assert_eq!(grouped_single.len(), 1);
+    assert!(grouped_single[0].key.is_some());
+    assert_eq!(grouped_single[0].value, Value::String("a".to_owned()));
+
+    let disjunction = parse_query(
+        "System.ItemNameDisplay:=\"a\" OR System.ItemNameDisplay:=\"b\" OR System.ItemNameDisplay:=\"c\"",
+    )
+    .expect("a three-term OR chain should parse");
+    assert_eq!(
+        disjunction
+            .iter()
+            .filter(|filter| filter.key.is_some())
+            .count(),
+        3
+    );
+    assert_eq!(disjunction.first().and_then(|filter| filter.key), None);
+    assert_eq!(disjunction.last().and_then(|filter| filter.key), None);
+
+    let conjunction = parse_query(
+        "System.ItemNameDisplay:=\"a\" AND System.ItemNameDisplay:=\"b\" AND System.ItemNameDisplay:=\"c\"",
+    )
+    .expect("a three-term AND chain should parse");
+    assert_eq!(
+        conjunction
+            .iter()
+            .filter(|filter| filter.key.is_some())
+            .count(),
+        3
+    );
+    assert_eq!(conjunction.first().and_then(|filter| filter.key), None);
+    assert_eq!(conjunction.last().and_then(|filter| filter.key), None);
 }
 
 #[test]
 fn public_query_parser_converts_supported_property_values_and_empty_values() {
     let string_from_number = parse_query("System.ItemNameDisplay:=17").unwrap();
     assert_eq!(string_from_number[0].value, Value::String("17".to_owned()));
+
+    let prefixed_number =
+        parse_query("System.Devices.Aep.Bluetooth.Le.AddressType:=\" +0X10suffix\"").unwrap();
+    assert_eq!(prefixed_number[0].value, Value::U8(16));
 
     let u16_value = parse_query("System.Devices.DeviceCapabilities:=65535").unwrap();
     assert_eq!(u16_value[0].value, Value::U16(u16::MAX));
@@ -74,6 +132,9 @@ fn public_query_parser_converts_supported_property_values_and_empty_values() {
     let empty = parse_query("System.Devices.Connected:=[]").unwrap();
     assert_eq!(empty[0].value, Value::Empty);
     assert_eq!(empty[0].operator, 0x10001);
+    let present = parse_query("System.Devices.Connected:<>[]")
+        .expect("inequality with an empty value should test property existence");
+    assert_eq!(present[0].operator, 1, "expected the EXISTS operator");
 
     for (query, expected_hr) in [
         ("System.Devices.Connected:=1", E_INVALIDARG),
@@ -83,6 +144,13 @@ fn public_query_parser_converts_supported_property_values_and_empty_values() {
         ),
         ("System.Devices.DeviceCapabilities:=65536", 0x8007_0216),
         ("System.Devices.DevObjectType:=\"-1\"", 0x8007_0216),
+        (
+            "System.Devices.Aep.Bluetooth.Le.AddressType:=System.StructuredQueryType.Boolean#True",
+            E_INVALIDARG,
+        ),
+        ("1:=1", E_INVALIDARG),
+        ("System.ItemNameDisplay:=\"unterminated", E_INVALIDARG),
+        ("System.ItemNameDisplay:=@", E_INVALIDARG),
     ] {
         assert_eq!(parse_query(query), Err(expected_hr), "{query}");
     }
@@ -106,6 +174,10 @@ fn public_query_helpers_enforce_property_names_guid_syntax_and_nul_termination()
     );
     assert_eq!(
         parse_guid("{00112233-4455-6677-8899-aabbccddeefg}"),
+        Err(E_INVALIDARG)
+    );
+    assert_eq!(
+        parse_guid("{00112233-4455-6677-8899aabb-ccddeeff}"),
         Err(E_INVALIDARG)
     );
 
