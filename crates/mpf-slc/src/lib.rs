@@ -16,6 +16,7 @@
 //!
 //! Divergences from C:
 //! - The value name is read up to its first NUL, or to the end of the slice when there is none. A zero-length slice counts as an empty name. C would read past the buffer in both cases.
+//! - Wine's `RtlInitUnicodeString` clamps the byte length to `0xfffc`, so names are limited to 32,766 UTF-16 code units. The query closure receives that truncated name, matching Wine's SLC call path.
 
 /// Success HRESULT.
 pub const S_OK: i32 = 0;
@@ -48,12 +49,12 @@ pub fn get_windows_information(
     SL_E_RIGHT_NOT_GRANTED
 }
 
-/// The code units of a NUL-terminated UTF-16 string, without the terminator.
+/// The code units visible through Wine's `UNICODE_STRING` initialization path.
 fn wstr(text: &[u16]) -> &[u16] {
-    match text.iter().position(|&c| c == 0) {
-        Some(end) => &text[..end],
-        None => text,
-    }
+    const UNICODE_STRING_MAX_LENGTH_UNITS: usize = 0xfffc / 2;
+
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    &text[..end.min(UNICODE_STRING_MAX_LENGTH_UNITS)]
 }
 
 /// Ports `SLGetWindowsInformationDWORD`.
@@ -73,8 +74,9 @@ pub fn get_windows_information_dword(
     let (Some(name), Some(value)) = (value_name, value) else {
         return E_INVALIDARG;
     };
+    let is_empty_name = name.first().copied().unwrap_or(0) == 0;
     let name = wstr(name);
-    if name.is_empty() {
+    if is_empty_name {
         return SL_E_RIGHT_NOT_GRANTED;
     }
     let (status, value_type) = query_license_value(name, value);
