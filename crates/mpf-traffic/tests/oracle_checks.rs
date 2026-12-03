@@ -31,10 +31,10 @@ fn oracle_explicit_rows() {
     assert_eq!(buffer, 0xffff_ffff_ffff_ffff);
 
     // row 03 TcDeregisterClient(NULL) -> ret=120
-    assert_eq!(tc_deregister_client(), 120);
+    assert_eq!(tc_deregister_client(0), 120);
 
     // row 04 TcDeregisterClient(0x1234) -> ret=120
-    assert_eq!(tc_deregister_client(), 120);
+    assert_eq!(tc_deregister_client(0x1234), 120);
 }
 
 #[test]

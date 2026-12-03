@@ -99,6 +99,22 @@ fn try_get_success_returns_buffer() {
 }
 
 #[test]
+fn basic_info_preserves_wine_zero_initialized_fields() {
+    let domain = wide("CORP.EXAMPLE");
+    let basic = try_get_primary_domain_information(&query(&domain)).expect("basic info");
+    assert_eq!(basic.flags, 0, "Wine leaves Flags zero");
+    assert_eq!(
+        basic.domain_name_dns, None,
+        "Wine leaves DomainNameDns null"
+    );
+    assert_eq!(
+        basic.domain_forest_name, None,
+        "Wine leaves DomainForestName null"
+    );
+    assert_eq!(basic.domain_guid, [0; 16], "Wine leaves DomainGuid zero");
+}
+
+#[test]
 fn win32_form_agrees_with_typed_form() {
     let domain = wide("WORKGROUP");
     let reply = get_primary_domain_information(&Query {

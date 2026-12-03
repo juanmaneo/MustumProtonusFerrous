@@ -1,6 +1,7 @@
 /// Parses a NUL-terminated UTF-16LE string the way `wcstol(s, NULL, 10)` does
-/// with a 32-bit `long`: leading ASCII whitespace, an optional sign, then ASCII
-/// digits up to the first other unit. No digits gives 0, and out-of-range
+/// with a 32-bit `long`: leading ASCII whitespace, an optional sign, then digits
+/// from Wine's decimal digit ranges up to the first other unit. No digits gives
+/// 0, and out-of-range
 /// values saturate to `i32::MIN` or `i32::MAX`.
 ///
 /// Parsing stops at the first NUL or at the end of `data`, and an odd trailing
@@ -26,8 +27,8 @@ pub fn wcstol_decimal(data: &[u8]) -> i32 {
         _ => false,
     };
     let mut magnitude: i64 = 0;
-    for unit in units.take_while(|&unit| is_decimal_digit(unit)) {
-        magnitude = (magnitude * 10 + i64::from(unit - u16::from(b'0'))).min(MAGNITUDE_CAP);
+    for digit in units.map_while(decimal_digit_value) {
+        magnitude = (magnitude * 10 + i64::from(digit)).min(MAGNITUDE_CAP);
     }
     let value = if negative { -magnitude } else { magnitude };
     value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
@@ -41,6 +42,20 @@ fn is_c_space(unit: u16) -> bool {
     matches!(unit, 0x09..=0x0d | 0x20)
 }
 
-fn is_decimal_digit(unit: u16) -> bool {
-    (u16::from(b'0')..=u16::from(b'9')).contains(&unit)
+/// Code points of the digit zero in Wine's `wctoint` table (msvcrt `wcs.c`), sorted.
+const DIGIT_ZEROS: [u16; 17] = [
+    0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0c66, 0x0ce6, 0x0d66, 0x0e50, 0x0ed0,
+    0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
+];
+
+/// Value of a decimal digit as Wine's `wctoint` sees it: ASCII or one of the listed Unicode ranges.
+fn decimal_digit_value(unit: u16) -> Option<u16> {
+    let ascii_zero = u16::from(b'0');
+    if (ascii_zero..=u16::from(b'9')).contains(&unit) {
+        return Some(unit - ascii_zero);
+    }
+    DIGIT_ZEROS
+        .iter()
+        .find(|&&zero| (zero..=zero + 9).contains(&unit))
+        .map(|&zero| unit - zero)
 }

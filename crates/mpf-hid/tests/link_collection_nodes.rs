@@ -50,6 +50,20 @@ fn nodes_are_copied_in_descriptor_order() {
 }
 
 #[test]
+fn collection_type_is_truncated_to_wines_eight_bit_field() {
+    let p = device(vec![LinkCollectionNode {
+        collection_type: 0x1ab,
+        ..application()
+    }]);
+    let mut out = [LinkCollectionNode::default(); 1];
+    get_link_collection_nodes(&p, &mut out).expect("one output slot should hold one node");
+    assert_eq!(
+        out[0].collection_type, 0xab,
+        "only the low eight bits should reach CollectionType"
+    );
+}
+
+#[test]
 fn larger_output_gets_the_count_and_leaves_the_rest_untouched() {
     let p = device(vec![application(), physical()]);
     let mut out = [LinkCollectionNode::default(); 4];

@@ -27,6 +27,12 @@ pub fn def_body() -> String {
     body_with(Export::def_line)
 }
 
+/// The `.def` body that `winebuild --def -m32 -b i686-w64-mingw32` writes: as [`def_body`] with
+/// `@N` also on the link targets.
+pub fn def_body_i386_pe() -> String {
+    body_with(Export::def_line_i386_pe)
+}
+
 /// The `.def` body that `winebuild --def -m64` writes: as [`def_body`] without `@N` counts.
 pub fn def_body_x64() -> String {
     body_with(Export::def_line_x64)

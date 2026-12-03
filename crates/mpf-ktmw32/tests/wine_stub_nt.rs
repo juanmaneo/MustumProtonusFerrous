@@ -35,6 +35,17 @@ fn rollback_fails_with_error_noaccess() {
 }
 
 #[test]
+fn invalid_handle_status_maps_to_error_invalid_handle() {
+    let mut nt = WineStubNt::default();
+    let status = i32::from_ne_bytes(0xC000_0008_u32.to_ne_bytes());
+    assert_eq!(
+        nt.nt_status_to_dos_error(status),
+        6,
+        "STATUS_INVALID_HANDLE must map to ERROR_INVALID_HANDLE"
+    );
+}
+
+#[test]
 fn unmapped_status_maps_to_mr_mid_not_found() {
     let mut nt = WineStubNt::default();
     let status = i32::from_ne_bytes(0xC123_4567_u32.to_ne_bytes());

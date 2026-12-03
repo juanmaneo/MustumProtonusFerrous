@@ -123,6 +123,30 @@ fn session_info_counts_utf16_units_not_chars() {
 }
 
 #[test]
+fn session_info_accepts_astral_names_that_exactly_fit() {
+    let astral = "\u{1F600}".repeat(8);
+    let buf = session_info_w_buffer(&info(&astral, "u"));
+    assert_eq!(
+        units_at(&buf, DOMAIN, 17),
+        utf16(&format!("{astral}\0")),
+        "8 astral characters are 16 units and fit with the terminator"
+    );
+}
+
+#[test]
+fn overflow_error_message_names_the_base_address() {
+    let err = enumerate_sessions_w_buffer(7, u64::MAX - 23).expect_err("base overflows");
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "buffer at {:#x} is too close to the address space end for its name pointer",
+            u64::MAX - 23
+        ),
+        "the message quotes the base address in hex"
+    );
+}
+
+#[test]
 fn enumerate_sessions_rejects_a_base_whose_name_pointer_overflows() {
     assert_eq!(
         enumerate_sessions_w_buffer(7, u64::MAX - 23),

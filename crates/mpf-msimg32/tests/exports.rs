@@ -1,6 +1,36 @@
 //! `msimg32.spec` export table through the public API.
 
-use mpf_msimg32::{explicit_export_ordinal, export_kind, ExportKind, EXPORTS};
+use mpf_msimg32::{explicit_export_ordinal, export_by_ordinal, export_kind, ExportKind, EXPORTS};
+
+#[test]
+fn ordinal_lookup_matches_wine_assigned_exports() {
+    for (ordinal, name, kind) in [
+        (1, "vSetDdrawflag", ExportKind::CFunction),
+        (2, "AlphaBlend", forward("GdiAlphaBlend")),
+        (
+            3,
+            "DllInitialize",
+            ExportKind::Private {
+                implementation: "DllMain",
+            },
+        ),
+        (4, "GradientFill", forward("GdiGradientFill")),
+        (5, "TransparentBlt", forward("GdiTransparentBlt")),
+    ] {
+        assert_eq!(
+            export_by_ordinal(ordinal),
+            Some((name, kind)),
+            "ordinal {ordinal} should resolve to {name}"
+        );
+    }
+    for ordinal in [0, 6, u16::MAX] {
+        assert_eq!(
+            export_by_ordinal(ordinal),
+            None,
+            "ordinal {ordinal} should not resolve"
+        );
+    }
+}
 
 fn forward(function: &'static str) -> ExportKind {
     ExportKind::Forward {

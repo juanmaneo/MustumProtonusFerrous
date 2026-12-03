@@ -90,6 +90,21 @@ fn ansi_path_writes_basename_as_dword() {
 }
 
 #[test]
+fn ansi_non_ascii_directory_writes_basename_as_dword() {
+    let mut registry = Registry::new();
+    add_excluded_application_a(&mut registry, Some(b"C:\\\xe9\\game.exe"))
+        .expect("non-ASCII directory should not block registration");
+    let key = registry
+        .reg_open_key_ex_w(RootKey::LocalMachine, EXCLUSION_LIST_KEY)
+        .expect("exclusion key should exist");
+    assert_eq!(
+        registry.reg_query_value_ex_w(key, "game.exe"),
+        Ok(RegValue::Dword(1)),
+        "basename should contain DWORD 1"
+    );
+}
+
+#[test]
 fn ansi_non_ascii_name_is_rejected_without_creating_key() {
     let mut registry = Registry::new();
     assert_eq!(

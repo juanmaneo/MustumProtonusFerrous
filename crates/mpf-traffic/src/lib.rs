@@ -11,8 +11,7 @@
 //!
 //! Skipped:
 //! - The `FIXME` trace of the arguments, and the `version`, `context` and `list` parameters of
-//!   `TcRegisterClient` and the `ClientHandle` parameter of `TcDeregisterClient`, which the C
-//!   bodies never read.
+//!   `TcRegisterClient`, which the C body never reads.
 //! - The `WINAPI` calling convention and the Windows `HANDLE` type: [`Handle`] is pointer-sized.
 
 mod client;

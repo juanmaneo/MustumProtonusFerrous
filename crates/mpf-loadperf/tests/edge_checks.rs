@@ -31,15 +31,15 @@ fn null_string_is_never_converted() {
     };
     assert_eq!(strdup_aw(None, convert), Ok(None));
     assert_eq!(calls.get(), 0);
-    assert_eq!(strdup_aw(Some(&b"x"[..]), convert), Ok(Some(vec![0x78])));
+    assert_eq!(strdup_aw(Some(&b"x"[..]), convert), Ok(Some(vec![0x78, 0])));
     assert_eq!(calls.get(), 1);
 }
 
 #[test]
 fn empty_string_is_converted_not_treated_as_null() {
     // Not oracle-derived: an empty string is not NULL, so it is converted. The C code allocates
-    // room for the terminating NUL alone.
-    assert_eq!(strdup_aw(Some(&b""[..]), widen), Ok(Some(Vec::new())));
+    // room for the terminating NUL alone, so the wide copy is a single NUL.
+    assert_eq!(strdup_aw(Some(&b""[..]), widen), Ok(Some(vec![0])));
 }
 
 #[test]

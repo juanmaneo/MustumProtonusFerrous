@@ -14,6 +14,35 @@ fn unreadable_values_use_wine_defaults() {
 }
 
 #[test]
+fn wine_decimal_digit_ranges_are_parsed() {
+    let zeros = [
+        0x0660u16, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0c66, 0x0ce6, 0x0d66, 0x0e50,
+        0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
+    ];
+    for zero in zeros {
+        let data: Vec<u8> = [u16::from(b'-'), zero + 1, zero + 9, 0]
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(
+            wcstol_decimal(&data),
+            -19,
+            "Wine should parse digits starting at {zero:#x}"
+        );
+    }
+}
+
+#[test]
+fn unsupported_unicode_digit_stops_parsing() {
+    let data = reg_sz("1\u{0be7}2");
+    assert_eq!(
+        wcstol_decimal(&data),
+        1,
+        "Wine should stop at a digit outside its table"
+    );
+}
+
+#[test]
 fn plain_values_are_parsed() {
     let (max, min) = (reg_sz("120"), reg_sz("7"));
     assert_eq!(disk_spindown_range(Some(&max), Some(&min)), (120, 7));

@@ -41,7 +41,13 @@ fn register_overwrites_any_prior_buffer_value() {
 fn deregister_returns_not_implemented_for_every_handle_shape() {
     // Not oracle-derived: the handle is never read, so NULL, the invalid handle and a plain
     // value all give the same return. The oracle covers NULL and 0x1234.
-    assert_eq!(tc_deregister_client(), ERROR_CALL_NOT_IMPLEMENTED);
+    for handle in [0, 0x1234, INVALID_HANDLE_VALUE] {
+        assert_eq!(
+            tc_deregister_client(handle),
+            ERROR_CALL_NOT_IMPLEMENTED,
+            "TcDeregisterClient({handle:#x}) should return ERROR_CALL_NOT_IMPLEMENTED"
+        );
+    }
 }
 
 #[test]

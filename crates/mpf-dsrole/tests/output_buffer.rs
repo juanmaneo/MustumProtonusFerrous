@@ -17,7 +17,11 @@ fn query(level: i32) -> Query<'static> {
 fn sentinel() -> PrimaryDomainBasic {
     PrimaryDomainBasic {
         machine_role: 99,
+        flags: 0,
         domain_name_flat: vec![66, 0],
+        domain_name_dns: None,
+        domain_forest_name: None,
+        domain_guid: [0; 16],
         alloc_size: 99,
     }
 }

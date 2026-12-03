@@ -10,6 +10,7 @@
 //!   i386 byte count that `winebuild` writes as `@N` ([`Export::stdcall_bytes`]) and the `.def`
 //!   line ([`Export::def_line`]), which carries the `K32` link target
 //! - the `.def` body that `winebuild --def` derives from the table: [`def_body`]
+//! - the i386 PE `.def` output, with `@N` on link targets: [`def_body_i386_pe`]
 //! - the x86_64 `.def` output, without `@N`: [`def_body_x64`], [`Export::def_line_x64`]
 //! - `Makefile.in` constants: [`MODULE_NAME`], [`IMPORT_LIB`], [`PRODUCT_VERSION`] and
 //!   [`FILE_DESCRIPTION`]
@@ -26,5 +27,6 @@ mod module;
 
 pub use exports::{export, export_by_ordinal, ArgKind, Export, EXPORTS};
 pub use module::{
-    def_body, def_body_x64, FILE_DESCRIPTION, IMPORT_LIB, MODULE_NAME, PRODUCT_VERSION,
+    def_body, def_body_i386_pe, def_body_x64, FILE_DESCRIPTION, IMPORT_LIB, MODULE_NAME,
+    PRODUCT_VERSION,
 };

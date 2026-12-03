@@ -17,7 +17,7 @@ pub fn tc_register_client(buffer: Option<&mut Handle>) -> u32 {
 }
 
 /// `TcDeregisterClient` from `dlls/traffic/traffic_main.c`. It always returns
-/// `ERROR_CALL_NOT_IMPLEMENTED`, whatever handle it is given.
-pub fn tc_deregister_client() -> u32 {
+/// `ERROR_CALL_NOT_IMPLEMENTED`, whatever `client_handle` it is given; the handle is never read.
+pub fn tc_deregister_client(_client_handle: Handle) -> u32 {
     ERROR_CALL_NOT_IMPLEMENTED
 }

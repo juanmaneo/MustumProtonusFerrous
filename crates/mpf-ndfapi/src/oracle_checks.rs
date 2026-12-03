@@ -2,7 +2,7 @@
 //!
 //! Vectors were captured by compiling the verbatim Wine C bodies of the six explicit exports
 //! (`dlls/ndfapi/ndfapi_main.c`, lines 30-70) and `__wine_spec_unimplemented_stub`
-//! (`dlls/ntdll/exception.c`, lines 504-516) with `gcc -fsanitize=address,undefined -g` under
+//! (`libs/winecrt0/stub.c`) with `gcc -fsanitize=address,undefined -g` under
 //! `target/canon/ndfapi/`, and running the harness. The 25 printed rows cover the six explicit
 //! exports and the 19 `@ stub` exports. ASan and UBSan flagged no row, so none is excluded.
 

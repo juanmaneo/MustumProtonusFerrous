@@ -39,7 +39,10 @@ fn oracle_snmp_mgr_open_rows() {
 
 #[test]
 fn trap_listen_reports_typed_failure_without_an_output_slot() {
-    let error = snmp_mgr_trap_listen(None).expect_err("Wine returns FALSE for a NULL output slot");
+    let mut last_error = 999;
+    let error = snmp_mgr_trap_listen(None, &mut last_error)
+        .expect_err("Wine returns FALSE for a NULL output slot");
+    assert_eq!(last_error, 120, "Wine overwrites the previous last error");
     assert_eq!(error, TrapListenError::CallNotImplemented);
     assert_eq!(
         error.last_error(),
@@ -51,7 +54,8 @@ fn trap_listen_reports_typed_failure_without_an_output_slot() {
 #[test]
 fn trap_listen_leaves_output_untouched() {
     let mut handle = 0x1234;
-    let error = snmp_mgr_trap_listen(Some(&mut handle))
+    let mut last_error = 0;
+    let error = snmp_mgr_trap_listen(Some(&mut handle), &mut last_error)
         .expect_err("Wine returns FALSE with an output slot");
     assert_eq!(
         error.last_error(),
@@ -59,6 +63,7 @@ fn trap_listen_leaves_output_untouched() {
         "Wine stores ERROR_CALL_NOT_IMPLEMENTED"
     );
     assert_eq!(handle, 0x1234, "Wine does not write to the output slot");
+    assert_eq!(last_error, 120, "Wine sets last error with an output slot");
 }
 
 #[test]

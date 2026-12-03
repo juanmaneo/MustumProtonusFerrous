@@ -101,10 +101,17 @@ pub struct Query<'a> {
 }
 
 /// The basic-level buffer that Wine fills in on success.
+///
+/// Wine zero-fills the allocation, so `flags`, the DNS name, the forest name and the
+/// domain GUID stay at zero or NULL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrimaryDomainBasic {
     pub machine_role: u32,
+    pub flags: u32,
     pub domain_name_flat: Vec<u16>,
+    pub domain_name_dns: Option<Vec<u16>>,
+    pub domain_forest_name: Option<Vec<u16>>,
+    pub domain_guid: [u8; 16],
     pub alloc_size: usize,
 }
 
@@ -129,7 +136,11 @@ fn query_info(q: &Query, route: InfoRoute) -> Result<PrimaryDomainBasic, DsRoleE
         InfoRoute::Basic if !q.policy_open || !q.alloc_ok => Err(DsRoleError::OutOfMemory),
         InfoRoute::Basic => Ok(PrimaryDomainBasic {
             machine_role: ROLE_STANDALONE_WORKSTATION,
+            flags: 0,
             domain_name_flat: copy_domain_name(q.domain_name),
+            domain_name_dns: None,
+            domain_forest_name: None,
+            domain_guid: [0; 16],
             alloc_size: basic_alloc_size(q.pointer_size, q.domain_name),
         }),
     }

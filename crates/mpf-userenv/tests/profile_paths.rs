@@ -368,6 +368,28 @@ fn matches_wine_oracle_vectors() {
 }
 
 #[test]
+fn profile_directory_sizes_count_utf16_code_units() {
+    let profiles = wide("C:\\😀");
+    let account = wide("👤");
+    let path = wide("C:\\😀\\👤");
+
+    assert_eq!(profiles_directory(&profiles, None), Err(5));
+    assert_eq!(profiles_directory(&profiles, Some(4)), Err(5));
+    assert_eq!(profiles_directory(&profiles, Some(5)), Ok(profiles.clone()));
+
+    assert_eq!(user_profile_directory(&profiles, &account, None), Err(9));
+    assert_eq!(user_profile_directory(&profiles, &account, Some(8)), Err(9));
+    assert_eq!(
+        user_profile_directory(&profiles, &account, Some(9)),
+        Ok(path.clone())
+    );
+    assert_eq!(
+        profile_vars(&profiles, &[], Principal::User(&account)).userprofile,
+        Some(path)
+    );
+}
+
+#[test]
 fn default_profile_respects_buffer_limit() {
     let fits = vec![u16::from(b'C'); 32757];
     let vars = profile_vars(&fits, &[], Principal::Default);

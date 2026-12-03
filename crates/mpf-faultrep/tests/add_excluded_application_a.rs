@@ -73,6 +73,24 @@ fn name_is_cut_at_nul() {
 }
 
 #[test]
+fn non_ascii_directory_is_not_part_of_value_name() {
+    assert_eq!(
+        excluded_application_value_name_a(Some(b"C:\\\xe9\\game.exe")),
+        Ok(w("game.exe")),
+        "a non-ASCII directory must not fail, as Wine registers only the basename"
+    );
+}
+
+#[test]
+fn non_ascii_directory_with_trailing_backslash_is_invalid_parameter() {
+    assert_eq!(
+        excluded_application_value_name_a(Some(b"C:\\\xe9\\")),
+        Err(ERROR_INVALID_PARAMETER),
+        "an empty basename must fail with invalid parameter"
+    );
+}
+
+#[test]
 fn non_ascii_name_is_not_modelled() {
     assert_eq!(
         excluded_application_value_name_a(Some(b"\xe9.exe")),

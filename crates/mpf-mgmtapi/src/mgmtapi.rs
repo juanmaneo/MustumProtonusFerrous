@@ -49,9 +49,15 @@ pub fn snmp_mgr_open(
 }
 
 /// `SnmpMgrTrapListen` from `dlls/mgmtapi/mgmtapi.c`; the optional handle is unchanged.
+/// `last_error` is the thread's last-error slot, overwritten as `SetLastError` does.
 ///
 /// # Errors
 /// Always [`TrapListenError::CallNotImplemented`].
-pub fn snmp_mgr_trap_listen(_available: Option<&mut usize>) -> Result<(), TrapListenError> {
-    Err(TrapListenError::CallNotImplemented)
+pub fn snmp_mgr_trap_listen(
+    _available: Option<&mut usize>,
+    last_error: &mut u32,
+) -> Result<(), TrapListenError> {
+    let error = TrapListenError::CallNotImplemented;
+    *last_error = error.last_error();
+    Err(error)
 }

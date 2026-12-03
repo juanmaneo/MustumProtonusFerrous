@@ -6,7 +6,7 @@
 //!
 //! Ported (partial):
 //! - `AddERExcludedApplicationW`: `add_excluded_application_w` writes `EXCLUSION_VALUE_DATA` under `EXCLUSION_LIST_KEY` in an `mpf_advapi32::Registry`; `excluded_application_value_name` is the name computation alone.
-//! - `AddERExcludedApplicationA`: `add_excluded_application_a` writes to the registry model; `excluded_application_value_name_a` computes the name. Only ASCII names are converted; non-ASCII names are rejected because the host code page is not modelled.
+//! - `AddERExcludedApplicationA`: `add_excluded_application_a` writes to the registry model; `excluded_application_value_name_a` computes the name. Only the basename must be ASCII; a non-ASCII basename is rejected because the host code page is not modelled, while a non-ASCII directory is accepted as Wine does.
 //! - `ReportFault`: `report_fault`; Wine's body ignores both arguments and returns `frrvOk`.
 //!
 //! Skipped:
@@ -154,11 +154,16 @@ pub fn add_excluded_application_a(
 ///
 /// # Errors
 ///
-/// Returns `ERROR_NO_UNICODE_TRANSLATION` when the name has a non-ASCII byte before that NUL, because the host code page is not modelled. Otherwise the errors are those of [`excluded_application_value_name`].
+/// Returns `ERROR_NO_UNICODE_TRANSLATION` when the part after the last backslash has a non-ASCII byte before that NUL, because the host code page is not modelled. Otherwise the errors are those of [`excluded_application_value_name`].
 pub fn excluded_application_value_name_a(app_file_name: Option<&[u8]>) -> Result<Vec<u16>, u32> {
     let bytes = app_file_name.ok_or(ERROR_INVALID_PARAMETER)?;
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-    let name = &bytes[..end];
+    let path = &bytes[..end];
+    // Only the part after the last backslash is registered, so a non-ASCII directory must not fail.
+    let name = match path.iter().rposition(|&b| b == b'\\') {
+        Some(index) => &path[index + 1..],
+        None => path,
+    };
     if !name.is_ascii() {
         return Err(ERROR_NO_UNICODE_TRANSLATION);
     }

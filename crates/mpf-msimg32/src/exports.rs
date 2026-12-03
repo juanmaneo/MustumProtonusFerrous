@@ -53,6 +53,16 @@ pub fn explicit_export_ordinal(name: &str) -> Option<u16> {
     (name == DDRAWFLAG_NAME).then_some(1)
 }
 
+/// The export winebuild assigns `ordinal`, or `None` when no export has it.
+///
+/// `assign_ordinals` in `tools/winebuild/parser.c` keeps the explicit ordinal 1 of
+/// `vSetDdrawflag`, then gives the `@` entries the next free ordinals in spec order (2..=5).
+/// Because the explicit entry comes first, ordinal `n` is entry `n - 1` of [`EXPORTS`].
+pub fn export_by_ordinal(ordinal: u16) -> Option<(&'static str, ExportKind)> {
+    let index = usize::from(ordinal.checked_sub(1)?);
+    EXPORTS.get(index).copied()
+}
+
 /// The kind of `name`, or `None` when the spec does not export it. Names are case-sensitive.
 pub fn export_kind(name: &str) -> Option<ExportKind> {
     EXPORTS

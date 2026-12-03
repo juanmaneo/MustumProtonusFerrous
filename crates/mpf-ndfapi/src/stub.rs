@@ -17,7 +17,7 @@ pub struct StubException {
     pub function: &'static str,
 }
 
-/// `__wine_spec_unimplemented_stub` from `dlls/ntdll/exception.c`. The C function raises
+/// `__wine_spec_unimplemented_stub` from `libs/winecrt0/stub.c` (the copy linked into ndfapi.dll; it calls `RaiseException`, ntdll has its own). The C function raises
 /// the record in a loop and never returns, so the port returns the record instead.
 pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str) -> StubException {
     StubException {

@@ -36,20 +36,34 @@ impl Export {
     /// The `.def` line that `winebuild --def -m32` writes for this export. The `=link` part
     /// is written only when the link name differs from the export name.
     pub fn def_line(&self) -> String {
-        self.format_def_line(&format!("{}@{}", self.name, self.stdcall_bytes()))
+        self.format_def_line(
+            &format!("{}@{}", self.name, self.stdcall_bytes()),
+            self.link_name,
+        )
+    }
+
+    /// The `.def` line that `winebuild --def -m32 -b i686-w64-mingw32` writes: as
+    /// [`Export::def_line`], but the link target carries the `@N` count too (`get_abi_name`).
+    pub fn def_line_i386_pe(&self) -> String {
+        let bytes = self.stdcall_bytes();
+        self.format_def_line(
+            &format!("{}@{bytes}", self.name),
+            &format!("{}@{bytes}", self.link_name),
+        )
     }
 
     /// The `.def` line that `winebuild --def -m64` writes: as [`Export::def_line`] without the
     /// `@N` byte count, which only exists on i386.
     pub fn def_line_x64(&self) -> String {
-        self.format_def_line(self.name)
+        self.format_def_line(self.name, self.link_name)
     }
 
-    fn format_def_line(&self, decorated: &str) -> String {
+    // winebuild compares the undecorated names, so `=link` is omitted only when they match.
+    fn format_def_line(&self, decorated: &str, link: &str) -> String {
         if self.name == self.link_name {
             format!("  {} @{}", decorated, self.ordinal)
         } else {
-            format!("  {}={} @{}", decorated, self.link_name, self.ordinal)
+            format!("  {}={} @{}", decorated, link, self.ordinal)
         }
     }
 }

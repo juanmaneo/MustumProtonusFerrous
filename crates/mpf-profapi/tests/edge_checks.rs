@@ -69,10 +69,14 @@ fn export_table_matches_spec_order() {
 }
 
 #[test]
-fn is_export_accepts_only_the_listed_ordinals() {
-    // Not oracle-derived: the boundaries of the 101 to 117 range and some near misses.
-    assert!(is_export("101"));
-    assert!(is_export("117"));
+fn unnamed_exports_cannot_be_resolved_by_name() {
+    // Wine's spec marks every ordinal as -noname.
+    for name in EXPORTS {
+        assert!(
+            !is_export(name),
+            "ordinal {name} must not be exported by name"
+        );
+    }
     assert!(!is_export("100"));
     assert!(!is_export("118"));
     assert!(!is_export("0101"));

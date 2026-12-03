@@ -54,11 +54,23 @@ fn wine_spec_unimplemented_stub_passes_names_through() {
 }
 
 #[test]
+fn stub_record_accepts_runtime_names() {
+    let module = String::from("runtime.dll");
+    let function = String::from("RuntimeExport");
+    let record = wine_spec_unimplemented_stub(&module, &function);
+    assert_eq!(
+        (record.module, record.function),
+        (module.as_str(), function.as_str()),
+        "Wine's stub record must preserve names passed at runtime"
+    );
+}
+
+#[test]
 fn every_stub_helper_names_its_export() {
     // Not oracle-derived: the 18 `@ stub` exports of `dlls/tbs/tbs.spec` and the helper for each.
     // Every helper must report the module `tbs.dll` and its own export name, and the export
     // table must mark that name as a stub.
-    type StubHelper = fn() -> StubException;
+    type StubHelper = fn() -> StubException<'static>;
     let helpers: [(&str, StubHelper); 18] = [
         (
             "Tbsi_Create_Attestation_From_Log",

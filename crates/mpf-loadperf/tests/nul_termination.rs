@@ -11,8 +11,8 @@ fn strdup_aw_converts_only_before_first_nul() {
     });
     assert_eq!(
         converted,
-        Ok(Some(vec![110, 97, 109, 101])),
-        "the converted string should exclude the suffix"
+        Ok(Some(vec![110, 97, 109, 101, 0])),
+        "the wide copy must end at the first NUL and retain its terminator"
     );
 }
 

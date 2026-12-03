@@ -49,6 +49,12 @@ pub fn get_link_collection_nodes(
         .ok_or(LinkCollectionError::BufferTooSmall {
             required: nodes.len(),
         })?;
-    dst.copy_from_slice(nodes);
+    // C's CollectionType is an 8-bit bitfield, so the assignment keeps only the low byte.
+    for (slot, node) in dst.iter_mut().zip(nodes) {
+        *slot = LinkCollectionNode {
+            collection_type: node.collection_type & 0xff,
+            ..*node
+        };
+    }
     Ok(nodes.len())
 }

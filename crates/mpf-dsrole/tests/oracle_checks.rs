@@ -91,7 +91,11 @@ fn oracle_primary_domain_information_rows() {
         assert_eq!(reply.ret, ret, "row {}", i + 1);
         let want = expected.map(|(flat, alloc_size)| PrimaryDomainBasic {
             machine_role: 0,
+            flags: 0,
             domain_name_flat: wide(flat),
+            domain_name_dns: None,
+            domain_forest_name: None,
+            domain_guid: [0; 16],
             alloc_size,
         });
         assert_eq!(reply.buffer, want, "row {}", i + 1);

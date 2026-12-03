@@ -11,8 +11,8 @@
 //!
 //! Skipped:
 //! - The `FIXME` traces; the function arguments are accepted but not used, as in Wine.
-//! - The `WINAPI` calling convention, the global last-error slot (the port returns the value
-//!   `SetLastError` stores) and the stdcall argument-stack sizes in the spec.
+//! - The `WINAPI` calling convention, the global last-error slot (the port writes the value
+//!   `SetLastError` stores into a caller-supplied slot) and the stdcall argument-stack sizes in the spec.
 //! - The `ExceptionRecord` (always NULL) and `ExceptionAddress` (the address of the stub) fields
 //!   of the raised record, which the stub records do not carry.
 //! - The ordinal form of the stub function name: every `mgmtapi.spec` export has a name, so
