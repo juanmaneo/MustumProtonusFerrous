@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 336] = [
+const NO_CODE_FILES: [&str; 338] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -42,6 +42,8 @@ const NO_CODE_FILES: [&str; 336] = [
     "crates/mpf-bcryptprimitives/src/lib.rs",
     "crates/mpf-bthprops_cpl/src/lib.rs",
     "crates/mpf-capabilityaccessmanagerclient/src/lib.rs",
+    // Only export metadata types and a constant table; no executable code.
+    "crates/mpf-cdosys/src/exports.rs",
     "crates/mpf-cdosys/src/lib.rs",
     "crates/mpf-clusapi/src/lib.rs",
     "crates/mpf-cng_sys/src/lib.rs",
@@ -357,6 +359,8 @@ const NO_CODE_FILES: [&str; 336] = [
     "crates/mpf-xinput1_4/src/lib.rs",
     "crates/mpf-xinput9_1_0/src/lib.rs",
     "crates/mpf-xinputuap/src/lib.rs",
+    // Only module declarations, re-exports and build constants; no executable code.
+    "crates/mpf-xpsprint/src/lib.rs",
 ];
 
 /// Runs the workspace tests under coverage and prints the usual table.
