@@ -72,6 +72,29 @@ fn malformed_nodes_fail_the_query() {
 }
 
 #[test]
+fn malformed_child_headers_and_keys_are_rejected() {
+    let children: &[(&[u8], &str)] = &[
+        (&[4, 0, 0], "truncated header"),
+        (&[0, 0, 0, 0], "zero node length"),
+        (&[5, 0, 0, 0, b'X'], "unterminated key"),
+    ];
+    for &(child, reason) in children {
+        let root = node("Root", &[], child);
+        assert_eq!(query(&root, "X"), None, "{reason}");
+    }
+}
+
+#[test]
+fn malformed_child_value_cannot_use_bytes_from_its_sibling() {
+    let mut children = node("Child", b"AB", &[]);
+    children[2..4].copy_from_slice(&8_u16.to_le_bytes());
+    children.extend(node("Sibling", b"CD", &[]));
+    let root = node("Root", &[], &children);
+    assert_eq!(query(&root, "Child"), None, "value crosses the node end");
+    assert_eq!(query(&root, "Sibling"), Some((40, 2)));
+}
+
+#[test]
 fn truncated_value_and_child_outside_parent_are_rejected() {
     let mut leaf = node("Root", b"abcd", &[]);
     leaf[2] = 9;
