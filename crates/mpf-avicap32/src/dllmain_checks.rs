@@ -1,38 +1,13 @@
 //! Public-API checks for avicap32_main.c lifecycle and avicap32.spec declarations.
 
 use super::*;
-use std::cell::RefCell;
+use crate::test_host::{sample_args, RecordingHost};
 
-struct FakeHost {
-    register: Result<(), u32>,
-    unregister: Result<(), u32>,
-    calls: RefCell<Vec<String>>,
-}
-
-impl WindowHost for FakeHost {
-    fn register_class(&self, class: &WindowClass, instance: usize) -> Result<(), u32> {
-        assert_eq!(*class, AVICAP_WINDOW_CLASS);
-        self.calls
-            .borrow_mut()
-            .push(format!("register {} {instance:#x}", class.name));
-        self.register
-    }
-    fn unregister_class(&self, name: &str, instance: usize) -> Result<(), u32> {
-        self.calls
-            .borrow_mut()
-            .push(format!("unregister {name} {instance:#x}"));
-        self.unregister
-    }
-    fn create_window(&self, _: &CaptureWindowRequest) -> Hwnd {
-        0
-    }
-}
-
-fn module(register: Result<(), u32>, unregister: Result<(), u32>) -> AvicapModule<FakeHost> {
-    AvicapModule::new(FakeHost {
+fn module(register: Result<(), u32>, unregister: Result<(), u32>) -> AvicapModule<RecordingHost> {
+    AvicapModule::new(RecordingHost {
         register,
         unregister,
-        calls: RefCell::new(Vec::new()),
+        ..Default::default()
     })
 }
 
@@ -45,23 +20,35 @@ fn reason_codes_match_winnt() {
 }
 
 #[test]
-fn attach_registers_before_storing_instance_and_detach_uses_stored_instance() {
+fn attach_initializes_loader_state_in_wine_order() {
     let mut dll = module(Ok(()), Ok(()));
     assert_eq!(dll.instance(), 0);
     assert!(dll.dll_main(0x10000000, DLL_PROCESS_ATTACH, false));
     assert_eq!(dll.instance(), 0x10000000);
     assert_eq!(
         *dll.host().calls.borrow(),
-        ["register wine_avicap_class 0x0"]
+        [
+            "disable_thread_library_calls 0x10000000",
+            "init_unix_call",
+            "register wine_avicap_class 0x0",
+        ]
     );
+    assert!(dll.class_errors().is_empty());
+}
+
+#[test]
+fn detach_uses_attached_instance_and_skips_cleanup_at_process_exit() {
+    let mut dll = module(Ok(()), Ok(()));
+    assert!(dll.dll_main(0x10000000, DLL_PROCESS_ATTACH, false));
+    dll.host().calls.borrow_mut().clear();
     assert!(dll.dll_main(0xdeadbeef, DLL_PROCESS_DETACH, false));
     assert_eq!(
         *dll.host().calls.borrow(),
-        [
-            "register wine_avicap_class 0x0",
-            "unregister wine_avicap_class 0x10000000",
-        ]
+        ["unregister wine_avicap_class 0x10000000"]
     );
+    dll.host().calls.borrow_mut().clear();
+    assert!(dll.dll_main(0xdeadbeef, DLL_PROCESS_DETACH, true));
+    assert!(dll.host().calls.borrow().is_empty());
     assert!(dll.class_errors().is_empty());
 }
 
@@ -73,16 +60,6 @@ fn registration_failure_is_recorded_but_dllmain_succeeds() {
     assert_eq!(dll.class_errors(), [ClassError::RegisterFailed(87)]);
     let mut dll = module(Err(ERROR_CLASS_ALREADY_EXISTS), Ok(()));
     assert!(dll.dll_main(7, DLL_PROCESS_ATTACH, false));
-    assert!(dll.class_errors().is_empty());
-}
-
-#[test]
-fn detach_at_process_termination_skips_unregistration() {
-    let mut dll = module(Ok(()), Err(1412));
-    assert!(dll.dll_main(7, DLL_PROCESS_ATTACH, false));
-    dll.host().calls.borrow_mut().clear();
-    assert!(dll.dll_main(7, DLL_PROCESS_DETACH, true));
-    assert!(dll.host().calls.borrow().is_empty());
     assert!(dll.class_errors().is_empty());
 }
 
@@ -108,6 +85,36 @@ fn thread_and_unknown_notifications_do_nothing() {
     assert_eq!(dll.instance(), 0);
     assert!(dll.host().calls.borrow().is_empty());
     assert!(dll.class_errors().is_empty());
+}
+
+#[test]
+fn module_window_creation_uses_the_attached_instance() {
+    let mut dll = AvicapModule::new(RecordingHost {
+        window_result: 0x77,
+        ..Default::default()
+    });
+    assert_eq!(dll.create_capture_window_w(None, sample_args()), 0x77);
+    assert!(dll.dll_main(0x20, DLL_PROCESS_ATTACH, false));
+    assert_eq!(
+        dll.create_capture_window_w(Some(&[65]), sample_args()),
+        0x77
+    );
+    assert_eq!(
+        dll.create_capture_window_a(Some(b"B\0"), sample_args()),
+        Ok(0x77)
+    );
+    assert_eq!(
+        dll.create_capture_window_a(Some(b"\xe9"), sample_args()),
+        Err(WindowError::NonAsciiName)
+    );
+    let created = dll.host().created.borrow();
+    assert_eq!(created.len(), 3);
+    assert_eq!(created[0].instance, 0);
+    assert_eq!(created[0].window_name, None);
+    assert_eq!(created[1].instance, 0x20);
+    assert_eq!(created[1].window_name, Some(vec![65]));
+    assert_eq!(created[2].instance, 0x20);
+    assert_eq!(created[2].window_name, Some(vec![66]));
 }
 
 #[test]

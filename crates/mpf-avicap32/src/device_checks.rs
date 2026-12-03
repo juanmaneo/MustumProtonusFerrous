@@ -2,10 +2,15 @@
 
 use super::*;
 use std::cell::RefCell;
+use std::collections::VecDeque;
+
+const FD: Fd = 3;
+const EIO: Errno = 5;
 
 struct FakeBackend {
     kind: NodeKind,
-    query: Result<V4l2Capability, QueryError>,
+    open: Result<Fd, Errno>,
+    queries: RefCell<VecDeque<Result<V4l2Capability, Errno>>>,
     calls: RefCell<Vec<String>>,
 }
 
@@ -15,16 +20,33 @@ impl V4l2Backend for FakeBackend {
         self.kind
     }
 
-    fn query_capabilities(&self, path: &str) -> Result<V4l2Capability, QueryError> {
-        self.calls.borrow_mut().push(format!("query {path}"));
-        self.query.clone()
+    fn open(&self, path: &str) -> Result<Fd, Errno> {
+        self.calls.borrow_mut().push(format!("open {path}"));
+        self.open
+    }
+
+    fn query_capabilities(&self, fd: Fd) -> Result<V4l2Capability, Errno> {
+        self.calls.borrow_mut().push(format!("querycap {fd}"));
+        self.queries
+            .borrow_mut()
+            .pop_front()
+            .expect("the test script supplies every expected ioctl result")
+    }
+
+    fn close(&self, fd: Fd) {
+        self.calls.borrow_mut().push(format!("close {fd}"));
     }
 }
 
-fn backend(kind: NodeKind, query: Result<V4l2Capability, QueryError>) -> FakeBackend {
+fn backend(
+    kind: NodeKind,
+    open: Result<Fd, Errno>,
+    queries: Vec<Result<V4l2Capability, Errno>>,
+) -> FakeBackend {
     FakeBackend {
         kind,
-        query,
+        open,
+        queries: RefCell::new(queries.into()),
         calls: RefCell::new(Vec::new()),
     }
 }
@@ -57,39 +79,97 @@ fn capture(card: &[u8], driver: &[u8], version: u32) -> V4l2Capability {
 fn camera() -> FakeBackend {
     backend(
         NodeKind::CharacterDevice,
-        Ok(capture(b"Camera", b"drv", 0x0001_0203)),
+        Ok(FD),
+        vec![Ok(capture(b"Camera", b"drv", 0x0001_0203))],
     )
 }
 
 #[test]
-fn stat_failures_do_not_query_device() {
+fn errno_and_fd_constants_match_linux() {
+    // EINTR is errno 4 on Linux; v4l.c retries only that errno in xioctl.
+    assert_eq!(EINTR, 4);
+    assert_eq!(EIO, 5);
+}
+
+#[test]
+fn stat_failures_do_not_open_or_query_device() {
     for (kind, error) in [
         (NodeKind::Missing, DeviceError::NotFound),
         (NodeKind::Other, DeviceError::NotCharacterDevice),
     ] {
-        let host = backend(kind, Err(QueryError::OpenFailed));
+        let host = backend(kind, Err(EIO), vec![]);
         assert_eq!(get_device_desc(&host, 65535), Err(error));
         assert_eq!(*host.calls.borrow(), ["stat /dev/video65535"]);
     }
 }
 
 #[test]
-fn query_errors_are_distinct() {
-    for (query, error) in [
-        (QueryError::OpenFailed, DeviceError::OpenFailed),
-        (QueryError::IoctlFailed, DeviceError::QueryFailed),
-    ] {
-        let host = backend(NodeKind::CharacterDevice, Err(query));
-        assert_eq!(get_device_desc(&host, 3), Err(error));
-        assert_eq!(
-            *host.calls.borrow(),
-            ["stat /dev/video3", "query /dev/video3"]
-        );
-    }
+fn open_failure_reports_status_without_query_or_close() {
+    let host = backend(NodeKind::CharacterDevice, Err(EIO), vec![]);
+    assert_eq!(get_device_desc(&host, 3), Err(DeviceError::OpenFailed));
+    assert_eq!(
+        *host.calls.borrow(),
+        ["stat /dev/video3", "open /dev/video3"]
+    );
 }
 
 #[test]
-fn only_capture_devices_produce_descriptions() {
+fn query_failure_closes_the_opened_descriptor() {
+    let host = backend(NodeKind::CharacterDevice, Ok(FD), vec![Err(EIO)]);
+    assert_eq!(get_device_desc(&host, 3), Err(DeviceError::QueryFailed));
+    assert_eq!(
+        *host.calls.borrow(),
+        [
+            "stat /dev/video3",
+            "open /dev/video3",
+            "querycap 3",
+            "close 3"
+        ]
+    );
+}
+
+#[test]
+fn interrupted_queries_are_retried_until_they_complete() {
+    let host = backend(
+        NodeKind::CharacterDevice,
+        Ok(FD),
+        vec![Err(EINTR), Err(EINTR), Ok(capture(b"Camera", b"drv", 0))],
+    );
+    assert!(get_device_desc(&host, 3).is_ok());
+    assert_eq!(
+        *host.calls.borrow(),
+        [
+            "stat /dev/video3",
+            "open /dev/video3",
+            "querycap 3",
+            "querycap 3",
+            "querycap 3",
+            "close 3",
+        ]
+    );
+}
+
+#[test]
+fn other_query_errors_are_not_retried() {
+    let host = backend(
+        NodeKind::CharacterDevice,
+        Ok(FD),
+        vec![Err(EIO), Ok(capture(b"Camera", b"drv", 0))],
+    );
+    assert_eq!(get_device_desc(&host, 3), Err(DeviceError::QueryFailed));
+    assert_eq!(
+        *host.calls.borrow(),
+        [
+            "stat /dev/video3",
+            "open /dev/video3",
+            "querycap 3",
+            "close 3"
+        ]
+    );
+}
+
+#[test]
+fn only_capture_devices_produce_descriptions_and_always_close() {
     for (capabilities, device_caps, succeeds) in [
         (0, 1, false),
         (2, 0, false),
@@ -100,12 +180,17 @@ fn only_capture_devices_produce_descriptions() {
         let mut caps = capture(b"Camera", b"drv", 0);
         caps.capabilities = capabilities;
         caps.device_caps = device_caps;
-        let result = get_device_desc(&backend(NodeKind::CharacterDevice, Ok(caps)), 0);
+        let host = backend(NodeKind::CharacterDevice, Ok(FD), vec![Ok(caps)]);
+        let result = get_device_desc(&host, 0);
         if succeeds {
             assert!(result.is_ok());
         } else {
             assert_eq!(result, Err(DeviceError::NotCaptureDevice));
         }
+        assert_eq!(
+            host.calls.borrow().last().map(String::as_str),
+            Some("close 3")
+        );
     }
 }
 
@@ -113,11 +198,12 @@ fn only_capture_devices_produce_descriptions() {
 fn capture_description_formats_both_fields_and_stops_at_nul() {
     let host = backend(
         NodeKind::CharacterDevice,
-        Ok(capture(
+        Ok(FD),
+        vec![Ok(capture(
             b"HD Webcam\0ignored",
             b"uvcvideo\0junk",
             0x0005_0f08,
-        )),
+        ))],
     );
     assert_eq!(
         get_device_desc(&host, 12),
@@ -128,7 +214,12 @@ fn capture_description_formats_both_fields_and_stops_at_nul() {
     );
     assert_eq!(
         *host.calls.borrow(),
-        ["stat /dev/video12", "query /dev/video12"]
+        [
+            "stat /dev/video12",
+            "open /dev/video12",
+            "querycap 3",
+            "close 3"
+        ]
     );
 }
 
@@ -137,7 +228,8 @@ fn card_buffer_is_bounded_and_empty_strings_terminate() {
     // A missing C terminator is safely bounded to the array, not read past it.
     let host = backend(
         NodeKind::CharacterDevice,
-        Ok(capture(&[b'c'; 32], b"drv", 0)),
+        Ok(FD),
+        vec![Ok(capture(&[b'c'; 32], b"drv", 0))],
     );
     let mut name = [u16::from(b'c'); 32];
     name[31] = 0;
@@ -148,7 +240,11 @@ fn card_buffer_is_bounded_and_empty_strings_terminate() {
             version: units("drv v0.0.0"),
         })
     );
-    let host = backend(NodeKind::CharacterDevice, Ok(capture(b"", b"", 0)));
+    let host = backend(
+        NodeKind::CharacterDevice,
+        Ok(FD),
+        vec![Ok(capture(b"", b"", 0))],
+    );
     assert_eq!(
         get_device_desc(&host, 0),
         Ok(DeviceDescription {
@@ -164,14 +260,25 @@ fn non_ascii_conversion_is_explicitly_unsupported() {
         capture(b"caf\xe9", b"drv", 0),
         capture(b"Camera", b"dr\xff", 0),
     ] {
+        let host = backend(NodeKind::CharacterDevice, Ok(FD), vec![Ok(caps)]);
+        assert_eq!(get_device_desc(&host, 0), Err(DeviceError::NonAsciiText));
         assert_eq!(
-            get_device_desc(&backend(NodeKind::CharacterDevice, Ok(caps)), 0),
-            Err(DeviceError::NonAsciiText)
+            host.calls.borrow().last().map(String::as_str),
+            Some("close 3")
         );
     }
     let mut caps = capture(&[b'c'; 32], b"drv", 0);
     caps.card[31] = 0xff;
-    assert!(get_device_desc(&backend(NodeKind::CharacterDevice, Ok(caps)), 0).is_ok());
+    let host = backend(NodeKind::CharacterDevice, Ok(FD), vec![Ok(caps)]);
+    assert!(get_device_desc(&host, 0).is_ok());
+}
+
+#[test]
+fn stub_build_without_v4l2_reports_not_implemented() {
+    assert_eq!(
+        get_device_desc_without_v4l2(),
+        Err(DeviceError::NotImplemented)
+    );
 }
 
 #[test]
@@ -195,7 +302,7 @@ fn wide_wrapper_zero_count_and_errors_leave_outputs_untouched() {
         cap_get_driver_description_w(&camera(), 0, &mut name, 0, &mut version, 0),
         Ok(())
     );
-    let host = backend(NodeKind::Missing, Err(QueryError::OpenFailed));
+    let host = backend(NodeKind::Missing, Err(EIO), vec![]);
     assert_eq!(
         cap_get_driver_description_w(&host, 0, &mut name, 4, &mut version, 4),
         Err(DeviceError::NotFound)
@@ -252,7 +359,7 @@ fn ansi_wrapper_ignores_conversion_failures_and_still_converts_version() {
 
 #[test]
 fn ansi_wrapper_failure_does_not_touch_outputs() {
-    let host = backend(NodeKind::Other, Err(QueryError::OpenFailed));
+    let host = backend(NodeKind::Other, Err(EIO), vec![]);
     let mut name = [7; 4];
     let mut version = [8; 4];
     assert_eq!(

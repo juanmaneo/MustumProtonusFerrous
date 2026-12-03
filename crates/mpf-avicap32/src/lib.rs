@@ -1,28 +1,32 @@
 //! Safe, host-driven subset of Wine 11.22's `dlls/avicap32`.
 //!
 //! Ported from `v4l.c`, `avicap32_main.c`, `unixlib.h`, and `avicap32.spec`:
-//! - Device paths, stat/query failure selection, capture-capability selection, and
-//!   bounded ASCII name/version descriptions through [`V4l2Backend`].
+//! - `get_device_desc`: device-node selection, the stat / open / VIDIOC_QUERYCAP / close
+//!   sequence driven through [`V4l2Backend`] (EINTR-only retry, close after every
+//!   successful open), capture-capability selection, and bounded ASCII descriptions.
 //! - A/W description wrappers: independent buffer counts, UTF-16 termination, and
 //!   the ANSI wrapper's ignored conversion failures (ASCII-compatible single-byte ACP).
 //! - A/W window creation requests through [`WindowHost`], including NULL names,
 //!   UTF-16 preservation, ASCII widening, instance/geometry forwarding, and ignored IDs.
-//! - Class settings, tolerated registration errors, the unhandled-message range,
-//!   DLL class lifecycle/state ordering, and export declaration metadata.
+//! - `avicap_wndproc` forwarding every message to `DefWindowProcW`, with the
+//!   capture-range FIXME reported as a flag.
+//! - Class settings, tolerated registration errors, DllMain attach/detach ordering
+//!   through [`ModuleHost`], and export declaration metadata.
 //!
 //! Remaining host responsibilities / limitations (this is not a complete DLL):
-//! - No native V4L2 backend: stat, open flags, EINTR ioctl retry, and descriptor close
-//!   are the backend's responsibility. Typed errors describe Wine's status selection.
-//! - No actual CreateWindowW/RegisterClassExW/UnregisterClassW/DefWindowProcW,
-//!   cursor loading, DisableThreadLibraryCalls, or __wine_init_unix_call execution.
-//!   Every window message must be default-forwarded; Wine implements no capture messages.
+//! - The host supplies the native operations behind [`V4l2Backend`]: stat, open with
+//!   `O_RDWR | O_NONBLOCK`, the VIDIOC_QUERYCAP ioctl, and close.
+//! - The host supplies the Win32 operations behind [`WindowHost`] and [`ModuleHost`]:
+//!   CreateWindowW, RegisterClassExW, LoadCursorW, UnregisterClassW, DefWindowProcW,
+//!   DisableThreadLibraryCalls, and the __wine_init_unix_call execution.
 //! - Non-ASCII ntdll_umbstowcs, RtlCreateUnicodeStringFromAsciiz and CP_ACP behavior
 //!   are not modeled; the new wrappers return explicit unsupported-text errors.
 //! - C strings and output counts are additionally slice-bounded. Malformed input
 //!   never reproduces C out-of-bounds reads, including snprintf's untruncated length.
-//! - The non-V4L2 build's STATUS_NOT_IMPLEMENTED stub, the legacy-header branch
-//!   without V4L2_CAP_DEVICE_CAPS, native/WOW64 Unix dispatch tables, and tracing
-//!   are not implemented. Dispatch has just one entry: get_device_desc.
+//! - The non-V4L2 build's STATUS_NOT_IMPLEMENTED stub is modeled only as
+//!   [`get_device_desc_without_v4l2`]. The legacy-header branch without
+//!   V4L2_CAP_DEVICE_CAPS, native/WOW64 Unix dispatch tables, and tracing are not
+//!   implemented. Dispatch has just one entry: get_device_desc.
 //! - Initial class registration receives instance zero, as in Wine. The host must
 //!   handle user32's substitution of the main executable instance for zero; this
 //!   crate deliberately does not substitute the later DLL instance.
@@ -143,3 +147,6 @@ mod dllmain_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod test_host;

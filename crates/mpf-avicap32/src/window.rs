@@ -12,8 +12,7 @@ pub const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
 pub const ERROR_CLASS_DOES_NOT_EXIST: u32 = 1411;
 
 /// Class registration settings. All other WNDCLASSEX fields are zero except its
-/// size, instance, and wndproc. The host supplies a wndproc forwarding every
-/// message to `DefWindowProcW`; no capture operation is implemented by Wine.
+/// size, instance, and wndproc, which is `avicap_wndproc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowClass {
     pub name: &'static str,
@@ -31,6 +30,27 @@ pub const AVICAP_WINDOW_CLASS: WindowClass = WindowClass {
 /// Messages outside this range are forwarded too, without the FIXME.
 pub fn is_unhandled_capture_message(message: u32) -> bool {
     (WM_CAP_START..=WM_CAP_END).contains(&message)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WndProcOutcome {
+    pub result: isize,
+    pub unhandled_capture: bool,
+}
+
+/// Wine's `avicap32_wndproc`: every message is forwarded to `DefWindowProcW`, and
+/// messages in the capture range are reported as unhandled.
+pub fn avicap_wndproc(
+    host: &impl WindowHost,
+    hwnd: Hwnd,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> WndProcOutcome {
+    WndProcOutcome {
+        result: host.def_window_proc(hwnd, message, wparam, lparam),
+        unhandled_capture: is_unhandled_capture_message(message),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,13 +76,15 @@ pub fn check_class_unregistration(result: Result<(), u32>) -> Result<(), ClassEr
 /// Host boundary for user32 operations. Class errors carry GetLastError codes.
 ///
 /// Registration loads the shared arrow cursor, uses zero class style and the
-/// default-forwarding wndproc described by `WindowClass`. Creation uses a NULL
+/// `avicap_wndproc` described by `WindowClass`. `def_window_proc` is the host's
+/// `DefWindowProcW`, which `avicap_wndproc` calls for every message. Creation uses a NULL
 /// menu and creation parameter. The host must terminate owned UTF-16 names when
 /// bridging them to a C API; `None` means a NULL pointer, not an empty string.
 pub trait WindowHost {
     fn register_class(&self, class: &WindowClass, instance: usize) -> Result<(), u32>;
     fn unregister_class(&self, class_name: &str, instance: usize) -> Result<(), u32>;
     fn create_window(&self, request: &CaptureWindowRequest) -> Hwnd;
+    fn def_window_proc(&self, hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> isize;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

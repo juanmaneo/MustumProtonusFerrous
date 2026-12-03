@@ -1,9 +1,9 @@
 //! Oracle-derived test vectors for the ported avicap32 logic.
 //!
-//! Vectors were captured by compiling the verbatim statements from
-//! `dlls/avicap32/v4l.c` (against `<linux/videodev2.h>`) under `target/canon/avicap32/`
-//! with `gcc -fsanitize=address,undefined -g` and running the harness. The 24 printed rows
-//! all ran clean under ASan and UBSan, so none are excluded.
+//! Vectors were captured by running `tests/oracle/v4l_format_oracle.c` (verbatim statements
+//! from `dlls/avicap32/v4l.c`, against `<linux/videodev2.h>`) built with
+//! `gcc -fsanitize=address,undefined -g`. The 24 printed rows ran clean under ASan and UBSan,
+//! so none are excluded. The harness is not built by cargo.
 //!
 //! The C return value of `snprintf` (`ret=` in the rows) is the untruncated length. It only
 //! feeds `v4l_umbstowcs`, which is not ported, so these tests check the stored string only.

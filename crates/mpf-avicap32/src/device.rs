@@ -5,6 +5,15 @@ use crate::{
     is_capture_device, CAP_DESC_MAX,
 };
 
+/// A Unix file descriptor returned by `open`.
+pub type Fd = i32;
+
+/// A POSIX errno value reported by a failed backend call.
+pub type Errno = i32;
+
+/// Linux `EINTR`. `xioctl` in v4l.c retries VIDIOC_QUERYCAP only for this errno.
+pub const EINTR: Errno = 4;
+
 /// Result of the `stat` and `S_ISCHR` checks in `get_device_desc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
@@ -12,12 +21,6 @@ pub enum NodeKind {
     Missing,
     CharacterDevice,
     Other,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QueryError {
-    OpenFailed,
-    IoctlFailed,
 }
 
 /// Fields of Linux's `v4l2_capability` consumed by avicap32 (not an ABI struct).
@@ -30,14 +33,18 @@ pub struct V4l2Capability {
     pub device_caps: u32,
 }
 
-/// Host boundary for the device operations; no native backend is bundled.
+/// Host boundary for the Unix-side device operations; no native backend is bundled.
 ///
-/// `query_capabilities` must open with `O_RDWR | O_NONBLOCK`, issue `VIDIOC_QUERYCAP`
-/// (retrying interrupted ioctls), and close every successfully opened descriptor,
-/// including on query failure. Only a zero ioctl return is success in Wine.
+/// The crate drives the sequence of `get_device_desc`: `node_kind` (stat), then `open`
+/// with `O_RDWR | O_NONBLOCK`, then `query_capabilities` (one `VIDIOC_QUERYCAP` ioctl),
+/// then `close`. `query_capabilities` reports a failed ioctl as its errno; the crate retries
+/// it only on `EINTR` and closes the descriptor on every path after a successful open.
+/// Only a zero ioctl return is success in Wine.
 pub trait V4l2Backend {
     fn node_kind(&self, path: &str) -> NodeKind;
-    fn query_capabilities(&self, path: &str) -> Result<V4l2Capability, QueryError>;
+    fn open(&self, path: &str) -> Result<Fd, Errno>;
+    fn query_capabilities(&self, fd: Fd) -> Result<V4l2Capability, Errno>;
+    fn close(&self, fd: Fd);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +66,8 @@ pub enum DeviceError {
     QueryFailed,
     /// Wine returns STATUS_UNSUCCESSFUL (0xc0000001).
     NotCaptureDevice,
+    /// Wine's build without linux/videodev2.h returns STATUS_NOT_IMPLEMENTED (0xc0000002).
+    NotImplemented,
     /// Model limitation, not a Wine status: Unix-locale conversion is unsupported.
     NonAsciiText,
 }
@@ -71,6 +80,18 @@ fn ascii_units(source: &[u8]) -> Result<[u16; CAP_DESC_MAX], DeviceError> {
     let mut result = [0; CAP_DESC_MAX];
     result[..converted.len()].copy_from_slice(&converted);
     Ok(result)
+}
+
+fn query_capabilities_retrying(
+    backend: &impl V4l2Backend,
+    fd: Fd,
+) -> Result<V4l2Capability, Errno> {
+    loop {
+        match backend.query_capabilities(fd) {
+            Err(EINTR) => {}
+            result => return result,
+        }
+    }
 }
 
 /// The V4L2-enabled `get_device_desc` path, restricted to ASCII descriptions.
@@ -87,12 +108,10 @@ pub fn get_device_desc(
         NodeKind::Other => return Err(DeviceError::NotCharacterDevice),
         NodeKind::CharacterDevice => {}
     }
-    let caps = backend
-        .query_capabilities(&path)
-        .map_err(|error| match error {
-            QueryError::OpenFailed => DeviceError::OpenFailed,
-            QueryError::IoctlFailed => DeviceError::QueryFailed,
-        })?;
+    let fd = backend.open(&path).map_err(|_| DeviceError::OpenFailed)?;
+    let caps = query_capabilities_retrying(backend, fd);
+    backend.close(fd);
+    let caps = caps.map_err(|_| DeviceError::QueryFailed)?;
     if !is_capture_device(caps.capabilities, caps.device_caps) {
         return Err(DeviceError::NotCaptureDevice);
     }
@@ -100,6 +119,11 @@ pub fn get_device_desc(
         name: ascii_units(&caps.card)?,
         version: ascii_units(&format_driver_version(&caps.driver, caps.version))?,
     })
+}
+
+/// The `get_device_desc` of a build without `linux/videodev2.h`: it does no device access.
+pub fn get_device_desc_without_v4l2() -> Result<DeviceDescription, DeviceError> {
+    Err(DeviceError::NotImplemented)
 }
 
 /// `capGetDriverDescriptionW`: query first, then independently copy both outputs.
