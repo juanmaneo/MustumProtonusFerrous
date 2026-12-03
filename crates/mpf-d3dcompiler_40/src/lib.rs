@@ -37,6 +37,8 @@ pub use stub::{
 };
 
 #[cfg(test)]
+mod dxbc_checks;
+#[cfg(test)]
 mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
