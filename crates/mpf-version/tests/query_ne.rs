@@ -72,6 +72,17 @@ fn malformed_nodes_fail_the_query() {
 }
 
 #[test]
+fn maximum_declared_child_length_cannot_cross_parent() {
+    let child = [0xff, 0xff, 0, 0, b'X', 0];
+    let root = node("Root", &[], &child);
+    assert_eq!(
+        query(&root, "X"),
+        None,
+        "a maximum-length child must not extend beyond its parent"
+    );
+}
+
+#[test]
 fn malformed_child_headers_and_keys_are_rejected() {
     let children: &[(&[u8], &str)] = &[
         (&[4, 0, 0], "truncated header"),
