@@ -25,10 +25,10 @@ pub enum ExportResolution {
 /// Returns `None` if the name is not exported by this DLL. Export names are case-sensitive, as
 /// they are in PE export tables.
 pub fn resolve_export(name: &str) -> Option<ExportResolution> {
-    WINE_SPEC.lines().find_map(|line| {
-        let (export_name, resolution) = parse_spec_line(line)?;
-        (export_name == name).then_some(resolution)
-    })
+    WINE_SPEC
+        .lines()
+        .filter_map(parse_spec_line)
+        .find_map(|(export_name, resolution)| (export_name == name).then_some(resolution))
 }
 
 fn parse_spec_line(line: &'static str) -> Option<(&'static str, ExportResolution)> {
@@ -91,5 +91,23 @@ mod tests {
         );
         assert_eq!(resolve_export("D3DX10NotAnExport"), None);
         assert_eq!(resolve_export("d3dx10checkversion"), None);
+    }
+
+    #[test]
+    fn rejects_malformed_spec_lines() {
+        for line in [
+            "",
+            "@",
+            "# comment stdcall",
+            "@ cdecl Foo()",
+            "@ stdcall",
+            "@ stdcall Foo",
+            "@ stdcall Foo(ptr long",
+            "@ stdcall Foo() nodot",
+            "@ stdcall Foo() .name",
+            "@ stdcall Foo() module.",
+        ] {
+            assert_eq!(parse_spec_line(line), None, "{line:?}");
+        }
     }
 }
