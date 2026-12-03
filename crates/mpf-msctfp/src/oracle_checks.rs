@@ -10,7 +10,6 @@
 
 use super::*;
 
-const S_FALSE: Hresult = 1;
 const E_FAIL: Hresult = 0x8000_4005_u32 as Hresult;
 const E_OUTOFMEMORY: Hresult = 0x8007_000e_u32 as Hresult;
 

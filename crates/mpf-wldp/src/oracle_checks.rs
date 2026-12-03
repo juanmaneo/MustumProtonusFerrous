@@ -17,7 +17,7 @@ fn oracle_explicit_rows() {
     assert_eq!(enabled, 0);
 
     // row 02 WldpGetLockdownPolicy info=set flags=0 ret=0x00000000 state=0x80000000
-    let info = WldpHostInformation;
+    let info = WldpHostInformation::default();
     let mut state = 0xdead_beef;
     assert_eq!(get_lockdown_policy(Some(&info), &mut state, 0), 0x0000_0000);
     assert_eq!(state, 0x8000_0000);

@@ -15,8 +15,8 @@
 //!   never read by the C body, so the port accepts and ignores it.
 //! - A NULL `is_enabled` or `state` pointer: the C bodies write through it unconditionally, so
 //!   a NULL there is a crash. A Rust `&mut` cannot be NULL, so the port has no such path.
-//! - The fields of `WLDP_HOST_INFORMATION`: the body only checks the pointer for NULL, so
-//!   [`WldpHostInformation`] carries no data.
+//! - The values of `WLDP_HOST_INFORMATION` fields: the body only checks the pointer for NULL, so
+//!   [`WldpHostInformation`] carries them but nothing reads them.
 //! - The `__cdecl` and `WINAPI` calling conventions.
 
 mod exports;

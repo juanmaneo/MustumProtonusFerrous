@@ -7,7 +7,18 @@ use super::*;
 
 const E_FAIL: Hresult = 0x8000_4005_u32 as Hresult;
 const E_OUTOFMEMORY: Hresult = 0x8007_000e_u32 as Hresult;
-const S_FALSE: Hresult = 1;
+
+#[test]
+fn can_unload_only_when_no_references() {
+    // Not oracle-derived: `RefCount != 0 ? S_FALSE : S_OK` in NdrDllCanUnloadNow (cpsf.c).
+    assert_eq!(dll_can_unload_now(0), S_OK, "no references: unload");
+    assert_eq!(dll_can_unload_now(1), S_FALSE, "one reference: keep");
+    assert_eq!(
+        dll_can_unload_now(u32::MAX),
+        S_FALSE,
+        "many references: keep"
+    );
+}
 
 #[test]
 fn module_name_is_the_makefile_module() {

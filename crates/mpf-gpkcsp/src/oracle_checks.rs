@@ -209,6 +209,24 @@ const STUB_ROWS: [StubRow; 23] = [
 ];
 
 #[test]
+fn stub_rows_match_spec_stub_entries() {
+    // Not oracle-derived: the `@ stub` names of dlls/gpkcsp/gpkcsp.spec, in spec order.
+    let spec_stubs: Vec<&str> = EXPORTS
+        .iter()
+        .filter(|(_, kind)| *kind == ExportKind::Stub)
+        .map(|(name, _)| *name)
+        .collect();
+    let row_functions: Vec<&str> = STUB_ROWS
+        .iter()
+        .map(|&(_, _, _, _, _, function)| function)
+        .collect();
+    assert_eq!(
+        row_functions, spec_stubs,
+        "every @ stub in gpkcsp.spec must have one oracle row, in spec order"
+    );
+}
+
+#[test]
 fn oracle_stub_rows() {
     for (raise, code, flags, number_parameters, module, function) in STUB_ROWS {
         assert_eq!(

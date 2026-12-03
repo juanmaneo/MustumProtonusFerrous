@@ -31,16 +31,45 @@ fn host_ids_match_the_header_order() {
 }
 
 #[test]
+fn policy_ignores_host_information_fields() {
+    let info = WldpHostInformation {
+        revision: u32::MAX,
+        host_id: WldpHostId::Max,
+        source: Some(vec![0xd800, 0]),
+        source_handle: usize::MAX,
+    };
+    let mut state = 0;
+    assert_eq!(
+        get_lockdown_policy(Some(&info), &mut state, u32::MAX),
+        S_OK,
+        "a non-null host must succeed regardless of its fields"
+    );
+    assert_eq!(
+        state, WLDP_LOCKDOWN_DEFINED_FLAG,
+        "policy must be defined regardless of host fields"
+    );
+    assert_eq!(
+        info.source.as_deref(),
+        Some(&[0xd800, 0][..]),
+        "source must preserve arbitrary WCHAR values"
+    );
+}
+
+#[test]
 fn wine_test_sequence() {
     // Mirrors test_WldpGetLockdownPolicy and test_WldpQueryWindowsLockdownMode.
     let mut state = 0xdead_beef;
     assert_eq!(get_lockdown_policy(None, &mut state, 0), 0x1000_0000);
     assert_eq!(state, WLDP_LOCKDOWN_DEFINED_FLAG);
+    let info = WldpHostInformation {
+        revision: 1,
+        host_id: WldpHostId::Global,
+        ..WldpHostInformation::default()
+    };
+    assert_eq!(info.source, None);
+    assert_eq!(info.source_handle, 0);
     let mut state = 0xdead_beef;
-    assert_eq!(
-        get_lockdown_policy(Some(&WldpHostInformation), &mut state, 0),
-        S_OK
-    );
+    assert_eq!(get_lockdown_policy(Some(&info), &mut state, 0), S_OK);
     assert_eq!(state, WLDP_LOCKDOWN_DEFINED_FLAG);
     let mut mode = 0xdead_beef;
     assert_eq!(query_windows_lockdown_mode(&mut mode), S_OK);

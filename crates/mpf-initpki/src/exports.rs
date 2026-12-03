@@ -15,6 +15,9 @@ pub const EXPORTS: [(&str, ExportKind); 4] = [
     ("InitializePKI", ExportKind::Stub),
 ];
 
+/// `EXTRADLLFLAGS` from `dlls/initpki/Makefile.in`, split on whitespace.
+pub const EXTRA_DLL_FLAGS: [&str; 1] = ["-Wb,--prefer-native"];
+
 /// The kind of `name`, or `None` when the spec does not export it. Names are case-sensitive.
 pub fn export_kind(name: &str) -> Option<ExportKind> {
     EXPORTS

@@ -8,6 +8,7 @@
 //! - `DllInstall` and `InitializePKI` (`@ stub`), and the `__wine_spec_unimplemented_stub` record
 //!   they raise: [`dll_install`], [`initialize_pki`], [`wine_spec_unimplemented_stub`],
 //!   [`StubException`]
+//! - `EXTRADLLFLAGS = -Wb,--prefer-native` from `Makefile.in`: [`EXTRA_DLL_FLAGS`]
 //!
 //! Skipped:
 //! - `DllRegisterServer` and `DllUnregisterServer` (`@ stdcall -private`): the reference has no C
@@ -19,7 +20,7 @@
 mod exports;
 mod stub;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{export_kind, ExportKind, EXPORTS, EXTRA_DLL_FLAGS};
 pub use stub::{
     dll_install, initialize_pki, wine_spec_unimplemented_stub, StubException,
     EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB,

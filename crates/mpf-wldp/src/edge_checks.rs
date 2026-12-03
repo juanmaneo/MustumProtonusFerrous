@@ -47,7 +47,7 @@ fn is_dynamic_code_policy_enabled_writes_false_from_any_start() {
 #[test]
 fn get_lockdown_policy_writes_state_on_both_branches() {
     // Not oracle-derived for the start values 0 and u32::MAX: the oracle starts from 0xdeadbeef.
-    let info = WldpHostInformation;
+    let info = WldpHostInformation::default();
     for start in [0, u32::MAX] {
         let mut state = start;
         assert_eq!(get_lockdown_policy(Some(&info), &mut state, 0), S_OK);
@@ -63,7 +63,7 @@ fn get_lockdown_policy_writes_state_on_both_branches() {
 fn get_lockdown_policy_ignores_flags() {
     // Not oracle-derived: the oracle covers flags 0 and 0xffffffff only. Every flag value gives the
     // same return value and state, because the body never reads flags.
-    let info = WldpHostInformation;
+    let info = WldpHostInformation::default();
     for flags in [0, 1, 0x8000_0000, u32::MAX] {
         let mut state = 0;
         assert_eq!(get_lockdown_policy(Some(&info), &mut state, flags), S_OK);

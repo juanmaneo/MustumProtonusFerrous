@@ -30,9 +30,10 @@ pub const WLDP_LOCKDOWN_AUDIT_FLAG: u32 = 0x0000_0008;
 pub const WLDP_LOCKDOWN_EXCLUSION_FLAG: u32 = 0x0000_0010;
 
 /// `WLDP_HOST_ID` from `include/wldp.h`, in declaration order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
 pub enum WldpHostId {
+    #[default]
     Unknown = 0,
     Global = 1,
     Vba = 2,
@@ -51,8 +52,19 @@ pub const WLDP_WINDOWS_LOCKDOWN_MODE_LOCKED: u32 = 2;
 pub const WLDP_WINDOWS_LOCKDOWN_MODE_MAX: u32 = 3;
 
 /// `WLDP_HOST_INFORMATION` from `include/wldp.h`. `WldpGetLockdownPolicy` only checks the pointer
-/// for NULL, so the port keeps no fields.
-pub struct WldpHostInformation;
+/// for NULL and never reads the fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WldpHostInformation {
+    /// `dwRevision`.
+    pub revision: u32,
+    /// `dwHostId`.
+    pub host_id: WldpHostId,
+    /// `szSource`, a NULL-able `WCHAR` string; code units are kept as-is, so unpaired
+    /// surrogates survive.
+    pub source: Option<Vec<u16>>,
+    /// `hSource`, a handle value; 0 is NULL.
+    pub source_handle: usize,
+}
 
 /// `HRESULT_FROM_NT` from `include/winerror.h`: sets the NT facility bit on an `NTSTATUS`.
 pub fn hresult_from_nt(status: u32) -> Hresult {
