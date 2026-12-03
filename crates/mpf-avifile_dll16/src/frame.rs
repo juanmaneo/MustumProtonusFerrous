@@ -1,5 +1,7 @@
 //! Portable model of the selector bookkeeping in `alloc_segptr_frame` and `free_segptr_frame`.
 
+use crate::S_OK;
+
 /// Wine's selector-array entries advance by `1 << __AHSHIFT` selector units.
 pub const SELECTOR_SHIFT: u32 = 3;
 pub const SELECTOR_SIZE: u32 = 0x1_0000;
@@ -56,12 +58,14 @@ impl FrameWrapper {
     /// `allocate` models `AllocSelectorArray16(count)` and returns zero on allocation failure.
     /// Existing selectors are released first on a cache miss, in the same selector order used by
     /// `free_segptr_frame`. Segment bases and limits are available through [`Self::segment`].
+    ///
+    /// The callbacks are taken as trait objects so that every caller shares one compiled body.
     pub fn map(
         &mut self,
         ptr: u32,
         size: u32,
-        mut free_selector: impl FnMut(u16),
-        allocate: impl FnOnce(u16) -> u16,
+        free_selector: &mut dyn FnMut(u16),
+        allocate: &mut dyn FnMut(u16) -> u16,
     ) -> Option<SegmentedPointer> {
         if self.selector != 0 {
             if self.ptr == ptr && self.size == size {
@@ -70,7 +74,7 @@ impl FrameWrapper {
                     offset: 0,
                 });
             }
-            self.free(&mut free_selector);
+            self.release(free_selector);
         }
 
         self.ptr = ptr;
@@ -88,6 +92,10 @@ impl FrameWrapper {
 
     /// Releases the cached selector array. Matches Wine's no-op when no selector was allocated.
     pub fn free(&mut self, mut free_selector: impl FnMut(u16)) {
+        self.release(&mut free_selector);
+    }
+
+    fn release(&mut self, free_selector: &mut dyn FnMut(u16)) {
         if self.selector == 0 {
             return;
         }
@@ -130,10 +138,21 @@ impl FrameWrapper {
 }
 
 impl<T> FrameHandle<T> {
-    /// Models `AVIStreamGetFrameOpen16`: a failed backend open creates no wrapper.
-    pub fn open(backend: Option<T>) -> Option<Self> {
+    /// Models `AVIStreamGetFrameOpen16`: a failed backend open creates no wrapper. When the
+    /// wrapper allocation fails (`HeapAlloc` in Wine), the new backend is closed and no handle is
+    /// returned.
+    pub fn open(
+        backend: Option<T>,
+        allocate_wrapper: impl FnOnce() -> bool,
+        close_backend: impl FnOnce(T),
+    ) -> Option<Self> {
+        let backend = backend?;
+        if !allocate_wrapper() {
+            close_backend(backend);
+            return None;
+        }
         Some(Self {
-            backend: backend?,
+            backend,
             mapping: FrameWrapper::default(),
         })
     }
@@ -146,12 +165,13 @@ impl<T> FrameHandle<T> {
         &mut self,
         pos: i32,
         get_frame: impl FnOnce(&mut T, i32) -> Option<BitmapFrame>,
-        free_selector: impl FnMut(u16),
-        allocate: impl FnOnce(u16) -> u16,
+        mut free_selector: impl FnMut(u16),
+        mut allocate: impl FnMut(u16) -> u16,
     ) -> Option<SegmentedPointer> {
         let frame = get_frame(&mut self.backend, pos)?;
         let size = frame.bi_size.wrapping_add(frame.bi_size_image);
-        self.mapping.map(frame.ptr, size, free_selector, allocate)
+        self.mapping
+            .map(frame.ptr, size, &mut free_selector, &mut allocate)
     }
 
     /// Models `AVIStreamGetFrameClose16`: returns the backend result and then frees selectors.
@@ -161,4 +181,25 @@ impl<T> FrameHandle<T> {
         mapping.free(free_selector);
         hr
     }
+}
+
+/// Models `AVIStreamGetFrame16`: a NULL `PGETFRAME` returns no pointer without touching the
+/// backend or the selector cache.
+pub fn get_frame_16<T>(
+    handle: Option<&mut FrameHandle<T>>,
+    pos: i32,
+    get_frame: impl FnOnce(&mut T, i32) -> Option<BitmapFrame>,
+    free_selector: impl FnMut(u16),
+    allocate: impl FnMut(u16) -> u16,
+) -> Option<SegmentedPointer> {
+    handle?.get_frame(pos, get_frame, free_selector, allocate)
+}
+
+/// Models `AVIStreamGetFrameClose16`: a NULL `PGETFRAME` returns `S_OK` and closes nothing.
+pub fn close_frame_16<T>(
+    handle: Option<FrameHandle<T>>,
+    close: impl FnOnce(T) -> u32,
+    free_selector: impl FnMut(u16),
+) -> u32 {
+    handle.map_or(S_OK, |handle| handle.close(close, free_selector))
 }

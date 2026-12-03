@@ -193,6 +193,15 @@ pub fn stream_info_16_to_a(info: Option<&AviStreamInfo16>) -> Option<AviStreamIn
     Some(result)
 }
 
+/// Models `AVIFileCreateStream16`: a NULL input reaches `AVIFileCreateStreamA` as NULL, otherwise
+/// the converted `AVISTREAMINFOA` is passed. The backend HRESULT is returned unchanged.
+pub fn file_create_stream_16(
+    info: Option<&AviStreamInfo16>,
+    create_ansi: impl FnOnce(Option<&AviStreamInfoA>) -> u32,
+) -> u32 {
+    create_ansi(stream_info_16_to_a(info).as_ref())
+}
+
 /// Models the successful output branch of `AVIStreamInfo16`.
 ///
 /// Callers must first check [`stream_info_size_is_valid`]. Assigning the Win32 `RECT` coordinates
@@ -231,7 +240,7 @@ pub fn stream_info_a_to_16(info: &AviStreamInfoA) -> AviStreamInfo16 {
 /// NUL terminator do not have a valid C `strcpy` source; this model preserves at most 63 bytes and
 /// always terminates the destination instead of reproducing an out-of-bounds read/write.
 fn copy_c_name(dst: &mut [u8; 64], src: &[u8; 64]) {
-    let length = src.iter().position(|&byte| byte == 0).unwrap_or(63).min(63);
+    let length = src.iter().position(|&byte| byte == 0).unwrap_or(63);
     dst[..length].copy_from_slice(&src[..length]);
     dst[length] = 0;
 }
