@@ -118,3 +118,19 @@ fn def_line_suffixes_follow_cpu_and_private_flag() {
         "  DllUnregisterServer=rsaenh.DllUnregisterServer @27 PRIVATE"
     );
 }
+
+#[test]
+fn export_alias_and_forwarder_target_are_independent_strings() {
+    // Not oracle-derived: the model must preserve an export alias without treating either name as
+    // a Rust identifier or assuming the forwarded-to symbol matches the exported name.
+    let base = *find_export("CPGenRandom").unwrap();
+    let alias = Export {
+        name: "PublicAlias",
+        forwarder: "rsaenh.RealTarget",
+        ..base
+    };
+    assert_eq!(
+        def_line(&alias, Cpu::X86_64),
+        "  PublicAlias=rsaenh.RealTarget @12"
+    );
+}

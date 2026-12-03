@@ -24,7 +24,10 @@ mod exports;
 mod lzexpand;
 mod module;
 
-pub use exports::{export, ArgKind, Export, EXPORTS};
+pub use exports::{
+    export, export_by_ordinal, forward_export, forward_export_by_ordinal, ArgKind, Export,
+    ForwardTarget, EXPORTS,
+};
 pub use lzexpand::{expanded_name, LzError, LzReader};
 pub use module::{def_body, IMPORT_LIB, MODULE_NAME, PRODUCT_VERSION};
 

@@ -6,3 +6,6 @@ license.workspace = true
 description = "dpnaddr subset for MPF: the dpnaddr.spec DirectPlay8AddressCreate forward to dpnet, stdcall argument bytes and the Makefile.in build constants"
 
 [dependencies]
+
+[dev-dependencies]
+mpf-pe = { path = "../mpf-pe" }

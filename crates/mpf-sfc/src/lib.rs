@@ -1,27 +1,27 @@
-//! Port of the portable logic in Wine's `dlls/sfc/sfc.spec` and `dlls/sfc/Makefile.in`.
+//! Complete metadata port of Wine's `dlls/sfc/sfc.spec` and `dlls/sfc/Makefile.in`.
 //!
-//! `dlls/sfc` has no C sources and no entry point (`-Wl,-noentry`). All sixteen `sfc.spec`
-//! entries forward to `sfc_os.dll`, so the DLL itself runs no code.
+//! `dlls/sfc` has no C sources and no entry point (`-Wl,-noentry`). Its 16 exports are all PE
+//! forwarders to `sfc_os`; nine are ordinal-only and seven are named. This crate records and
+//! resolves that forwarding table without loading a DLL or calling any forwarded API.
 //!
 //! Ported:
-//! - The `sfc.spec` export table in spec order, with the ordinals winebuild assigned: [`EXPORTS`],
-//!   [`Export`]
-//! - The name table that winebuild sorts for the name pointers, with the index as the hint:
+//! - DLL and forward-module names: [`DLL_NAME`], [`FORWARD_MODULE`]
+//! - The complete export table in spec order, including Wine's assigned ordinals and link targets:
+//!   [`EXPORTS`], [`Export`]
+//! - The name-pointer table sorted as in the PE export directory, where each index is a hint:
 //!   [`name_table`]
-//! - Lookup by name and by ordinal: [`export_by_name`], [`export_by_ordinal`]
-//! - The split of a forward target at its last `.`, as the loader does it:
-//!   [`Export::forward_target`]
-//! - The i386 stdcall argument bytes encoded by each spec signature: [`Export::stack_bytes`]
+//! - Lookup by name and ordinal: [`export_by_name`], [`export_by_ordinal`]
+//! - Safe decomposition of a PE forwarder string: [`Export::forward_target`]
+//! - i386 stdcall argument bytes encoded by each spec signature: [`Export::stack_bytes`]
 //!
-//! Skipped:
-//! - The forwarded functions. They are the `sfc_os.dll` exports, ported in `mpf-sfc_os`.
-//! - `@ stub` records and `__wine_spec_unimplemented_stub`. `sfc.spec` has no `@ stub` entry.
-//! - The `winebuild` parser. Its ordinal assignment is recorded as the literal values in
-//!   [`EXPORTS`], and the oracle rows check those values.
+//! Function implementations belong to `mpf-sfc_os`; they are intentionally not called here. The
+//! spec contains no `@ stub` records, so no Wine unimplemented-stub behavior needs porting.
 
 mod exports;
 
-pub use exports::{export_by_name, export_by_ordinal, name_table, Export, EXPORTS};
+pub use exports::{
+    export_by_name, export_by_ordinal, name_table, Export, DLL_NAME, EXPORTS, FORWARD_MODULE,
+};
 
 #[cfg(test)]
 mod oracle_checks;

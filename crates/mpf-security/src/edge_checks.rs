@@ -83,3 +83,24 @@ fn every_export_forwards_to_imports() {
         assert_eq!(split_forward(export.forward), Some((IMPORTS, export.name)));
     }
 }
+
+#[test]
+fn alias_lookup_covers_every_export_without_invoking_targets() {
+    assert_eq!(EXPORT_ALIASES.len(), EXPORTS.len());
+    for (index, export) in EXPORTS.iter().enumerate() {
+        let alias = &EXPORT_ALIASES[index];
+        let (target_dll, target_name) = split_forward(export.forward).unwrap();
+        assert_eq!(alias.export_name, export.name);
+        assert_eq!(alias.ordinal, export.ordinal);
+        assert_eq!(alias.target_dll, target_dll);
+        assert_eq!(alias.target_name, target_name);
+        assert_eq!(resolve_export_alias(export.name), Some(alias));
+        assert_eq!(resolve_export_alias_by_ordinal(export.ordinal), Some(alias));
+    }
+
+    assert_eq!(resolve_export_alias("acceptsecuritycontext"), None);
+    assert_eq!(resolve_export_alias("NotAnExport"), None);
+    assert_eq!(resolve_export_alias_by_ordinal(0), None);
+    assert_eq!(resolve_export_alias_by_ordinal(37), None);
+    assert_eq!(resolve_export_alias_by_ordinal(u16::MAX), None);
+}

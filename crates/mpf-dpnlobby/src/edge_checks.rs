@@ -1,67 +1,73 @@
-//! Edge-case tests for the ported dpnlobby export table.
-//!
-//! The oracle rows cover the one export under the four `i386` and `kill_at` combinations. These
-//! tests cover what the rows do not: the lookup misses, the forward test on the link name, and the
-//! `@N` arithmetic. Not every expectation is oracle-derived; the ones that aren't say so in a
-//! comment.
+//! Edge-case tests for the typed dpnlobby forwarder table and lookups.
 
 use super::*;
 
 #[test]
-fn constants_are_pinned() {
-    // Not oracle-derived: values from dlls/dpnlobby/Makefile.in (MODULE) and dpnlobby.spec.
-    assert_eq!(DLL_NAME, "dpnlobby.dll");
-    assert_eq!(EXPORTS.len(), 1);
-    assert_eq!(EXPORTS[0].name, "DirectPlay8LobbyCreate");
-    assert_eq!(EXPORTS[0].ordinal, 1);
-    assert_eq!(EXPORTS[0].pointer_args, 3);
-    assert_eq!(EXPORTS[0].link_name, "dpnet.DirectPlay8Create");
+fn source_metadata_is_pinned() {
+    assert_eq!(MODULE, "dpnlobby.dll");
+    assert_eq!(DLL_NAME, MODULE);
+    assert_eq!(PRODUCT_VERSION, [5, 3, 2600, 2180]);
+    assert_eq!(FILE_DESCRIPTION, "Wine DpnLobby dll");
+    const { assert!(DATA_ONLY) };
+    assert_eq!(FORWARDS.len(), 1);
+    assert_eq!(FORWARDS[0].name, "DirectPlay8LobbyCreate");
+    assert_eq!(FORWARDS[0].ordinal, 1);
+    assert_eq!(FORWARDS[0].pointer_args, 3);
+    assert_eq!(FORWARDS[0].target_dll, "dpnet");
+    assert_eq!(FORWARDS[0].target_name, "DirectPlay8Create");
+    assert_eq!(FORWARDS[0].forwarder_string(), "dpnet.DirectPlay8Create");
 }
 
 #[test]
-fn lookup_matches_names_exactly() {
-    // Not oracle-derived: the name match is the model's own. DirectPlay8Create is dpnet's export,
-    // not this DLL's, so it is a miss here.
-    assert_eq!(export_by_name("DirectPlay8LobbyCreate"), Some(&EXPORTS[0]));
-    assert_eq!(export_by_name("directplay8lobbycreate"), None);
-    assert_eq!(export_by_name("DirectPlay8Create"), None);
-    assert_eq!(export_by_name(""), None);
+fn lookups_match_name_and_ordinal_exactly() {
+    let forwarder = &FORWARDS[0];
+    assert_eq!(forwarder_by_name("DirectPlay8LobbyCreate"), Some(forwarder));
+    assert_eq!(forwarder_by_ordinal(1), Some(forwarder));
+    assert_eq!(export_by_name("DirectPlay8LobbyCreate"), Some(forwarder));
+    assert_eq!(export_by_ordinal(1), Some(forwarder));
+
+    assert_eq!(forwarder_by_name("directplay8lobbycreate"), None);
+    assert_eq!(forwarder_by_name("DirectPlay8Create"), None);
+    assert_eq!(forwarder_by_name(""), None);
+    assert_eq!(forwarder_by_ordinal(0), None);
+    assert_eq!(forwarder_by_ordinal(2), None);
 }
 
 #[test]
-fn forward_needs_a_dot_in_the_link_name() {
-    // Not oracle-derived: parser.c sets FLAG_FORWARD when the link name contains '.'. A dot at
-    // either end counts, since the test is only for its presence.
-    let with_link = |link_name: &'static str| Export {
-        name: "F",
-        ordinal: 1,
-        pointer_args: 0,
-        link_name,
-    };
-    assert!(!with_link("DirectPlay8Create").is_forward());
-    assert!(with_link(".").is_forward());
-    assert!(with_link("dpnet.").is_forward());
-    assert!(with_link(".DirectPlay8Create").is_forward());
-    assert!(with_link("dpnet.DirectPlay8Create").is_forward());
+fn data_only_requires_forwarded_entries() {
+    assert!(data_only_accepts(true));
+    assert!(!data_only_accepts(false));
+    assert!(FORWARDS.iter().all(Forwarder::is_forward));
 }
 
 #[test]
-fn def_line_decoration_follows_the_argument_bytes() {
-    // Not oracle-derived: the reference has one entry, with 3 pointer arguments. These cases vary
-    // the count and the ordinal to check the arithmetic. winebuild's get_abi_name writes `name@N`
-    // for an i386 stdcall entry, and N is 4 bytes per pointer argument.
-    let export = Export {
+fn def_line_decoration_uses_pointer_argument_bytes() {
+    let forwarder = Forwarder {
         name: "Sample",
         ordinal: 300,
         pointer_args: 0,
-        link_name: "x.Y",
+        target_dll: "target",
+        target_name: "Function",
     };
-    assert_eq!(export.def_line(true, false), "Sample@0=x.Y @300");
-    let export = Export {
+    assert_eq!(
+        forwarder.def_line(true, false),
+        "Sample@0=target.Function @300"
+    );
+
+    let forwarder = Forwarder {
         pointer_args: 5,
-        ..export
+        ..forwarder
     };
-    assert_eq!(export.def_line(true, false), "Sample@20=x.Y @300");
-    assert_eq!(export.def_line(true, true), "Sample=x.Y @300");
-    assert_eq!(export.def_line(false, false), "Sample=x.Y @300");
+    assert_eq!(
+        forwarder.def_line(true, false),
+        "Sample@20=target.Function @300"
+    );
+    assert_eq!(
+        forwarder.def_line(true, true),
+        "Sample=target.Function @300"
+    );
+    assert_eq!(
+        forwarder.def_line(false, false),
+        "Sample=target.Function @300"
+    );
 }

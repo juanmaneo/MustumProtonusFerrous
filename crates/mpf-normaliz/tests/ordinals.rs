@@ -1,7 +1,8 @@
 //! Oracle-derived export metadata from the Wine 11.22 normaliz.dll PE tables.
 
 use mpf_normaliz::{
-    decorated_name, find_export, find_export_by_ordinal, hint, ordinal, EXPORTS, ORDINAL_BASE,
+    decorated_name, find_export, find_export_by_ordinal, forward_target, forward_target_by_ordinal,
+    forwarder, forwarder_by_ordinal, hint, ordinal, EXPORTS, ORDINAL_BASE,
 };
 
 const ORACLE: [(&str, u16, u16); 5] = [
@@ -33,6 +34,8 @@ fn unknown_exports_have_no_metadata() {
     assert_eq!(ordinal("NoSuchExport"), None, "unknown name has no ordinal");
     assert_eq!(hint("idntoascii"), None, "lookup is case-sensitive");
     assert_eq!(decorated_name(""), None, "empty name is not exported");
+    assert_eq!(forward_target("NoSuchExport"), None);
+    assert_eq!(forwarder("NoSuchExport"), None);
 }
 
 #[test]
@@ -77,5 +80,7 @@ fn unassigned_ordinals_have_no_export() {
             None,
             "ordinal {ordinal} is unassigned"
         );
+        assert_eq!(forward_target_by_ordinal(ordinal), None);
+        assert_eq!(forwarder_by_ordinal(ordinal), None);
     }
 }

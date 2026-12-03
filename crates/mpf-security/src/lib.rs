@@ -6,6 +6,10 @@
 //!   argument counts are the ones `winebuild` derives in `parse_spec_export` and `assign_ordinals`
 //!   (`tools/winebuild/parser.c`).
 //! - The forward split: [`split_forward`].
+//! - The PE-verified, data-only forwarding alias table and exact-name/ordinal lookup:
+//!   [`EXPORT_ALIASES`], [`ExportAlias`], [`resolve_export_alias`] and
+//!   [`resolve_export_alias_by_ordinal`]. Lookups return inert metadata; they do not load or call
+//!   `secur32`.
 //! - `MODULE` and `IMPORTS` from `Makefile.in`: [`MODULE`], [`IMPORTS`].
 //!
 //! Skipped:
@@ -16,8 +20,14 @@
 //!   `-flag` tokens, explicit ordinals, or `thiscall` and `fastcall` entries.
 //! - The `winebuild` lexer (`GetToken`) and its parse errors.
 
+#![forbid(unsafe_code)]
+
+mod aliases;
 mod exports;
 
+pub use aliases::{
+    resolve_export_alias, resolve_export_alias_by_ordinal, ExportAlias, EXPORT_ALIASES,
+};
 pub use exports::{
     export_by_name, export_by_ordinal, split_forward, Export, EXPORTS, IMPORTS, MODULE,
 };
@@ -27,3 +37,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod pe_conformance;

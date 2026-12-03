@@ -5,7 +5,8 @@
 //! `winebuild` run on it (`winebuild -b <target> --def -E shfolder.spec`).
 
 use mpf_shfolder::{
-    def_file, def_line, export_by_name, get_args_size, ArgType, Cpu, Export, EXPORTS, MODULE_NAME,
+    def_file, def_line, export_by_name, export_by_ordinal, forwarder_by_name, forwarder_by_ordinal,
+    get_args_size, ArgType, Cpu, Export, EXPORTS, MODULE_NAME,
 };
 
 const SPEC_SIGNATURE: [ArgType; 5] = [
@@ -82,6 +83,20 @@ fn export_by_name_rejects_names_the_spec_does_not_export() {
         "shell32 has it, shfolder does not"
     );
     assert_eq!(export_by_name(""), None, "the empty name is not an export");
+}
+
+#[test]
+fn ordinal_and_forwarder_lookups_map_only_declared_exports() {
+    for export in &EXPORTS {
+        assert_eq!(export_by_ordinal(export.ordinal), Some(export));
+        assert_eq!(forwarder_by_name(export.name), Some(export.forward));
+        assert_eq!(forwarder_by_ordinal(export.ordinal), Some(export.forward));
+    }
+
+    assert_eq!(export_by_ordinal(0), None);
+    assert_eq!(export_by_ordinal(3), None);
+    assert_eq!(forwarder_by_name("shgetfolderpatha"), None);
+    assert_eq!(forwarder_by_ordinal(3), None);
 }
 
 #[test]

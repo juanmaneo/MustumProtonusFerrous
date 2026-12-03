@@ -161,6 +161,33 @@ fn lines_outside_the_forward_port_are_skipped() {
 }
 
 #[test]
+fn forward_target_metadata_and_lookup_are_exact() {
+    let close = export_by_name("IcmpCloseHandle").expect("known export name");
+    assert_eq!(close.ordinal, 1);
+    assert_eq!(
+        close.forward_target(),
+        Some(ForwardTarget {
+            module: "iphlpapi",
+            symbol: "IcmpCloseHandle"
+        })
+    );
+    assert_eq!(export_by_ordinal(1), Some(close));
+    assert_eq!(export_by_name("icmpclosehandle"), None);
+    assert_eq!(export_by_ordinal(0), None);
+
+    assert_eq!(
+        parse_forward_target("module.symbol.with.periods"),
+        Some(ForwardTarget {
+            module: "module",
+            symbol: "symbol.with.periods"
+        })
+    );
+    assert_eq!(parse_forward_target(".symbol"), None);
+    assert_eq!(parse_forward_target("module."), None);
+    assert_eq!(parse_forward_target("module.symbol name"), None);
+}
+
+#[test]
 fn export_table_matches_icmp_spec() {
     // Not oracle-derived: the names, ordinals, argument counts and forwards read from
     // dlls/icmp/icmp.spec. The oracle rows check the same values through def_line.

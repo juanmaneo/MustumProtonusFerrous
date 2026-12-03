@@ -3,6 +3,6 @@ name = "mpf-sfc"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "sfc subset for MPF: the sfc.spec export table with winebuild's ordinals, the name table, and the forward targets to sfc_os"
+description = "Complete metadata port of Wine's sfc DLL export table and sfc_os forwarders"
 
 [dependencies]

@@ -9,6 +9,9 @@ use super::*;
 #[test]
 fn forward_for_finds_the_only_entry() {
     assert_eq!(forward_for("DirectPlay8AddressCreate"), Some(FORWARDS[0]));
+    assert_eq!(forward_for_ordinal(1), Some(FORWARDS[0]));
+    assert_eq!(forward_for_ordinal(0), None);
+    assert_eq!(forward_for_ordinal(2), None);
 }
 
 #[test]

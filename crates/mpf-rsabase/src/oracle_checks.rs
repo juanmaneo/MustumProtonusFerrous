@@ -174,6 +174,50 @@ const DEF_X86_64: [&str; 27] = [
     "  DllUnregisterServer=rsaenh.DllUnregisterServer @27 PRIVATE",
 ];
 
+/// Named exports, ordinals and forwarders read from the supplied x86-64 oracle PE with
+/// `llvm-readobj --coff-exports`. These are PE exports, including the two Wine `-private` entries.
+const ORACLE_PE_EXPORTS: [(&str, u16, &str); 27] = [
+    ("CPAcquireContext", 1, "rsaenh.CPAcquireContext"),
+    ("CPCreateHash", 2, "rsaenh.CPCreateHash"),
+    ("CPDecrypt", 3, "rsaenh.CPDecrypt"),
+    ("CPDeriveKey", 4, "rsaenh.CPDeriveKey"),
+    ("CPDestroyHash", 5, "rsaenh.CPDestroyHash"),
+    ("CPDestroyKey", 6, "rsaenh.CPDestroyKey"),
+    ("CPDuplicateHash", 7, "rsaenh.CPDuplicateHash"),
+    ("CPDuplicateKey", 8, "rsaenh.CPDuplicateKey"),
+    ("CPEncrypt", 9, "rsaenh.CPEncrypt"),
+    ("CPExportKey", 10, "rsaenh.CPExportKey"),
+    ("CPGenKey", 11, "rsaenh.CPGenKey"),
+    ("CPGenRandom", 12, "rsaenh.CPGenRandom"),
+    ("CPGetHashParam", 13, "rsaenh.CPGetHashParam"),
+    ("CPGetKeyParam", 14, "rsaenh.CPGetKeyParam"),
+    ("CPGetProvParam", 15, "rsaenh.CPGetProvParam"),
+    ("CPGetUserKey", 16, "rsaenh.CPGetUserKey"),
+    ("CPHashData", 17, "rsaenh.CPHashData"),
+    ("CPHashSessionKey", 18, "rsaenh.CPHashSessionKey"),
+    ("CPImportKey", 19, "rsaenh.CPImportKey"),
+    ("CPReleaseContext", 20, "rsaenh.CPReleaseContext"),
+    ("CPSetHashParam", 21, "rsaenh.CPSetHashParam"),
+    ("CPSetKeyParam", 22, "rsaenh.CPSetKeyParam"),
+    ("CPSetProvParam", 23, "rsaenh.CPSetProvParam"),
+    ("CPSignHash", 24, "rsaenh.CPSignHash"),
+    ("CPVerifySignature", 25, "rsaenh.CPVerifySignature"),
+    ("DllRegisterServer", 26, "rsaenh.DllRegisterServer"),
+    ("DllUnregisterServer", 27, "rsaenh.DllUnregisterServer"),
+];
+
+#[test]
+fn oracle_pe_inventory_matches_export_names_ordinals_and_forwarders() {
+    assert_eq!(EXPORTS.len(), ORACLE_PE_EXPORTS.len());
+    for (export, expected) in EXPORTS.iter().zip(ORACLE_PE_EXPORTS) {
+        assert_eq!((export.name, export.ordinal, export.forwarder), expected);
+        assert_eq!(find_export(export.name), Some(export));
+        assert_eq!(find_export_by_ordinal(export.ordinal), Some(export));
+    }
+    assert_eq!(find_export_by_ordinal(0), None);
+    assert_eq!(find_export_by_ordinal(28), None);
+}
+
 #[test]
 fn oracle_def_lines_i386() {
     for (export, expected) in EXPORTS.iter().zip(DEF_I386) {

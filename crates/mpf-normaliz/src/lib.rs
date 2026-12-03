@@ -8,7 +8,8 @@
 //! implement the forwarded functions.
 //!
 //! Ported:
-//! - the five `@ stdcall` forwards: [`EXPORTS`], [`Export`], [`find_export`], [`forward_target`]
+//! - the five `@ stdcall` forwards: [`EXPORTS`], [`Export`], [`find_export`], [`forward_target`],
+//!   [`forward_target_by_ordinal`], [`forwarder`], [`forwarder_by_ordinal`]
 //! - ordinals, hints and `name@N` decoration: [`ordinal`], [`hint`], [`decorated_name`],
 //!   [`find_export_by_ordinal`]
 //! - the i386 stack bytes of each stdcall signature: [`stack_bytes`], [`ArgKind`]
@@ -27,8 +28,8 @@ mod exports;
 
 pub use args::{stack_bytes, ArgKind};
 pub use exports::{
-    decorated_name, find_export, find_export_by_ordinal, forward_target, hint, ordinal, Export,
-    EXPORTS, ORDINAL_BASE,
+    decorated_name, find_export, find_export_by_ordinal, forward_target, forward_target_by_ordinal,
+    forwarder, forwarder_by_ordinal, hint, ordinal, Export, EXPORTS, ORDINAL_BASE,
 };
 
 #[cfg(test)]

@@ -3,6 +3,6 @@ name = "mpf-icmp"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "icmp subset for MPF: icmp.spec forward table, i386 stdcall stack sizes and the winebuild --def export lines"
+description = "Safe icmp forwarder metadata and lookup model, with Wine spec and PE conformance checks"
 
 [dependencies]

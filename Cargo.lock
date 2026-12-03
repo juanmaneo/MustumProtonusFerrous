@@ -739,6 +739,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-dpnaddr"
 version = "0.1.0"
+dependencies = [
+ "mpf-pe",
+]
 
 [[package]]
 name = "mpf-dpnet"

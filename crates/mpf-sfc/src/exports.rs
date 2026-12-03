@@ -1,4 +1,10 @@
-/// One entry of `sfc.spec`, with the ordinal winebuild gave it.
+/// The module name from `MODULE` in `dlls/sfc/Makefile.in`, as it appears in the PE export directory.
+pub const DLL_NAME: &str = "sfc.dll";
+
+/// The forwarded-to module used by every `sfc.spec` export and the oracle PE.
+pub const FORWARD_MODULE: &str = "sfc_os";
+
+/// One entry of `sfc.spec`, with the ordinal winebuild assigned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Export {
     /// The line of the entry in `sfc.spec`.

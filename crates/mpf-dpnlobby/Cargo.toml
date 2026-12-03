@@ -3,6 +3,6 @@ name = "mpf-dpnlobby"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "dpnlobby subset for MPF: the dpnlobby.spec export table, its DirectPlay8LobbyCreate forward to dpnet, and winebuild's forward and .def line rules"
+description = "Safe dpnlobby metadata and forwarder table port for MPF, with PE export conformance tests"
 
 [dependencies]

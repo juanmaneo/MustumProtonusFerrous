@@ -1,8 +1,8 @@
 //! Port of the portable logic in Wine's `dlls/dpnaddr/dpnaddr.spec` and `dlls/dpnaddr/Makefile.in`.
 //!
 //! Ported:
-//! - The one `dpnaddr.spec` export, a forward to `dpnet`: [`FORWARDS`], [`Forward`] and
-//!   [`forward_for`]
+//! - The one `dpnaddr.spec` export, a forward to `dpnet`: [`FORWARDS`], [`Forward`],
+//!   [`forward_for`] and [`forward_for_ordinal`]
 //! - The `stdcall` argument bytes that winebuild's `get_args_size` gives a forward: [`stdcall_arg_bytes`],
 //!   [`ArgType`] and [`Cpu`]
 //! - The data-only rule that `-Wb,--data-only` turns on in winebuild: [`data_only_accepts`]
@@ -26,7 +26,7 @@ mod forwards;
 mod module;
 
 pub use args::{stdcall_arg_bytes, ArgType, Cpu};
-pub use forwards::{forward_for, Forward, FORWARDS};
+pub use forwards::{forward_for, forward_for_ordinal, Forward, FORWARDS};
 pub use module::{data_only_accepts, DATA_ONLY, FILE_DESCRIPTION, MODULE, PRODUCT_VERSION};
 
 #[cfg(test)]
@@ -34,3 +34,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod pe_conformance;

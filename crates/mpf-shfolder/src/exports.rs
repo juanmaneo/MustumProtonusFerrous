@@ -45,3 +45,18 @@ pub static EXPORTS: [Export; 2] = [
 pub fn export_by_name(name: &str) -> Option<&'static Export> {
     EXPORTS.iter().find(|export| export.name == name)
 }
+
+/// The export assigned `ordinal`, or `None` when the spec does not export it.
+pub fn export_by_ordinal(ordinal: u32) -> Option<&'static Export> {
+    EXPORTS.iter().find(|export| export.ordinal == ordinal)
+}
+
+/// The forwarder for the export named `name`, or `None` for an unknown name.
+pub fn forwarder_by_name(name: &str) -> Option<&'static str> {
+    export_by_name(name).map(|export| export.forward)
+}
+
+/// The forwarder for `ordinal`, or `None` for an unknown ordinal.
+pub fn forwarder_by_ordinal(ordinal: u32) -> Option<&'static str> {
+    export_by_ordinal(ordinal).map(|export| export.forward)
+}

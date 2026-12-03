@@ -45,7 +45,15 @@ fn table_is_in_spec_order_with_sequential_ordinals() {
 fn every_export_forwards_to_kernel32_with_its_own_name() {
     // Oracle-derived: rows 02 to 13 print `kernel32.<name>` for every export.
     for export in EXPORTS {
+        let target = ForwardTarget {
+            module: "kernel32",
+            symbol: export.name,
+        };
         assert_eq!(export.forward(), Some(("kernel32", export.name)));
+        assert_eq!(export.forward_target(), Some(target));
+        assert_eq!(export_by_ordinal(export.ordinal), Some(export));
+        assert_eq!(forward_export(export.name), Some(target));
+        assert_eq!(forward_export_by_ordinal(export.ordinal), Some(target));
     }
 }
 
@@ -121,9 +129,17 @@ fn export_lookup_finds_names_and_is_case_sensitive() {
     // Not oracle-derived: the lookup is this crate's helper over the oracle-derived table.
     assert_eq!(export("LZRead").map(|export| export.ordinal), Some(10));
     assert_eq!(export("LZStart").map(|export| export.args.len()), Some(0));
+    assert_eq!(
+        export_by_ordinal(10).map(|export| export.name),
+        Some("LZRead")
+    );
+    assert_eq!(export_by_ordinal(0), None);
+    assert_eq!(export_by_ordinal(13), None);
     assert_eq!(export("lzread"), None);
     assert_eq!(export("LZRead "), None);
     assert_eq!(export(""), None);
+    assert_eq!(forward_export("lzread"), None);
+    assert_eq!(forward_export_by_ordinal(13), None);
 }
 
 #[test]

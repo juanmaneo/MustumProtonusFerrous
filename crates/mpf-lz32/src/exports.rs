@@ -29,16 +29,34 @@ pub struct Export {
     pub target: &'static str,
 }
 
+/// A parsed PE forwarder target, split into its module and symbol components.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ForwardTarget {
+    /// The forwarded-to module, as written in the PE forwarder string.
+    pub module: &'static str,
+    /// The forwarded-to symbol, as written in the PE forwarder string.
+    pub symbol: &'static str,
+}
+
 impl Export {
     /// The `N` in the `name@N` decoration, which is the i386 argument byte count.
     pub fn stdcall_bytes(&self) -> u32 {
         self.args.iter().map(|arg| arg.i386_bytes()).sum()
     }
 
-    /// The module and function of the forward target, split at the first `.` as `winebuild`'s
+    /// The module and symbol of this forward target, split at the first `.` as `winebuild`'s
     /// `strchr` does. `None` when the target has no `.`.
+    pub fn forward_target(&self) -> Option<ForwardTarget> {
+        let (module, symbol) = self.target.split_once('.')?;
+        Some(ForwardTarget { module, symbol })
+    }
+
+    /// The module and symbol of the forward target, split at the first `.`.
+    ///
+    /// Kept as a tuple convenience alongside [`Export::forward_target`].
     pub fn forward(&self) -> Option<(&'static str, &'static str)> {
-        self.target.split_once('.')
+        self.forward_target()
+            .map(|target| (target.module, target.symbol))
     }
 
     /// The `.def` line that `winebuild --def -m32` writes for this export.
@@ -133,4 +151,22 @@ pub const EXPORTS: [Export; 12] = [
 /// case-sensitive.
 pub fn export(name: &str) -> Option<Export> {
     EXPORTS.iter().find(|export| export.name == name).copied()
+}
+
+/// The export assigned `ordinal`, or `None` when `lz32.spec` does not export it.
+pub fn export_by_ordinal(ordinal: u16) -> Option<Export> {
+    EXPORTS
+        .iter()
+        .find(|export| export.ordinal == ordinal)
+        .copied()
+}
+
+/// The parsed forward target for the export named `name`.
+pub fn forward_export(name: &str) -> Option<ForwardTarget> {
+    export(name)?.forward_target()
+}
+
+/// The parsed forward target for the export assigned `ordinal`.
+pub fn forward_export_by_ordinal(ordinal: u16) -> Option<ForwardTarget> {
+    export_by_ordinal(ordinal)?.forward_target()
 }

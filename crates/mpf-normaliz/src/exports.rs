@@ -117,3 +117,22 @@ pub fn decorated_name(name: &str) -> Option<String> {
 pub fn forward_target(name: &str) -> Option<(&'static str, &'static str)> {
     find_export(name).map(|export| (export.forward_module, export.forward_name))
 }
+
+/// The `(module, function)` that the specified ordinal is forwarded to, or `None` when the ordinal
+/// is not exported by `normaliz.dll`.
+pub fn forward_target_by_ordinal(ordinal: u16) -> Option<(&'static str, &'static str)> {
+    find_export_by_ordinal(ordinal).map(|export| (export.forward_module, export.forward_name))
+}
+
+/// The PE forwarder string for `name` (`module.function`), or `None` when the name is not exported.
+pub fn forwarder(name: &str) -> Option<String> {
+    let (module, function) = forward_target(name)?;
+    Some(format!("{module}.{function}"))
+}
+
+/// The PE forwarder string (`module.function`) for `ordinal`, or `None` when the ordinal is not
+/// exported.
+pub fn forwarder_by_ordinal(ordinal: u16) -> Option<String> {
+    let (module, function) = forward_target_by_ordinal(ordinal)?;
+    Some(format!("{module}.{function}"))
+}

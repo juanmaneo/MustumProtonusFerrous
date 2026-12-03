@@ -35,3 +35,8 @@ pub const FORWARDS: [Forward; 1] = [Forward {
 pub fn forward_for(name: &str) -> Option<Forward> {
     FORWARDS.iter().find(|f| f.name == name).copied()
 }
+
+/// The forward for `ordinal`, or `None` when the spec does not forward it.
+pub fn forward_for_ordinal(ordinal: u16) -> Option<Forward> {
+    FORWARDS.iter().find(|f| f.ordinal == ordinal).copied()
+}

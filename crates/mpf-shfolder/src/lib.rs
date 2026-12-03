@@ -5,7 +5,8 @@
 //! that `winebuild` derives from it, so the verdict is partial.
 //!
 //! Ported:
-//! - `shfolder.spec` export table: [`EXPORTS`], [`Export`], [`ArgType`], [`export_by_name`]
+//! - `shfolder.spec` export table and safe forwarder lookups: [`EXPORTS`], [`Export`], [`ArgType`], [`export_by_name`],
+//!   [`export_by_ordinal`], [`forwarder_by_name`], [`forwarder_by_ordinal`]
 //! - `get_args_size` from `tools/winebuild/utils.c`: [`get_args_size`], with the pointer sizes of [`Cpu`] from `tools/tools.h`
 //! - `winebuild --def` output from `output_def_file` in `tools/winebuild/spec32.c`: [`def_line`], [`def_file`], [`MODULE_NAME`]
 //!
@@ -22,7 +23,10 @@ mod def;
 mod exports;
 
 pub use def::{def_file, def_line, get_args_size, Cpu, MODULE_NAME};
-pub use exports::{export_by_name, ArgType, Export, EXPORTS};
+pub use exports::{
+    export_by_name, export_by_ordinal, forwarder_by_name, forwarder_by_ordinal, ArgType, Export,
+    EXPORTS,
+};
 
 #[cfg(test)]
 mod oracle_checks;

@@ -1,10 +1,9 @@
-//! Oracle-derived test vectors for the `dlls/sfc/sfc.spec` export table.
+//! Oracle-derived test vectors for the `sfc.dll` PE export directory.
 //!
-//! Vectors were printed by running winebuild's own parser on `sfc.spec`. The harness
-//! `target/canon/sfc/tools/winebuild/sfc_oracle.c` links the verbatim `parser.c`, `utils.c`,
-//! `main.c` and the other winebuild sources, built with `gcc -fsanitize=address,undefined -g`.
-//! It prints 16 entry rows and 7 name-hint rows. ASan and UBSan reported nothing, so no row is
-//! excluded.
+//! The rows were verified from `target/oracle/wine-build/dlls/sfc/x86_64-windows/sfc.dll` using
+//! `llvm-readobj --coff-exports` and `objdump -p`. The PE has 16 forwarded export-address entries
+//! and seven name-pointer entries; every forward target and name/ordinal association is pinned
+//! below.
 
 use super::*;
 
@@ -144,10 +143,14 @@ const ORACLE_NAME_TABLE: [(&str, u16); 7] = [
 
 #[test]
 fn oracle_export_rows() {
-    // Rows 01-16: the entries in spec order, every one with forward=1.
+    // Rows 01-16: the export-address table in ordinal order, every entry forwarded to sfc_os.
+    assert_eq!(DLL_NAME, "sfc.dll");
     assert_eq!(EXPORTS, ORACLE_EXPORTS);
     for export in EXPORTS {
-        assert!(export.forward_target().is_some());
+        assert_eq!(
+            export.forward_target().map(|(module, _)| module),
+            Some(FORWARD_MODULE)
+        );
     }
 }
 
