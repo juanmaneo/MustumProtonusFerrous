@@ -105,11 +105,13 @@ pub fn check_sum_mapped_file(image: &[u8], file_length: u32) -> Option<MappedChe
 /// already exists, Wine requires it to end exactly at the end of the file.
 ///
 /// This operates on the complete file bytes rather than a Win32 file handle. It
-/// validates the PE headers and existing certificate table before mutation. The
+/// validates any existing certificate table before mutation. Wine appends first
+/// if the headers cannot be read, then fails if it cannot update them. The
 /// returned index is the new certificate's zero-based table index.
 pub fn add_certificate(image: &mut Vec<u8>, certificate: &[u8]) -> Result<u32, CertificateError> {
-    let (security_offset, mut security_size) =
-        security_directory(image).ok_or(CertificateError::Failed)?;
+    // Wine treats unreadable headers as an empty directory, appends, and only then fails
+    // to update the headers (see the probe in tests/wine_certificate_probe.rs).
+    let (security_offset, security_size) = security_directory(image).unwrap_or((0, 0));
     let file_size = u32::try_from(image.len()).map_err(|_| CertificateError::Failed)?;
     let (write_offset, new_security_offset, index) = if security_offset != 0 {
         if file_size != security_offset.wrapping_add(security_size) {
@@ -130,12 +132,10 @@ pub fn add_certificate(image: &mut Vec<u8>, certificate: &[u8]) -> Result<u32, C
             offset = next_offset(offset, length);
             index = index.wrapping_add(1);
         }
-        if offset != security_size {
-            return Err(CertificateError::Failed);
-        }
+        // Wine seeks past missing padding but does not count the gap in the directory size.
         (security_offset.wrapping_add(offset), security_offset, index)
     } else {
-        security_size = 0;
+        // Wine keeps the directory's stale size when its offset is zero.
         (file_size, file_size, 0)
     };
 

@@ -70,6 +70,21 @@ fn remove_certificate_shifts_later_records_and_clears_last_table() {
 }
 
 #[test]
+fn add_rejects_trailing_bytes_that_do_not_form_a_certificate() {
+    let mut image = signed_image(16);
+    image.resize(0x160, 0);
+    image[0xDC..0xE0].copy_from_slice(&32u32.to_le_bytes());
+    let before = image.clone();
+
+    assert_eq!(
+        add_certificate(&mut image, &certificate(16, 0xA1)),
+        Err(CertificateError::Failed),
+        "trailing zero bytes are read as an invalid record, not free space"
+    );
+    assert_eq!(image, before, "invalid table must not be modified");
+}
+
+#[test]
 fn add_requires_existing_certificate_table_at_end_of_file() {
     let mut image = signed_image(16);
     image.resize(0x200, 0xCC);
