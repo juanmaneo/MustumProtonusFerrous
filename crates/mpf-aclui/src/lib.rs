@@ -813,3 +813,12 @@ pub fn security_page_free_steps(user_count: usize, has_image_list: bool) -> Vec<
     steps.extend([FreeStep::Security, FreeStep::Page]);
     steps
 }
+
+#[cfg(test)]
+mod edge_checks;
+#[cfg(test)]
+mod entry_checks;
+#[cfg(test)]
+mod oracle_checks;
+#[cfg(test)]
+mod page_checks;
