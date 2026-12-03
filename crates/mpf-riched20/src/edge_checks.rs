@@ -1,14 +1,12 @@
 //! Expectations below are derived from the named Wine C routines, unless a Wine editor
 //! test is explicitly cited. Tests of safety extensions are marked separately.
 use crate::{
-    charformat::*,
     keys,
     reader::{charset_to_codepage, Reader},
     rtf::*,
     rtf_char_to_hex,
     url::*,
     wordbreak::*,
-    writer::*,
 };
 
 fn wide(text: &str) -> Vec<u16> {
