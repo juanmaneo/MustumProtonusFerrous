@@ -64,7 +64,7 @@ pub fn parse_node_status(data: &[u8]) -> Option<NodeStatus> {
     }
 
     let mut names = Vec::with_capacity(count);
-    for record in data[1..records_end].chunks_exact(NCBNAMSZ + 2) {
+    for record in data[1..records_end].as_chunks::<{ NCBNAMSZ + 2 }>().0 {
         let mut name = [0; NCBNAMSZ];
         name.copy_from_slice(&record[..NCBNAMSZ]);
         let flags = record[NCBNAMSZ];

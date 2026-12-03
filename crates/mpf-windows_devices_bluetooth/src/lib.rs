@@ -31,7 +31,6 @@ pub enum ActivationFactory {
 ///
 /// Wine uses `wcscmp` on the HSTRING raw buffer, so the comparison is case-sensitive and stops at
 /// the first NUL. Unknown class names return [`CLASS_E_CLASSNOTAVAILABLE`].
-#[must_use]
 pub fn dll_get_activation_factory(class_id: &str) -> Result<ActivationFactory, HResult> {
     let class_id = class_id.split('\0').next().unwrap_or_default();
     match class_id {

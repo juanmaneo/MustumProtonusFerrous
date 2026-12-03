@@ -29,6 +29,8 @@ mod tests {
         assert_eq!(ARCHITECTURE, "i386");
         assert_eq!(SPEC_EXPORT_DECLARATIONS, 2827);
         assert_eq!(SPEC_STUB_DECLARATIONS, 486);
-        assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+        const {
+            assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+        }
     }
 }

@@ -67,7 +67,6 @@ impl ActivationFactory {
 /// Wine compares the `WindowsGetStringRawBuffer` result with `wcscmp`, so class matching is
 /// case-sensitive and terminates at the first NUL code unit. Rust strings are UTF-8 here; a NUL
 /// character is treated as that terminator to preserve this behavior.
-#[must_use]
 pub fn dll_get_activation_factory(class_id: &str) -> Result<ActivationFactory, HResult> {
     let class_id = class_id.split('\0').next().unwrap_or_default();
     if class_id == SYSTEM_MEDIA_TRANSPORT_CONTROLS_RUNTIME_CLASS {

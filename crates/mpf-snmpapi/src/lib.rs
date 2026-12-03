@@ -406,8 +406,8 @@ mod tests {
 
     #[test]
     fn octets_ncmp_matches_wine_byte_difference() {
-        let a = [b'1', b'2', b'3', b'4'];
-        let b = [b'5', b'6', b'7', b'8'];
+        let a = *b"1234";
+        let b = *b"5678";
         assert_eq!(octets_ncmp(None, None, 1), 0);
         assert_eq!(octets_ncmp(Some(&a), None, 1), 0);
         assert_eq!(octets_ncmp(None, Some(&b), 1), 0);

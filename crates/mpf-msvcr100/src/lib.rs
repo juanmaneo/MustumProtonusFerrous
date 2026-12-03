@@ -29,7 +29,9 @@ mod tests {
         assert_eq!(PRODUCT_VERSION, (10, 0, 40219, 0));
         assert_eq!(SPEC_EXPORT_DECLARATIONS, 2066);
         assert_eq!(SPEC_STUB_DECLARATIONS, 313);
-        assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+        const {
+            assert!(SPEC_STUB_DECLARATIONS < SPEC_EXPORT_DECLARATIONS);
+        }
     }
 
     #[test]

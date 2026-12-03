@@ -46,7 +46,7 @@ pub fn selected_theme_ini(
 
     // The resource table is indexed by color-major, size-minor order. A malformed or incomplete
     // table must not turn an out-of-range index into a different resource.
-    textfile(*resources.get(resource_index)?)
+    textfile(resources.get(resource_index)?)
 }
 
 /// Whether `data`, the contents of a `PACKTHEM_VERSION` resource, is accepted. `msstyles.c` requires

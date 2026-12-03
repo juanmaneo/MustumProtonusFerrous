@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn get_interface_clears_output_and_returns_no_interface() {
-        let mut value = 1usize as *mut c_void;
+        let mut value = std::ptr::dangling_mut::<c_void>();
 
         assert_eq!(d3d12_get_interface(Some(&mut value)), E_NOINTERFACE);
         assert!(value.is_null());

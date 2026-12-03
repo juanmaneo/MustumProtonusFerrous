@@ -360,7 +360,10 @@ mod tests {
     #[test]
     fn equal_rejects_malformed_and_unnamed_items() {
         let guid = vec![4, 0, 0x1f, 0];
-        assert_eq!(il_is_equal(&pidl(&[guid.clone()]), &pidl(&[guid])), None);
+        assert_eq!(
+            il_is_equal(&pidl(std::slice::from_ref(&guid)), &pidl(&[guid])),
+            None
+        );
         assert_eq!(il_is_equal(&[3, 0, 0xaa], &[0, 0]), None);
     }
 
