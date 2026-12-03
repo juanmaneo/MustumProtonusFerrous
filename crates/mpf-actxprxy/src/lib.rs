@@ -1,5 +1,6 @@
 //! Port of the portable logic in Wine's `dlls/actxprxy/usrmarshal.c` and of the `DllCanUnloadNow`
-//! export that `dlls/actxprxy/Makefile.in` generates through `include/rpcproxy.h`.
+//! and `DllGetClassObject` exports that `dlls/actxprxy/Makefile.in` generates through
+//! `include/rpcproxy.h`.
 //!
 //! Ported:
 //! - The pointer-forwarding proxies and stubs (`IServiceProvider_QueryService`,
@@ -13,7 +14,12 @@
 //!   [`enum_ole_document_views_next_stub`]
 //! - `DllCanUnloadNow`, which returns `NdrDllCanUnloadNow(&gPFactory)` from `dlls/rpcrt4/cpsf.c`:
 //!   [`dll_can_unload_now`]
-//! - The `HRESULT` values the bodies compare against: [`Hresult`], [`S_OK`], [`S_FALSE`]
+//! - `DllGetClassObject`, which forwards to `NdrDllGetClassObject` in `dlls/rpcrt4/cpsf.c`:
+//!   [`dll_get_class_object`], with the factory modelled by [`PsFactoryBuffer`]
+//! - The `HRESULT` values the bodies compare against: [`Hresult`], [`S_OK`], [`S_FALSE`],
+//!   [`E_NOINTERFACE`], [`CLASS_E_CLASSNOTAVAILABLE`]
+//! - The IIDs that `CStdPSFactory_QueryInterface` compares against: [`IID_IUNKNOWN`] and
+//!   [`IID_IPS_FACTORY_BUFFER`]
 //!
 //! - The build manifest from `actxprxy.spec`, `Makefile.in` and the twelve `actxprxy_*.idl`
 //!   wrappers: [`EXPORTS`], [`WRAPPER_IDLS`], [`SOURCES`], [`IMPORTS`], [`EXTRA_DEFS`],
@@ -24,10 +30,16 @@
 //!   without reading.
 //! - Generated proxy tables, COM pointer identity/lifetime, and the concrete RPC wire encoding. The
 //!   forwarding wrappers model only the arguments and pointer effects in `usrmarshal.c`.
-//! - `GetProxyDllInfo`, `DllGetClassObject`, `DllRegisterServer` and `DllUnregisterServer`. They are
-//!   generated from `include/rpcproxy.h` and point at the generated proxy tables, at
-//!   `NdrDllGetClassObject`, or at `__wine_register_resources`. Only the `GetProxyDllInfo`
-//!   ordinal from `actxprxy.spec` is modelled: [`GET_PROXY_DLL_INFO_ORDINAL`].
+//! - The generated `ProxyFileInfo` tables that `DllGetClassObject` searches. They are not in the
+//!   Wine tree, so the caller supplies the proxied IIDs to [`dll_get_class_object`].
+//! - The `*ppv` output of `DllGetClassObject` and `CStdPSFactory_QueryInterface`. The Rust model
+//!   returns only the `HRESULT`, and the caller keeps the factory.
+//! - `GetProxyDllInfo`, which is generated from `include/rpcproxy.h` (`DLLDATA_GETPROXYDLLINFO`)
+//!   and returns the generated proxy file list. Only its ordinal from `actxprxy.spec` is modelled:
+//!   [`GET_PROXY_DLL_INFO_ORDINAL`].
+//! - `DllRegisterServer` and `DllUnregisterServer`. Their bodies call
+//!   `__wine_register_resources` and `__wine_unregister_resources` (`include/rpcproxy.h`), which
+//!   read the PE resources and the registry, so they need a host environment.
 //! - The `PSFactoryBuffer` CLSID shared by the twelve `actxprxy_*.idl` wrappers:
 //!   [`PS_FACTORY_BUFFER_CLSID`]. Generated `*_p.c` proxy tables and stub table sizes are not in
 //!   the Wine tree, so they are not modelled.
@@ -38,7 +50,11 @@ mod dlldata;
 mod manifest;
 mod usrmarshal;
 
-pub use dlldata::{dll_can_unload_now, GET_PROXY_DLL_INFO_ORDINAL, PS_FACTORY_BUFFER_CLSID};
+pub use dlldata::{
+    dll_can_unload_now, dll_get_class_object, PsFactoryBuffer, CLASS_E_CLASSNOTAVAILABLE,
+    E_NOINTERFACE, GET_PROXY_DLL_INFO_ORDINAL, IID_IPS_FACTORY_BUFFER, IID_IUNKNOWN,
+    PS_FACTORY_BUFFER_CLSID,
+};
 pub use manifest::{
     export_by_name, wrapper_for_idl, CallingConvention, ExportEntry, ManifestError, SpecArg,
     WrapperIdl, EXPORTS, EXTRA_DEFS, IMPORTS, MODULE_NAME, SOURCES, WRAPPER_IDLS,
@@ -63,3 +79,6 @@ mod edge_checks;
 
 #[cfg(test)]
 mod manifest_checks;
+
+#[cfg(test)]
+mod class_object_checks;

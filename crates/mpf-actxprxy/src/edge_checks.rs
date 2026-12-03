@@ -218,6 +218,27 @@ fn document_views_proxy_and_stub_forward_a_null_count_slot() {
 }
 
 #[test]
+fn document_views_proxy_and_stub_forward_a_present_count_slot() {
+    let mut slot = 0;
+    assert_eq!(
+        enum_ole_document_views_next_proxy(
+            2,
+            Some(&mut slot),
+            returns_s_false_only_for_null_count_slot
+        ),
+        S_OK
+    );
+    assert_eq!(
+        enum_ole_document_views_next_stub(
+            5,
+            Some(&mut slot),
+            returns_s_false_only_for_null_count_slot
+        ),
+        S_OK
+    );
+}
+
+#[test]
 fn service_query_proxy_and_stub_forward_slots_and_results() {
     for call in [query_service_proxy, query_service_stub] {
         let mut object = None;

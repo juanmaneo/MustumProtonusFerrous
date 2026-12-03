@@ -1,10 +1,11 @@
 //! Oracle-derived test vectors for the ported actxprxy logic.
 //!
-//! Vectors were captured by compiling the verbatim Wine C bodies of the four `usrmarshal.c` Next
-//! functions and of `NdrDllCanUnloadNow` (`dlls/rpcrt4/cpsf.c`), with the `DllCanUnloadNow`
-//! expansion from `include/rpcproxy.h`, using `gcc -fsanitize=address,undefined -g` under
-//! `target/canon/actxprxy/oracle.c`. The harness printed 20 rows: 16 Next rows and 4 CanUnloadNow
-//! rows. ASan and UBSan flagged none of them, so none is excluded.
+//! Vectors were re-derived with a gcc harness that copies the verbatim Wine C bodies of the four
+//! `usrmarshal.c` Next functions and of `NdrDllCanUnloadNow` (`dlls/rpcrt4/cpsf.c`), with the
+//! `DllCanUnloadNow` expansion from `include/rpcproxy.h`. The RPC callees are mocked. The harness
+//! was built with `gcc -fsanitize=address,undefined -g` and printed 20 rows: 16 Next rows and 4
+//! CanUnloadNow rows. ASan and UBSan flagged none of them, so none is excluded. The harness is not
+//! kept in the repository; the Wine sources it copies are the reference.
 
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};

@@ -106,29 +106,80 @@ pub struct WrapperIdl {
     pub threading_both: bool,
 }
 
-const fn wrapper(file: &'static str, included_idl: &'static str) -> WrapperIdl {
-    WrapperIdl {
-        file,
-        included_idl,
-        class_id: PS_FACTORY_BUFFER_CLSID,
-        threading_both: true,
-    }
-}
-
 /// The twelve IDL wrappers, in `Makefile.in` order.
 pub const WRAPPER_IDLS: &[WrapperIdl] = &[
-    wrapper("actxprxy_activscp.idl", "activscp.idl"),
-    wrapper("actxprxy_comcat.idl", "comcat.idl"),
-    wrapper("actxprxy_docobj.idl", "docobj.idl"),
-    wrapper("actxprxy_hlink.idl", "hlink.idl"),
-    wrapper("actxprxy_htiface.idl", "htiface.idl"),
-    wrapper("actxprxy_htiframe.idl", "htiframe.idl"),
-    wrapper("actxprxy_objsafe.idl", "objsafe.idl"),
-    wrapper("actxprxy_ocmm.idl", "ocmm.idl"),
-    wrapper("actxprxy_servprov.idl", "servprov.idl"),
-    wrapper("actxprxy_shldisp.idl", "shldisp.idl"),
-    wrapper("actxprxy_shobjidl.idl", "shobjidl.idl"),
-    wrapper("actxprxy_urlhist.idl", "urlhist.idl"),
+    WrapperIdl {
+        file: "actxprxy_activscp.idl",
+        included_idl: "activscp.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_comcat.idl",
+        included_idl: "comcat.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_docobj.idl",
+        included_idl: "docobj.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_hlink.idl",
+        included_idl: "hlink.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_htiface.idl",
+        included_idl: "htiface.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_htiframe.idl",
+        included_idl: "htiframe.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_objsafe.idl",
+        included_idl: "objsafe.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_ocmm.idl",
+        included_idl: "ocmm.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_servprov.idl",
+        included_idl: "servprov.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_shldisp.idl",
+        included_idl: "shldisp.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_shobjidl.idl",
+        included_idl: "shobjidl.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
+    WrapperIdl {
+        file: "actxprxy_urlhist.idl",
+        included_idl: "urlhist.idl",
+        class_id: PS_FACTORY_BUFFER_CLSID,
+        threading_both: true,
+    },
 ];
 
 /// Lookup failures for the manifest tables.

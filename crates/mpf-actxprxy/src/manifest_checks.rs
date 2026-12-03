@@ -126,6 +126,19 @@ fn wrapper_lookup_by_included_idl() {
 }
 
 #[test]
+fn manifest_errors_name_the_missing_entry() {
+    let export = ManifestError::UnknownExport("DllMain".to_string());
+    assert_eq!(
+        export.to_string(),
+        "actxprxy.spec has no export named DllMain"
+    );
+    let idl = ManifestError::UnknownIdl("oleaut.idl".to_string());
+    assert_eq!(idl.to_string(), "no actxprxy wrapper includes oleaut.idl");
+    let as_error: &dyn std::error::Error = &idl;
+    assert_eq!(as_error.to_string(), idl.to_string());
+}
+
+#[test]
 fn every_wrapper_is_listed_once() {
     for (i, a) in WRAPPER_IDLS.iter().enumerate() {
         for b in &WRAPPER_IDLS[i + 1..] {
