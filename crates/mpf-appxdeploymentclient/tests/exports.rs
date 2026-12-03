@@ -86,8 +86,31 @@ fn lookups_miss_for_unknown_names_and_ordinals() {
 }
 
 #[test]
-fn stub_exports_raise_the_wine_stub_exception() {
+fn stub_entries_raise_the_wine_stub_exception() {
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
+    for entry in EXPORTS
+        .iter()
+        .filter(|entry| entry.kind == ExportKind::Stub)
+    {
+        assert_eq!(
+            entry.stub_exception(),
+            Some(EXCEPTION_WINE_STUB),
+            "{:?}",
+            entry.name
+        );
+    }
+}
+
+#[test]
+fn real_exports_raise_no_stub_exception() {
+    for name in [
+        "DllCanUnloadNow",
+        "DllGetActivationFactory",
+        "DllGetClassObject",
+    ] {
+        let entry = find_export(name).expect("export is defined");
+        assert_eq!(entry.stub_exception(), None, "{name}");
+    }
 }
 
 #[test]

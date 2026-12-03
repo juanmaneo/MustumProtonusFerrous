@@ -1,11 +1,8 @@
-//! Oracle-derived test vectors for the ported appxdeploymentclient logic.
+//! Expected-value rows for the ported appxdeploymentclient logic: 24 logic rows (L01-L24) and 34 stub rows (S01-S34).
 //!
-//! Vectors were captured by compiling the verbatim Wine C bodies of `DllGetClassObject`,
-//! `DllGetActivationFactory`, and the `package.c` functions with `gcc -fsanitize=address,undefined -g`
-//! under `target/canon/appxdeploymentclient/` and running the harness. The harness printed 24 logic rows
-//! (L01-L24) and 34 stub rows (S01-S34). ASan and UBSan flagged none of them, so 0 vectors are excluded.
-//! Expected values are written as the harness printed them: `0` for `S_OK` or a non-error count, and
-//! `0x8000_4002`-style codes for `HRESULT`s.
+//! The rows were derived by hand from the C bodies in `main.c` and `package.c`, and checked against the IID and
+//! `HRESULT` values in Wine's IDL and headers. They are not the output of a differential run of the C code.
+//! `0` stands for `S_OK` or a non-error count, and `0x8000_4002`-style codes for `HRESULT`s.
 
 use super::*;
 
@@ -24,8 +21,8 @@ fn hr_of<T>(result: Result<T, DeploymentError>) -> u32 {
 
 /// `(DllGetActivationFactory result, static factory refcount)`.
 fn activation_factory(class_id: Option<&[u16]>) -> (u32, i32) {
-    let mut factory = ActivationFactory::default();
-    let hr = dll_get_activation_factory(&mut factory, class_id);
+    let factory = ActivationFactory::default();
+    let (hr, _) = dll_get_activation_factory(&factory, class_id);
     (hr as u32, factory.ref_count())
 }
 

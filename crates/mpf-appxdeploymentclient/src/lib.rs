@@ -3,8 +3,8 @@
 //!
 //! Ported:
 //! - `DllGetClassObject` and the class-id match in `DllGetActivationFactory`
-//!   (`wcscmp` against `Windows.Management.Deployment.PackageManager`): `dll_get_class_object`,
-//!   `dll_get_activation_factory`
+//!   (`wcscmp` against `Windows.Management.Deployment.PackageManager`), and the `factory` out parameter:
+//!   `dll_get_class_object`, `dll_get_activation_factory`
 //! - `DllCanUnloadNow`: `dll_can_unload_now`. `main.c` has no body for it; the link takes winecrt0's default, which returns `S_FALSE`
 //! - The 82 entries of `appxdeploymentclient.spec`: `EXPORTS`, `find_export`, `find_export_by_ordinal`
 //! - `QueryInterface` IID tables of `IPackageManager`/`IPackageManager2` and `IActivationFactory`:
@@ -28,8 +28,9 @@
 //! - `DllGetClassObject` arguments (`clsid`, `riid`, `out`): the C body ignores them.
 //! - The `E_NOTIMPL` stubs of `IPackageManager`, `IPackageManager2`, and `IActivationFactory`
 //!   are modelled as `StubExport` values rather than ported logic.
-//! - The 79 `stub` spec entries: the Wine source has no body for them. Each one raises `EXCEPTION_WINE_STUB`
-//!   and never returns, so they appear only as `EXPORTS` data.
+//! - The 79 `stub` spec entries: the Wine source has no body for them. winebuild points each one at
+//!   `__wine_spec_unimplemented_stub`, which raises a non-continuable `EXCEPTION_WINE_STUB` and never returns.
+//!   They are modelled as `EXPORTS` data plus `Export::stub_exception`, which reports that exception code.
 
 mod dll;
 mod error;

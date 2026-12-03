@@ -12,8 +12,8 @@ fn class_id(s: &str) -> Vec<u16> {
 
 /// `(DllGetActivationFactory result, static factory refcount)`.
 fn activation_factory(id: Option<&[u16]>) -> (HRESULT, i32) {
-    let mut factory = ActivationFactory::default();
-    let hr = dll_get_activation_factory(&mut factory, id);
+    let factory = ActivationFactory::default();
+    let (hr, _) = dll_get_activation_factory(&factory, id);
     (hr, factory.ref_count())
 }
 
@@ -133,13 +133,11 @@ fn factory_count_wraps_below_zero_and_back() {
 #[test]
 fn repeated_activation_factory_accumulates_refs() {
     // Not oracle rows: the oracle calls DllGetActivationFactory once per reset.
-    let mut factory = ActivationFactory::default();
+    let factory = ActivationFactory::default();
     let id = class_id(PACKAGE_MANAGER_CLASS);
     for _ in 0..3 {
-        assert_eq!(
-            dll_get_activation_factory(&mut factory, Some(id.as_slice())),
-            S_OK
-        );
+        let (hr, _) = dll_get_activation_factory(&factory, Some(id.as_slice()));
+        assert_eq!(hr, S_OK);
     }
     assert_eq!(factory.ref_count(), 4);
 }

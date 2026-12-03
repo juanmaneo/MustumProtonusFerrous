@@ -15,17 +15,18 @@ pub fn dll_get_class_object() -> HRESULT {
 }
 
 /// `DllGetActivationFactory`. The class id is compared with `wcscmp`, so it ends at the first NUL.
-/// On a match, the static factory is queried for `IActivationFactory`, which adds a reference.
-pub fn dll_get_activation_factory(
-    factory: &mut ActivationFactory,
+/// On a match, the static factory is queried for `IActivationFactory`, which adds a reference, and it is
+/// returned as the `factory` out parameter. Otherwise the out parameter is `NULL`.
+pub fn dll_get_activation_factory<'a>(
+    factory: &'a ActivationFactory,
     class_id: Option<&[u16]>,
-) -> HRESULT {
+) -> (HRESULT, Option<&'a ActivationFactory>) {
     let handed_out = class_id_is_package_manager(class_id)
         && factory.query_interface(Iid::ActivationFactory).is_ok();
     if handed_out {
-        S_OK
+        (S_OK, Some(factory))
     } else {
-        DeploymentError::ClassNotAvailable.hresult()
+        (DeploymentError::ClassNotAvailable.hresult(), None)
     }
 }
 
