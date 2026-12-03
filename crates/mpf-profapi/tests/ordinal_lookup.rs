@@ -1,13 +1,14 @@
-use mpf_profapi::{stub_for_ordinal, wine_spec_unimplemented_stub, UnknownOrdinal, EXPORTS};
+use mpf_profapi::{
+    stub_for_ordinal, wine_spec_unimplemented_stub, StubFunction, UnknownOrdinal, EXPORTS,
+};
 
 #[test]
 fn every_spec_ordinal_resolves_to_its_stub_exception() {
-    for name in EXPORTS {
-        let ordinal = name.parse::<u16>().expect("spec ordinal should be numeric");
+    for ordinal in EXPORTS {
         assert_eq!(
             stub_for_ordinal(ordinal).expect("spec ordinal should resolve"),
-            wine_spec_unimplemented_stub("profapi.dll", name),
-            "ordinal {ordinal} should carry its decimal identifier"
+            wine_spec_unimplemented_stub("profapi.dll", StubFunction::Ordinal(ordinal)),
+            "ordinal {ordinal} should carry its ordinal as the function identity"
         );
     }
 }

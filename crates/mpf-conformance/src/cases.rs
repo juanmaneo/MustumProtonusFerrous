@@ -824,6 +824,123 @@ fn kernel32_process() {
     assert_eq!(get_current_process() as isize, -1, "pseudo handle wrong");
 }
 
+fn shfolder_forwarders() {
+    use mpf_shfolder::{export_by_name, EXPORTS};
+
+    assert_eq!(EXPORTS.len(), 2, "shfolder exports exactly two names");
+    for (name, target) in [
+        ("SHGetFolderPathA", "shell32.SHGetFolderPathA"),
+        ("SHGetFolderPathW", "shell32.SHGetFolderPathW"),
+    ] {
+        let export = export_by_name(name).expect("spec export must be found");
+        assert_eq!(export.forward, target, "{name} must forward to {target}");
+        assert_eq!(export.args.len(), 5, "{name} takes five arguments");
+    }
+    assert_eq!(
+        export_by_name("SHGetFolderPathEx"),
+        None,
+        "non-spec name is absent"
+    );
+}
+
+fn d3d8thk_stub_exports() {
+    use mpf_d3d8thk::{export_stub, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, EXPORTS};
+
+    assert_eq!(EXPORTS.len(), 56, "d3d8thk.spec has 56 stub exports");
+    for name in [
+        "OsThunkD3dContextCreate",
+        "OsThunkDdBlt",
+        "OsThunkDdWaitForVerticalBlank",
+    ] {
+        let stub = export_stub(name).expect("spec export must resolve to its stub");
+        assert_eq!(stub.code, EXCEPTION_WINE_STUB, "{name} exception code");
+        assert_eq!(
+            stub.flags, EXCEPTION_NONCONTINUABLE,
+            "{name} exception flags"
+        );
+        assert_eq!(stub.module, "d3d8thk.dll", "{name} module");
+        assert_eq!(stub.function, name, "{name} function identity");
+    }
+    assert_eq!(
+        export_stub("OsThunkUnknown"),
+        None,
+        "unknown name is absent"
+    );
+}
+
+fn profapi_ordinal_stubs() {
+    use mpf_profapi::{is_export, stub_for_ordinal, StubFunction, EXPORTS};
+
+    assert_eq!(
+        EXPORTS,
+        [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117,],
+        "profapi exports ordinals 101 through 117"
+    );
+    assert!(
+        !is_export("GetUserProfileDirectoryW"),
+        "profapi entries are ordinal-only"
+    );
+    for ordinal in [101, 109, 117] {
+        let stub = stub_for_ordinal(ordinal).expect("spec ordinal must resolve to a stub");
+        assert_eq!(stub.module, "profapi.dll", "ordinal {ordinal} module");
+        assert_eq!(
+            stub.function,
+            StubFunction::Ordinal(ordinal),
+            "ordinal identity"
+        );
+    }
+    assert!(
+        stub_for_ordinal(118).is_err(),
+        "unexported ordinal must return an error"
+    );
+}
+
+fn sfc_os_exports() {
+    use mpf_sfc_os::{
+        export_kind, sfc_close, sfc_get_next_protected_file, sfc_is_key_protected, ExportKind,
+        ERROR_INVALID_HANDLE, ERROR_NO_MORE_FILES, EXCEPTION_WINE_STUB,
+    };
+
+    assert_eq!(
+        export_kind("SfcClose"),
+        Some(ExportKind::Stub),
+        "SfcClose is a stub"
+    );
+    let stub = sfc_close();
+    assert_eq!(stub.code, EXCEPTION_WINE_STUB, "SfcClose exception code");
+    assert_eq!(stub.module, "sfc_os.dll", "SfcClose module");
+    assert_eq!(stub.function, "SfcClose", "SfcClose function identity");
+    assert_eq!(
+        sfc_get_next_protected_file().last_error,
+        Some(ERROR_NO_MORE_FILES),
+        "no protected files remain"
+    );
+    assert_eq!(
+        sfc_is_key_protected(false).last_error,
+        Some(ERROR_INVALID_HANDLE),
+        "null registry key returns invalid handle"
+    );
+}
+
+fn rasdlg_exports() {
+    use mpf_rasdlg::{export_kind, ras_dial_dlg_w, ras_entry_dlg_w, ExportKind};
+
+    assert_eq!(export_kind("RasEntryDlgW"), Some(ExportKind::Stdcall));
+    assert!(!ras_entry_dlg_w(), "RasEntryDlgW returns FALSE");
+    assert_eq!(export_kind("RasDialDlgW"), Some(ExportKind::Stub));
+    let stub = ras_dial_dlg_w();
+    assert_eq!(
+        stub.code,
+        mpf_rasdlg::EXCEPTION_WINE_STUB,
+        "RasDialDlgW exception code"
+    );
+    assert_eq!(stub.module, "rasdlg.dll", "RasDialDlgW module");
+    assert_eq!(
+        stub.function, "RasDialDlgW",
+        "RasDialDlgW function identity"
+    );
+}
+
 /// All seeded cases.
 pub fn all() -> Vec<Case> {
     vec![
@@ -955,6 +1072,26 @@ pub fn all() -> Vec<Case> {
         Case {
             name: "kernel32!GetCurrentProcess(Id)",
             run: kernel32_process,
+        },
+        Case {
+            name: "shfolder!SHGetFolderPathA/W forwarders",
+            run: shfolder_forwarders,
+        },
+        Case {
+            name: "d3d8thk!stub export records",
+            run: d3d8thk_stub_exports,
+        },
+        Case {
+            name: "profapi!ordinal-only stub exports",
+            run: profapi_ordinal_stubs,
+        },
+        Case {
+            name: "sfc_os!stub and fixed-return exports",
+            run: sfc_os_exports,
+        },
+        Case {
+            name: "rasdlg!dialog and stub exports",
+            run: rasdlg_exports,
         },
     ]
 }

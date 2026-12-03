@@ -4,7 +4,9 @@
 //! (`dlls/ntdll/exception.c`) with `gcc -fsanitize=address,undefined -g` under
 //! `target/canon/profapi/`, and running the harness once per ordinal in `profapi.spec`. The
 //! harness recorder longjmps out of the C loop instead of returning. ASan and UBSan reported
-//! nothing for the 17 printed rows, so none are excluded.
+//! nothing for the 17 printed rows, so none are excluded. For `-noname` stubs the second
+//! argument is the integer ordinal (`movq $N,%rdx` in winebuild's `output_stub_funcs`), so the
+//! rows carry the ordinal as [`StubFunction::Ordinal`], not as a name string.
 
 use mpf_profapi::*;
 
@@ -18,7 +20,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "101",
+            function: StubFunction::Ordinal(101),
         }
     );
 
@@ -30,7 +32,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "102",
+            function: StubFunction::Ordinal(102),
         }
     );
 
@@ -42,7 +44,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "103",
+            function: StubFunction::Ordinal(103),
         }
     );
 
@@ -54,7 +56,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "104",
+            function: StubFunction::Ordinal(104),
         }
     );
 
@@ -66,7 +68,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "105",
+            function: StubFunction::Ordinal(105),
         }
     );
 
@@ -78,7 +80,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "106",
+            function: StubFunction::Ordinal(106),
         }
     );
 
@@ -90,7 +92,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "107",
+            function: StubFunction::Ordinal(107),
         }
     );
 
@@ -102,7 +104,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "108",
+            function: StubFunction::Ordinal(108),
         }
     );
 
@@ -114,7 +116,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "109",
+            function: StubFunction::Ordinal(109),
         }
     );
 
@@ -126,7 +128,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "110",
+            function: StubFunction::Ordinal(110),
         }
     );
 
@@ -138,7 +140,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "111",
+            function: StubFunction::Ordinal(111),
         }
     );
 
@@ -150,7 +152,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "112",
+            function: StubFunction::Ordinal(112),
         }
     );
 
@@ -162,7 +164,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "113",
+            function: StubFunction::Ordinal(113),
         }
     );
 
@@ -174,7 +176,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "114",
+            function: StubFunction::Ordinal(114),
         }
     );
 
@@ -186,7 +188,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "115",
+            function: StubFunction::Ordinal(115),
         }
     );
 
@@ -198,7 +200,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "116",
+            function: StubFunction::Ordinal(116),
         }
     );
 
@@ -210,7 +212,7 @@ fn oracle_profapi_stub_rows() {
             flags: 0x01,
             number_parameters: 2,
             module: "profapi.dll",
-            function: "117",
+            function: StubFunction::Ordinal(117),
         }
     );
 }

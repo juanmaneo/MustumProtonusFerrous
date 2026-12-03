@@ -15,6 +15,7 @@ mpf-dataexchange = { path = "../mpf-dataexchange" }
 mpf-advapi32 = { path = "../mpf-advapi32" }
 mpf-kernel32 = { path = "../mpf-kernel32" }
 mpf-dsound = { path = "../mpf-dsound" }
+mpf-d3d8thk = { path = "../mpf-d3d8thk" }
 mpf-dx8vb = { path = "../mpf-dx8vb" }
 mpf-kernelbase = { path = "../mpf-kernelbase" }
 mpf-infosoft = { path = "../mpf-infosoft" }
@@ -30,6 +31,10 @@ mpf-ole32 = { path = "../mpf-ole32" }
 mpf-oleaut32 = { path = "../mpf-oleaut32" }
 mpf-ntdll = { path = "../mpf-ntdll" }
 mpf-pe = { path = "../mpf-pe" }
+mpf-profapi = { path = "../mpf-profapi" }
+mpf-rasdlg = { path = "../mpf-rasdlg" }
+mpf-sfc_os = { path = "../mpf-sfc_os" }
+mpf-shfolder = { path = "../mpf-shfolder" }
 mpf-rpcrt4 = { path = "../mpf-rpcrt4" }
 mpf-shlwapi = { path = "../mpf-shlwapi" }
 mpf-shell32 = { path = "../mpf-shell32" }
