@@ -1,8 +1,12 @@
 //! Port of the SZDD decompressor in `dlls/kernel32/lzexpand.c` that `lz32.dll` forwards to.
 
+#[cfg(unix)]
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
+#[cfg(unix)]
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
@@ -30,6 +34,10 @@ pub enum LzError {
         #[source]
         fallback: io::Error,
     },
+    /// The SZDD header's last character is not ASCII; Wine would emit that raw ANSI byte, which a
+    /// `&str` name cannot hold.
+    #[error("SZDD last character {0:#04x} is not ASCII")]
+    NonAsciiLastChar(u8),
     /// A seek landed outside the decompressed length.
     #[error("seek outside the decompressed data")]
     SeekOutOfRange,
@@ -180,22 +188,43 @@ impl<R: Read + Seek> LzReader<R> {
 /// `LZEXPAND_MangleName`: the compressed twin of a file name (`a.txt` -> `a.tx_`, `a.c` ->
 /// `a.c_`, `a` -> `a._`). Both `/` and `\\` end the directory part, unlike Wine, which only
 /// knows `\\`, because host paths use `/`.
-fn mangle_name(name: &str) -> String {
+#[cfg(unix)]
+fn mangle_name(name: &Path) -> Option<PathBuf> {
+    // Byte-wise like Wine's `strrchr`/`strlen`: the last byte is replaced, never a whole character.
+    let mut out = name.as_os_str().as_bytes().to_vec();
+    let base_start = out
+        .iter()
+        .rposition(|byte| matches!(byte, b'/' | b'\\'))
+        .map_or(0, |index| index + 1);
+    match out[base_start..].iter().position(|byte| *byte == b'.') {
+        Some(dot) => {
+            if out.len() - (base_start + dot + 1) < 3 {
+                out.push(b'_');
+            } else if let Some(last) = out.last_mut() {
+                *last = b'_';
+            }
+        }
+        None => out.extend_from_slice(b"._"),
+    }
+    Some(PathBuf::from(OsString::from_vec(out)))
+}
+
+#[cfg(not(unix))]
+fn mangle_name(path: &Path) -> Option<PathBuf> {
+    // Keep the UTF-8 fallback where native paths cannot represent arbitrary bytes.
+    let name = path.to_str()?;
     let base_start = name.rfind(['/', '\\']).map_or(0, |index| index + 1);
     let mut out = name.to_owned();
     match name[base_start..].find('.') {
         Some(dot) => {
-            let ext_start = base_start + dot + 1;
-            if name.len() - ext_start < 3 {
-                out.push('_');
-            } else {
+            if name.len() - (base_start + dot + 1) >= 3 {
                 out.pop();
-                out.push('_');
             }
+            out.push('_');
         }
         None => out.push_str("._"),
     }
-    out
+    Some(PathBuf::from(out))
 }
 
 impl LzReader<File> {
@@ -209,8 +238,8 @@ impl LzReader<File> {
         let path = path.as_ref();
         let file = match File::open(path) {
             Ok(file) => file,
-            Err(original) => match path.to_str() {
-                Some(name) => File::open(mangle_name(name))
+            Err(original) => match mangle_name(path) {
+                Some(twin) => File::open(twin)
                     .map_err(|fallback| LzError::OpenFallback { original, fallback })?,
                 None => return Err(original.into()),
             },
@@ -278,7 +307,9 @@ impl<R: Read + Seek> Seek for LzReader<R> {
 /// the header in `file`. Non-SZDD input returns `name` unchanged.
 ///
 /// # Errors
-/// [`LzError::Io`] from reading the header. An unknown algorithm leaves `name` unchanged.
+/// [`LzError::Io`] from reading the header, or [`LzError::NonAsciiLastChar`] if restoring the
+/// suffix would require decoding a non-ASCII byte without a specified code page.
+/// An unknown algorithm leaves `name` unchanged.
 pub fn expanded_name<R: Read + Seek>(name: &str, mut file: R) -> Result<String, LzError> {
     let header = match read_header(&mut file) {
         Ok(Some(header)) => header,
@@ -296,22 +327,23 @@ pub fn expanded_name<R: Read + Seek>(name: &str, mut file: R) -> Result<String, 
         .rev()
         .find(char::is_ascii_alphabetic)
         .is_none_or(|c| c.is_ascii_lowercase());
-    let mut last = char::from(header.last_char);
-    if last.is_ascii_alphabetic() {
-        last = if lowercase {
-            last.to_ascii_lowercase()
-        } else {
-            last.to_ascii_uppercase()
-        };
-    }
     let mut out = name.to_owned();
     if let Some(dot) = base.find('.') {
         let dot = base_start + dot;
         if dot + 1 == out.len() {
             out.truncate(dot);
         } else if out.ends_with('_') {
+            // Only here is the header byte used, so only here must it be representable.
+            if !header.last_char.is_ascii() {
+                return Err(LzError::NonAsciiLastChar(header.last_char));
+            }
+            let last = char::from(header.last_char);
             out.pop();
-            out.push(last);
+            out.push(if lowercase {
+                last.to_ascii_lowercase()
+            } else {
+                last.to_ascii_uppercase()
+            });
         }
     }
     Ok(out)

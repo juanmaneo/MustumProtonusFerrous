@@ -182,3 +182,66 @@ fn read_open_reports_both_failures() {
         other => panic!("expected OpenFallback, got {other:?}"),
     }
 }
+
+#[test]
+fn expanded_name_rejects_non_ascii_header_byte() {
+    let mut input = COMPRESSED.to_vec();
+    input[9] = 0xe9;
+    assert!(
+        matches!(
+            expanded_name("file.tx_", Cursor::new(input)),
+            Err(LzError::NonAsciiLastChar(0xe9))
+        ),
+        "an ANSI byte cannot be interpreted as Unicode without a code page"
+    );
+}
+
+#[test]
+fn expanded_name_ignores_unused_non_ascii_header_byte() {
+    let mut input = COMPRESSED.to_vec();
+    input[9] = 0xe9;
+    assert_eq!(
+        expanded_name("file.", Cursor::new(input))
+            .expect("unused header byte should not prevent dot removal"),
+        "file",
+        "a trailing dot should be removed even if the header byte is non-ASCII"
+    );
+}
+
+#[test]
+fn expanded_name_preserves_non_ascii_stem() {
+    assert_eq!(
+        expanded_name("CAFé.TX_", Cursor::new(COMPRESSED)).expect("header should read"),
+        "CAFé.TXT",
+        "non-ASCII stem should remain intact"
+    );
+}
+
+#[cfg(unix)]
+fn open_twin_of(original: &[u8], twin: &[u8], tag: &str) {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(format!("lz32-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("fixture directory should exist");
+    std::fs::write(dir.join(OsStr::from_bytes(twin)), COMPRESSED).expect("twin should be written");
+    let mut reader = LzReader::open(dir.join(OsStr::from_bytes(original)))
+        .expect("Wine byte-wise twin name should be opened");
+    let mut data = Vec::new();
+    reader.read_to_end(&mut data).expect("twin should decode");
+    assert_eq!(data, EXPANDED, "twin should be expanded");
+}
+
+#[cfg(unix)]
+#[test]
+fn read_open_mangles_last_byte_of_multibyte_extension() {
+    // Wine replaces the last byte, not the last character: "a.a\u{e9}" -> "a.a\xC3_".
+    open_twin_of(b"a.a\xC3\xA9", b"a.a\xC3_", "mb-ext");
+}
+
+#[cfg(unix)]
+#[test]
+fn read_open_mangles_non_utf8_name() {
+    open_twin_of(b"a.t\xFFx", b"a.t\xFF_", "raw-ext");
+}
