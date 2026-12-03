@@ -183,8 +183,16 @@ impl<T: Unit> BasicString<T> {
     }
 
     pub fn append_self_substr(&mut self, pos: usize, count: usize) -> Result<(), StringError> {
-        let slice = self.data.get(pos..).ok_or(StringError::OutOfRange)?;
-        self.append(&slice[..count.min(slice.len())].to_vec())
+        let rest = self.len().checked_sub(pos).ok_or(StringError::OutOfRange)?;
+        let count = count.min(rest);
+        let size = self
+            .len()
+            .checked_add(count)
+            .filter(|&n| n != NPOS)
+            .ok_or(StringError::LengthError)?;
+        self.grow(size, false);
+        self.data.extend_from_within(pos..pos + count);
+        Ok(())
     }
 
     pub fn appendn(&mut self, count: usize, unit: T) -> Result<(), StringError> {
@@ -287,17 +295,27 @@ impl<T: Unit> BasicString<T> {
     }
 
     pub fn replace(&mut self, off: usize, count: usize, source: &[T]) -> Result<(), StringError> {
+        self.replace_iter(off, count, source.len(), source.iter().copied())
+    }
+
+    fn replace_iter(
+        &mut self,
+        off: usize,
+        count: usize,
+        source_len: usize,
+        source: impl IntoIterator<Item = T>,
+    ) -> Result<(), StringError> {
         let rest = self.len().checked_sub(off).ok_or(StringError::OutOfRange)?;
         let end = off + count.min(rest);
         let new_size = self.len() - (end - off);
         let new_size = new_size
-            .checked_add(source.len())
+            .checked_add(source_len)
             .filter(|&n| n != NPOS)
             .ok_or(StringError::LengthError)?;
-        if source.len() > end - off {
+        if source_len > end - off {
             self.grow(new_size, false);
         }
-        self.data.splice(off..end, source.iter().copied());
+        self.data.splice(off..end, source);
         Ok(())
     }
 
@@ -309,7 +327,9 @@ impl<T: Unit> BasicString<T> {
         src_len: usize,
     ) -> Result<(), StringError> {
         let src = self.data.get(src_off..).ok_or(StringError::OutOfRange)?;
-        self.replace(off, count, &src[..src_len.min(src.len())].to_vec())
+        let source_len = src_len.min(src.len());
+        let source = src[..source_len].to_vec();
+        self.replace_iter(off, count, source_len, source)
     }
 
     pub fn replace_ch(
@@ -399,5 +419,28 @@ impl<T: Unit> Ord for BasicString<T> {
             0 => Ordering::Equal,
             _ => Ordering::Greater,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NarrowString;
+
+    #[test]
+    fn append_self_substr_uses_original_units() {
+        let mut value = NarrowString::from_units(b"abcdef").unwrap();
+
+        value.append_self_substr(1, 3).unwrap();
+
+        assert_eq!(value.as_units(), b"abcdefbcd");
+    }
+
+    #[test]
+    fn replace_self_uses_original_units_for_overlapping_ranges() {
+        let mut value = NarrowString::from_units(b"abcdef").unwrap();
+
+        value.replace_self(2, 2, 1, 4).unwrap();
+
+        assert_eq!(value.as_units(), b"abbcdeef");
     }
 }
