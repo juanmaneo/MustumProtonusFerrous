@@ -151,6 +151,11 @@ fn test_media_transcoder_statics() {
     );
     // `check_interface( media_transcoder, &IID_IAgileObject, TRUE )`
     check_transcoder_interface(&mut inspectable, &IID_IAGILEOBJECT, true);
+    check_transcoder_interface(
+        &mut inspectable,
+        &IID_ICLOSEDCAPTIONPROPERTIESSTATICS,
+        false,
+    );
 
     // `ref = IMediaTranscoder_Release( media_transcoder ); ok( ref == 1 ...`
     assert_eq!(inspectable.release(), 1);

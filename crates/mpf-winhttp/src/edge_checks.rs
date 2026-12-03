@@ -175,6 +175,40 @@ fn time_to_system_time_parses_progressively_and_clears_milliseconds_last() {
 }
 
 #[test]
+fn time_to_system_time_stops_at_each_truncated_field() {
+    let mut expected = seed_time();
+    expected.day_of_week = 1;
+    expected.day = 28;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Ju"), seed_time()),
+        Ok(expected),
+        "short month leaves month and subsequent fields unchanged"
+    );
+
+    expected.month = 7;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul"), seed_time()),
+        Ok(expected),
+        "missing year leaves year and subsequent fields unchanged"
+    );
+
+    expected.year = 2008;
+    expected.hour = 10;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul 2008 10"), seed_time()),
+        Ok(expected),
+        "missing minute leaves subsequent fields unchanged"
+    );
+
+    expected.minute = 5;
+    assert_eq!(
+        time_to_system_time(&wide("Mon, 28 Jul 2008 10:05"), seed_time()),
+        Ok(expected),
+        "missing second preserves the seed second and milliseconds"
+    );
+}
+
+#[test]
 fn need_escape_covers_controls_delete_and_unsafe_punctuation() {
     for (ch, escaped) in [
         ('\u{1f}', "%1F"),

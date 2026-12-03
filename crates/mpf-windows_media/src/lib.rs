@@ -69,7 +69,7 @@ pub const STUB_DECLARATIONS: usize = 0;
 pub const BUILD_INPUTS: usize = 4;
 
 #[cfg(test)]
-mod media_tests;
+mod media_checks;
 
 #[cfg(test)]
 mod edge_checks;
