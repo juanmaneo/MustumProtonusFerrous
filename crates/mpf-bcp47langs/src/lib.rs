@@ -1,17 +1,19 @@
 //! Port of the portable logic in Wine's `dlls/bcp47langs/main.c`.
 //!
-//! `bcp47langs.spec` exports 71 functions. Only `GetFontFallbackLanguageList`
-//! has logic in `main.c`; the other 70 are spec stubs or need the OS. The
-//! port models the user-default-locale lookup as an input, so the NULL-`lang`
-//! branch can be exercised without depending on the host OS.
+//! `bcp47langs.spec` exports 71 functions. `GetFontFallbackLanguageList` and
+//! the `GetUserLanguages` FIXME stub have bodies in `main.c`; the other 69 are
+//! spec stubs or need the OS. The port models the user-default-locale lookup
+//! as an input, so the NULL-`lang` branch can be exercised without depending
+//! on the host OS.
 //!
-//! Ported (1 of 71):
+//! Ported (2 of 71):
 //! - `GetFontFallbackLanguageList`: [`get_font_fallback_language_list`] handles
 //!   a non-NULL language tag; [`get_font_fallback_language_list_with_locale`]
 //!   also models the NULL-`lang` branch with an injected default locale.
+//! - `GetUserLanguages`: [`get_user_languages`] returns `S_OK` and leaves its
+//!   output untouched, as in Wine's FIXME stub.
 //!
-//! Skipped (70 of 71):
-//! - `GetUserLanguages`: Wine logs a FIXME and returns `S_OK` without writing `*langs`; the result is an HSTRING, which needs the WinRT string runtime.
+//! Skipped (69 of 71):
 //! - `GetUnIsoRegionCode`: stub in Wine, no body in main.c, nothing to port.
 //! - `AppendUserLanguageInputMethods`: stub in Wine, no body in main.c, nothing to port.
 //! - `AppendUserLanguageInternal`: stub in Wine, no body in main.c, nothing to port.
@@ -90,6 +92,13 @@ pub const E_FAIL: i32 = 0x8000_4005u32 as i32;
 pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
 /// Insufficient buffer HRESULT, `HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)`.
 pub const E_NOT_SUFFICIENT_BUFFER: i32 = 0x8007_007au32 as i32;
+
+/// Wine's `GetUserLanguages` FIXME stub returns `S_OK` without using either argument.
+///
+/// The output `HSTRING` is intentionally not represented: Wine does not write it.
+pub fn get_user_languages(_delim: u16) -> i32 {
+    S_OK
+}
 
 /// Length of the UTF-16 string before its first NUL, or the slice length.
 fn wide_len(s: &[u16]) -> usize {
