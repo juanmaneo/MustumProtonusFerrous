@@ -8,7 +8,7 @@ use crate::{pool_capacity, AtlThunkError, ThunkData, ThunkHandle, ThunkPool};
 /// process global, so each allocator tracks its own pools.
 #[derive(Debug)]
 pub struct ThunkAllocator {
-    code_size: usize,
+    code_size: Option<usize>,
     current: Option<ThunkPool>,
     retired: Vec<ThunkPool>,
 }
@@ -21,21 +21,31 @@ impl ThunkAllocator {
             return Err(AtlThunkError::InvalidCodeSize(code_size));
         }
         Ok(Self {
-            code_size,
+            code_size: Some(code_size),
             current: None,
             retired: Vec::new(),
         })
+    }
+
+    /// Creates the allocator of a build for an architecture without thunk
+    /// support, the `#else` branch of `atlthunk.c`. Every allocation fails.
+    pub fn unsupported_architecture() -> Self {
+        Self {
+            code_size: None,
+            current: None,
+            retired: Vec::new(),
+        }
     }
 
     /// `AtlThunk_AllocateData`: claims the next slot, opening a new pool when the
     /// current one is absent or exhausted.
     pub fn allocate(&mut self) -> Result<ThunkHandle, AtlThunkError> {
         let pool = self.open_pool()?;
-        let handle = pool.allocate().ok_or(AtlThunkError::PoolExhausted)?;
+        let handle = pool.allocate().ok_or(AtlThunkError::PoolExhausted);
         if pool.is_exhausted() {
             self.retire_current();
         }
-        Ok(handle)
+        handle
     }
 
     /// `AtlThunk_DataToCode`: byte offset of the handle's thunk in its pool.
@@ -82,9 +92,12 @@ impl ThunkAllocator {
 
     /// `DllMain` at `DLL_PROCESS_DETACH`: releases the current pool when no slot
     /// is outstanding. Like Wine, it leaves retired pools in place. Returns `true`
-    /// when the current pool was released. The caller is responsible for skipping
-    /// this when `reserved` is non-null.
-    pub fn process_detach(&mut self) -> bool {
+    /// when the current pool was released. `reserved` is the `DllMain` argument
+    /// whose non-null state skips the release.
+    pub fn process_detach(&mut self, reserved: bool) -> bool {
+        if reserved {
+            return false;
+        }
         let releasable = self.current.as_ref().is_some_and(ThunkPool::is_releasable);
         if releasable {
             self.current = None;
@@ -98,18 +111,19 @@ impl ThunkAllocator {
     }
 
     fn open_pool(&mut self) -> Result<&mut ThunkPool, AtlThunkError> {
+        let code_size = self
+            .code_size
+            .ok_or(AtlThunkError::UnsupportedArchitecture)?;
         if self.current.is_none() {
-            self.current = ThunkPool::new(self.code_size);
+            self.current = ThunkPool::new(code_size);
         }
         self.current
             .as_mut()
-            .ok_or(AtlThunkError::InvalidCodeSize(self.code_size))
+            .ok_or(AtlThunkError::InvalidCodeSize(code_size))
     }
 
     fn retire_current(&mut self) {
-        if let Some(pool) = self.current.take() {
-            self.retired.push(pool);
-        }
+        self.retired.extend(self.current.take());
     }
 
     fn pool(&self, handle: &ThunkHandle) -> Result<&ThunkPool, AtlThunkError> {

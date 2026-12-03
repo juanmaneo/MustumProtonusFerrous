@@ -1,11 +1,13 @@
-//! Oracle-derived test vectors for the ported atlthunk logic.
+//! Oracle-derived test vectors for the ported atlthunk encoders.
 //!
-//! Vectors were captured by compiling the verbatim `alloc_thunk_pool()` loop
-//! bodies from `dlls/atlthunk/atlthunk.c` with `gcc -fsanitize=address,undefined -g`
-//! under `target/canon/atlthunk/` (harness.c, run once). The harness allocates
-//! real pool structs and prints each thunk's address, the addresses of its
-//! `arg` and `proc` fields, and the bytes it wrote. 18 rows were printed (6 per
-//! architecture); ASan and UBSan flagged none, so 0 rows were excluded.
+//! Rows are copied verbatim from the outputs of `target/tmp/mpf-atlthunk/verify/`
+//! (`x64.txt`, `i386.txt`, `a64.txt`), which come from compiling the
+//! `alloc_thunk_pool()` loop body of `dlls/atlthunk/atlthunk.c` with
+//! `harness.c` once per architecture macro. Each output line gives the slot
+//! index, the thunk address, the addresses of its `arg` and `proc` fields, and
+//! the bytes the loop wrote. The rows below are indices 0, 1, 2, 3, 100 and the
+//! last slot of each pool. `run.log` in the same directory reports the full
+//! comparison: 844 rows (315 + 273 + 256), 0 mismatches.
 //!
 //! The `pool sizes` line of the same run is checked by `pool_sizes_match_oracle`.
 
@@ -27,39 +29,39 @@ fn pool_sizes_match_oracle() {
 fn oracle_x86_64_rows() {
     let rows: [(u64, u64, u64, &str); 6] = [
         (
-            0x7dca_aa9e_0100,
-            0x7dca_aa9e_1118,
-            0x7dca_aa9e_1110,
+            0x7e28_117e_1000,
+            0x7e28_117e_2018,
+            0x7e28_117e_2010,
             "488b0d11100000ff2503100000",
         ),
         (
-            0x7dca_aa9e_010d,
-            0x7dca_aa9e_1130,
-            0x7dca_aa9e_1128,
+            0x7e28_117e_100d,
+            0x7e28_117e_2030,
+            0x7e28_117e_2028,
             "488b0d1c100000ff250e100000",
         ),
         (
-            0x7dca_aa9e_011a,
-            0x7dca_aa9e_1148,
-            0x7dca_aa9e_1140,
+            0x7e28_117e_101a,
+            0x7e28_117e_2048,
+            0x7e28_117e_2040,
             "488b0d27100000ff2519100000",
         ),
         (
-            0x7dca_aa9e_015b,
-            0x7dca_aa9e_11c0,
-            0x7dca_aa9e_11b8,
-            "488b0d5e100000ff2550100000",
+            0x7e28_117e_1027,
+            0x7e28_117e_2060,
+            0x7e28_117e_2058,
+            "488b0d32100000ff2524100000",
         ),
         (
-            0x7dca_aa9e_0614,
-            0x7dca_aa9e_1a78,
-            0x7dca_aa9e_1a70,
+            0x7e28_117e_1514,
+            0x7e28_117e_2978,
+            0x7e28_117e_2970,
             "488b0d5d140000ff254f140000",
         ),
         (
-            0x7dca_aa9e_10f2,
-            0x7dca_aa9e_2e88,
-            0x7dca_aa9e_2e80,
+            0x7e28_117e_1ff2,
+            0x7e28_117e_3d88,
+            0x7e28_117e_3d80,
             "488b0d8f1d0000ff25811d0000",
         ),
     ];
@@ -71,36 +73,12 @@ fn oracle_x86_64_rows() {
 #[test]
 fn oracle_i386_rows() {
     let rows: [(u64, u64, &str); 6] = [
-        (
-            0x7dca_aa9e_4118,
-            0x7dca_aa9e_4110,
-            "a118419eaa89442404ff2510419eaa",
-        ),
-        (
-            0x7dca_aa9e_4130,
-            0x7dca_aa9e_4128,
-            "a130419eaa89442404ff2528419eaa",
-        ),
-        (
-            0x7dca_aa9e_4148,
-            0x7dca_aa9e_4140,
-            "a148419eaa89442404ff2540419eaa",
-        ),
-        (
-            0x7dca_aa9e_41c0,
-            0x7dca_aa9e_41b8,
-            "a1c0419eaa89442404ff25b8419eaa",
-        ),
-        (
-            0x7dca_aa9e_4a78,
-            0x7dca_aa9e_4a70,
-            "a1784a9eaa89442404ff25704a9eaa",
-        ),
-        (
-            0x7dca_aa9e_5a98,
-            0x7dca_aa9e_5a90,
-            "a1985a9eaa89442404ff25905a9eaa",
-        ),
+        (0xba3c_1018, 0xba3c_1010, "a118103cba89442404ff2510103cba"),
+        (0xba3c_1030, 0xba3c_1028, "a130103cba89442404ff2528103cba"),
+        (0xba3c_1048, 0xba3c_1040, "a148103cba89442404ff2540103cba"),
+        (0xba3c_1060, 0xba3c_1058, "a160103cba89442404ff2558103cba"),
+        (0xba3c_1978, 0xba3c_1970, "a178193cba89442404ff2570193cba"),
+        (0xba3c_2998, 0xba3c_2990, "a198293cba89442404ff2590293cba"),
     ];
     for (arg, proc_, expected) in rows {
         assert_eq!(hex(&encode_i386(arg, proc_)), expected);
@@ -111,39 +89,39 @@ fn oracle_i386_rows() {
 fn oracle_aarch64_rows() {
     let rows: [(u64, u64, u64, &str); 6] = [
         (
-            0x7dca_aa9e_6100,
-            0x7dca_aa9e_7118,
-            0x7dca_aa9e_7110,
+            0x5a1f_b000,
+            0x5a1f_c018,
+            0x5a1f_c010,
             "c08000587080005800021fd600000000",
         ),
         (
-            0x7dca_aa9e_6110,
-            0x7dca_aa9e_7130,
-            0x7dca_aa9e_7128,
+            0x5a1f_b010,
+            0x5a1f_c030,
+            0x5a1f_c028,
             "00810058b080005800021fd600000000",
         ),
         (
-            0x7dca_aa9e_6120,
-            0x7dca_aa9e_7148,
-            0x7dca_aa9e_7140,
+            0x5a1f_b020,
+            0x5a1f_c048,
+            0x5a1f_c040,
             "40810058f080005800021fd600000000",
         ),
         (
-            0x7dca_aa9e_6170,
-            0x7dca_aa9e_71c0,
-            0x7dca_aa9e_71b8,
-            "808200583082005800021fd600000000",
+            0x5a1f_b030,
+            0x5a1f_c060,
+            0x5a1f_c058,
+            "808100583081005800021fd600000000",
         ),
         (
-            0x7dca_aa9e_6740,
-            0x7dca_aa9e_7a78,
-            0x7dca_aa9e_7a70,
+            0x5a1f_b640,
+            0x5a1f_c978,
+            0x5a1f_c970,
             "c09900587099005800021fd600000000",
         ),
         (
-            0x7dca_aa9e_70f0,
-            0x7dca_aa9e_8900,
-            0x7dca_aa9e_88f8,
+            0x5a1f_bff0,
+            0x5a1f_d800,
+            0x5a1f_d7f8,
             "80c0005830c0005800021fd600000000",
         ),
     ];

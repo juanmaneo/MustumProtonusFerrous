@@ -9,6 +9,8 @@ pub enum AtlThunkError {
     InvalidHandle,
     /// The pool has no unclaimed slot left.
     PoolExhausted,
+    /// The build targets an architecture without thunk support.
+    UnsupportedArchitecture,
 }
 
 impl fmt::Display for AtlThunkError {
@@ -17,11 +19,14 @@ impl fmt::Display for AtlThunkError {
             Self::InvalidCodeSize(size) => {
                 write!(
                     f,
-                    "thunk code size {size} does not fit in one 4096-byte page"
+                    "thunk code size {size} is zero or larger than one 4096-byte page"
                 )
             }
             Self::InvalidHandle => write!(f, "thunk handle is not active in this allocator"),
             Self::PoolExhausted => write!(f, "thunk pool has no free slot"),
+            Self::UnsupportedArchitecture => {
+                write!(f, "thunk allocation is not supported on this architecture")
+            }
         }
     }
 }

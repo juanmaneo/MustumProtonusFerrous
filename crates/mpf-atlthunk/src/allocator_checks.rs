@@ -1,16 +1,12 @@
 //! Behaviour of the global `current_pool` allocator in Wine's `atlthunk.c`,
-//! checked through the public [`ThunkAllocator`] API.
-//!
-//! `test_thunk_proc` is ported from `dlls/atlthunk/tests/atlthunk.c`: it
-//! allocates 513 thunks, which spans two pools for the x86-64 encoding.
-//! The other expectations come from reading `AtlThunk_AllocateData`,
-//! `AtlThunk_FreeData` and `DllMain` in `dlls/atlthunk/atlthunk.c`.
+//! checked through the public [`ThunkAllocator`] API. The expectations come from
+//! reading `AtlThunk_AllocateData`, `AtlThunk_FreeData` and `DllMain` in
+//! `dlls/atlthunk/atlthunk.c`. Wine's own `test_thunk_proc` lives in
+//! `tests/atlthunk_conformance.rs`.
 
 use super::*;
 
 const X86_64_CODE_SIZE: usize = 13;
-const X86_64_POOL_SIZE: usize = 315;
-const TEST_PROC: u64 = 0x4000_1000;
 
 #[test]
 fn new_rejects_zero_and_oversized_encodings() {
@@ -60,38 +56,15 @@ fn each_encoding_fills_its_pool_before_opening_the_next() {
 }
 
 #[test]
-fn wine_thunk_proc_test_spans_two_pools() {
-    // Mirrors test_thunk_proc() in dlls/atlthunk/tests/atlthunk.c (513 thunks).
+fn spanning_pools_maps_each_slot_to_its_own_code_offset() {
     let mut allocator = ThunkAllocator::new(X86_64_CODE_SIZE).unwrap();
-    let mut handles = Vec::new();
-    for i in 0..513u64 {
-        let handle = allocator.allocate().unwrap();
-        allocator.init_data(&handle, TEST_PROC, i).unwrap();
-        handles.push(handle);
-    }
+    let handles: Vec<_> = (0..513).map(|_| allocator.allocate().unwrap()).collect();
     assert_eq!(allocator.pool_count(), 2);
 
     for (i, handle) in handles.iter().enumerate() {
-        let slot = i % X86_64_POOL_SIZE;
+        let slot = i % 315;
         assert_eq!(allocator.data_to_code(handle), Ok(slot * X86_64_CODE_SIZE));
-
-        let data = allocator.data(handle).unwrap();
-        assert_eq!(data.proc_, TEST_PROC);
-        // The thunk replaces the window handle argument (0x1234) with the index.
-        assert_eq!(data.forward_first_argument(0x1234), i as u64);
     }
-
-    // The first pool's page is released with its last slot (index 314).
-    for (i, handle) in handles.iter().enumerate() {
-        assert_eq!(allocator.free(handle), Ok(i == X86_64_POOL_SIZE - 1));
-    }
-    assert_eq!(allocator.pool_count(), 1);
-    assert_eq!(
-        allocator.data(&handles[0]),
-        Err(AtlThunkError::InvalidHandle)
-    );
-    assert!(allocator.process_detach());
-    assert_eq!(allocator.pool_count(), 0);
 }
 
 #[test]
@@ -156,6 +129,66 @@ fn repeated_and_foreign_handles_are_rejected() {
 }
 
 #[test]
+fn data_rejects_foreign_and_released_handles() {
+    let mut owner = ThunkAllocator::new(X86_64_CODE_SIZE).unwrap();
+    let other = ThunkAllocator::new(X86_64_CODE_SIZE).unwrap();
+    let handle = owner.allocate().unwrap();
+    assert_eq!(
+        other.data(&handle).err(),
+        Some(AtlThunkError::InvalidHandle)
+    );
+
+    assert_eq!(owner.free(&handle), Ok(false));
+    assert_eq!(
+        owner.data(&handle).err(),
+        Some(AtlThunkError::InvalidHandle)
+    );
+
+    // A pool released by its last free is no longer searched.
+    let mut single = ThunkAllocator::new(4096).unwrap();
+    let slot = single.allocate().unwrap();
+    assert_eq!(single.free(&slot), Ok(true));
+    assert_eq!(single.data(&slot).err(), Some(AtlThunkError::InvalidHandle));
+}
+
+#[test]
+fn unsupported_architecture_rejects_every_allocation() {
+    let mut allocator = ThunkAllocator::unsupported_architecture();
+    assert_eq!(
+        allocator.allocate().err(),
+        Some(AtlThunkError::UnsupportedArchitecture)
+    );
+    assert_eq!(allocator.pool_count(), 0);
+}
+
+#[test]
+fn reserved_process_detach_keeps_the_idle_current_pool() {
+    let mut allocator = ThunkAllocator::new(X86_64_CODE_SIZE).unwrap();
+    let handle = allocator.allocate().unwrap();
+    assert_eq!(allocator.free(&handle), Ok(false));
+
+    assert!(!allocator.process_detach(true));
+    assert_eq!(allocator.pool_count(), 1);
+    assert!(allocator.process_detach(false));
+}
+
+#[test]
+fn init_data_is_visible_through_data_and_data_to_code() {
+    let mut allocator = ThunkAllocator::new(X86_64_CODE_SIZE).unwrap();
+    let handle = allocator.allocate().unwrap();
+    assert_eq!(allocator.init_data(&handle, 0x9876, 0x1234), Ok(()));
+
+    assert_eq!(
+        allocator.data(&handle),
+        Ok(&ThunkData {
+            proc_: 0x9876,
+            arg: 0x1234,
+        })
+    );
+    assert_eq!(allocator.data_to_code(&handle), Ok(0));
+}
+
+#[test]
 fn process_detach_releases_only_the_idle_current_pool() {
     let mut allocator = ThunkAllocator::new(16).unwrap();
     let retired: Vec<_> = (0..256).map(|_| allocator.allocate().unwrap()).collect();
@@ -163,11 +196,11 @@ fn process_detach_releases_only_the_idle_current_pool() {
     let current = allocator.allocate().unwrap();
     assert_eq!(allocator.pool_count(), 2);
 
-    assert!(!allocator.process_detach());
+    assert!(!allocator.process_detach(false));
     assert_eq!(allocator.free(&current), Ok(false));
-    assert!(allocator.process_detach());
+    assert!(allocator.process_detach(false));
     // DllMain only releases current_pool, so the retired pool stays held.
     assert_eq!(allocator.pool_count(), 1);
     assert_eq!(allocator.free(&retired[0]), Ok(false));
-    assert!(!allocator.process_detach());
+    assert!(!allocator.process_detach(false));
 }

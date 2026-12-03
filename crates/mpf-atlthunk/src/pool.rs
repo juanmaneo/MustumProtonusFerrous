@@ -81,13 +81,8 @@ impl ThunkPool {
     /// Creates a pool for a thunk encoding of `code_size` bytes. Returns `None`
     /// for zero-sized encodings or encodings larger than one 4096-byte page.
     pub fn new(code_size: usize) -> Option<Self> {
-        if code_size == 0 {
-            return None;
-        }
-
         let capacity = pool_capacity(code_size);
-        let capacity_u32 = u32::try_from(capacity).ok()?;
-        if capacity_u32 == 0 {
+        if capacity == 0 {
             return None;
         }
 
@@ -166,15 +161,15 @@ impl ThunkPool {
         if !Arc::ptr_eq(&self.identity, &handle.pool) {
             return None;
         }
-        let slot = self.slots.get(handle.index)?;
-        (!slot.released && (handle.index as u32) < self.counters.first_free).then_some(slot)
+        self.slots.get(handle.index).filter(|slot| !slot.released)
     }
 
     fn active_slot_mut(&mut self, handle: &ThunkHandle) -> Option<&mut Slot> {
         if !Arc::ptr_eq(&self.identity, &handle.pool) {
             return None;
         }
-        let slot = self.slots.get_mut(handle.index)?;
-        (!slot.released && (handle.index as u32) < self.counters.first_free).then_some(slot)
+        self.slots
+            .get_mut(handle.index)
+            .filter(|slot| !slot.released)
     }
 }
