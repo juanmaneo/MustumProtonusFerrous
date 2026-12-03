@@ -19,7 +19,7 @@ const METRICS: [&str; 3] = ["regions", "lines", "functions"];
 
 /// Source files that hold only constants, type definitions, `mod` declarations
 /// or re-exports, which llvm-cov never lists because they contain no code.
-const NO_CODE_FILES: [&str; 338] = [
+const NO_CODE_FILES: [&str; 340] = [
     "crates/mpf-activeds_tlb/src/lib.rs",
     "crates/mpf-actxprxy/src/lib.rs",
     "crates/mpf-adsldpc/src/lib.rs",
@@ -299,6 +299,10 @@ const NO_CODE_FILES: [&str; 338] = [
     "crates/mpf-wiaservc/src/lib.rs",
     "crates/mpf-wimgapi/src/lib.rs",
     "crates/mpf-winbrand/src/lib.rs",
+    // Generated parser tables contain constants only.
+    "crates/mpf-windows_devices_enumeration/src/aqs_tables.rs",
+    // COM declarations contain only types and constants.
+    "crates/mpf-windows_devices_usb/src/com.rs",
     "crates/mpf-windowscodecsext/src/lib.rs",
     "crates/mpf-winedmo/src/lib.rs",
     "crates/mpf-winehid_sys/src/lib.rs",
