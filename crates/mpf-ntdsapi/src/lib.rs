@@ -10,13 +10,15 @@
 //!   The referrer is kept only when the host is an IP literal, which the private
 //!   parsers reproduce from `RtlIpv4StringToAddressExW` (strict) and
 //!   `RtlIpv6StringToAddressExW` in `dlls/ntdll/rtlstr.c`.
+//! - `DsMakeSpnA` as `ds_make_spn_a`: the same SPN for ASCII input only; non-ASCII
+//!   input is `InvalidParameter` (Wine uses the locale-dependent `CP_ACP`).
 //! - `DsClientMakeSpnForTargetServerW` as `ds_client_make_spn_for_target_server_w`:
 //!   builds `class/name`.
 //! - `DsBindA` and `DsBindW` status behavior as `ds_bind_error`: the reference
 //!   implementation returns `ERROR_CALL_NOT_IMPLEMENTED` without using its arguments.
 //!
 //! Skipped:
-//! - `DsMakeSpnA`: converts through the active ANSI code page (`CP_ACP`), which depends on the locale.
+//! - `DsMakeSpnA` for non-ASCII input (see above).
 //! - `DsCrackNamesA`, `DsCrackNamesW`, `DsGetSpnA`,
 //!   `DsServerRegisterSpnA`, `DsServerRegisterSpnW`: reference Wine stubs that return
 //!   `ERROR_CALL_NOT_IMPLEMENTED`; real behavior needs a directory service.
@@ -133,6 +135,45 @@ pub fn ds_make_spn_w(
         out.extend_from_slice(reference);
     }
     store(&out, spn)
+}
+
+/// Builds `class/host[:port][/instance][/referrer]` into `spn`, as `DsMakeSpnA`.
+///
+/// Input and output are ASCII, so each byte is one unit and the lengths match
+/// `ds_make_spn_w`. Non-ASCII input returns `InvalidParameter`: Wine converts through
+/// the locale-dependent `CP_ACP`, which is not ported. On any error `spn` is untouched.
+pub fn ds_make_spn_a(
+    svc_class: Option<&[u8]>,
+    svc_name: Option<&[u8]>,
+    inst_name: Option<&[u8]>,
+    inst_port: u16,
+    reference: Option<&[u8]>,
+    spn: &mut [u8],
+) -> Result<usize, DsError> {
+    let mut wide = vec![0; spn.len()];
+    let len = ds_make_spn_w(
+        widen_ascii(svc_class)?.as_deref(),
+        widen_ascii(svc_name)?.as_deref(),
+        widen_ascii(inst_name)?.as_deref(),
+        inst_port,
+        widen_ascii(reference)?.as_deref(),
+        &mut wide,
+    )?;
+    for (dst, &unit) in spn.iter_mut().zip(&wide[..len]) {
+        *dst = u8::try_from(unit).map_err(|_| DsError::InvalidParameter)?;
+    }
+    Ok(len)
+}
+
+/// Widens ASCII bytes to code units. `None` stays `None`; non-ASCII is `InvalidParameter`.
+fn widen_ascii(s: Option<&[u8]>) -> Result<Option<Vec<u16>>, DsError> {
+    let Some(bytes) = s else {
+        return Ok(None);
+    };
+    if !bytes.is_ascii() {
+        return Err(DsError::InvalidParameter);
+    }
+    Ok(Some(bytes.iter().map(|&b| u16::from(b)).collect()))
 }
 
 /// Builds `class/name` into `buf`, as `DsClientMakeSpnForTargetServerW`.
