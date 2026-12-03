@@ -427,5 +427,5 @@ pub fn resolve_export_target(name: &str) -> Option<ExportTarget> {
         ExportKind::Stdcall => "d3dx10_35",
         ExportKind::Forward(target_dll) => target_dll,
     };
-    Some(ExportTarget { dll, name: *export })
+    Some(ExportTarget { dll, name: export })
 }

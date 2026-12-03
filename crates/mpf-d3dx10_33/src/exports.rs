@@ -426,7 +426,7 @@ pub fn resolve_export(name: &str) -> Option<ExportResolution> {
         ExportKind::Stdcall => ExportResolution::Local,
         ExportKind::Forward(dll) => ExportResolution::Forward {
             dll,
-            symbol: *exported_name,
+            symbol: exported_name,
         },
     })
 }

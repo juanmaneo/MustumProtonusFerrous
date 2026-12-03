@@ -4,8 +4,11 @@ use std::process::{Command, Output};
 
 const DEFAULT_IMAGE: &str = "mpf-wine-oracle:bookworm";
 
+/// Builds the Rust side's expected output for one probe.
+type ExpectedOutput = fn() -> String;
+
 /// The probes built into the oracle image, each with the Rust side's expected output.
-const PROBES: &[(&str, fn() -> String)] = &[
+const PROBES: &[(&str, ExpectedOutput)] = &[
     ("shlwapi", expected_shlwapi_output),
     ("shell32", expected_shell32_output),
     ("dsound", expected_dsound_output),
