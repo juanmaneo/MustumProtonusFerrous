@@ -30,6 +30,29 @@ fn rejects_flat_and_overly_bright_ramps_from_wine_gamma_test() {
 }
 
 #[test]
+fn accepts_a_ramp_with_an_interior_sample_at_the_first_endpoint() {
+    let mut ramps = linear_ramps();
+    ramps[1][1] = ramps[1][0];
+
+    assert!(
+        is_valid_gamma_ramps(&ramps),
+        "a repeated first endpoint should be accepted when other interior samples contribute"
+    );
+}
+
+#[test]
+fn rejects_a_ramp_with_no_interior_samples_above_the_first_endpoint() {
+    let mut ramps = linear_ramps();
+    let first = ramps[1][0];
+    ramps[1][1..255].fill(first);
+
+    assert!(
+        !is_valid_gamma_ramps(&ramps),
+        "a ramp with increasing endpoints but no contributing interior samples should be rejected"
+    );
+}
+
+#[test]
 fn rejects_entries_outside_the_channel_endpoints() {
     let mut ramps = linear_ramps();
     ramps[1][128] = 60_001;
