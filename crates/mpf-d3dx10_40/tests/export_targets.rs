@@ -1,4 +1,6 @@
-use mpf_d3dx10_40::{export_kind, export_target, ExportKind, ExportResolution, EXPORTS};
+use mpf_d3dx10_40::{
+    export_kind, export_target, resolve_export, ExportKind, ExportResolution, EXPORTS,
+};
 
 const LOCAL_EXPORTS: [&str; 8] = [
     "D3DX10CheckVersion",
@@ -49,6 +51,15 @@ fn every_spec_entry_resolves_to_its_declared_target() {
         assert_eq!(export_kind(name), Some(ExportKind::Stdcall));
         assert_eq!(export_target(name), Some(ExportResolution::Local));
     }
+}
+
+#[test]
+fn resolve_export_is_the_same_lookup_as_export_target() {
+    for &(name, _) in EXPORTS.iter() {
+        assert_eq!(resolve_export(name), export_target(name), "{name}");
+    }
+    assert_eq!(resolve_export("D3DX10Missing"), None);
+    assert_eq!(resolve_export(""), None);
 }
 
 #[test]

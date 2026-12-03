@@ -1,7 +1,6 @@
-//! Oracle vectors captured by `target/canon/d3dx10_40/harness.c`, which compiles the unmodified
-//! `dlls/d3dx10_40/d3dx10_40_main.c` with Win32 header shims using
-//! `gcc -fsanitize=address,undefined -g`. The run produced the version rows below; sanitizers
-//! reported no findings.
+//! Version rows checked by hand against `dlls/d3dx10_40/d3dx10_40_main.c`. The harness that
+//! was cited for them, `target/canon/d3dx10_40/harness.c`, is not present in this checkout, so
+//! these rows have not been re-run against a compiled C oracle.
 
 use super::d3dx10_check_version;
 
