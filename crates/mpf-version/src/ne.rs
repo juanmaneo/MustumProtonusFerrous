@@ -3,7 +3,7 @@
 //! conversion `VerQueryValueW` applies to NE paths and values is not modeled.
 //! Keys match ASCII letters case-insensitively; every read is bounds-checked.
 
-use crate::VersionValue;
+use crate::{query::align4, VersionValue};
 
 const KEY_OFFSET: usize = 4;
 
@@ -13,10 +13,6 @@ struct Node {
     end: usize,
     value_len: u16,
     nul: usize,
-}
-
-fn align4(n: usize) -> usize {
-    (n + 3) & !3
 }
 
 impl Node {
@@ -61,11 +57,7 @@ impl Node {
             return None;
         }
         Some(VersionValue {
-            offset: if aligned >= self.end {
-                self.nul
-            } else {
-                aligned
-            },
+            offset: aligned,
             len: self.value_len,
             is_text: false,
         })
@@ -74,8 +66,12 @@ impl Node {
 
 /// Walks a raw NE version block; the path ends at the first NUL and empty
 /// components are skipped. Returns `None` for a missing key or malformed node.
+/// Empty values report the aligned position, which can be at or past the node end.
 pub fn query_ne_block(block: &[u8], sub_block: &[u8]) -> Option<VersionValue> {
-    let path = sub_block.split(|&b| b == 0).next().unwrap_or_default();
+    let path = &sub_block[..sub_block
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(sub_block.len())];
     let mut node = Node::read(block, 0, block.len())?;
     for component in path.split(|&b| b == b'\\').filter(|c| !c.is_empty()) {
         node = node.find_child(block, component)?;

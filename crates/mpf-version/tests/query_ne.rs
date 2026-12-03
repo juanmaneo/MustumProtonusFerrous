@@ -33,6 +33,16 @@ fn root_and_nested_queries_follow_the_narrow_layout() {
 }
 
 #[test]
+fn empty_leaf_returns_the_aligned_value_offset() {
+    let leaf = node("Root", &[], &[]);
+    assert_eq!(
+        query(&leaf, ""),
+        Some((12, 0)),
+        "empty NE values should point to the aligned value position"
+    );
+}
+
+#[test]
 fn missing_partial_and_longer_keys_do_not_match() {
     let root = sample();
     assert_eq!(query(&root, "Group\\Nam"), None);
