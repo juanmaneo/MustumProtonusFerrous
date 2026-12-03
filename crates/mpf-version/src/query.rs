@@ -138,9 +138,11 @@ impl Node {
 /// their enclosing node. NE blocks and non-ASCII case folding are not supported.
 pub fn query_value_w(block: &[u8], sub_block: &[u16]) -> Option<VersionValue> {
     let mut node = Node::read(block, 0)?;
-    for component in sub_block
-        .split(|&unit| unit == 0)
-        .next()?
+    let path_len = sub_block
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(sub_block.len());
+    for component in sub_block[..path_len]
         .split(|&unit| unit == u16::from(b'\\'))
         .filter(|component| !component.is_empty())
     {
