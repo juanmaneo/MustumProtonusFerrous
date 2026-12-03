@@ -142,6 +142,7 @@ fn async_action_handler_state_and_runtime_contract_are_observable() {
     );
     assert_eq!(action.put_completed(Some(9)), Ok(None));
     assert_eq!(action.get_completed(), (S_OK, Some(9)));
+    assert_eq!(action.async_info().status(), AsyncStatus::Started);
     assert_eq!(
         action.put_completed(Some(10)),
         Err(E_ILLEGAL_DELEGATE_ASSIGNMENT)
