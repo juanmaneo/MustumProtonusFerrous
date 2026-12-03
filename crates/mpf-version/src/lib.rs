@@ -44,14 +44,17 @@
 //!   ported with caller-supplied facts; the path lookups are not performed.
 //! - `VerLanguageNameA/W`: needs locale data; in `dlls/kernelbase/locale.c`.
 //! - `VerQueryValueA/W`: `query_value_w` implements PE lookups with ASCII case
-//!   folding. NE lookups, ANSI conversion, and non-ASCII case matching remain open.
+//!   folding. `query_ne_block` walks raw NE blocks; code-page conversion of NE
+//!   paths and values, and non-ASCII case matching, remain open.
 //!
 //! Not modeled: process-heap allocation and its failure paths, the `TRACE`,
 //! `WARN`, and `FIXME` logging, and the contents of the LZ copy, which
 //! `VersionFileSystem::lz_copy` stands for.
 
+mod ne;
 mod query;
 
+pub use ne::query_ne_block;
 pub use query::{query_value_w, VersionValue};
 
 /// `VIF_TEMPFILE`: the temp file name was returned to the caller.
