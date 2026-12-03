@@ -4,13 +4,16 @@
 //! Ported (pure computation over values the caller supplies):
 //! - `TTGetEmbeddingType`, `_TTGetEmbeddingType@8`: `embedding_type` maps `fsType` to `EMBED_*`; the GDI read of `fsType` and the `hDC`/`status` checks are skipped.
 //! - `TTIsEmbeddingEnabledForFacename`, `_TTIsEmbeddingEnabledForFacename@8`: `embedding_enabled_for_facename` applies the lookup to registry values already read; opening the registry key and the `enabled` out-pointer are skipped.
+//! - `TTIsEmbeddingEnabled`, `_TTIsEmbeddingEnabled@8`: `embedding_enabled_for_outline_face_name` models the `GetOutlineTextMetricsA` result with an optional extracted face name, then delegates to the registry lookup.
 //!
 //! Skipped:
-//! - `TTIsEmbeddingEnabled`, `_TTIsEmbeddingEnabled@8`: the facename comes from `GetOutlineTextMetricsA` on a live HDC.
 //! - `TTLoadEmbeddedFont`, `_TTLoadEmbeddedFont@40`, `TTEmbedFont`, `_TTEmbedFont@44`, `TTDeleteEmbeddedFont`: Wine's bodies only log a FIXME and return `E_API_NOTIMPL`, so there is no logic to port.
 //! - `_TTDeleteEmbeddedFont@12`, `TTCharToUnicode`, `TTEmbedFontFromFileA`, `TTEnableEmbeddingForFacename`, `TTGetEmbeddedFontInfo`, `TTRunValidationTests`, `_TTCharToUnicode@24`, `_TTEmbedFontFromFileA@52`, `_TTEnableEmbeddingForFacename@8`, `_TTGetEmbeddedFontInfo@28`, `_TTRunValidationTests@8`, `TTEmbedFontEx`, `TTRunValidationTestsEx`, `TTGetNewFontName`: `stub` in the spec, so Wine does not implement them.
 
 use std::ffi::CStr;
+
+/// `E_ERRORACCESSINGFACENAME`: `GetOutlineTextMetricsA` could not provide a facename.
+pub const E_ERRORACCESSINGFACENAME: i32 = 0x000d;
 
 /// `E_FACENAMEINVALID`: the facename pointer is null.
 pub const E_FACENAMEINVALID: i32 = 0x0113;
@@ -81,6 +84,21 @@ pub fn embedding_enabled_for_facename(
                 .then_some(dword != 0)
         });
     Ok(decision.unwrap_or(true))
+}
+
+/// Whether embedding is enabled for the face name obtained from outline metrics.
+///
+/// Wine's `TTIsEmbeddingEnabled` returns `E_ERRORACCESSINGFACENAME` when
+/// `GetOutlineTextMetricsA` cannot provide the metrics. `Some` represents the
+/// extracted `otmpFaceName` string from successful metrics; `None` represents
+/// that failed read. The live HDC query and Wine heap allocation are supplied
+/// by the caller rather than performed here.
+pub fn embedding_enabled_for_outline_face_name(
+    face_name: Option<&CStr>,
+    values: &[RegistryValue<'_>],
+) -> Result<bool, i32> {
+    let face_name = face_name.ok_or(E_ERRORACCESSINGFACENAME)?;
+    embedding_enabled_for_facename(Some(face_name), values)
 }
 
 #[cfg(test)]
