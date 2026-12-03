@@ -1,19 +1,20 @@
 //! Headless subset of Wine's `dlls/wer/main.c` error-reporting API.
 //!
 //! The ported functions return the HRESULT or value that Wine's C body
-//! computes from its arguments. The registry, report-handle table, dialogs and
-//! upload are not modelled.
+//! computes from its arguments. The registry, dialogs and upload are not
+//! modelled. Report handles use a safe, caller-owned table instead of raw pointers.
 //!
 //! Ported (partial, the side effects are skipped):
 //! - `WerAddExcludedApplication`: `excluded_application_value_name`; the registry write is skipped.
 //! - `WerRemoveExcludedApplication`: `excluded_application_value_name`; the registry delete is skipped.
-//! - `WerReportCreate`: `report_event_type`; the report allocation, handle output and global report list are skipped.
+//! - `WerReportCreate`: `report_event_type`; the report allocation and handle output are skipped.
 //! - `WerReportSubmit`: `report_submit`; the consent prompt and upload are skipped, and the result is always `WerDisabled`.
+//! - `WerReportCloseHandle`: [`ReportHandleTable::close`] removes a registered handle and returns `S_OK`, or returns `E_INVALIDARG` for a missing handle.
 //! - The fixed-return `FIXME` exports whose bodies only trace their arguments: [`report_add_dump`],
 //!   [`report_add_file`], [`report_set_parameter`], and [`report_set_ui_option`].
 //!
 //! Skipped:
-//! - `WerReportCloseHandle`: finds the handle in a process-wide list keyed by raw pointers.
+//! - Report allocation and the process-wide report list are not modelled; [`ReportHandleTable`] models list membership without raw pointers.
 //! - The 68 other `wer.spec` entries (`WerSysprep*`, `WerUnattendedSetup`, `Werp*`): `@ stub` in the spec, not implemented in `main.c`.
 
 /// Success HRESULT.
@@ -26,6 +27,55 @@ pub const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
 pub const WER_REPORT_INVALID: u32 = 5;
 /// `WerDisabled`, the `WER_SUBMIT_RESULT` that `WerReportSubmit` writes.
 pub const WER_DISABLED: u32 = 5;
+
+use std::sync::Arc;
+
+/// An opaque, safe token representing a WER report handle.
+///
+/// Cloning a token preserves its identity, as copying a native report handle would.
+#[derive(Clone, Debug)]
+pub struct ReportHandle(Arc<()>);
+
+/// Safe model of Wine's process-local list of open report handles.
+#[derive(Debug, Default)]
+pub struct ReportHandleTable {
+    open: Vec<ReportHandle>,
+}
+
+impl ReportHandleTable {
+    /// Creates an empty report-handle table.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a report handle to the table and returns its opaque token.
+    pub fn open_report(&mut self) -> ReportHandle {
+        let handle = ReportHandle(Arc::new(()));
+        self.open.push(handle.clone());
+        handle
+    }
+
+    /// Closes a known report handle, removing it from this table.
+    ///
+    /// Returns `E_INVALIDARG` for a null, unknown, or already-closed handle.
+    pub fn close(&mut self, handle: Option<&ReportHandle>) -> i32 {
+        let Some(handle) = handle else {
+            return E_INVALIDARG;
+        };
+
+        match self
+            .open
+            .iter()
+            .position(|open| Arc::ptr_eq(&open.0, &handle.0))
+        {
+            Some(index) => {
+                self.open.remove(index);
+                S_OK
+            }
+            None => E_INVALIDARG,
+        }
+    }
+}
 
 const BACKSLASH: u16 = b'\\' as u16;
 
