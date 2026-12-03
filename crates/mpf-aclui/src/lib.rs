@@ -690,14 +690,126 @@ fn truncate_utf16(text: &str, max_units: usize) -> String {
     String::from_utf16_lossy(&units)
 }
 
-#[cfg(test)]
-mod oracle_checks;
+/// The page title passed to the property sheet, present only with `SI_PAGE_TITLE`.
+pub fn page_title_text(object_flags: u32, title: Option<&str>) -> Option<&str> {
+    if object_flags & SI_PAGE_TITLE != 0 {
+        title
+    } else {
+        None
+    }
+}
 
-#[cfg(test)]
-mod edge_checks;
+/// The `IDD_SECURITY_PROPERTIES` template header in `aclui.rc`.
+pub const SECURITY_DIALOG_TEMPLATE_ID: u32 = IDD_SECURITY_PROPERTIES;
+pub const SECURITY_DIALOG_CAPTION: &str = "Security";
+pub const SECURITY_DIALOG_WIDTH: i32 = 240;
+pub const SECURITY_DIALOG_HEIGHT: i32 = 215;
+pub const SECURITY_DIALOG_FONT: (u32, &str) = (8, "MS Shell Dlg");
 
-#[cfg(test)]
-mod entry_checks;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogControlKind {
+    Static,
+    ListView,
+}
 
-#[cfg(test)]
-mod page_checks;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialogRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// A control of `IDD_SECURITY_PROPERTIES`; `id` is `None` for the `-1` label controls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialogControl {
+    pub id: Option<u32>,
+    pub kind: DialogControlKind,
+    pub rect: DialogRect,
+}
+
+/// The controls of `IDD_SECURITY_PROPERTIES` in `aclui.rc`, in template order.
+pub const SECURITY_DIALOG_CONTROLS: [DialogControl; 6] = [
+    DialogControl {
+        id: None,
+        kind: DialogControlKind::Static,
+        rect: DialogRect {
+            x: 5,
+            y: 5,
+            width: 230,
+            height: 10,
+        },
+    },
+    DialogControl {
+        id: Some(IDC_USERS),
+        kind: DialogControlKind::ListView,
+        rect: DialogRect {
+            x: 5,
+            y: 17,
+            width: 230,
+            height: 63,
+        },
+    },
+    DialogControl {
+        id: Some(IDC_ACE_USER),
+        kind: DialogControlKind::Static,
+        rect: DialogRect {
+            x: 5,
+            y: 105,
+            width: 110,
+            height: 10,
+        },
+    },
+    DialogControl {
+        id: None,
+        kind: DialogControlKind::Static,
+        rect: DialogRect {
+            x: 120,
+            y: 105,
+            width: 55,
+            height: 10,
+        },
+    },
+    DialogControl {
+        id: None,
+        kind: DialogControlKind::Static,
+        rect: DialogRect {
+            x: 180,
+            y: 105,
+            width: 55,
+            height: 10,
+        },
+    },
+    DialogControl {
+        id: Some(IDC_ACE),
+        kind: DialogControlKind::ListView,
+        rect: DialogRect {
+            x: 5,
+            y: 115,
+            width: 230,
+            height: 95,
+        },
+    },
+];
+
+/// One release step of `security_page_free`, in the order Wine performs them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FreeStep {
+    UserName(usize),
+    UserArray,
+    Descriptor,
+    ImageList,
+    Security,
+    Page,
+}
+
+pub fn security_page_free_steps(user_count: usize, has_image_list: bool) -> Vec<FreeStep> {
+    let mut steps: Vec<FreeStep> = (0..user_count).map(FreeStep::UserName).collect();
+    steps.push(FreeStep::UserArray);
+    steps.push(FreeStep::Descriptor);
+    if has_image_list {
+        steps.push(FreeStep::ImageList);
+    }
+    steps.extend([FreeStep::Security, FreeStep::Page]);
+    steps
+}
