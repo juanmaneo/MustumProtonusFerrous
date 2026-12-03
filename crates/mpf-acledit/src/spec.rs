@@ -37,20 +37,26 @@ impl SpecEntry {
     }
 }
 
-const fn stub(ordinal: u16, name: &'static str) -> SpecEntry {
-    SpecEntry {
-        ordinal,
-        name,
-        kind: SpecKind::Stub,
-        private: false,
-    }
-}
-
 /// Every entry of `acledit.spec`, in ordinal order.
 pub const SPEC_ENTRIES: [SpecEntry; 8] = [
-    stub(1, "EditAuditInfo"),
-    stub(2, "EditOwnerInfo"),
-    stub(3, "EditPermissionInfo"),
+    SpecEntry {
+        ordinal: 1,
+        name: "EditAuditInfo",
+        kind: SpecKind::Stub,
+        private: false,
+    },
+    SpecEntry {
+        ordinal: 2,
+        name: "EditOwnerInfo",
+        kind: SpecKind::Stub,
+        private: false,
+    },
+    SpecEntry {
+        ordinal: 3,
+        name: "EditPermissionInfo",
+        kind: SpecKind::Stub,
+        private: false,
+    },
     SpecEntry {
         ordinal: 4,
         name: "FMExtensionProcW",
@@ -63,9 +69,24 @@ pub const SPEC_ENTRIES: [SpecEntry; 8] = [
         kind: SpecKind::Stdcall { arg_count: 3 },
         private: true,
     },
-    stub(6, "SedDiscretionaryAclEditor"),
-    stub(7, "SedSystemAclEditor"),
-    stub(8, "SedTakeOwnership"),
+    SpecEntry {
+        ordinal: 6,
+        name: "SedDiscretionaryAclEditor",
+        kind: SpecKind::Stub,
+        private: false,
+    },
+    SpecEntry {
+        ordinal: 7,
+        name: "SedSystemAclEditor",
+        kind: SpecKind::Stub,
+        private: false,
+    },
+    SpecEntry {
+        ordinal: 8,
+        name: "SedTakeOwnership",
+        kind: SpecKind::Stub,
+        private: false,
+    },
 ];
 
 /// Errors from spec-table lookups and dispatch.

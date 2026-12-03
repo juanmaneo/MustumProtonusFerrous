@@ -122,6 +122,22 @@ fn calling_a_stub_ordinal_raises_the_wine_stub_exception() {
 }
 
 #[test]
+fn spec_errors_have_stable_messages() {
+    assert_eq!(
+        SpecError::UnknownOrdinal(9).to_string(),
+        "no acledit.spec entry with ordinal 9"
+    );
+    assert_eq!(
+        SpecError::UnknownName.to_string(),
+        "no acledit.spec entry with this name"
+    );
+    assert_eq!(
+        SpecError::PrivateExport.to_string(),
+        "acledit.spec entry is private"
+    );
+}
+
+#[test]
 fn calling_private_dll_main_or_unknown_ordinals_is_rejected() {
     assert_eq!(
         call_export_by_ordinal(5, 0, 0, 0),

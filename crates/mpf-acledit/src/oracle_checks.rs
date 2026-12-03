@@ -1,10 +1,12 @@
 //! Oracle-derived test vectors for the ported acledit logic.
 //!
-//! Vectors were captured by compiling the verbatim Wine C bodies of
+//! Vectors come from compiling the verbatim Wine C bodies of
 //! `dlls/acledit/main.c` (`FMExtensionProcW`), `libs/winecrt0/dll_main.c`
 //! (default `DllMain`) and `libs/winecrt0/stub.c`
-//! (`__wine_spec_unimplemented_stub`) with `gcc -fsanitize=address,undefined -g`
-//! under `target/canon/acledit/`. The 20 printed rows were all kept: neither
+//! (`__wine_spec_unimplemented_stub`) with `gcc -fsanitize=address,undefined -g`,
+//! using a small harness that only shims the Windows types and records
+//! `DisableThreadLibraryCalls` and `RaiseException`. The harness is not kept in
+//! the repository (see PORTING.md). Its 20 printed rows were all kept: neither
 //! sanitizer reported anything, so no vector is excluded.
 
 use super::*;

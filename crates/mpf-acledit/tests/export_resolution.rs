@@ -1,4 +1,4 @@
-use mpf_acledit::{resolve_export_target, ExportTarget};
+use mpf_acledit::{resolve_export_target, ExportTarget, SpecKind, SPEC_ENTRIES};
 
 #[test]
 fn resolves_callable_and_stub_exports_from_wine_spec() {
@@ -20,6 +20,23 @@ fn resolves_callable_and_stub_exports_from_wine_spec() {
             resolve_export_target(name),
             Some(ExportTarget::Stub),
             "declared stub export {name} should resolve as a stub"
+        );
+    }
+}
+
+#[test]
+fn export_resolution_agrees_with_the_spec_table() {
+    for entry in SPEC_ENTRIES {
+        let expected = match (entry.private, entry.kind) {
+            (true, _) => None,
+            (false, SpecKind::Stub) => Some(ExportTarget::Stub),
+            (false, SpecKind::Stdcall { .. }) => Some(ExportTarget::Local),
+        };
+        assert_eq!(
+            resolve_export_target(entry.name),
+            expected,
+            "{}",
+            entry.name
         );
     }
 }

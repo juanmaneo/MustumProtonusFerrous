@@ -92,20 +92,20 @@ fn every_ordinal_resolves_only_when_declared_as_a_stub() {
     // The gaps and private/non-stub exports in the spec are not routed to the
     // unimplemented-stub handler.
     for ordinal in 0..=u16::MAX {
-        let expected_index = STUB_EXPORT_ORDINALS
+        let expected_function = STUB_EXPORT_ORDINALS
             .iter()
-            .position(|&stub_ordinal| stub_ordinal == ordinal);
-        match (expected_index, export_stub_by_ordinal(ordinal)) {
-            (Some(index), Some(exception)) => {
-                assert_eq!(exception.function, STUB_EXPORTS[index]);
-                assert_eq!(exception.module, MODULE_FILE_NAME);
-                assert_eq!(exception.code, EXCEPTION_WINE_STUB);
-                assert_eq!(exception.flags, EXCEPTION_NONCONTINUABLE);
-            }
-            (None, None) => {}
-            (expected, actual) => panic!(
-                "unexpected dispatch for ordinal {ordinal}: expected {expected:?}, got {actual:?}"
-            ),
+            .position(|&stub_ordinal| stub_ordinal == ordinal)
+            .map(|index| STUB_EXPORTS[index]);
+        let actual = export_stub_by_ordinal(ordinal);
+        assert_eq!(
+            actual.map(|exception| exception.function),
+            expected_function,
+            "dispatch for ordinal {ordinal}"
+        );
+        if let Some(exception) = actual {
+            assert_eq!(exception.module, MODULE_FILE_NAME);
+            assert_eq!(exception.code, EXCEPTION_WINE_STUB);
+            assert_eq!(exception.flags, EXCEPTION_NONCONTINUABLE);
         }
     }
 }
