@@ -1,14 +1,15 @@
 //! Safe, deterministic wide-string subset of Wine's `dlls/pdh/pdh_main.c`.
 //!
-//! Ported (4 of the 163 `pdh.spec` entries). Each has a fixed string-only
-//! body in Wine that reads only the `counter_sources` table, plus the local
+//! Ported (5 of the 163 `pdh.spec` entries). Four have fixed string-only
+//! bodies in Wine that read only the `counter_sources` table, plus the local
 //! computer name for `\\machine` prefixes:
 //! - `PdhValidatePathW`: `validate_path_w`.
 //! - `PdhLookupPerfIndexByNameW`: `lookup_perf_index_by_name_w`.
 //! - `PdhLookupPerfNameByIndexW`: `lookup_perf_name_by_index_w`.
 //! - `PdhMakeCounterPathW`: `make_counter_path_w`.
+//! - `PdhGetDllVersion`: `get_dll_version`.
 //!
-//! Skipped (159 entries):
+//! Skipped (158 entries):
 //! - 17 ANSI `*A` `stdcall` exports (`PdhAddCounterA`, `PdhLookupPerfIndexByNameA`,
 //!   `PdhMakeCounterPathA`, `PdhValidatePathA`, ...). Each converts with the host code
 //!   page (`CP_ACP`) before calling its W counterpart, so porting would need a
@@ -24,7 +25,6 @@
 //!   `PdhGetLogFileTypeW`, `PdhValidatePathExA`, `PdhValidatePathExW`,
 //!   `PdhSetDefaultRealTimeDataSource`). They depend on log or source handles, or
 //!   they are `FIXME` no-ops.
-//! - `PdhGetDllVersion`: writes a constant version, with no string logic.
 //! - 113 `pdh.spec` stub entries, including the ordinal-form `PdhPlaGetLogFileNameA`.
 //!   Wine marks them unimplemented, so they stay unimplemented here.
 //!
@@ -38,6 +38,8 @@ pub type PdhStatus = u32;
 
 /// `ERROR_SUCCESS`.
 pub const ERROR_SUCCESS: PdhStatus = 0;
+/// Wine's `PDH_VERSION` value returned by `PdhGetDllVersion`.
+pub const PDH_VERSION: u32 = 0x0503;
 /// `PDH_CSTATUS_NO_MACHINE`: a remote machine was requested.
 pub const PDH_CSTATUS_NO_MACHINE: PdhStatus = 0x8000_07d0;
 /// `PDH_MORE_DATA`: the output buffer is too small.
@@ -58,6 +60,18 @@ const COUNTER_SOURCES: [(&str, u32); 2] = [
 ];
 
 const BACKSLASH: u16 = b'\\' as u16;
+
+/// Implements Wine's `PdhGetDllVersion`.
+///
+/// A missing output models a null pointer and returns `PDH_INVALID_ARGUMENT`.
+/// On success, `version` is set to Wine's `PDH_VERSION` value.
+pub fn get_dll_version(version: Option<&mut u32>) -> PdhStatus {
+    let Some(version) = version else {
+        return PDH_INVALID_ARGUMENT;
+    };
+    *version = PDH_VERSION;
+    ERROR_SUCCESS
+}
 
 /// The elements of a counter path, as Wine's `PDH_COUNTER_PATH_ELEMENTS_W`.
 ///
