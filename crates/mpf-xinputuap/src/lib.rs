@@ -12,17 +12,37 @@
 //!   `dlls/xinput1_3/main.c`: [`mask_guide_button`], [`validate_state_call`],
 //!   [`validate_set_state_index`], [`validate_keystroke_index`], [`check_capabilities_args`],
 //!   [`get_battery_information`], [`KeystrokeTracker`].
+//! - HID axis scaling, `MulDiv` from `dlls/kernelbase/main.c`, and the input report mapping of
+//!   `read_controller_state`: [`AxisCaps`], [`Axes`], [`HidInputReport`], [`scale_value`],
+//!   [`sign_extend`], [`mul_div`], [`gamepad_from_report`].
+//! - The controller table of `dlls/xinput1_3/main.c` with HID I/O replaced by explicit calls:
+//!   [`ControllerTable`], [`HidDevice`], [`capabilities_from_device`],
+//!   [`registry_disables_device`], [`ReadFailure`], [`OutputReport`], [`XInputState`],
+//!   [`XInputCapabilities`], [`XInputVibration`].
 //!
 //! Skipped:
 //! - HID device enumeration, update thread, critical sections, and Win32 I/O in `xinput1_3/main.c`.
 //! - `DllMain` and `XInputEnable` Win32 side effects.
+//! - See `PORTING.md` for the complete inventory and the discrepancies with Wine.
 
+mod device;
 mod exports;
+mod hid;
 mod keystroke;
 mod stub;
 mod xinput;
 
+pub use device::{
+    capabilities_from_device, registry_disables_device, ControllerTable, HidDevice, OutputReport,
+    ReadFailure, XInputCapabilities, XInputState, XInputVibration, XINPUT_CAPS_FFB_SUPPORTED,
+    XINPUT_DEVTYPE_GAMEPAD,
+};
 pub use exports::{find_by_name, find_by_ordinal, ExportEntry, ExportKind, EXPORTS, MODULE_NAME};
+pub use hid::{
+    gamepad_from_report, mul_div, scale_value, sign_extend, Axes, AxisCaps, HidInputReport,
+    HID_USAGE_GENERIC_GAMEPAD, HID_USAGE_GENERIC_JOYSTICK, HID_USAGE_GENERIC_MULTI_AXIS_CONTROLLER,
+    HID_USAGE_PAGE_GENERIC,
+};
 pub use keystroke::{
     GamepadState, Keystroke, KeystrokeTracker, VK_PAD_A, VK_PAD_B, VK_PAD_BACK, VK_PAD_DPAD_DOWN,
     VK_PAD_DPAD_LEFT, VK_PAD_DPAD_RIGHT, VK_PAD_DPAD_UP, VK_PAD_LSHOULDER, VK_PAD_LTHUMB_DOWN,

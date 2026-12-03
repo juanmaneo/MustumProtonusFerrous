@@ -300,17 +300,18 @@ fn poll_stick(
         base_virtual_key,
     );
 
-    if current_key != previous_key {
-        if let Some(previous_key) = previous_key {
+    match (previous_key, current_key) {
+        (Some(key), _) if previous_key != current_key => {
             *previous_x = 0;
             *previous_y = 0;
-            return Some(keystroke(user_index, previous_key, XINPUT_KEYSTROKE_KEYUP));
+            return Some(keystroke(user_index, key, XINPUT_KEYSTROKE_KEYUP));
         }
-        if let Some(current_key) = current_key {
+        (None, Some(key)) => {
             *previous_x = current_x;
             *previous_y = current_y;
-            return Some(keystroke(user_index, current_key, XINPUT_KEYSTROKE_KEYDOWN));
+            return Some(keystroke(user_index, key, XINPUT_KEYSTROKE_KEYDOWN));
         }
+        _ => {}
     }
 
     *previous_x = current_x;

@@ -145,6 +145,60 @@ fn keystroke_poll_sticks_emit_keyup_before_new_direction_keydown() {
     );
 }
 
+fn stick_state(right: bool, x: i16, y: i16) -> GamepadState {
+    if right {
+        GamepadState {
+            right_thumb_x: x,
+            right_thumb_y: y,
+            ..GamepadState::default()
+        }
+    } else {
+        GamepadState {
+            left_thumb_x: x,
+            left_thumb_y: y,
+            ..GamepadState::default()
+        }
+    }
+}
+
+// `js_vk_offs` in `dlls/xinput1_3/main.c`: each deflected direction maps to one virtual key
+// per thumbstick, pressed on the first poll and released on the next centred poll.
+#[test]
+fn keystroke_poll_sticks_map_all_eight_directions_on_both_thumbsticks() {
+    let directions: [(i16, i16, u16, u16); 8] = [
+        (0, 1, VK_PAD_LTHUMB_UP, VK_PAD_RTHUMB_UP),
+        (0, -1, VK_PAD_LTHUMB_DOWN, VK_PAD_RTHUMB_DOWN),
+        (-1, 0, VK_PAD_LTHUMB_LEFT, VK_PAD_RTHUMB_LEFT),
+        (1, 0, VK_PAD_LTHUMB_RIGHT, VK_PAD_RTHUMB_RIGHT),
+        (-1, 1, VK_PAD_LTHUMB_UPLEFT, VK_PAD_RTHUMB_UPLEFT),
+        (1, 1, VK_PAD_LTHUMB_UPRIGHT, VK_PAD_RTHUMB_UPRIGHT),
+        (1, -1, VK_PAD_LTHUMB_DOWNRIGHT, VK_PAD_RTHUMB_DOWNRIGHT),
+        (-1, -1, VK_PAD_LTHUMB_DOWNLEFT, VK_PAD_RTHUMB_DOWNLEFT),
+    ];
+    for (x, y, left_key, right_key) in directions {
+        for (right, virtual_key) in [(false, left_key), (true, right_key)] {
+            let mut tracker = KeystrokeTracker::default();
+            let pushed = stick_state(right, x * 20_001, y * 20_001);
+            let (status, event) = tracker.poll(0, Some(pushed));
+            assert_eq!(status, ERROR_SUCCESS, "virtual key {virtual_key:#x}");
+            assert_eq!(
+                event.map(|event| (event.virtual_key, event.flags)),
+                Some((virtual_key, XINPUT_KEYSTROKE_KEYDOWN)),
+            );
+
+            let (status, event) = tracker.poll(0, Some(GamepadState::default()));
+            assert_eq!(status, ERROR_SUCCESS, "virtual key {virtual_key:#x}");
+            assert_eq!(
+                event.map(|event| (event.virtual_key, event.flags)),
+                Some((virtual_key, XINPUT_KEYSTROKE_KEYUP)),
+            );
+
+            let (status, _) = tracker.poll(0, Some(GamepadState::default()));
+            assert_eq!(status, ERROR_EMPTY);
+        }
+    }
+}
+
 #[test]
 fn keystroke_poll_rejects_bad_indices_and_returns_connection_errors() {
     let mut tracker = KeystrokeTracker::default();
