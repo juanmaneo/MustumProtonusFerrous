@@ -1,11 +1,11 @@
 //! dwmapi subset for MPF: deterministic logic from `dlls/dwmapi` exports.
 //!
 //! Reference Wine's `dlls/dwmapi/dwmapi_main.c` has bodies for 25 of the 85
-//! entries in `dwmapi.spec`; the other 60 are spec-only stubs. Three of the 25
-//! have deterministic behavior that can be ported without live windows or a
-//! compositor. Host state is passed in as parameters where Wine reads it: the
-//! `RtlGetVersion` result, the display mode query, and the performance counter
-//! values.
+//! entries in `dwmapi.spec`; the other 60 are spec-only stubs. Four exports have
+//! behavior that can be modeled without unsafe code or live system calls. Host
+//! state is passed in as parameters where Wine reads it: the `RtlGetVersion`
+//! result, display mode and performance counter values, and the window facts for
+//! extended frame bounds.
 //!
 //! Ported (table tests against a verbatim Wine C oracle, see the tests):
 //! - `DwmIsCompositionEnabled` as `is_composition_enabled`: the null check, and
@@ -18,6 +18,10 @@
 //!   and the performance counters are parameters.
 //! - `DwmGetTransportAttributes` as `get_transport_attributes`: Wine ignores all
 //!   output pointers and returns `DWM_E_COMPOSITIONDISABLED`.
+//! - The `DWMWA_EXTENDED_FRAME_BOUNDS` case of `DwmGetWindowAttribute` as
+//!   `get_window_attribute`: checks composition and window state, validates the
+//!   output, and returns the supplied physical window rectangle. Other attributes
+//!   remain `E_NOTIMPL`.
 //!
 //! Divergences from the C bodies:
 //! - Where C divides by zero, or evaluates `i64::MIN / -1`, the C process traps.
@@ -25,7 +29,7 @@
 //! - The `FIXME`, `WARN` and `TRACE` logging, and the `static` once-only flags that
 //!   gate it, are not modelled.
 //!
-//! Skipped (82 of 85 spec entries):
+//! Still unimplemented (81 untouched spec entries, plus other window attributes):
 //! - 60 spec-only entries with no body in `dwmapi_main.c`: nothing to port.
 //! - 20 entries whose body only logs `FIXME` and returns a constant (`S_OK`,
 //!   `E_NOTIMPL`, or `FALSE`): `DwmEnableComposition`,
@@ -38,9 +42,8 @@
 //!   `DwmSetPresentParameters`, `DwmSetIconicLivePreviewBitmap`,
 //!   `DwmSetIconicThumbnail`, `DwmpGetColorizationParameters`, `DwmShowContact`.
 //!   There is no logic to port; a port would invent behaviour.
-//! - `DwmGetWindowAttribute`: checks the window with `IsWindow`, and reads window
-//!   rectangles and styles. It needs live windows.
-//! - `DwmFlush`: sleeps until the next refresh through `NtDelayExecution`, and its
+//! - Other `DwmGetWindowAttribute` cases depend on live window attributes.
+//! - `DwmFlush` sleeps until the next refresh through `NtDelayExecution`, and its
 //!   only result is `S_OK`. The delay is a live timing wait, not a value the caller
 //!   sees.
 
@@ -56,6 +59,14 @@ pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
 pub const MILERR_MISMATCHED_SIZE: i32 = 0x8898_0090u32 as i32;
 /// `DWM_E_COMPOSITIONDISABLED`: returned by `DwmGetTransportAttributes` in Wine.
 pub const DWM_E_COMPOSITIONDISABLED: i32 = 0x8898_0708u32 as i32;
+/// `E_HANDLE`: returned when composition is disabled or the window is invalid.
+pub const E_HANDLE: i32 = 0x8007_0006u32 as i32;
+/// `E_NOT_SUFFICIENT_BUFFER`: returned when the extended-bounds output is too small.
+pub const E_NOT_SUFFICIENT_BUFFER: i32 = 0x8007_007Au32 as i32;
+/// `E_NOTIMPL`: returned for window attributes not implemented by Wine.
+pub const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
+/// `DWMWA_EXTENDED_FRAME_BOUNDS`.
+pub const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
 
 /// `sizeof(DWM_TIMING_INFO)` on x86-64, the value that `cbSize` must hold.
 const DWM_TIMING_INFO_SIZE: u32 = 320;
@@ -77,6 +88,26 @@ pub struct OsVersion {
 pub struct DisplayMode {
     pub fields: u32,
     pub display_frequency: u32,
+}
+
+/// A rectangle in physical screen coordinates.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// Window facts needed by Wine's extended-frame-bounds attribute path.
+///
+/// `rect` is the rectangle returned by `GetWindowRect`; the caller supplies it
+/// because this safe Rust crate does not query live windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowInfo {
+    pub is_child: bool,
+    pub rect: Rect,
 }
 
 /// `UNSIGNED_RATIO`: a rate as a numerator over a denominator.
@@ -158,6 +189,43 @@ pub fn get_transport_attributes(
     _generation: Option<&mut u32>,
 ) -> i32 {
     DWM_E_COMPOSITIONDISABLED
+}
+
+/// Models the `DWMWA_EXTENDED_FRAME_BOUNDS` case of `DwmGetWindowAttribute`.
+///
+/// `window` is `None` when `IsWindow` would fail. Its rectangle is supplied by
+/// the caller and should be in physical screen coordinates, as Wine temporarily
+/// switches to per-monitor DPI awareness before calling `GetWindowRect`. Checks
+/// occur in Wine's order: composition, window validity, attribute, output pointer,
+/// buffer size, then child-window style.
+pub fn get_window_attribute(
+    composition_enabled: bool,
+    window: Option<WindowInfo>,
+    attribute: u32,
+    output: Option<&mut Rect>,
+    size: u32,
+) -> i32 {
+    if !composition_enabled {
+        return E_HANDLE;
+    }
+    let Some(window) = window else {
+        return E_HANDLE;
+    };
+    if attribute != DWMWA_EXTENDED_FRAME_BOUNDS {
+        return E_NOTIMPL;
+    }
+    let Some(output) = output else {
+        return E_INVALIDARG;
+    };
+    if size < size_of::<Rect>() as u32 {
+        return E_NOT_SUFFICIENT_BUFFER;
+    }
+    if window.is_child {
+        return E_HANDLE;
+    }
+
+    *output = window.rect;
+    S_OK
 }
 
 /// `get_display_frequency`: the refresh rate in hertz, or the 60 Hz fallback.

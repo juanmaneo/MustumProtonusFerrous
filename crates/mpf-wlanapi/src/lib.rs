@@ -21,14 +21,16 @@
 //!   handle or a reserved argument fails with `ERROR_INVALID_PARAMETER`. `Ok(())`
 //!   means C would look the handle up in its table, which the port does not
 //!   model. That lookup returns `ERROR_INVALID_HANDLE` (6) unless the handle is open.
-//! - `WlanEnumInterfaces`, pre-allocation checks only, as `check_enum_interfaces`.
-//!   It validates the handle, reserved pointer, and output pointer in C's order,
-//!   then models the handle-table result using a caller-provided `handle_open`
-//!   flag. `Ok(())` means C would allocate and return its empty interface list.
+//! - `WlanEnumInterfaces` as `enum_interfaces`. It validates the handle, reserved
+//!   pointer, and output pointer in C's order, then models the handle-table result
+//!   using a caller-provided `handle_open` flag. Success returns Wine's empty list
+//!   (`dwNumberOfItems = 0`, `dwIndex = 0`).
 //!
 //! Divergences from the C bodies:
 //! - Pointers are passed as booleans that say whether they are non-null. The
-//!   caller holds the values.
+//!   caller holds the values; no real handle table is kept.
+//! - `enum_interfaces` returns the list header as a Rust value rather than
+//!   allocating Wine's native list buffer (including its unused first entry).
 //! - The `FIXME` and `TRACE` logging is not modelled.
 //!
 //! Skipped (8 of the 12 bodies, and the 27 stubs):
@@ -120,6 +122,33 @@ pub fn check_enum_interfaces(
         return Err(ERROR_INVALID_HANDLE);
     }
     Ok(())
+}
+
+/// The empty list returned by Wine's current `WlanEnumInterfaces` implementation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InterfaceList {
+    /// Number of wireless interfaces in the list.
+    pub number_of_items: u32,
+    /// List index; Wine initializes this to zero and does not use it.
+    pub index: u32,
+}
+
+/// Models `WlanEnumInterfaces` validation and its successful empty-list result.
+///
+/// Each boolean says whether the corresponding handle/output pointer is non-null,
+/// whether the reserved pointer is set, or whether the handle is open. The
+/// arguments are validated in Wine's order before the empty list is returned.
+pub fn enum_interfaces(
+    handle_set: bool,
+    reserved_set: bool,
+    interface_list_set: bool,
+    handle_open: bool,
+) -> Result<InterfaceList, u32> {
+    check_enum_interfaces(handle_set, reserved_set, interface_list_set, handle_open)?;
+    Ok(InterfaceList {
+        number_of_items: 0,
+        index: 0,
+    })
 }
 
 #[cfg(test)]

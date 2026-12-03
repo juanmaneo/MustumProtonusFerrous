@@ -1,7 +1,7 @@
 //! ninput subset for MPF: the handle and property logic of `dlls/ninput` interaction contexts.
 //!
 //! Reference Wine's `dlls/ninput/main.c` has bodies for 12 of the 31 entries in
-//! `ninput.spec`; the other 19 are spec-only stubs with no C body. Six of the 12
+//! `ninput.spec`; the other 19 are spec-only stubs with no C body. Seven of the 12
 //! hold real state or argument-check logic with no input device, window, or live
 //! injection state. They are ported here: the interaction context is a plain value
 //! that the caller owns.
@@ -20,18 +20,21 @@
 //! - `GetInteractionConfigurationInteractionContext` and
 //!   `SetInteractionConfigurationInteractionContext` as the matching get/set
 //!   functions: the Wine argument checks and per-`INTERACTION_ID` flag storage.
+//! - `GetStateInteractionContext` as `get_state_interaction_context`: the Wine
+//!   handle/output checks and its constant `IDLE` result. Wine ignores `pointer_info`,
+//!   so the Rust API does not include that unused argument.
 //!
 //! `MEASUREMENT_UNITS` is the one property that the C body does not handle. Both
 //! functions keep its Wine result: a get writes 0 and returns `E_NOTIMPL`, and a
 //! set returns `E_NOTIMPL` without storing anything. Nothing is implemented for it.
 //!
-//! Skipped (25 of 31 spec entries):
+//! Skipped (24 of 31 spec entries):
 //! - 19 spec-only entries with no body in `main.c`: nothing to port.
-//! - 6 bodies that log `FIXME` and only check a handle or arguments before returning
+//! - 5 bodies that log `FIXME` and only check a handle or arguments before returning
 //!   a constant (or `E_NOTIMPL` for `ProcessInertiaInteractionContext`):
-//!   `BufferPointerPacketsInteractionContext`, `GetStateInteractionContext`,
-//!   `RegisterOutputCallbackInteractionContext`, `ProcessBufferedPacketsInteractionContext`,
-//!   `ProcessInertiaInteractionContext`, and the undocumented ordinal 2502 (`NINPUT_2502`).
+//!   `BufferPointerPacketsInteractionContext`, `RegisterOutputCallbackInteractionContext`,
+//!   `ProcessBufferedPacketsInteractionContext`, `ProcessInertiaInteractionContext`,
+//!   and the undocumented ordinal 2502 (`NINPUT_2502`).
 //!
 //! Divergences from the C bodies:
 //! - `E_OUTOFMEMORY` is not returned. Rust aborts on allocation failure, and the
@@ -94,6 +97,17 @@ pub const INTERACTION_CONFIGURATION_FLAG_TAP: u32 = 0x0000_0001;
 /// `INTERACTION_CONFIGURATION_FLAG_MAX`.
 pub const INTERACTION_CONFIGURATION_FLAG_MAX: u32 = 0xFFFF_FFFF;
 
+/// `INTERACTION_STATE_IDLE`.
+///
+/// Wine's `GetStateInteractionContext` implementation always reports this state.
+pub const INTERACTION_STATE_IDLE: u32 = 0;
+/// `INTERACTION_STATE_IN_INTERACTION`.
+pub const INTERACTION_STATE_IN_INTERACTION: u32 = 1;
+/// `INTERACTION_STATE_POSSIBLE_DOUBLE_TAP`.
+pub const INTERACTION_STATE_POSSIBLE_DOUBLE_TAP: u32 = 2;
+/// `INTERACTION_STATE_MAX`.
+pub const INTERACTION_STATE_MAX: u32 = 0xFFFF_FFFF;
+
 const FALSE: u32 = 0;
 const TRUE: u32 = 1;
 const CONFIGURATION_COUNT: usize = INTERACTION_ID_CROSS_SLIDE as usize;
@@ -147,6 +161,25 @@ pub fn destroy_interaction_context(handle: Option<InteractionContext>) -> i32 {
         Some(_context) => S_OK,
         None => E_HANDLE,
     }
+}
+
+/// `GetStateInteractionContext`: writes the interaction state and returns the status.
+///
+/// Wine checks the handle before the output pointer and always writes
+/// [`INTERACTION_STATE_IDLE`]. Its `pointer_info` parameter is ignored, so it is omitted
+/// from this safe API. A missing output returns `E_POINTER` without writing anything.
+pub fn get_state_interaction_context(
+    handle: Option<&InteractionContext>,
+    state: Option<&mut u32>,
+) -> i32 {
+    if handle.is_none() {
+        return E_HANDLE;
+    }
+    let Some(state) = state else {
+        return E_POINTER;
+    };
+    *state = INTERACTION_STATE_IDLE;
+    S_OK
 }
 
 /// `GetPropertyInteractionContext`: writes the property into `value` and returns the status.

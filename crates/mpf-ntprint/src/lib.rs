@@ -1,31 +1,74 @@
 //! Headless subset of Wine's `dlls/ntprint/ntprint.c` monitor enumeration.
 //!
-//! The C file has three exports. Only `PSetupEnumMonitor` has logic that does
-//! not depend on the spooler, so only its index, buffer size and copy rules are
-//! ported. Those rules are a pure function of a monitor name list.
+//! The C file has three exports. Its monitor-info create/destroy exports manage
+//! a snapshot obtained from the spooler, while `PSetupEnumMonitor` enumerates
+//! that snapshot by index. This crate models the snapshot with owned names and
+//! ports the enumeration rules without depending on the spooler.
 //!
 //! Ported (partial):
-//! - `PSetupEnumMonitor`: `enum_monitor_name`. Given the monitor names (the
-//!   slice that Wine's `monitorinfo_t` would hold), an index and a buffer
-//!   capacity in WCHARs, it returns the name plus its NUL, or the size the
-//!   caller needs, or "no more items". The richer `enum_monitor_name_call`
-//!   also reports Wine's resulting `*psize`: unchanged on success or "no more
-//!   items", and changed to the required length when the buffer is too small.
-//!   The `HANDLE` is replaced by the slice, and the write into `buffer` by the
-//!   returned `Vec`.
+//! - `PSetupCreateMonitorInfo` / `PSetupDestroyMonitorInfo`: [`MonitorInfo`]
+//!   owns a snapshot of monitor names and releases it through normal Rust drop.
+//!   `MonitorInfo::from_names` takes the place of Wine's spooler-backed
+//!   `EnumMonitorsW` acquisition; it does not contact a print server.
+//! - `PSetupEnumMonitor`: [`MonitorInfo::enum_monitor_name_call`] and
+//!   [`enum_monitor_name`]. Given an index and a buffer capacity in WCHARs,
+//!   enumeration returns the name plus its NUL, the required size, or "no more
+//!   items". The richer call reports Wine's resulting `*psize`: unchanged on
+//!   success or "no more items", and changed to the required length when the
+//!   buffer is too small. The write into `buffer` is represented by a `Vec`.
 //!   Divergence: Wine's `lstrlenW` reads past a name that has no NUL, which is
 //!   undefined behaviour here. A name without a NUL ends at its slice end.
 //!   Wine also crashes on a NULL `psize` or `buffer`; the port takes neither.
 //!
-//! Skipped (35 `ntprint.spec` entries: 2 real exports and 32 stubs):
-//! - `PSetupCreateMonitorInfo`: calls `EnumMonitorsW` on a print server and
-//!   allocates the monitor handle. It needs spooler state.
-//! - `PSetupDestroyMonitorInfo`: frees the handle and its spooler buffer. There
-//!   is no result to port.
+//! Skipped (32 `ntprint.spec` stubs, plus the spooler-backed portion of
+//! `PSetupCreateMonitorInfo`):
+//! - Wine's create export calls `EnumMonitorsW` on a print server to obtain the
+//!   snapshot. This crate requires names to be supplied by the caller instead.
 //! - 32 `stub` entries (for example `PSetupInstallMonitor`, `PSetupGetDriverInfo3`,
 //!   `PSetupSelectDriver`): spec-only names with no body in `ntprint.c`. They
 //!   cover driver, monitor and ICM installation, printer device lists, driver
 //!   dialogs and INF search. Porting them would invent behaviour.
+
+/// An owned snapshot of monitor names, analogous to Wine's monitor-info handle.
+///
+/// Wine fills this snapshot by querying the spooler in `PSetupCreateMonitorInfo`.
+/// This safe, headless model instead takes the names as input; dropping the value
+/// releases its owned snapshot, like `PSetupDestroyMonitorInfo`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorInfo {
+    names: Vec<Vec<u16>>,
+}
+
+impl MonitorInfo {
+    /// Creates a monitor-info snapshot from owned UTF-16 monitor names.
+    ///
+    /// Names may include a trailing NUL; enumeration stops at the first NUL, as
+    /// Wine's `lstrlenW` does. Names without a NUL end at the end of their slice.
+    pub fn from_names(names: impl IntoIterator<Item = Vec<u16>>) -> Self {
+        Self {
+            names: names.into_iter().collect(),
+        }
+    }
+
+    /// Returns the number of monitor names in this snapshot.
+    pub fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    /// Returns whether this snapshot contains no monitors.
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Enumerates one monitor by index, returning Wine's resulting `*psize` value.
+    pub fn enum_monitor_name_call(
+        &self,
+        index: usize,
+        capacity: usize,
+    ) -> Result<EnumMonitorSuccess, EnumMonitorFailure> {
+        enum_monitor_name_call_for(self.names.get(index).map(Vec::as_slice), capacity)
+    }
+}
 
 /// `ERROR_INSUFFICIENT_BUFFER`, the last error Wine sets when the name does not fit.
 pub const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
@@ -81,7 +124,14 @@ pub fn enum_monitor_name_call(
     index: usize,
     capacity: usize,
 ) -> Result<EnumMonitorSuccess, EnumMonitorFailure> {
-    let Some(name) = names.get(index) else {
+    enum_monitor_name_call_for(names.get(index).copied(), capacity)
+}
+
+fn enum_monitor_name_call_for(
+    name: Option<&[u16]>,
+    capacity: usize,
+) -> Result<EnumMonitorSuccess, EnumMonitorFailure> {
+    let Some(name) = name else {
         return Err(EnumMonitorFailure {
             error: EnumMonitorError::NoMoreItems,
             size: capacity,

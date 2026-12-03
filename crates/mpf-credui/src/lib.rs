@@ -26,8 +26,47 @@ pub use pending::{
 pub const ERROR_SUCCESS: u32 = 0;
 /// A pointer is null, or a buffer has no room at all.
 pub const ERROR_INVALID_PARAMETER: u32 = 87;
+/// The requested flags are an invalid combination.
+pub const ERROR_INVALID_FLAGS: u32 = 1004;
 /// A part of the name does not fit, with its NUL terminator, in its buffer.
 pub const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+
+/// `CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX`.
+pub const CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX: u32 = 0x0000_0040;
+/// `CREDUI_FLAGS_ALWAYS_SHOW_UI`.
+pub const CREDUI_FLAGS_ALWAYS_SHOW_UI: u32 = 0x0000_0080;
+/// `CREDUI_FLAGS_GENERIC_CREDENTIALS`.
+pub const CREDUI_FLAGS_GENERIC_CREDENTIALS: u32 = 0x0004_0000;
+
+/// Validates the deterministic pre-dialog arguments of
+/// `CredUIPromptForCredentialsW`.
+///
+/// This covers Wine's initial flag, target-name, and save-checkbox checks. It
+/// does not look up stored credentials or display the interactive dialog. A
+/// `Some` target represents a non-null `pszTargetName`; its contents are not
+/// otherwise inspected by these checks. The save output is only checked for
+/// pointer presence and is never modified.
+pub fn cred_ui_validate_prompt_for_credentials_w(
+    target_name: Option<&[u16]>,
+    save: Option<&mut bool>,
+    flags: u32,
+) -> Result<(), u32> {
+    if flags & (CREDUI_FLAGS_ALWAYS_SHOW_UI | CREDUI_FLAGS_GENERIC_CREDENTIALS)
+        == CREDUI_FLAGS_ALWAYS_SHOW_UI
+    {
+        return Err(ERROR_INVALID_FLAGS);
+    }
+
+    if target_name.is_none() {
+        return Err(ERROR_INVALID_PARAMETER);
+    }
+
+    if flags & CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX != 0 && save.is_none() {
+        return Err(ERROR_INVALID_PARAMETER);
+    }
+
+    Ok(())
+}
 
 const BACKSLASH: u16 = b'\\' as u16;
 const AT: u16 = b'@' as u16;
