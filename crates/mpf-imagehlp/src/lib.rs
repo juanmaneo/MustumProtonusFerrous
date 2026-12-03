@@ -2,24 +2,28 @@
 //! `modify.c`) at commit `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
 //! `imagehlp.spec` exports 109 functions: 74 forwarded to `dbghelp` (`-import`),
-//! 9 `@ stub` entries and 26 named `stdcall` exports. This crate ports 4 of the
-//! 26 named exports. Each one reads a byte slice supplied by the caller, in place
-//! of a file handle or a mapped image, so none of them needs file or loader state.
+//! 9 `@ stub` entries and 26 named `stdcall` exports. This crate ports 6 of the
+//! 26 named exports. Each one operates on a byte slice supplied by the caller, in
+//! place of a file handle or a mapped image, so none of them needs a native file
+//! handle or loader state.
 //!
-//! Ported (4 of 109):
+//! Ported (6 of 109):
 //! - `CheckSumMappedFile`: [`check_sum_mapped_file`].
+//! - `ImageAddCertificate`: [`add_certificate`].
 //! - `ImageEnumerateCertificates`: [`enumerate_certificates`].
 //! - `ImageGetCertificateData`: [`certificate_data`].
 //! - `ImageGetCertificateHeader`: [`certificate_header`].
+//! - `ImageRemoveCertificate`: [`remove_certificate`].
 //!
-//! Skipped (105 of 109):
+//! Skipped (103 of 109):
 //! - 74 `-import` entries: forwarded to `dbghelp`, so `dlls/imagehlp` has no body for them.
 //! - 9 `@ stub` entries with no body in the C source: `FindFileInPath`, `FindFileInSearchPath`, `MarkImageAsRunFromSwap`, `RemovePrivateCvSymbolicEx`, `SymEnumSym`, `SymEnumerateSymbolsW64`, `SymEnumerateSymbolsW`, `SymGetLineFromName64`, `SymGetLineFromName`.
 //! - 10 `FIXME` stubs that return `ERROR_CALL_NOT_IMPLEMENTED`: `GetImageConfigInformation`, `GetImageUnusedHeaderBytes`, `SetImageConfigInformation`, `RemovePrivateCvSymbolic`, `RemoveRelocations`, `SplitSymbols`, `ReBaseImage`, `ReBaseImage64`, `UpdateDebugInfoFile`, `UpdateDebugInfoFileEx`. There is no logic to port.
-//! - 12 file, mapping or image-state exports: `ImageAddCertificate`, `ImageRemoveCertificate`, `ImageGetDigestStream`, `ImageLoad`, `ImageUnload`, `MapAndLoad`, `UnMapAndLoad`, `MapFileAndCheckSumA`, `MapFileAndCheckSumW`, `BindImage`, `BindImageEx`, `TouchFileTimes`. They open, write, map or load files, and this crate has no file or loader layer.
+//! - 10 file, mapping or image-state exports: `ImageGetDigestStream`, `ImageLoad`, `ImageUnload`, `MapAndLoad`, `UnMapAndLoad`, `MapFileAndCheckSumA`, `MapFileAndCheckSumW`, `BindImage`, `BindImageEx`, `TouchFileTimes`. They open, write, map or load files, and this crate has no native file or loader layer.
 //!
 //! Divergences from C:
 //! - Buffers are slices, and a NULL pointer is `None`. A buffer shorter than the data is an error, where C would overrun it.
+//! - `add_certificate` and `remove_certificate` mutate an owned byte vector rather than a file handle. Read/write failures and file locking are therefore not represented.
 //! - A read past the end of the image fails. The exception is the byte just past an odd-length checksum range: if the slice ends there, it reads as zero, like the zero-filled tail of a mapped page.
 //! - [`check_sum_mapped_file`] returns `None` when `file_length` exceeds the slice, when the image has no NT headers (Wine returns NULL and writes neither output), or when the checksum field lies past the end of the slice.
 //! - [`enumerate_certificates`] stores indices before it fails, as C does, and skips slots past the end of `indices`.
@@ -51,7 +55,7 @@ pub struct MappedChecksum {
     pub check_sum: u32,
 }
 
-/// Why a certificate reader failed. The first two variants are the Win32 errors that Wine sets.
+/// Why a certificate operation failed. The first two variants are Win32 errors Wine sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CertificateError {
     /// A required argument is missing (`ERROR_INVALID_PARAMETER`).
@@ -92,6 +96,77 @@ pub fn check_sum_mapped_file(image: &[u8], file_length: u32) -> Option<MappedChe
         header_sum,
         check_sum: sum.wrapping_add(file_length),
     })
+}
+
+/// Ports `ImageAddCertificate`: appends a certificate and updates the PE security directory.
+///
+/// The certificate slice starts with `WIN_CERTIFICATE.dwLength`; only that many bytes
+/// are written. The 8-byte alignment padding is zero-filled. If a certificate table
+/// already exists, Wine requires it to end exactly at the end of the file.
+///
+/// This operates on the complete file bytes rather than a Win32 file handle. It
+/// validates the PE headers and existing certificate table before mutation. The
+/// returned index is the new certificate's zero-based table index.
+pub fn add_certificate(image: &mut Vec<u8>, certificate: &[u8]) -> Result<u32, CertificateError> {
+    let (security_offset, mut security_size) =
+        security_directory(image).ok_or(CertificateError::Failed)?;
+    let file_size = u32::try_from(image.len()).map_err(|_| CertificateError::Failed)?;
+    let (write_offset, new_security_offset, index) = if security_offset != 0 {
+        if file_size != security_offset.wrapping_add(security_size) {
+            return Err(CertificateError::Failed);
+        }
+
+        let mut offset = 0u32;
+        let mut index = 0u32;
+        while offset < security_size {
+            let position =
+                seek(security_offset.wrapping_add(offset)).ok_or(CertificateError::Failed)?;
+            let header = window(image, position, CERT_HEADER_LEN as usize)
+                .ok_or(CertificateError::Failed)?;
+            let length = le32(header);
+            if length < CERT_HEADER_LEN || length > security_size - offset {
+                return Err(CertificateError::Failed);
+            }
+            offset = next_offset(offset, length);
+            index = index.wrapping_add(1);
+        }
+        if offset != security_size {
+            return Err(CertificateError::Failed);
+        }
+        (security_offset.wrapping_add(offset), security_offset, index)
+    } else {
+        security_size = 0;
+        (file_size, file_size, 0)
+    };
+
+    let length_bytes = certificate.get(..4).ok_or(CertificateError::Failed)?;
+    let certificate_length = le32(length_bytes);
+    let certificate_length_usize =
+        usize::try_from(certificate_length).map_err(|_| CertificateError::Failed)?;
+    let certificate_bytes = certificate
+        .get(..certificate_length_usize)
+        .ok_or(CertificateError::Failed)?;
+    let padding = (8 - certificate_length % 8) % 8;
+    let new_size = security_size
+        .checked_add(certificate_length)
+        .and_then(|size| size.checked_add(padding))
+        .ok_or(CertificateError::Failed)?;
+    let write_offset_usize = usize::try_from(write_offset).map_err(|_| CertificateError::Failed)?;
+    let final_size = write_offset_usize
+        .checked_add(certificate_bytes.len())
+        .and_then(|size| size.checked_add(padding as usize))
+        .ok_or(CertificateError::Failed)?;
+    image
+        .try_reserve(final_size.saturating_sub(image.len()))
+        .map_err(|_| CertificateError::Failed)?;
+    if write_offset_usize > image.len() {
+        image.resize(write_offset_usize, 0);
+    }
+    image.extend_from_slice(certificate_bytes);
+    image.resize(final_size, 0);
+    set_security_directory(image, new_security_offset, new_size).ok_or(CertificateError::Failed)?;
+    recalculate_checksum(image).ok_or(CertificateError::Failed)?;
+    Ok(index)
 }
 
 /// Ports `ImageEnumerateCertificates`: counts the certificates whose type matches `filter`.
@@ -178,6 +253,63 @@ pub fn certificate_header(image: &[u8], index: u32) -> Option<CertificateHeader>
         certificate_type: le16(&head[6..]),
         body_prefix: [head[8], head[9], head[10]],
     })
+}
+
+/// Ports `ImageRemoveCertificate` by removing one table entry and updating its PE headers.
+///
+/// As in Wine, certificates are indexed in table order, their padded sizes are removed,
+/// and the security directory is cleared after removing the sole entry. If the security
+/// directory ends at EOF, the vector is truncated; otherwise bytes after it are retained.
+/// This models the byte mutations but not native file-handle failures.
+pub fn remove_certificate(image: &mut Vec<u8>, index: u32) -> Result<(), CertificateError> {
+    let count = enumerate_certificates(image, CERT_SECTION_TYPE_ANY, &mut [])
+        .ok_or(CertificateError::Failed)?;
+    if count == 0 {
+        return Err(CertificateError::Failed);
+    }
+    let (security_offset, size) = security_directory(image).ok_or(CertificateError::Failed)?;
+    let (position, certificate_size) =
+        certificate_span(image, index).ok_or(CertificateError::Failed)?;
+    let padded_size = certificate_size
+        .checked_add((8 - certificate_size % 8) % 8)
+        .ok_or(CertificateError::Failed)?;
+    let relative_offset = u32::try_from(position)
+        .map_err(|_| CertificateError::Failed)?
+        .checked_sub(security_offset)
+        .ok_or(CertificateError::Failed)?;
+    let tail_size = size
+        .checked_sub(relative_offset)
+        .and_then(|remaining| remaining.checked_sub(padded_size))
+        .ok_or(CertificateError::Failed)?;
+    let tail_start = position
+        .checked_add(padded_size as usize)
+        .ok_or(CertificateError::Failed)?;
+    let tail_end = tail_start
+        .checked_add(tail_size as usize)
+        .ok_or(CertificateError::Failed)?;
+    if tail_end > image.len() {
+        return Err(CertificateError::Failed);
+    }
+
+    image.copy_within(tail_start..tail_end, position);
+    let new_size = size - padded_size;
+    let file_size = u32::try_from(image.len()).map_err(|_| CertificateError::Failed)?;
+    if file_size == security_offset.wrapping_add(size) {
+        // Wine seeks to the table start when nothing follows the removed record,
+        // so the end-of-file trim then drops the whole table.
+        let keep = if tail_size == 0 { 0 } else { new_size };
+        image.truncate(
+            usize::try_from(security_offset.wrapping_add(keep))
+                .map_err(|_| CertificateError::Failed)?,
+        );
+    }
+    if count == 1 && tail_size == 0 {
+        set_security_directory(image, 0, 0).ok_or(CertificateError::Failed)?;
+    } else {
+        set_security_directory(image, security_offset, new_size).ok_or(CertificateError::Failed)?;
+    }
+    recalculate_checksum(image).ok_or(CertificateError::Failed)?;
+    Ok(())
 }
 
 /// The bytes `image[start..start + len]`, or `None` if any of them are missing.
@@ -269,6 +401,44 @@ fn subtract_half(sum: u32, half: u32) -> u32 {
     } else {
         sum + 0xFFFF - half
     }
+}
+
+/// Updates the security directory's file offset and size in either PE32 or PE32+ headers.
+fn set_security_directory(image: &mut [u8], offset: u32, size: u32) -> Option<()> {
+    let nt = nt_header_offset(image)?;
+    let magic = le16(window(image, nt.checked_add(24)?, 2)?);
+    let entry_offset = match magic {
+        OPTIONAL_HEADER32_MAGIC => 152,
+        OPTIONAL_HEADER64_MAGIC => 168,
+        _ => return None,
+    };
+    let entry = nt.checked_add(entry_offset)?;
+    image.get_mut(entry..entry.checked_add(8)?)?[..4].copy_from_slice(&offset.to_le_bytes());
+    image.get_mut(entry + 4..entry + 8)?[..4].copy_from_slice(&size.to_le_bytes());
+    Some(())
+}
+
+/// Recomputes the PE checksum, matching the update in `IMAGEHLP_RecalculateChecksum`.
+/// Wine leaves the old header untouched if the newly calculated checksum is zero.
+fn recalculate_checksum(image: &mut [u8]) -> Option<()> {
+    let nt = nt_header_offset(image)?;
+    let checksum_offset = nt.checked_add(CHECKSUM_OFFSET)?;
+    let old = le32(window(image, checksum_offset, 4)?);
+    image
+        .get_mut(checksum_offset..checksum_offset.checked_add(4)?)?
+        .fill(0);
+    let length = u32::try_from(image.len()).ok()?;
+    let checksum = word_sum(image, image.len()).wrapping_add(length);
+    if checksum != 0 {
+        image
+            .get_mut(checksum_offset..checksum_offset.checked_add(4)?)?
+            .copy_from_slice(&checksum.to_le_bytes());
+    } else {
+        image
+            .get_mut(checksum_offset..checksum_offset.checked_add(4)?)?
+            .copy_from_slice(&old.to_le_bytes());
+    }
+    Some(())
 }
 
 /// `CalcCheckSum`: the one's-complement sum of the little-endian words of
