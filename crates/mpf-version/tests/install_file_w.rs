@@ -100,6 +100,35 @@ fn wide_install_uses_the_active_ansi_codec_for_paths() {
 }
 
 #[test]
+fn wide_install_removes_old_copy_in_converted_current_directory() {
+    let current: Vec<u16> = "C:\\old-é".encode_utf16().collect();
+    let old_path = b"C:\\old-\xe9\\app-\xe9.dll";
+    let source = version_block(2, 0, 1, 0);
+    let mut fs = FakeFs::default()
+        .with_file(SRC_PATH, 0, Some(source.clone()))
+        .with_file(old_path, 0, None);
+    let request = VerInstallFileWArgs {
+        curdir: Some(&current),
+        ..args(Some(APP), 0, 260)
+    };
+
+    assert_eq!(
+        ver_install_file_w(&mut fs, &TestCp1252, request),
+        result(0, 260),
+        "install should succeed"
+    );
+    assert!(
+        !fs.contains(old_path),
+        "the old copy should be removed using the converted path"
+    );
+    assert_eq!(
+        fs.block_of(DEST_PATH),
+        Some(source.as_slice()),
+        "the new copy should be installed"
+    );
+}
+
+#[test]
 fn wide_install_reports_readonly_destination_from_wine() {
     let mut fs = FakeFs::default()
         .with_file(SRC_PATH, 0, Some(version_block(2, 0, 1, 0)))

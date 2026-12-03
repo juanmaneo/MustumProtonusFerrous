@@ -76,6 +76,39 @@ fn truncated_header_or_key_fails_the_query() {
 }
 
 #[test]
+fn incomplete_header_words_are_rejected() {
+    for block in [&[][..], &[6][..], &[6, 0][..], &[6, 0, 0][..]] {
+        assert_eq!(
+            query(block, ""),
+            None,
+            "incomplete headers must be rejected"
+        );
+    }
+}
+
+#[test]
+fn unterminated_parent_key_cannot_be_traversed() {
+    let mut root = node("Root", 0, 0, &[]);
+    root[6..].fill(b'X');
+    assert_eq!(
+        query(&root, "Child"),
+        None,
+        "a parent key must terminate within its node"
+    );
+}
+
+#[test]
+fn unterminated_child_key_cannot_be_matched() {
+    let child = [8, 0, 0, 0, 0, 0, b'X', 0];
+    let root = node("Root", 0, 0, &child);
+    assert_eq!(
+        query(&root, "X"),
+        None,
+        "a child key must terminate within its node"
+    );
+}
+
+#[test]
 fn child_outside_parent_is_rejected() {
     let mut root = node("Root", 0, 0, &node("Child", 1, 0, &[42]));
     root[0] -= 1;
