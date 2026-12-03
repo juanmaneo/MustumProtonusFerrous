@@ -1,75 +1,85 @@
-//! Live-oracle checks for the ported d3d12core exports.
+//! Live x86-64 Wine oracle for every named `d3d12core.dll` stub export.
 //!
-//! The expected values in `ORACLE_ROWS` were printed by a live run of the Wine oracle, not derived
-//! from C reasoning. Command, run from the project root:
-//!
-//! ```text
-//! WINEPREFIX=$PWD/target/oracle/prefix WINEDEBUG=-all WINEDLLPATH=$PWD/target/oracle/wine-build/dlls \
-//!   timeout 60 $PWD/target/oracle/wine-build/wine $PWD/target/oracle/probes/stubprobe.exe \
-//!   d3d12core.dll D3D12GetInterface D3D12SDKVersion
-//! ```
-//!
-//! The rows are the probe's stdout, 2026-12-03. Its stderr is ignored.
+//! `objdump -p` on the supplied oracle PE reports PE32+ x86-64, export base 1, and exactly two
+//! named exports: `D3D12GetInterface` at ordinal 1 and `D3D12SDKVersion` at ordinal 2. There are no
+//! ordinal-only exports. This test resolves every named export through Wine's `stubprobe.exe` and
+//! compares the observed exception records with the crate model. Other architectures are not
+//! covered by the supplied oracle artifacts.
 
-use mpf_d3d12core::{d3d12_get_interface, d3d12_sdk_version, export_stub, StubException, EXPORTS};
+use mpf_d3d12core::{export_stub, EXPORTS};
+use std::path::PathBuf;
+use std::process::Command;
 
-/// One probe line: `<export> code=.. flags=.. n=.. module=[..] function=[..]`.
-struct OracleRow {
-    function: &'static str,
-    code: u32,
-    flags: u32,
-    number_parameters: u32,
-    module: &'static str,
-}
-
-impl OracleRow {
-    fn record(&self) -> StubException {
-        StubException {
-            code: self.code,
-            flags: self.flags,
-            number_parameters: self.number_parameters,
-            module: self.module,
-            function: self.function,
-        }
-    }
-}
-
-const ORACLE_ROWS: [OracleRow; 2] = [
-    OracleRow {
-        function: "D3D12GetInterface",
-        code: 0x8000_0100,
-        flags: 0x1,
-        number_parameters: 2,
-        module: "d3d12core.dll",
-    },
-    OracleRow {
-        function: "D3D12SDKVersion",
-        code: 0x8000_0100,
-        flags: 0x1,
-        number_parameters: 2,
-        module: "d3d12core.dll",
-    },
-];
+const DLL_NAME: &str = "d3d12core.dll";
 
 #[test]
-fn export_order_matches_oracle_rows() {
-    assert_eq!(EXPORTS, ORACLE_ROWS.map(|row| row.function));
-}
+fn live_wine_matches_every_named_stub_export() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let oracle = root.join("target/oracle");
+    let wine = oracle.join("wine-build/wine");
+    let probe = oracle.join("probes/stubprobe.exe");
+    let dll_directory = oracle.join("wine-build/dlls");
+    let oracle_dll = dll_directory
+        .join("d3d12core/x86_64-windows")
+        .join(DLL_NAME);
+    let prefix = oracle.join("prefix");
 
-#[test]
-fn helpers_match_oracle_rows() {
-    assert_eq!(d3d12_get_interface(), ORACLE_ROWS[0].record());
-    assert_eq!(d3d12_sdk_version(), ORACLE_ROWS[1].record());
-}
-
-#[test]
-fn export_lookup_matches_oracle_rows() {
-    for row in &ORACLE_ROWS {
-        assert_eq!(
-            export_stub(row.function),
-            Some(row.record()),
-            "{}",
-            row.function
+    for required_file in [&wine, &probe, &oracle_dll] {
+        assert!(
+            required_file.is_file(),
+            "required Wine oracle artifact is missing: {}",
+            required_file.display()
         );
     }
+    assert!(
+        prefix.is_dir(),
+        "Wine oracle prefix is missing: {}",
+        prefix.display()
+    );
+
+    let output = Command::new("timeout")
+        .arg("60")
+        .arg(&wine)
+        .arg(&probe)
+        .arg(DLL_NAME)
+        .args(EXPORTS.iter().copied())
+        .current_dir(&root)
+        .env("WINEPREFIX", &prefix)
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLPATH", &dll_directory)
+        .output()
+        .expect("`timeout` and the Wine oracle must be runnable");
+    assert!(
+        output.status.success(),
+        "stubprobe failed with {}; stdout:\n{}; stderr:\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8(output.stdout).expect("probe stdout must be UTF-8");
+    let normalized_stdout = stdout.replace("\r\n", "\n");
+    assert!(
+        normalized_stdout.ends_with('\n'),
+        "probe output must end with a newline; stdout:\n{normalized_stdout}"
+    );
+    let actual_rows: Vec<String> = normalized_stdout.lines().map(str::to_owned).collect();
+    let expected_rows: Vec<String> = EXPORTS
+        .iter()
+        .map(|&name| {
+            let record = export_stub(name).expect("every named spec export must have a stub");
+            assert_eq!(record.function, name, "stub helper for {name}");
+            format!(
+                "{name} code=0x{:08x} flags=0x{:x} n={} module=[{}] function=[{}]",
+                record.code, record.flags, record.number_parameters, record.module, record.function
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        actual_rows,
+        expected_rows,
+        "live Wine rows must match the crate model; stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

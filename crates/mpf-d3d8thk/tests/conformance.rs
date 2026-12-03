@@ -7,12 +7,12 @@
 //! crate exports.
 
 use mpf_d3d8thk::{
-    export_stub, os_thunk_d3d_context_create, os_thunk_d3d_context_destroy,
-    os_thunk_d3d_context_destroy_all, os_thunk_d3d_draw_primitives2,
-    os_thunk_d3d_validate_texture_stage_state, os_thunk_dd_add_attached_surface,
-    os_thunk_dd_alpha_blt, os_thunk_dd_attach_surface, os_thunk_dd_begin_mo_comp_frame,
-    os_thunk_dd_blt, os_thunk_dd_can_create_d3d_buffer, os_thunk_dd_can_create_surface,
-    os_thunk_dd_color_control, os_thunk_dd_create_d3d_buffer,
+    export_name_by_ordinal, export_ordinal, export_stub, export_stub_by_ordinal,
+    os_thunk_d3d_context_create, os_thunk_d3d_context_destroy, os_thunk_d3d_context_destroy_all,
+    os_thunk_d3d_draw_primitives2, os_thunk_d3d_validate_texture_stage_state,
+    os_thunk_dd_add_attached_surface, os_thunk_dd_alpha_blt, os_thunk_dd_attach_surface,
+    os_thunk_dd_begin_mo_comp_frame, os_thunk_dd_blt, os_thunk_dd_can_create_d3d_buffer,
+    os_thunk_dd_can_create_surface, os_thunk_dd_color_control, os_thunk_dd_create_d3d_buffer,
     os_thunk_dd_create_direct_draw_object, os_thunk_dd_create_mo_comp, os_thunk_dd_create_surface,
     os_thunk_dd_create_surface_ex, os_thunk_dd_create_surface_object,
     os_thunk_dd_delete_direct_draw_object, os_thunk_dd_delete_surface_object,
@@ -29,9 +29,11 @@ use mpf_d3d8thk::{
     os_thunk_dd_set_gamma_ramp, os_thunk_dd_set_overlay_position, os_thunk_dd_unattach_surface,
     os_thunk_dd_unlock, os_thunk_dd_unlock_d3d, os_thunk_dd_update_overlay,
     os_thunk_dd_wait_for_vertical_blank, wine_spec_unimplemented_stub, StubException,
-    EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, EXPORTS,
+    EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, EXPORTS, EXPORT_ORDINAL_BASE,
 };
 use std::collections::HashSet;
+use std::path::PathBuf;
+use std::process::Command;
 
 type Helper = fn() -> StubException;
 
@@ -158,6 +160,56 @@ fn expected_record(function: &'static str) -> StubException {
 }
 
 #[test]
+fn live_oracle_raises_the_expected_stub_for_every_named_export() {
+    let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("crate should be inside the workspace");
+    let wine = project_root.join("target/oracle/wine-build/wine");
+    let probe = project_root.join("target/oracle/probes/stubprobe.exe");
+    let dll = project_root.join("target/oracle/wine-build/dlls/d3d8thk/x86_64-windows/d3d8thk.dll");
+    let prefix = project_root.join("target/oracle/prefix");
+
+    if !wine.is_file() || !probe.is_file() || !dll.is_file() || !prefix.is_dir() {
+        eprintln!(
+            "skipping live d3d8thk oracle test: runner, probe, DLL, or prefix is unavailable"
+        );
+        return;
+    }
+
+    let dll_argument = format!(
+        "Z:{}",
+        dll.to_str()
+            .expect("oracle path should be UTF-8")
+            .replace('/', "\\")
+    );
+    let output = Command::new(&wine)
+        .env("WINEPREFIX", &prefix)
+        .env("WINEDEBUG", "-all")
+        .arg(&probe)
+        .arg(dll_argument)
+        .args(EXPORTS.iter().map(|(name, _)| *name))
+        .output()
+        .expect("could not launch the live d3d8thk oracle probe");
+
+    assert!(
+        output.status.success(),
+        "oracle probe exited with {}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).expect("oracle output should be UTF-8");
+    let actual: Vec<String> = stdout.lines().map(str::to_owned).collect();
+    let expected: Vec<String> = EXPORTS
+        .iter()
+        .map(|(name, _)| {
+            format!("{name} code=0x80000100 flags=0x1 n=2 module=[d3d8thk.dll] function=[{name}]")
+        })
+        .collect();
+    assert_eq!(actual, expected, "live oracle output for named exports");
+}
+
+#[test]
 fn exception_code_constants_match_oracle() {
     assert_eq!(EXCEPTION_WINE_STUB, ORACLE_CODE);
     assert_eq!(EXCEPTION_NONCONTINUABLE, ORACLE_FLAGS);
@@ -171,6 +223,31 @@ fn export_table_order_matches_spec() {
         ported, spec,
         "EXPORTS must list the spec names in spec order"
     );
+}
+
+#[test]
+fn export_ordinals_follow_spec_order_and_round_trip() {
+    for (index, (name, helper)) in SPEC_EXPORTS.iter().enumerate() {
+        let ordinal = EXPORT_ORDINAL_BASE + index as u16;
+        assert_eq!(export_ordinal(name), Some(ordinal), "{name}: ordinal");
+        assert_eq!(export_name_by_ordinal(ordinal), Some(*name));
+        assert_eq!(export_stub_by_ordinal(ordinal), Some(helper()));
+    }
+}
+
+#[test]
+fn ordinals_outside_the_export_table_are_not_exports() {
+    assert_eq!(export_name_by_ordinal(0), None);
+    assert_eq!(export_stub_by_ordinal(0), None);
+    assert_eq!(
+        export_name_by_ordinal(EXPORT_ORDINAL_BASE + EXPORTS.len() as u16),
+        None
+    );
+    assert_eq!(
+        export_stub_by_ordinal(EXPORT_ORDINAL_BASE + EXPORTS.len() as u16),
+        None
+    );
+    assert_eq!(export_ordinal("not-an-export"), None);
 }
 
 #[test]

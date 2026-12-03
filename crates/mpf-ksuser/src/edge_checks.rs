@@ -16,7 +16,7 @@ fn constants_are_pinned() {
 #[test]
 fn export_table_matches_spec_order() {
     // Not oracle-derived: the four lines of dlls/ksuser/ksuser.spec, in order.
-    let names = EXPORTS.map(|(name, _)| name);
+    let names = EXPORTS.map(|export| export.name);
     assert_eq!(
         names,
         [
@@ -26,16 +26,19 @@ fn export_table_matches_spec_order() {
             "KsCreateTopologyNode",
         ]
     );
+    assert_eq!(EXPORTS.map(|export| export.ordinal), [1, 2, 3, 4]);
 }
 
 #[test]
 fn every_export_maps_to_its_own_stub() {
     // Not oracle-derived: the pairing of each name with its helper. The records themselves are
     // checked against the harness in oracle_checks.rs.
-    for (name, helper) in EXPORTS {
-        assert_eq!(stub_for_export(name), Some(helper()));
-        assert_eq!(helper().module, "ksuser.dll");
-        assert_eq!(helper().function, name);
+    for export in EXPORTS {
+        let expected = (export.stub)();
+        assert_eq!(stub_for_export(export.name), Some(expected));
+        assert_eq!(stub_for_ordinal(export.ordinal), Some(expected));
+        assert_eq!(expected.module, "ksuser.dll");
+        assert_eq!(expected.function, export.name);
     }
 }
 
@@ -45,6 +48,13 @@ fn stub_for_export_rejects_names_outside_the_spec() {
     // padding or a missing name gives no record.
     for name in ["kscreateclock", "KsCreateClock ", "KsCreateFilter", ""] {
         assert_eq!(stub_for_export(name), None, "name={name:?}");
+    }
+}
+
+#[test]
+fn stub_for_ordinal_rejects_ordinals_outside_the_export_table() {
+    for ordinal in [0, 5, u16::MAX] {
+        assert_eq!(stub_for_ordinal(ordinal), None, "ordinal={ordinal}");
     }
 }
 

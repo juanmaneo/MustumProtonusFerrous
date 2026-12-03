@@ -1,34 +1,12 @@
-//! Live-oracle checks for the ported sas export table and stub record.
+//! Live Wine oracle for `sas.dll` exports and the `SendSAS` stub exception.
 //!
-//! The expected values below come from live runs of the Wine oracle, not from C reasoning. The
-//! runs were made on 2026-12-03 with `target/oracle/probes/stubprobe.c` (built as
-//! `stubprobe.exe`), from the project root, for example:
-//!
-//! ```text
-//! WINEPREFIX=$PWD/target/oracle/prefix WINEDEBUG=-all \
-//!   WINEDLLPATH=$PWD/target/oracle/wine-build/dlls \
-//!   timeout 60 $PWD/target/oracle/wine-build/wine \
-//!   $PWD/target/oracle/probes/stubprobe.exe sas.dll SendSAS
-//! ```
-//!
-//! Only stdout was read. The stderr line "unimplemented function sas.dll.SendSAS, aborting" is
-//! expected and was ignored. The name lookups were one probe run per name, plus one run with two
-//! names. The test does not run Wine; it only pins the captured output.
+//! This invokes the supplied Wine runner and `stubprobe.exe` against the built oracle DLL. The
+//! probe handles stub exceptions on a worker thread and reports `GetProcAddress` misses to stdout.
 
-use mpf_sas::{export_kind, send_sas, ExportKind, StubException, EXPORTS};
+use std::path::Path;
+use std::process::Command;
 
-/// Live row for `sas.dll SendSAS`:
-/// `SendSAS code=0x80000100 flags=0x1 n=2 module=[sas.dll] function=[SendSAS]`.
-const LIVE_SEND_SAS: StubException = StubException {
-    code: 0x8000_0100,
-    flags: 0x1,
-    number_parameters: 2,
-    module: "sas.dll",
-    function: "SendSAS",
-};
-
-/// Names that the live probe reported as `<name> missing` for `sas.dll`, so `GetProcAddress`
-/// returned NULL for each one.
+use mpf_sas::{export_stub_by_ordinal, Export, ExportKind, EXPORTS, MODULE_NAME};
 const LIVE_MISSING: [&str; 6] = [
     "sendsas",
     "SENDSAS",
@@ -39,23 +17,94 @@ const LIVE_MISSING: [&str; 6] = [
 ];
 
 #[test]
-fn live_send_sas_record_matches_the_port() {
-    assert_eq!(send_sas(), LIVE_SEND_SAS);
-}
+fn live_wine_exports_match_the_model() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("crate manifest directory must be under <project>/crates/<crate>");
+    let oracle = repo_root.join("target/oracle");
+    let wine = oracle.join("wine-build/wine");
+    let probe = oracle.join("probes/stubprobe.exe");
+    let dll_directory = oracle.join("wine-build/dlls");
+    let oracle_dll = dll_directory.join("sas/x86_64-windows/sas.dll");
+    let prefix = oracle.join("prefix");
 
-#[test]
-fn live_send_sas_is_the_only_stub_export() {
-    assert_eq!(EXPORTS, [("SendSAS", ExportKind::Stub)]);
-    assert_eq!(export_kind("SendSAS"), Some(ExportKind::Stub));
-}
-
-#[test]
-fn live_missing_names_are_not_exports() {
-    for name in LIVE_MISSING {
-        assert_eq!(
-            export_kind(name),
-            None,
-            "{name} is reported missing by the live oracle"
+    for artifact in [&wine, &probe, &oracle_dll] {
+        assert!(
+            artifact.is_file(),
+            "required Wine oracle artifact is missing: {}",
+            artifact.display()
         );
     }
+    assert!(
+        prefix.is_dir(),
+        "Wine oracle prefix is missing: {}",
+        prefix.display()
+    );
+
+    // The PE export directory has one function and one name: SendSAS, ordinal 1. Name and ordinal
+    // are aliases for the same function-table entry, not separate exports.
+    assert_eq!(MODULE_NAME, "sas.dll");
+    assert_eq!(EXPORTS.len(), 1);
+    assert_eq!(
+        EXPORTS[0],
+        Export {
+            ordinal: 1,
+            name: "SendSAS",
+            kind: ExportKind::Stub,
+        }
+    );
+
+    let requested_names: Vec<&str> = EXPORTS
+        .iter()
+        .map(|export| export.name)
+        .chain(LIVE_MISSING.iter().copied())
+        .collect();
+    let output = Command::new("timeout")
+        .arg("60")
+        .arg(&wine)
+        .arg(&probe)
+        .arg(MODULE_NAME)
+        .args(&requested_names)
+        .current_dir(repo_root)
+        .env("WINEPREFIX", &prefix)
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLPATH", &dll_directory)
+        .output()
+        .expect("failed to launch Wine stubprobe oracle");
+
+    let stdout = String::from_utf8(output.stdout)
+        .expect("stubprobe stdout should be UTF-8")
+        .replace("\r\n", "\n");
+    let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");
+    assert!(
+        output.status.success(),
+        "Wine oracle exited with {}\nstdout:\n{}\nstderr:\n{}",
+        output.status,
+        stdout,
+        stderr
+    );
+
+    let mut expected_rows = Vec::with_capacity(requested_names.len());
+    for export in EXPORTS {
+        let record = export_stub_by_ordinal(export.ordinal)
+            .expect("every exported SAS ordinal must dispatch to a stub record");
+        expected_rows.push(format!(
+            "{} code=0x{:08x} flags=0x{:x} n={} module=[{}] function=[{}]",
+            export.name,
+            record.code,
+            record.flags,
+            record.number_parameters,
+            record.module,
+            record.function
+        ));
+    }
+    expected_rows.extend(LIVE_MISSING.iter().map(|name| format!("{name} missing")));
+    let expected_stdout = format!("{}\n", expected_rows.join("\n"));
+    assert_eq!(stdout, expected_stdout, "Wine probe stderr:\n{stderr}");
+    assert!(
+        stderr.contains("unimplemented function sas.dll.SendSAS, aborting"),
+        "Wine should report the called stub; stderr:\n{stderr}"
+    );
 }

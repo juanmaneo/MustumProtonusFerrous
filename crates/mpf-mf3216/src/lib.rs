@@ -1,49 +1,81 @@
 //! Port of the portable logic in Wine's `dlls/mf3216`.
 //!
 //! `dlls/mf3216` has two inputs. `Makefile.in` sets `MODULE = mf3216.dll` and lists no object
-//! files. `mf3216.spec` declares two `stub` exports, with no ordinals and no prototypes. The
-//! directory has no `.c` file, so the DLL defines no `DllMain`. `tools/makedep.c` links
-//! `winecrt0` into every DLL, which supplies the default `DllMain` from `libs/winecrt0/dll_main.c`.
-//! The spec stubs call `__wine_spec_unimplemented_stub` from `libs/winecrt0/stub.c`.
+//! files. `mf3216.spec` declares two `stub` exports without explicit ordinals or prototypes. The
+//! directory has no `.c` file, so the DLL defines no `DllMain`. `tools/makedep.c` links `winecrt0`
+//! into every DLL, which supplies the default `DllMain` from `libs/winecrt0/dll_main.c`. The spec
+//! stubs call `__wine_spec_unimplemented_stub` from `libs/winecrt0/stub.c`.
 //!
 //! Ported:
 //! - The module file name from `Makefile.in`: [`MODULE_FILE_NAME`].
-//! - The two `stub` exports, in spec order: [`STUB_EXPORTS`].
-//! - Stub model (modelled, not ported): [`unimplemented_stub`] and [`export_stub`]. The C stub
-//!   never returns. It raises `EXCEPTION_WINE_STUB` with the module and function names, so the
-//!   port returns that exception instead.
+//! - The two named stub exports and their generated ordinals: [`NAMED_EXPORTS`] and
+//!   [`STUB_EXPORTS`]. Wine's x86 and x86-64 PE export tables both assign ordinals 1 and 2.
+//! - Stub model (modelled, not executed): [`unimplemented_stub`], [`export_stub`],
+//!   [`export_stub_by_name`], and [`export_stub_by_ordinal`]. Each stub raises
+//!   `EXCEPTION_WINE_STUB` as a noncontinuable exception with two parameters (module name and
+//!   function name), and does not return. The model returns a description of that behavior.
 //! - Default `DllMain` (`libs/winecrt0/dll_main.c`): [`dll_main`]. It returns TRUE for every
 //!   reason and disables thread library calls on `DLL_PROCESS_ATTACH`.
 //!
 //! Skipped:
-//! - `ConvertEmfToWmf` and `Mf3216DllInitialize` as functions. The spec gives no prototype and
-//!   no ordinal, and no C source is in the tree, so their arguments and return values are unknown.
-//!   The port models only what the spec states, which is that each one is an unimplemented stub.
-//! - Ordinal numbering: `winebuild` assigns the ordinals, and the spec does not fix them.
-//! - `DisableThreadLibraryCalls` itself: an OS call. Only the decision to call it is modelled.
+//! - Function prototypes, argument effects, and ABI-specific stub machine code: the spec has no
+//!   prototypes and the directory has no C source. Only the common stub exception behavior is
+//!   modelled.
+//! - `DisableThreadLibraryCalls` and `RaiseException`/SEH themselves: they are OS/runtime calls;
+//!   the port models their observable decision or exception record without making those calls.
 //!   The `inst` and `reserved` arguments of `DllMain` are unused.
-//! - `RaiseException` and SEH: the port returns the exception instead of raising it.
 
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
+/// Number of `ExceptionInformation` entries passed by `__wine_spec_unimplemented_stub`.
+pub const STUB_EXCEPTION_PARAMETER_COUNT: u32 = 2;
 /// `DLL_PROCESS_ATTACH` from `include/winnt.h`.
 pub const DLL_PROCESS_ATTACH: u32 = 1;
 /// Module name from `MODULE = mf3216.dll` in `Makefile.in`.
 pub const MODULE_FILE_NAME: &str = "mf3216.dll";
 
-/// The `stub` exports of `mf3216.spec`, in spec order.
-pub const STUB_EXPORTS: [&str; 2] = ["ConvertEmfToWmf", "Mf3216DllInitialize"];
+/// A named spec export and its observed PE ordinal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedExport {
+    pub name: &'static str,
+    pub ordinal: u16,
+}
 
-/// The exception raised by `__wine_spec_unimplemented_stub`: code, flags, and the
-/// two `ExceptionInformation` strings (module name and function name).
+/// Named exports from `mf3216.dll`, with ordinals observed in both x86 and x86-64 PE images.
+/// The spec leaves ordinals implicit; Wine's generated export tables assign 1 and 2 here.
+pub const NAMED_EXPORTS: [NamedExport; 2] = [
+    NamedExport {
+        name: "ConvertEmfToWmf",
+        ordinal: 1,
+    },
+    NamedExport {
+        name: "Mf3216DllInitialize",
+        ordinal: 2,
+    },
+];
+
+/// The `stub` exports of `mf3216.spec`, in spec order.
+pub const STUB_EXPORTS: [&str; 2] = [NAMED_EXPORTS[0].name, NAMED_EXPORTS[1].name];
+
+/// The control flow of `__wine_spec_unimplemented_stub` after raising its exception.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StubControlFlow {
+    /// The helper loops around `RaiseException` and does not return.
+    RaisesExceptionForever,
+}
+
+/// The exception raised by `__wine_spec_unimplemented_stub`: code, flags, parameter count,
+/// and the two `ExceptionInformation` strings (module name and function name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StubException<'a> {
     pub code: u32,
     pub flags: u32,
+    pub number_parameters: u32,
     pub module: &'a str,
     pub function: &'a str,
+    pub control_flow: StubControlFlow,
 }
 
 /// `__wine_spec_unimplemented_stub`. The C version loops on `RaiseException` and
@@ -52,14 +84,37 @@ pub fn unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubExcepti
     StubException {
         code: EXCEPTION_WINE_STUB,
         flags: EXCEPTION_NONCONTINUABLE,
+        number_parameters: STUB_EXCEPTION_PARAMETER_COUNT,
         module,
         function,
+        control_flow: StubControlFlow::RaisesExceptionForever,
     }
 }
 
 /// The spec-file `stub` export `function` of `mf3216.dll`.
+///
+/// This describes the stub's behavior for any supplied function name; use
+/// [`export_stub_by_name`] to model resolving a real named export first.
 pub fn export_stub(function: &str) -> StubException<'_> {
     unimplemented_stub(MODULE_FILE_NAME, function)
+}
+
+/// Resolve a case-sensitive named export and describe its stub behavior, or return `None` if it
+/// is not exported by `mf3216.dll`.
+pub fn export_stub_by_name(name: &str) -> Option<StubException<'static>> {
+    NAMED_EXPORTS
+        .iter()
+        .find(|export| export.name == name)
+        .map(|export| export_stub(export.name))
+}
+
+/// Resolve a PE export ordinal and describe its stub behavior, or return `None` if the ordinal is
+/// not exported by `mf3216.dll`.
+pub fn export_stub_by_ordinal(ordinal: u16) -> Option<StubException<'static>> {
+    NAMED_EXPORTS
+        .iter()
+        .find(|export| export.ordinal == ordinal)
+        .map(|export| export_stub(export.name))
 }
 
 /// Observable effects of one call to the default `DllMain`.
@@ -104,8 +159,10 @@ mod tests {
         let exc = unimplemented_stub("mod.dll", "Func");
         assert_eq!(exc.code, EXCEPTION_WINE_STUB);
         assert_eq!(exc.flags, EXCEPTION_NONCONTINUABLE);
+        assert_eq!(exc.number_parameters, STUB_EXCEPTION_PARAMETER_COUNT);
         assert_eq!(exc.module, "mod.dll");
         assert_eq!(exc.function, "Func");
+        assert_eq!(exc.control_flow, StubControlFlow::RaisesExceptionForever);
     }
 
     #[test]
@@ -114,9 +171,43 @@ mod tests {
             let exc = export_stub(name);
             assert_eq!(exc.code, EXCEPTION_WINE_STUB);
             assert_eq!(exc.flags, EXCEPTION_NONCONTINUABLE);
+            assert_eq!(exc.number_parameters, STUB_EXCEPTION_PARAMETER_COUNT);
             assert_eq!(exc.module, MODULE_FILE_NAME);
             assert_eq!(exc.function, name);
+            assert_eq!(exc.control_flow, StubControlFlow::RaisesExceptionForever);
         }
+    }
+
+    #[test]
+    fn named_exports_include_observed_ordinals() {
+        assert_eq!(
+            NAMED_EXPORTS,
+            [
+                NamedExport {
+                    name: "ConvertEmfToWmf",
+                    ordinal: 1,
+                },
+                NamedExport {
+                    name: "Mf3216DllInitialize",
+                    ordinal: 2,
+                },
+            ]
+        );
+        assert_eq!(STUB_EXPORTS, [NAMED_EXPORTS[0].name, NAMED_EXPORTS[1].name]);
+    }
+
+    #[test]
+    fn export_resolution_matches_name_and_ordinal() {
+        for export in NAMED_EXPORTS {
+            let by_name = export_stub_by_name(export.name).unwrap();
+            let by_ordinal = export_stub_by_ordinal(export.ordinal).unwrap();
+            assert_eq!(by_name, by_ordinal);
+            assert_eq!(by_name.function, export.name);
+        }
+        assert_eq!(export_stub_by_name("convertemftowmf"), None);
+        assert_eq!(export_stub_by_name("NotAnExport"), None);
+        assert_eq!(export_stub_by_ordinal(0), None);
+        assert_eq!(export_stub_by_ordinal(3), None);
     }
 
     #[test]

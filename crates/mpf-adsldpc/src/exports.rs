@@ -785,3 +785,24 @@ pub fn find_export(name: &str) -> Option<StubExport> {
 pub fn find_export_for_arch(name: &str, target_arch: Arch) -> Option<StubExport> {
     find_export(name).filter(|export| export.arch.is_none() || export.arch == Some(target_arch))
 }
+
+/// Finds an export by the implicit one-based ordinal Wine assigns after filtering the spec for
+/// `target_arch`. The spec has no explicit ordinal declarations; each architecture's generated
+/// `adsldpc.dll` therefore numbers its applicable exports in spec order.
+pub fn find_export_by_ordinal(ordinal: u16, target_arch: Arch) -> Option<StubExport> {
+    let index = usize::from(ordinal.checked_sub(1)?);
+    EXPORTS
+        .iter()
+        .filter(|export| export.arch.is_none() || export.arch == Some(target_arch))
+        .nth(index)
+        .copied()
+}
+
+/// Returns the implicit one-based ordinal of an available export on `target_arch`.
+pub fn export_ordinal(name: &str, target_arch: Arch) -> Option<u16> {
+    EXPORTS
+        .iter()
+        .filter(|export| export.arch.is_none() || export.arch == Some(target_arch))
+        .position(|export| export.name == name)
+        .and_then(|index| u16::try_from(index + 1).ok())
+}

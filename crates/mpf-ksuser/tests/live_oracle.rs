@@ -1,120 +1,98 @@
-//! Live-oracle checks for the ported ksuser stubs.
+//! Live Wine oracle check for every named `ksuser` export.
 //!
-//! The expected values in this file come from a live run of the real Wine oracle, not from C
-//! reasoning. The run was, from the project root:
-//!
-//! ```text
-//! WINEPREFIX=$PWD/target/oracle/prefix WINEDEBUG=-all WINEDLLPATH=$PWD/target/oracle/wine-build/dlls \
-//!   timeout 60 $PWD/target/oracle/wine-build/wine $PWD/target/oracle/probes/stubprobe.exe \
-//!   ksuser.dll KsCreateAllocator KsCreateClock KsCreatePin KsCreateTopologyNode
-//! ```
-//!
-//! Its stdout rows, each ending in CRLF, were:
-//!
-//! ```text
-//! KsCreateAllocator code=0x80000100 flags=0x1 n=2 module=[ksuser.dll] function=[KsCreateAllocator]
-//! KsCreateClock code=0x80000100 flags=0x1 n=2 module=[ksuser.dll] function=[KsCreateClock]
-//! KsCreatePin code=0x80000100 flags=0x1 n=2 module=[ksuser.dll] function=[KsCreatePin]
-//! KsCreateTopologyNode code=0x80000100 flags=0x1 n=2 module=[ksuser.dll] function=[KsCreateTopologyNode]
-//! ```
-//!
-//! A second run of the same probe with `kscreateclock KsCreateFilter KsCreateClock` printed
-//! `kscreateclock missing` and `KsCreateFilter missing`, so names outside the spec have no record.
-//! The stderr "unimplemented function ... aborting" lines were ignored.
+//! This runs the x86_64 Wine build's `stubprobe.exe` against the generated `ksuser.dll` in
+//! `target/oracle/wine-build/dlls/ksuser/x86_64-windows/` and compares every stdout row with the
+//! crate's export model. Wine's unimplemented-stub diagnostics are expected on stderr.
 
-use mpf_ksuser::{
-    ks_create_allocator, ks_create_clock, ks_create_pin, ks_create_topology_node, stub_for_export,
-    wine_spec_unimplemented_stub, StubException, EXPORTS,
-};
+use mpf_ksuser::{stub_for_export, stub_for_ordinal, StubException, EXPORTS};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-/// The four live rows, in the order the probe was called. Each pairs the export name with the
-/// record the probe printed for it.
-const LIVE_ROWS: [(&str, StubException); 4] = [
-    (
-        "KsCreateAllocator",
-        StubException {
-            code: 0x8000_0100,
-            flags: 0x1,
-            number_parameters: 2,
-            module: "ksuser.dll",
-            function: "KsCreateAllocator",
-        },
-    ),
-    (
-        "KsCreateClock",
-        StubException {
-            code: 0x8000_0100,
-            flags: 0x1,
-            number_parameters: 2,
-            module: "ksuser.dll",
-            function: "KsCreateClock",
-        },
-    ),
-    (
-        "KsCreatePin",
-        StubException {
-            code: 0x8000_0100,
-            flags: 0x1,
-            number_parameters: 2,
-            module: "ksuser.dll",
-            function: "KsCreatePin",
-        },
-    ),
-    (
-        "KsCreateTopologyNode",
-        StubException {
-            code: 0x8000_0100,
-            flags: 0x1,
-            number_parameters: 2,
-            module: "ksuser.dll",
-            function: "KsCreateTopologyNode",
-        },
-    ),
-];
+const DLL_NAME: &str = "ksuser.dll";
 
-#[test]
-fn live_rows_match_stub_for_export() {
-    for (name, expected) in LIVE_ROWS {
-        assert_eq!(stub_for_export(name), Some(expected), "export {name}");
-    }
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("mpf-ksuser should be under the repository's crates directory")
+        .to_path_buf()
+}
+
+fn expected_row(name: &str, stub: StubException) -> String {
+    format!(
+        "{name} code=0x{:08x} flags=0x{:x} n={} module=[{}] function=[{}]\n",
+        stub.code, stub.flags, stub.number_parameters, stub.module, stub.function
+    )
 }
 
 #[test]
-fn live_rows_match_wine_spec_unimplemented_stub() {
-    for (name, expected) in LIVE_ROWS {
+fn live_wine_stub_records_match_every_named_export() {
+    assert_eq!(EXPORTS.len(), 4, "ksuser.spec has four named exports");
+
+    let root = repo_root();
+    let oracle = root.join("target/oracle");
+    let wine = oracle.join("wine-build/wine");
+    let probe = oracle.join("probes/stubprobe.exe");
+    let prefix = oracle.join("prefix");
+    let dll_directory = oracle.join("wine-build/dlls");
+    let dll = dll_directory.join("ksuser/x86_64-windows/ksuser.dll");
+
+    for (label, path) in [
+        ("Wine executable", &wine),
+        ("stubprobe executable", &probe),
+        ("Wine prefix", &prefix),
+        ("ksuser oracle DLL", &dll),
+    ] {
+        assert!(path.exists(), "missing {label}: {}", path.display());
+    }
+
+    let output = Command::new("timeout")
+        .arg("60")
+        .arg(&wine)
+        .arg(&probe)
+        .arg(DLL_NAME)
+        .args(EXPORTS.iter().map(|export| export.name))
+        .current_dir(&root)
+        .env("WINEPREFIX", &prefix)
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLPATH", &dll_directory)
+        .output()
+        .expect("failed to launch the live Wine ksuser probe");
+
+    assert!(
+        output.status.success(),
+        "Wine ksuser probe failed with {}\nstdout:\n{}\nstderr:\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut expected = String::new();
+    for export in EXPORTS {
+        let stub = (export.stub)();
         assert_eq!(
-            wine_spec_unimplemented_stub("ksuser.dll", name),
-            expected,
-            "export {name}"
+            stub_for_export(export.name),
+            Some(stub),
+            "named lookup differs for {}",
+            export.name
         );
+        assert_eq!(
+            stub_for_ordinal(export.ordinal),
+            Some(stub),
+            "ordinal {} lookup differs for {}",
+            export.ordinal,
+            export.name
+        );
+        expected.push_str(&expected_row(export.name, stub));
     }
-}
 
-#[test]
-fn live_rows_match_export_table_order() {
-    assert_eq!(EXPORTS.len(), LIVE_ROWS.len());
-    for ((name, helper), (row_name, expected)) in EXPORTS.iter().zip(LIVE_ROWS) {
-        assert_eq!(*name, row_name);
-        assert_eq!(helper(), expected, "export {name}");
-    }
-}
-
-#[test]
-fn live_rows_match_direct_helpers() {
-    let helpers: [fn() -> StubException; 4] = [
-        ks_create_allocator,
-        ks_create_clock,
-        ks_create_pin,
-        ks_create_topology_node,
-    ];
-    for (helper, (name, expected)) in helpers.into_iter().zip(LIVE_ROWS) {
-        assert_eq!(helper(), expected, "export {name}");
-    }
-}
-
-#[test]
-fn live_missing_names_have_no_stub_record() {
-    for name in ["kscreateclock", "KsCreateFilter"] {
-        assert_eq!(stub_for_export(name), None, "name={name}");
-    }
+    let actual = String::from_utf8(output.stdout)
+        .expect("Wine probe stdout should contain UTF-8 records")
+        .replace("\r\n", "\n");
+    assert_eq!(
+        actual,
+        expected,
+        "complete live Wine stdout must match all named exports; stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

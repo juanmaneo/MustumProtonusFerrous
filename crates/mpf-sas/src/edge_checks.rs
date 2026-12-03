@@ -15,13 +15,31 @@ fn constants_are_pinned() {
 }
 
 #[test]
-fn export_table_has_only_send_sas_as_a_stub() {
-    // Not oracle-derived: the single line of dlls/sas/sas.spec, `@ stub SendSAS`.
-    assert_eq!(EXPORTS, [("SendSAS", ExportKind::Stub)]);
+fn export_table_and_both_lookup_forms_match_the_pe_entry() {
+    // The spec has one `@ stub SendSAS` line. The oracle PE maps its only named entry to ordinal 1.
+    let send_sas_export = Export {
+        ordinal: 1,
+        name: "SendSAS",
+        kind: ExportKind::Stub,
+    };
+    assert_eq!(MODULE_NAME, "sas.dll");
+    assert_eq!(EXPORTS, [send_sas_export]);
+    assert_eq!(SEND_SAS_ORDINAL, 1);
+    assert_eq!(export_by_name("SendSAS"), Some(send_sas_export));
+    assert_eq!(export_by_ordinal(1), Some(send_sas_export));
     assert_eq!(export_kind("SendSAS"), Some(ExportKind::Stub));
-    assert_eq!(export_kind("sendsas"), None);
-    assert_eq!(export_kind("SendSAS2"), None);
-    assert_eq!(export_kind(""), None);
+    assert_eq!(export_kind_by_ordinal(1), Some(ExportKind::Stub));
+
+    for name in ["sendsas", "SENDSAS", "SendSA", "SendSAS2", ""] {
+        assert_eq!(export_by_name(name), None);
+        assert_eq!(export_kind(name), None);
+        assert_eq!(export_stub(name), None);
+    }
+    for ordinal in [0, 2, u16::MAX] {
+        assert_eq!(export_by_ordinal(ordinal), None);
+        assert_eq!(export_kind_by_ordinal(ordinal), None);
+        assert_eq!(export_stub_by_ordinal(ordinal), None);
+    }
 }
 
 #[test]
@@ -32,6 +50,8 @@ fn send_sas_is_the_stub_for_the_named_export() {
     assert_eq!(record.module, "sas.dll");
     assert_eq!(record.function, "SendSAS");
     assert_eq!(record, wine_spec_unimplemented_stub("sas.dll", "SendSAS"));
+    assert_eq!(export_stub("SendSAS"), Some(record));
+    assert_eq!(export_stub_by_ordinal(SEND_SAS_ORDINAL), Some(record));
 }
 
 #[test]

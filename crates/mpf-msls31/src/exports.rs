@@ -1,10 +1,14 @@
 use crate::stub::{self, StubException};
 
-/// The helper that raises the stub record of one export.
+/// The helper that returns the stub record of one export.
 type StubHelper = fn() -> StubException;
 
-/// The `msls31.spec` export table, in spec order. Every export is `@ stub`, so each name maps to
-/// the helper in `stub.rs` that raises its record.
+/// PE ordinal base observed in the x86-64 Wine oracle DLL.
+pub const EXPORT_ORDINAL_BASE: u16 = 1;
+
+/// The `msls31.spec` export table, in spec order. Wine assigns these named exports contiguous
+/// ordinals beginning at [`EXPORT_ORDINAL_BASE`]. Every export is `@ stub`, so each name maps to
+/// the helper in `stub.rs` that returns its exception record.
 pub const EXPORTS: [(&str, StubHelper); 79] = [
     (
         "LsAppendRunToCurrentSubline",
@@ -123,11 +127,26 @@ pub const EXPORTS: [(&str, StubHelper); 79] = [
     ),
 ];
 
+/// The PE ordinal for the export `name`, or `None` when `msls31.spec` does not export it.
+/// Names are case-sensitive.
+pub fn export_ordinal(name: &str) -> Option<u16> {
+    let index = EXPORTS
+        .iter()
+        .position(|(export_name, _)| *export_name == name)?;
+    EXPORT_ORDINAL_BASE.checked_add(u16::try_from(index).ok()?)
+}
+
 /// The stub record for the export `name`, or `None` when `msls31.spec` does not export it.
 /// Names are case-sensitive.
 pub fn stub_exception(name: &str) -> Option<StubException> {
     EXPORTS
         .iter()
-        .find(|(n, _)| *n == name)
+        .find(|(export_name, _)| *export_name == name)
         .map(|(_, helper)| helper())
+}
+
+/// The stub record for the export `ordinal`, or `None` when that ordinal is not exported.
+pub fn stub_exception_by_ordinal(ordinal: u16) -> Option<StubException> {
+    let index = ordinal.checked_sub(EXPORT_ORDINAL_BASE)? as usize;
+    EXPORTS.get(index).map(|(_, helper)| helper())
 }

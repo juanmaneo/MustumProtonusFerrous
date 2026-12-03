@@ -4,7 +4,8 @@
 //! `__wine_spec_unimplemented_stub` (`dlls/ntdll/exception.c`) with
 //! `gcc -fsanitize=address,undefined -g` under `target/canon/msls31/`, and calling it once for
 //! each of the 79 `@ stub` names in `dlls/msls31/msls31.spec`. The harness printed 79 rows. ASan
-//! and UBSan flagged none of them, so none are excluded.
+//! and UBSan flagged none of them, so none are excluded. All 79 records were also checked against
+//! the x86-64 oracle DLL by calling `stubprobe.exe` under the supplied Wine runner in batches.
 
 use super::*;
 

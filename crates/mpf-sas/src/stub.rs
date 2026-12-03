@@ -4,9 +4,6 @@ pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
-/// The module name `winebuild` passes to stubs, from `MODULE = sas.dll` in `dlls/sas/Makefile.in`.
-const SAS_DLL_NAME: &str = "sas.dll";
-
 /// The record that `__wine_spec_unimplemented_stub` raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StubException {
@@ -30,7 +27,32 @@ pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str
     }
 }
 
+/// Resolves a named stub export to the exception record it raises.
+#[must_use]
+pub fn export_stub(name: &str) -> Option<StubException> {
+    let export = crate::export_by_name(name)?;
+    match export.kind {
+        crate::ExportKind::Stub => Some(wine_spec_unimplemented_stub(
+            crate::MODULE_NAME,
+            export.name,
+        )),
+    }
+}
+
+/// Resolves an ordinal stub export to the exception record it raises.
+#[must_use]
+pub fn export_stub_by_ordinal(ordinal: u16) -> Option<StubException> {
+    let export = crate::export_by_ordinal(ordinal)?;
+    match export.kind {
+        crate::ExportKind::Stub => Some(wine_spec_unimplemented_stub(
+            crate::MODULE_NAME,
+            export.name,
+        )),
+    }
+}
+
 /// `SendSAS`, exported as `@ stub` in `dlls/sas/sas.spec`.
+#[must_use]
 pub fn send_sas() -> StubException {
-    wine_spec_unimplemented_stub(SAS_DLL_NAME, "SendSAS")
+    wine_spec_unimplemented_stub(crate::MODULE_NAME, "SendSAS")
 }

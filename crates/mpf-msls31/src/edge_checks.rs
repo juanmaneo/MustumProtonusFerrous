@@ -6,16 +6,11 @@ use super::*;
 use std::collections::HashSet;
 
 #[test]
-fn constants_are_pinned() {
-    // Not oracle-derived: values from include/winternl.h and include/winnt.h. The oracle shim
-    // defines the same values, so its rows confirm the record, not the headers.
+fn constants_and_makefile_metadata_are_pinned() {
     assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
     assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
-    // Not oracle-derived: the MODULE line of dlls/msls31/Makefile.in.
-    assert_eq!(
-        stub_exception("LsCompressSubline").unwrap().module,
-        "msls31.dll"
-    );
+    assert_eq!(MODULE_NAME, "msls31.dll");
+    const { assert!(PREFER_NATIVE) };
 }
 
 #[test]
@@ -28,11 +23,28 @@ fn export_table_matches_spec() {
     let names: HashSet<&str> = EXPORTS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names.len(), EXPORTS.len());
 
-    // Not oracle-derived: each export's helper raises a record whose function is the export name.
+    // Not oracle-derived: each export's helper returns a record whose function is the export name.
     for (name, helper) in EXPORTS {
         assert_eq!(helper().function, name);
         assert_eq!(stub_exception(name), Some(helper()));
     }
+}
+
+#[test]
+fn ordinal_table_matches_the_pe_export_directory() {
+    // The oracle PE has ordinal base 1 and 79 contiguous entries in spec order.
+    assert_eq!(EXPORT_ORDINAL_BASE, 1);
+    assert_eq!(EXPORTS.len(), 79);
+
+    for (index, (name, helper)) in EXPORTS.iter().enumerate() {
+        let ordinal = EXPORT_ORDINAL_BASE + index as u16;
+        assert_eq!(export_ordinal(name), Some(ordinal));
+        assert_eq!(stub_exception_by_ordinal(ordinal), Some(helper()));
+    }
+
+    assert_eq!(export_ordinal("not an export"), None);
+    assert_eq!(stub_exception_by_ordinal(0), None);
+    assert_eq!(stub_exception_by_ordinal(80), None);
 }
 
 #[test]
@@ -55,6 +67,7 @@ fn stub_names_pass_through_unchanged() {
     assert_eq!(other.code, EXCEPTION_WINE_STUB);
     assert_eq!(other.flags, EXCEPTION_NONCONTINUABLE);
     assert_eq!(other.number_parameters, 2);
+    assert_eq!(other.exception_information(), ["other.dll", "Foo"]);
 
     let empty = wine_spec_unimplemented_stub("", "");
     assert_eq!(empty.module, "");

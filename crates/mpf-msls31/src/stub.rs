@@ -6,7 +6,8 @@ pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
 /// The module name `winebuild` passes to stubs, from `MODULE = msls31.dll` in
 /// `dlls/msls31/Makefile.in`.
-const MSLS31_DLL_NAME: &str = "msls31.dll";
+pub const MODULE_NAME: &str = "msls31.dll";
+const MSLS31_DLL_NAME: &str = MODULE_NAME;
 
 /// The record that `__wine_spec_unimplemented_stub` raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +17,13 @@ pub struct StubException {
     pub number_parameters: u32,
     pub module: &'static str,
     pub function: &'static str,
+}
+
+impl StubException {
+    /// The two `ExceptionInformation` values supplied by the Wine stub: module, then function.
+    pub const fn exception_information(&self) -> [&'static str; 2] {
+        [self.module, self.function]
+    }
 }
 
 /// `__wine_spec_unimplemented_stub` from `dlls/ntdll/exception.c`. The C function raises
@@ -32,7 +40,7 @@ pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str
 }
 
 // One helper per `@ stub` export in `dlls/msls31/msls31.spec`, named after the export in
-// snake_case. Each raises the record for its own export name.
+// snake_case. Each returns the record for its own export name.
 
 pub fn ls_append_run_to_current_subline() -> StubException {
     wine_spec_unimplemented_stub(MSLS31_DLL_NAME, "LsAppendRunToCurrentSubline")

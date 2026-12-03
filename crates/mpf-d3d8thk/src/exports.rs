@@ -3,8 +3,11 @@ use crate::stub::*;
 /// The helper that builds the stub record for one export.
 pub type StubHelper = fn() -> StubException;
 
-/// The `d3d8thk.spec` export table in spec order. Every export is `@ stub`, so each name is paired
-/// with the helper that raises its record.
+/// Wine assigns ordinals starting at one to this spec's export entries, in their listed order.
+pub const EXPORT_ORDINAL_BASE: u16 = 1;
+
+/// The `d3d8thk.spec` export table in spec order. Every export is an unconditional `@ stub`, so
+/// each name is paired with the helper that raises its record. Its index determines its ordinal.
 pub const EXPORTS: [(&str, StubHelper); 56] = [
     ("OsThunkD3dContextCreate", os_thunk_d3d_context_create),
     ("OsThunkD3dContextDestroy", os_thunk_d3d_context_destroy),
@@ -118,4 +121,24 @@ pub fn export_stub(name: &str) -> Option<StubException> {
         .iter()
         .find(|(n, _)| *n == name)
         .map(|(_, stub)| stub())
+}
+
+/// The export ordinal for `name`, or `None` when the spec does not export it.
+pub fn export_ordinal(name: &str) -> Option<u16> {
+    let index = EXPORTS
+        .iter()
+        .position(|(export_name, _)| *export_name == name)?;
+    u16::try_from(index).ok()?.checked_add(EXPORT_ORDINAL_BASE)
+}
+
+/// The export name for `ordinal`, or `None` when the ordinal is not in the spec's table.
+pub fn export_name_by_ordinal(ordinal: u16) -> Option<&'static str> {
+    let index = usize::from(ordinal.checked_sub(EXPORT_ORDINAL_BASE)?);
+    EXPORTS.get(index).map(|(name, _)| *name)
+}
+
+/// The stub record for `ordinal`, or `None` when the ordinal is not in the spec's table.
+pub fn export_stub_by_ordinal(ordinal: u16) -> Option<StubException> {
+    let index = usize::from(ordinal.checked_sub(EXPORT_ORDINAL_BASE)?);
+    EXPORTS.get(index).map(|(_, stub)| stub())
 }

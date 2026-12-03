@@ -1,8 +1,9 @@
 //! Port of the portable logic in Wine's `dlls/xpsprint/xpsprint.spec` and `dlls/xpsprint/Makefile.in`.
 //!
-//! `dlls/xpsprint` has no `.c` source, and every export in `xpsprint.spec` is `stub`. This port is
-//! partial: it models the export table, the stub exception each export raises, and the build
-//! settings. It does not model any XPS print job behavior, because Wine does not implement any.
+//! `dlls/xpsprint` has no `.c` source, and every export in `xpsprint.spec` is `stub`. This crate
+//! completely models that spec-level contract: the five exports, their Winebuild ordinals, and the
+//! exception record raised by every stub, along with the DLL build settings. It does not model XPS
+//! print job behavior, because Wine does not implement any.
 //!
 //! Ported:
 //! - `xpsprint.spec` export table with the ordinals `winebuild` assigns: [`EXPORTS`], [`SpecExport`]
@@ -11,9 +12,11 @@
 //!   [`StubException`], [`StubFunction`]
 //! - `MODULE`, `FILE_DESCRIPTION`, `PRODUCT_VERSION` and `EXTRA_DLL_FLAGS` from `Makefile.in`
 //!
-//! Skipped:
-//! - The `for (;;)` loop in `__wine_spec_unimplemented_stub`: the port returns the record instead.
-//! - The assembly `winebuild` generates for each stub.
+//! Portable-model boundaries:
+//! - The `for (;;)` loop in `__wine_spec_unimplemented_stub`: the port returns the record instead
+//!   of raising a non-continuable exception and looping forever.
+//! - The architecture-specific assembly `winebuild` generates for each stub and actual DLL loading.
+//!   The supplied live oracle verifies the x86-64 PE32+ build; other architectures are not covered.
 
 mod exports;
 mod stub;

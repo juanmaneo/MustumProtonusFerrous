@@ -23,6 +23,8 @@ fn stub_record_carries_the_names_it_is_given() {
         StubException {
             code: EXCEPTION_WINE_STUB,
             flags: EXCEPTION_NONCONTINUABLE,
+            exception_record: ExceptionRecordPointer::Null,
+            exception_address: ExceptionAddress::WineSpecUnimplementedStub,
             number_parameters: 2,
             module: "other.dll",
             function: "SomeExport",
@@ -208,4 +210,43 @@ fn dispatch_distinguishes_unknown_exports_from_architecture_restrictions() {
             requested: Arch::Win64,
         })
     );
+    assert_eq!(
+        dispatch_ordinal(0, Arch::Win64),
+        Err(DispatchError::UnknownOrdinal {
+            ordinal: 0,
+            requested: Arch::Win64,
+        })
+    );
+    assert_eq!(
+        dispatch_ordinal(176, Arch::Win64),
+        Err(DispatchError::UnknownOrdinal {
+            ordinal: 176,
+            requested: Arch::Win64,
+        })
+    );
+}
+
+#[test]
+fn implicit_ordinals_follow_architecture_filtered_spec_order() {
+    for target_arch in [Arch::Arm, Arch::I386, Arch::Win64] {
+        let available = EXPORTS
+            .iter()
+            .filter(|export| export.arch.is_none() || export.arch == Some(target_arch))
+            .collect::<Vec<_>>();
+        assert_eq!(available.len(), 175);
+
+        for (index, export) in available.into_iter().enumerate() {
+            let ordinal = u16::try_from(index + 1).expect("adsldpc ordinals fit in u16");
+            assert_eq!(export_ordinal(export.name, target_arch), Some(ordinal));
+            assert_eq!(find_export_by_ordinal(ordinal, target_arch), Some(*export));
+            assert_eq!(
+                dispatch_ordinal(ordinal, target_arch),
+                dispatch_export(export.name, target_arch)
+            );
+        }
+
+        assert_eq!(find_export_by_ordinal(0, target_arch), None);
+        assert_eq!(find_export_by_ordinal(176, target_arch), None);
+        assert_eq!(export_ordinal("??0CLexer@@QAA@XZ", Arch::Win64), None);
+    }
 }

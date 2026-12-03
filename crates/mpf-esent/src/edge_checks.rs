@@ -56,6 +56,12 @@ fn export_kind_matches_exact_spelling() {
     assert_eq!(export_kind("JetAddColumn "), None);
     assert_eq!(export_kind(""), None);
     assert_eq!(export_kind("CreateFontPackage"), None);
+    assert_eq!(
+        export_stub("JetAddColumn").unwrap().function,
+        "JetAddColumn"
+    );
+    assert_eq!(export_stub("jetaddcolumn"), None);
+    assert_eq!(export_stub(""), None);
 }
 
 #[test]
@@ -63,5 +69,31 @@ fn every_table_entry_is_found_by_its_name() {
     // Not oracle-derived: the lookup agrees with the table for all 336 entries.
     for (name, kind) in EXPORTS {
         assert_eq!(export_kind(name), Some(kind));
+    }
+}
+
+#[test]
+fn ordinal_lookup_matches_the_supplied_pe_inventory() {
+    // Oracle-derived from llvm-readobj: named exports have ordinals 1 through 336 in spec order.
+    assert_eq!(EXPORT_ORDINAL_BASE, 1);
+    for (index, &(name, _)) in EXPORTS.iter().enumerate() {
+        let ordinal = EXPORT_ORDINAL_BASE + index as u16;
+        let expected = wine_spec_unimplemented_stub("esent.dll", name);
+        assert_eq!(
+            export_name_by_ordinal(ordinal),
+            Some(name),
+            "ordinal={ordinal}"
+        );
+        assert_eq!(
+            export_stub_by_ordinal(ordinal),
+            Some(expected),
+            "ordinal={ordinal}"
+        );
+        assert_eq!(export_stub(name), Some(expected), "{name}");
+    }
+
+    for ordinal in [0, EXPORT_ORDINAL_BASE + EXPORTS.len() as u16, u16::MAX] {
+        assert_eq!(export_name_by_ordinal(ordinal), None, "ordinal={ordinal}");
+        assert_eq!(export_stub_by_ordinal(ordinal), None, "ordinal={ordinal}");
     }
 }

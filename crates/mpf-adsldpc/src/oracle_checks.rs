@@ -1485,6 +1485,8 @@ fn oracle_stub_rows() {
         let expected = StubException {
             code,
             flags,
+            exception_record: ExceptionRecordPointer::Null,
+            exception_address: ExceptionAddress::WineSpecUnimplementedStub,
             number_parameters,
             module,
             function,

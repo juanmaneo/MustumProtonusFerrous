@@ -352,3 +352,30 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .find(|(n, _)| *n == name)
         .map(|&(_, kind)| kind)
 }
+
+/// The base ordinal observed in the supplied x86-64 Wine PE export table.
+pub const EXPORT_ORDINAL_BASE: u16 = 1;
+
+/// The name assigned to `ordinal` in the supplied x86-64 Wine PE, or `None` if it is not exported.
+/// The PE assigns consecutive ordinals in spec order; other architectures have not been checked.
+pub fn export_name_by_ordinal(ordinal: u16) -> Option<&'static str> {
+    let index = usize::from(ordinal.checked_sub(EXPORT_ORDINAL_BASE)?);
+    EXPORTS.get(index).map(|(name, _)| *name)
+}
+
+/// The `@ stub` record raised by the named export, or `None` if the spec does not export `name`.
+/// Names are case-sensitive.
+pub fn export_stub(name: &str) -> Option<crate::StubException> {
+    let (name, kind) = EXPORTS.iter().find(|(export, _)| *export == name)?;
+    match kind {
+        ExportKind::Stub => Some(crate::wine_spec_unimplemented_stub(
+            crate::stub::ESENT_DLL_NAME,
+            name,
+        )),
+    }
+}
+
+/// The stub record for the export at `ordinal`, or `None` if it is not exported.
+pub fn export_stub_by_ordinal(ordinal: u16) -> Option<crate::StubException> {
+    export_stub(export_name_by_ordinal(ordinal)?)
+}

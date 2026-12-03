@@ -1,10 +1,12 @@
 //! Port of the portable logic in Wine's `dlls/d3d8thk/d3d8thk.spec` and `dlls/d3d8thk/Makefile.in`.
 //!
-//! The reference has no C, IDL, RC or TLB sources, and every export in `d3d8thk.spec` is `@ stub`.
-//! The port therefore models the export table and the stub records. No function returns a value.
+//! The reference has no C, IDL, RC or TLB sources, and all 56 entries in `d3d8thk.spec` are
+//! unconditional `@ stub` exports. The port models their names, implicit ordinals, and the exception
+//! records raised by Wine's unimplemented-stub handler.
 //!
 //! Ported:
-//! - `d3d8thk.spec` export table: [`EXPORTS`] and [`export_stub`], in spec order (56 names)
+//! - `d3d8thk.spec` export table: [`EXPORTS`], name lookup via [`export_stub`], and ordinal lookup
+//!   via [`export_ordinal`], [`export_name_by_ordinal`] and [`export_stub_by_ordinal`]
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`] and [`EXCEPTION_NONCONTINUABLE`]
 //! - One snake_case helper per export, such as [`os_thunk_d3d_context_create`], which calls
@@ -20,7 +22,10 @@
 mod exports;
 mod stub;
 
-pub use exports::{export_stub, EXPORTS};
+pub use exports::{
+    export_name_by_ordinal, export_ordinal, export_stub, export_stub_by_ordinal, EXPORTS,
+    EXPORT_ORDINAL_BASE,
+};
 pub use stub::*;
 
 #[cfg(test)]

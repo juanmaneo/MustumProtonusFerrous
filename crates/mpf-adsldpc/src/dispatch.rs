@@ -13,6 +13,8 @@ pub enum DispatchError<'a> {
         required: Arch,
         requested: Arch,
     },
+    /// The ordinal is not present in the architecture-filtered spec export table.
+    UnknownOrdinal { ordinal: u16, requested: Arch },
 }
 
 impl fmt::Display for DispatchError<'_> {
@@ -26,6 +28,10 @@ impl fmt::Display for DispatchError<'_> {
             } => write!(
                 formatter,
                 "adsldpc export {name:?} is only available on {required:?}, not {requested:?}"
+            ),
+            Self::UnknownOrdinal { ordinal, requested } => write!(
+                formatter,
+                "unknown adsldpc ordinal {ordinal} on {requested:?}"
             ),
         }
     }
@@ -49,6 +55,21 @@ pub fn dispatch_export(name: &str, target_arch: Arch) -> Result<StubException, D
             });
         }
     }
+
+    Ok(wine_spec_unimplemented_stub(MODULE_NAME, export.name))
+}
+
+/// Models invoking an export by its implicit Wine ordinal for `target_arch`.
+pub fn dispatch_ordinal(
+    ordinal: u16,
+    target_arch: Arch,
+) -> Result<StubException, DispatchError<'static>> {
+    let export = crate::find_export_by_ordinal(ordinal, target_arch).ok_or(
+        DispatchError::UnknownOrdinal {
+            ordinal,
+            requested: target_arch,
+        },
+    )?;
 
     Ok(wine_spec_unimplemented_stub(MODULE_NAME, export.name))
 }

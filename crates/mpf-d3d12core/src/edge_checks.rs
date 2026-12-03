@@ -16,6 +16,17 @@ fn constants_are_pinned() {
 fn export_table_matches_spec_order() {
     // Not oracle-derived: the two lines of dlls/d3d12core/d3d12core.spec, in order.
     assert_eq!(EXPORTS, ["D3D12GetInterface", "D3D12SDKVersion"]);
+    assert_eq!(EXPORT_ORDINALS, [1, 2]);
+}
+
+#[test]
+fn ordinal_lookup_matches_the_export_table() {
+    // The x86-64 oracle PE has base ordinal 1 and maps these two named entries to ordinals 1 and 2.
+    assert_eq!(export_stub_by_ordinal(1), Some(d3d12_get_interface()));
+    assert_eq!(export_stub_by_ordinal(2), Some(d3d12_sdk_version()));
+    for ordinal in [0, 3, u16::MAX] {
+        assert_eq!(export_stub_by_ordinal(ordinal), None, "{ordinal}");
+    }
 }
 
 #[test]
