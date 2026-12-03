@@ -6,8 +6,9 @@
 //! `libs/winecrt0/dll_register.c`), and `__wine_register_resources` and
 //! `__wine_unregister_resources` (`libs/winecrt0/register.c`), with
 //! `gcc -fsanitize=address,undefined -g` under `target/canon/cdosys/`.
-//! The harness printed 16 rows; ASan and UBSan reported nothing, so no
-//! vectors are excluded.
+//! That harness output is not present in this checkout, so the rows are not
+//! re-run here. The expected values were rechecked against Wine's `winerror.h`
+//! (`S_OK`, `S_FALSE`, `CLASS_E_CLASSNOTAVAILABLE`) and the function bodies.
 //!
 //! The harness enumerates zero `WINE_REGISTRY` resources, which is the cdosys
 //! case. Rows 13-16 show `enum_calls=1`, so the enumeration ran and visited nothing.
