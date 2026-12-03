@@ -4,9 +4,11 @@
 //! `DeviceIoControl` handles control codes 100 and 101 by translating the
 //! `win32apireq` register fields to/from an x86 context and invoking the
 //! corresponding 16-bit interrupt. [`device_io_control`] models that behavior
-//! with an injected interrupt handler. The OS-specific
-//! `__wine_call_int_handler16` implementation, pointer/length validation,
-//! logging, and actual Win32 ABI are not modeled.
+//! with an injected interrupt handler. [`Win32ApiRequest::from_le_bytes`] and
+//! [`Win32ApiRequest::to_le_bytes`] model the 36-byte buffer image that the C
+//! casts read and write. The OS-specific `__wine_call_int_handler16`
+//! implementation, pointer/length validation, logging, and actual Win32 ABI are
+//! not modeled.
 //!
 //! The source returns `FALSE` for codes 102, 103, and all other control codes;
 //! this port represents that outcome as `None`.
@@ -43,6 +45,52 @@ pub struct Win32ApiRequest {
     pub ebp: u32,
     pub error: u16,
     pub pad: u16,
+}
+
+impl Win32ApiRequest {
+    /// Encodes the 36-byte request image as an i386 (little-endian) VxD buffer.
+    /// Wine never checks `cbInBuffer` or `cbOutBuffer`, so the image is fixed-size.
+    #[must_use]
+    pub fn to_le_bytes(&self) -> [u8; 36] {
+        let mut image = [0; 36];
+        image[0..4].copy_from_slice(&self.proid.to_le_bytes());
+        image[4..8].copy_from_slice(&self.eax.to_le_bytes());
+        image[8..12].copy_from_slice(&self.ebx.to_le_bytes());
+        image[12..16].copy_from_slice(&self.ecx.to_le_bytes());
+        image[16..20].copy_from_slice(&self.edx.to_le_bytes());
+        image[20..24].copy_from_slice(&self.esi.to_le_bytes());
+        image[24..28].copy_from_slice(&self.edi.to_le_bytes());
+        image[28..32].copy_from_slice(&self.ebp.to_le_bytes());
+        image[32..34].copy_from_slice(&self.error.to_le_bytes());
+        image[34..36].copy_from_slice(&self.pad.to_le_bytes());
+        image
+    }
+
+    /// Decodes a 36-byte i386 (little-endian) request image, as read from `lpvInBuffer`.
+    #[must_use]
+    pub fn from_le_bytes(image: &[u8; 36]) -> Self {
+        let word = |offset: usize| {
+            u32::from_le_bytes([
+                image[offset],
+                image[offset + 1],
+                image[offset + 2],
+                image[offset + 3],
+            ])
+        };
+        let half = |offset: usize| u16::from_le_bytes([image[offset], image[offset + 1]]);
+        Self {
+            proid: word(0),
+            eax: word(4),
+            ebx: word(8),
+            ecx: word(12),
+            edx: word(16),
+            esi: word(20),
+            edi: word(24),
+            ebp: word(28),
+            error: half(32),
+            pad: half(34),
+        }
+    }
 }
 
 /// The context fields read or written by the two conversion helpers in

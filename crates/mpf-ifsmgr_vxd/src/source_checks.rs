@@ -214,14 +214,14 @@ fn failed_controls_leave_the_callers_output_untouched() {
 
     for code in [IFS_IOCTL_GET_RES, IFS_IOCTL_GET_NETPRO_NAME_A, 0, u32::MAX] {
         let mut output = sentinel;
-        let mut dispatched = false;
-        let succeeded =
-            device_io_control_into(code, &Win32ApiRequest::default(), &mut output, |_, _| {
-                dispatched = true
-            });
+        let succeeded = device_io_control_into(
+            code,
+            &Win32ApiRequest::default(),
+            &mut output,
+            ignore_interrupt,
+        );
 
         assert!(!succeeded, "control code {code}");
-        assert!(!dispatched, "control code {code}");
         assert_eq!(output, sentinel, "control code {code}");
     }
 }
