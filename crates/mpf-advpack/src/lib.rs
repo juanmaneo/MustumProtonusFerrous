@@ -14,14 +14,18 @@
 //! - `install`: INF path/section selection, RunSetupCommand/LaunchINFSection routing,
 //!   ExecuteCab sequencing, CheckAdminRights, and adv_install stage order.
 //! - `per_user`: SetPerUserSecValuesW write plan and UserInstStubWrapperW's decision.
-//! - `files`: ExtractFiles selection/count check and DelNode dispatch.
+//! - `files`: ExtractFiles selection/count check and argument checks, AdvInstallFile argument
+//!   check, and DelNode dispatch plus recursive tree deletion over an abstract `DeleteTreeFs`.
+//! - `translate`: `set_ldids` and `get_dest_dir` over an abstract `InfSource`, the argument
+//!   checks of TranslateInfStringW/ExW, and the argument check of CloseINFEngine.
 //! - `reg`: RegInstall `Strings` writes, RegisterOCX parsing, and OCX dispatch rules.
 //!
 //! Not ported (Wine FIXME stubs): NeedRebootInit/NeedReboot, RebootCheckOnInstall,
 //! RegRestoreAll, RegSaveRestore(OnINF), FileSaveRestore(OnINF), UserUnInstStubWrapper.
-//! Not ported (OS-bound): setupapi INF parsing/installation, registry access, cabinet
-//! decompression, process launch, file deletion/copying, version resources, IsNTAdmin,
-//! TranslateInfString, OpenINFEngine/CloseINFEngine, GetVersionFromFile, DllInstall.
+//! Not ported (OS-bound): setupapi INF parsing/installation and the line lookup inside
+//! TranslateInfString(ExW), registry access, cabinet decompression, process launch, actual
+//! file deletion/copying, version resources, IsNTAdmin, OpenINFEngine, GetVersionFromFile,
+//! DllInstall.
 //! `AddDelBackupEntryW` with neither flag bit passes NULL to WritePrivateProfileStringW,
 //! which deletes the key, so `backup_entry_operations` reports `Delete` for those flags.
 
@@ -29,8 +33,12 @@ mod files;
 mod install;
 mod per_user;
 mod reg;
+mod translate;
 
-pub use files::{del_node_rundll32_with, del_node_with, select_cabinet_files, CabinetFile};
+pub use files::{
+    check_adv_install_file_args, check_extract_files_args, del_node_rundll32_with, del_node_with,
+    delete_node_tree, select_cabinet_files, CabinetFile, DeleteTreeFs, NodeKind, ADN_DEL_IF_EMPTY,
+};
 pub use install::{
     check_admin_rights, execute_cab_with, plan_execute_cab, plan_inf_install,
     plan_launch_inf_section, plan_launch_inf_section_ex, plan_run_setup, run_advanced_install,
@@ -43,6 +51,10 @@ pub use per_user::{
 };
 pub use reg::{
     invoke_ocx_registration, parse_register_ocx, reg_install_strings, should_register_ocx,
+};
+pub use translate::{
+    check_close_inf_engine, check_translate_inf_string, check_translate_inf_string_ex, set_ldids,
+    DestinationError, DestinationFields, InfLine, InfSource, RegistryRoot,
 };
 
 /// Windows HRESULT, following the workspace convention of sibling crates.
@@ -202,9 +214,7 @@ pub fn parse_launch_inf_section_ex(
     command_line: &[u16],
 ) -> Result<LaunchInfSectionEx, InvalidLaunchInfSectionEx> {
     let mut buffer = command_line.to_vec();
-    if buffer.last() != Some(&0) {
-        buffer.push(0);
-    }
+    buffer.push(0);
 
     let mut params = Some(0);
     let inf =
@@ -223,12 +233,15 @@ pub fn parse_launch_inf_section_ex(
     }
 
     let source_dir = cab.as_deref().and_then(|cab| {
-        if cab.is_empty() {
-            return None;
-        }
-        let source = if full_cab { cab } else { inf.as_deref()? };
-        let separator = source.iter().rposition(|&unit| unit == BACKSLASH)?;
-        Some(source[..=separator].to_vec())
+        let source = if full_cab {
+            cab
+        } else {
+            inf.as_deref().unwrap_or_default()
+        };
+        source
+            .iter()
+            .rposition(|&unit| unit == BACKSLASH)
+            .map(|separator| source[..=separator].to_vec())
     });
 
     Ok(LaunchInfSectionEx {
@@ -307,9 +320,7 @@ pub struct DelNodeRunDll32 {
 /// `wcstol(..., 10)` semantics and is assigned to a DWORD.
 pub fn parse_del_node_rundll32(command_line: &[u16]) -> DelNodeRunDll32 {
     let mut buffer = command_line.to_vec();
-    if buffer.last() != Some(&0) {
-        buffer.push(0);
-    }
+    buffer.push(0);
 
     let mut params = Some(0);
     let filename = get_parameter(&mut buffer, &mut params, b',' as u16, true).map(<[u16]>::to_vec);

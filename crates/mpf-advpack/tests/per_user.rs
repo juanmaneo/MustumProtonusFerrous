@@ -152,3 +152,21 @@ fn user_stub_lookup_preserves_query_failure_and_buffer_rules() {
         );
     }
 }
+
+#[test]
+fn user_stub_length_check_counts_an_embedded_terminator() {
+    assert_eq!(
+        user_stub_command(Some(&w("guid")), true, true, Some(&w("abc\0def"))),
+        Ok(Some(w("abc")))
+    );
+    let full = format!("{}\0", "x".repeat(259));
+    assert_eq!(
+        user_stub_command(Some(&w("guid")), true, true, Some(&w(&full))),
+        Ok(Some(w(&"x".repeat(259))))
+    );
+    let too_long = format!("{}\0", "x".repeat(260));
+    assert_eq!(
+        user_stub_command(Some(&w("guid")), true, true, Some(&w(&too_long))),
+        Ok(None)
+    );
+}

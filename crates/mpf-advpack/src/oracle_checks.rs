@@ -1,8 +1,7 @@
-//! Tests against Wine's oracle vectors.
-//!
-//! The rows are output of Wine's verbatim helpers from `dlls/advpack/advpack.c`, `install.c` and
-//! `files.c`, compiled with `gcc -fsanitize=address,undefined` by `target/canon/advpack/oracle.c`
-//! through a Win32 shim. No sanitizer report was produced for the oracle or edge rows.
+//! Table tests for the pure string helpers of `dlls/advpack` (`strip_quotes` from `advpack.c`,
+//! `get_parameter` from `install.c`, `convert_file_list` and `file_in_list` from `files.c`, and
+//! `is_full_path` from `install.c`). The expected rows were derived by hand from those C
+//! functions. No compiled Wine output was used to generate them.
 
 use crate::{convert_file_list, file_in_list, get_parameter, is_full_path, strip_quotes};
 

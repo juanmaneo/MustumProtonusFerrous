@@ -1,6 +1,8 @@
-//! Edge cases that the oracle rows do not reach: sizes below and past the token, quotes that
-//! are not paired, empty fields, and NUL-truncated strings. The table rows are Wine's output
-//! for these inputs, from the `//E` rows of `target/canon/advpack/oracle.c`.
+//! Edge cases for the pure string helpers of `dlls/advpack`: sizes below and past the token,
+//! quotes that are not paired, empty fields, and NUL-truncated strings. The expected rows were
+//! derived by hand from Wine's C code (`strip_quotes`, `get_parameter`, `convert_file_list`,
+//! `file_in_list`, `is_full_path` and the `LaunchINFSectionExW` parameter handling). No compiled
+//! Wine output was used to generate them.
 
 use crate::{
     convert_file_list, file_in_list, get_parameter, is_full_path, parse_launch_inf_section_ex,

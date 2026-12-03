@@ -55,3 +55,18 @@ fn del_node_rundll32_malformed_flags_convert_to_zero() {
         "flags without a decimal prefix should convert to zero"
     );
 }
+
+#[test]
+fn del_node_rundll32_accepts_explicit_plus_sign_in_flags() {
+    let parsed = parse_del_node_rundll32(&wide("file.txt,+17"));
+
+    assert_eq!(parsed.flags, 17);
+}
+
+#[test]
+fn del_node_rundll32_accepts_a_nul_terminated_command_line() {
+    let parsed = parse_del_node_rundll32(&wide("\"C:\\temp\\file.txt\",5\0"));
+
+    assert_eq!(parsed.filename, Some(wide(r"C:\temp\file.txt")));
+    assert_eq!(parsed.flags, 5);
+}

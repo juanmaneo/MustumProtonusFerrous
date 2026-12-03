@@ -155,7 +155,8 @@ pub fn plan_execute_cab(
     flags: u32,
     environment: &InstallEnvironment,
 ) -> Result<ExecuteCabPlan, InstallError> {
-    let inf = wide_prefix(inf.ok_or(InstallError::MissingInf)?);
+    let install = plan_inf_install(inf, section, Some(source), flags, environment)?;
+    let inf = wide_prefix(inf.unwrap_or_default());
     let source = wide_prefix(source);
     let extraction = cabinet
         .map(wide_prefix)
@@ -165,7 +166,6 @@ pub fn plan_execute_cab(
             directory: source.to_vec(),
             file_list: inf.to_vec(),
         });
-    let install = plan_inf_install(Some(inf), section, Some(source), flags, environment)?;
     Ok(ExecuteCabPlan {
         extraction,
         install,
@@ -182,10 +182,7 @@ pub fn plan_launch_inf_section_ex(
         .map_err(|_| InstallError::RelativePaths)?;
     let inf = parsed.inf.as_deref().ok_or(InstallError::MissingInf)?;
     let flags = parsed.flags.ok_or(InstallError::UninitializedFlags)?;
-    let source = match parsed.source_dir.as_deref() {
-        Some(source) => source,
-        None => &[],
-    };
+    let source = parsed.source_dir.as_deref().unwrap_or_default();
     plan_execute_cab(
         parsed.cab.as_deref(),
         Some(inf),

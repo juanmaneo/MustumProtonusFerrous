@@ -2,6 +2,12 @@ use mpf_advpack::*;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
+fn always_fail() -> Hresult {
+    E_FAIL
+}
+fn always_succeed() -> Hresult {
+    S_OK
+}
 
 #[test]
 fn reg_install_quotes_predefined_and_user_strings_in_write_order() {
@@ -52,10 +58,23 @@ fn ocx_registration_ignores_flags_params_and_registration_status() {
         invoke_ocx_registration(None::<fn() -> Hresult>),
         Err(AdvpackError::Failed)
     );
-    assert_eq!(invoke_ocx_registration(Some(|| E_FAIL)), Ok(()));
-    assert_eq!(invoke_ocx_registration(Some(|| S_OK)), Ok(()));
+    assert_eq!(
+        invoke_ocx_registration(Some(always_fail as fn() -> Hresult)),
+        Ok(())
+    );
+    assert_eq!(
+        invoke_ocx_registration(Some(always_succeed as fn() -> Hresult)),
+        Ok(())
+    );
     assert!(!should_register_ocx(None));
     assert!(!should_register_ocx(Some(&w("@missing.ocx"))));
     assert!(should_register_ocx(Some(&w("missing.ocx"))));
     assert!(should_register_ocx(Some(&[])));
+}
+
+#[test]
+fn reg_install_leaves_module_unchanged_when_system_root_is_longer() {
+    let writes = reg_install_strings(&w(r"C:\a"), &w(r"C:\Windows"), &[]);
+
+    assert_eq!(writes[1], (w("_SYS_MOD_PATH"), w(r#""C:\a""#)));
 }

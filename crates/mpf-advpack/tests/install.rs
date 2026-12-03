@@ -11,6 +11,51 @@ fn env(found: bool) -> InstallEnvironment {
     }
 }
 
+fn run_cab(
+    plan: &ExecuteCabPlan,
+    fail_at: Option<(InstallStage, Hresult)>,
+) -> (Hresult, Vec<InstallStage>, bool) {
+    let mut extracted = false;
+    let mut stages = vec![];
+    let status = execute_cab_with(
+        plan,
+        |_| {
+            extracted = true;
+            E_FAIL
+        },
+        |stage, _| {
+            stages.push(stage);
+            match fail_at {
+                Some((stop, status)) if stop == stage => status,
+                _ => S_OK,
+            }
+        },
+    );
+    (status, stages, extracted)
+}
+
+fn admin_check(found: bool, field: Option<i32>, admin: bool) -> (Result<(), AdvpackError>, bool) {
+    let mut queried = false;
+    let result = check_admin_rights(found, field, || {
+        queried = true;
+        admin
+    });
+    (result, queried)
+}
+
+fn run_stages(fail_at: Option<AdvancedStage>, status: Hresult) -> (Hresult, Vec<AdvancedStage>) {
+    let mut seen = vec![];
+    let result = run_advanced_install(|stage| {
+        seen.push(stage);
+        if fail_at == Some(stage) {
+            status
+        } else {
+            S_OK
+        }
+    });
+    (result, seen)
+}
+
 #[test]
 fn install_paths_preserve_wines_separator_and_search_rules() {
     for (inf, dir, found, expected) in [
@@ -163,18 +208,9 @@ fn cabinet_requires_all_three_names_and_ignores_extraction_failure() {
         &env(true),
     )
     .unwrap();
-    let mut stages = vec![];
-    assert_eq!(
-        execute_cab_with(
-            &plan,
-            |_| E_FAIL,
-            |stage, _| {
-                stages.push(stage);
-                S_OK
-            }
-        ),
-        S_OK
-    );
+    let (status, stages, extracted) = run_cab(&plan, None);
+    assert_eq!(status, S_OK);
+    assert!(extracted);
     assert_eq!(
         stages,
         vec![
@@ -188,22 +224,8 @@ fn cabinet_requires_all_three_names_and_ignores_extraction_failure() {
         (InstallStage::SetupApi, 1),
         (InstallStage::Advanced, E_INVALIDARG),
     ] {
-        stages.clear();
-        assert_eq!(
-            execute_cab_with(
-                &plan,
-                |_| S_OK,
-                |stage, _| {
-                    stages.push(stage);
-                    if stage == stop {
-                        status
-                    } else {
-                        S_OK
-                    }
-                }
-            ),
-            status
-        );
+        let (result, stages, _) = run_cab(&plan, Some((stop, status)));
+        assert_eq!(result, status);
         assert_eq!(stages.last(), Some(&stop));
     }
 }
@@ -216,48 +238,76 @@ fn admin_check_is_lazy_and_advanced_stages_stop_on_any_nonzero_status() {
         (true, Some(0)),
         (true, Some(2)),
     ] {
-        assert_eq!(
-            check_admin_rights(found, field, || panic!("unexpected admin query")),
-            Ok(())
-        );
+        assert_eq!(admin_check(found, field, false), (Ok(()), false));
     }
     assert_eq!(
-        check_admin_rights(true, Some(1), || false),
-        Err(AdvpackError::Failed)
+        admin_check(true, Some(1), false),
+        (Err(AdvpackError::Failed), true)
     );
-    assert_eq!(check_admin_rights(true, Some(1), || true), Ok(()));
-    let mut seen = vec![];
+    assert_eq!(admin_check(true, Some(1), true), (Ok(()), true));
+    let all = vec![
+        AdvancedStage::CheckAdminRights,
+        AdvancedStage::RunPreSetupCommands,
+        AdvancedStage::RegisterOcxs,
+        AdvancedStage::PerUserInstall,
+        AdvancedStage::RunPostSetupCommands,
+        AdvancedStage::DelDirs,
+    ];
+    assert_eq!(run_stages(None, S_OK), (S_OK, all.clone()));
+    for (index, stop) in all.iter().copied().enumerate() {
+        assert_eq!(run_stages(Some(stop), 1), (1, all[..=index].to_vec()));
+    }
+}
+
+#[test]
+fn execute_cab_requires_an_inf_name_even_without_a_cabinet() {
     assert_eq!(
-        run_advanced_install(|stage| {
-            seen.push(stage);
-            S_OK
-        }),
-        S_OK
+        plan_execute_cab(None, None, None, &w("src"), 0, &env(true)),
+        Err(InstallError::MissingInf)
     );
+}
+
+#[test]
+fn launch_ex_without_cabinet_installs_without_extraction() {
+    let plan = plan_launch_inf_section_ex(Some(&w(r"C:\setup.inf,DefaultInstall,,0")), &env(false))
+        .unwrap();
+
+    assert_eq!(plan.extraction, None);
+    assert_eq!(plan.install.section, w("DefaultInstall"));
+    assert_eq!(plan.install.flags, 0);
+}
+
+#[test]
+fn launch_ex_parse_accepts_a_nul_terminated_command_line() {
+    let parsed =
+        parse_launch_inf_section_ex(&w("C:\\setup.inf,DefaultInstall,C:\\pkg\\a.cab,4\0")).unwrap();
+
+    assert_eq!(parsed.flags, Some(4));
+    assert_eq!(parsed.source_dir, Some(w("C:\\pkg\\")));
+}
+
+#[test]
+fn execute_cab_without_extraction_runs_install_stages_only() {
+    let plan = plan_execute_cab(None, Some(&w("a.inf")), None, &w("src"), 0, &env(true)).unwrap();
+    assert_eq!(plan.extraction, None);
+
+    let (status, stages, extracted) = run_cab(&plan, None);
+    assert_eq!(status, S_OK);
+    assert!(!extracted);
     assert_eq!(
-        seen,
+        stages,
         vec![
-            AdvancedStage::CheckAdminRights,
-            AdvancedStage::RunPreSetupCommands,
-            AdvancedStage::RegisterOcxs,
-            AdvancedStage::PerUserInstall,
-            AdvancedStage::RunPostSetupCommands,
-            AdvancedStage::DelDirs
+            InstallStage::Initialize,
+            InstallStage::SetupApi,
+            InstallStage::Advanced
         ]
     );
-    for stop in seen {
-        let mut called = vec![];
-        assert_eq!(
-            run_advanced_install(|stage| {
-                called.push(stage);
-                if stage == stop {
-                    1
-                } else {
-                    S_OK
-                }
-            }),
-            1
-        );
-        assert_eq!(called.last(), Some(&stop));
-    }
+    assert_eq!(
+        run_cab(&plan, Some((InstallStage::SetupApi, E_INVALIDARG))),
+        (
+            E_INVALIDARG,
+            vec![InstallStage::Initialize, InstallStage::SetupApi],
+            false
+        )
+    );
 }
