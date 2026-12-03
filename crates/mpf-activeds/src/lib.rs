@@ -22,13 +22,17 @@
 //! - The FIXME stubs (`SetDisplayType`, `AddLeafElement`, `RemoveLeafElement`, `CopyPath`,
 //!   `GetEscapedElement` and the escaped-mode accessors) and the IDispatch methods.
 //! - The `IADsDNWithBinary` IDispatch methods.
-//! - The reference stubs that return `E_NOTIMPL`: `ADsBuildEnumerator`, `ADsFreeEnumerator`,
-//!   `ADsEnumerateNext`, `ADsGetLastError` and `ADsEncodeBinaryData`. `ADsSetLastError` does
-//!   nothing and `ReallocADsStr` returns FALSE, so neither has behavior to port.
+//! - The reference stubs that return `E_NOTIMPL`: `ADsBuildEnumerator`, `ADsFreeEnumerator` and
+//!   `ADsEnumerateNext`.
 //! - The C allocator passthroughs `AllocADsMem`, `FreeADsMem`, `ReallocADsMem`, `AllocADsStr` and
 //!   `FreeADsStr`.
 //! - `DllCanUnloadNow`, `DllRegisterServer` and `DllUnregisterServer`. `activeds.spec` exports
 //!   them, but the sources do not define them.
+//!
+//! Stub-model helpers [`ads_str`], [`binary_data`] and [`last_error`] model the documented
+//! ActiveDS contract, not Wine behavior: Wine's `ReallocADsStr` returns FALSE,
+//! `ADsSetLastError` does nothing, and `ADsGetLastError` and `ADsEncodeBinaryData` return
+//! `E_NOTIMPL`.
 //!
 //! Reference quirks that are kept:
 //! - `Retrieve(ADS_FORMAT_SERVER)` with no server returns `E_OUTOFMEMORY`, because the reference
@@ -54,11 +58,18 @@
 //!   Provider-registry matching is likewise ASCII-only; arbitrary Unicode provider-name folding
 //!   and Win32 registry buffer limits are not modeled.
 
+/// Portable form of `ReallocADsStr`. The reference is a stub, so this is not Wine-verified.
+pub mod ads_str;
+/// Portable form of `ADsEncodeBinaryData`. The reference is a stub, so this is not Wine-verified.
+pub mod binary_data;
 /// Portable class-object model: `DllGetClassObject`, the class factory and `QueryInterface`.
 pub mod class_factory;
 pub mod dn_with_binary;
 /// `GUID` values that Wine's `iads.idl`, `unknwn.idl` and `oaidl.idl` define.
 pub mod guid;
+/// Portable record of `ADsSetLastError` and `ADsGetLastError`. The reference is a stub, so this
+/// is not Wine-verified.
+pub mod last_error;
 /// Portable `ADsGetObject` authentication fallback policy.
 pub mod object_open;
 /// Portable control flow of `ADsOpenObject` and `ADsGetObject`.
