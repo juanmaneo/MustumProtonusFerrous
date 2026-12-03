@@ -43,13 +43,16 @@
 //! - `VerFindFileA/W`: forwarded to `dlls/kernelbase`. The directory and status logic is
 //!   ported with caller-supplied facts; the path lookups are not performed.
 //! - `VerLanguageNameA/W`: needs locale data; in `dlls/kernelbase/locale.c`.
-//! - `VerQueryValueA/W`: parses a version block; in `dlls/kernelbase/version.c`. The
-//!   translation lookup in `VerInstallFileA` has no effect on its result, so it is not
-//!   ported.
+//! - `VerQueryValueA/W`: `query_value_w` implements PE lookups with ASCII case
+//!   folding. NE lookups, ANSI conversion, and non-ASCII case matching remain open.
 //!
 //! Not modeled: process-heap allocation and its failure paths, the `TRACE`,
 //! `WARN`, and `FIXME` logging, and the contents of the LZ copy, which
 //! `VersionFileSystem::lz_copy` stands for.
+
+mod query;
+
+pub use query::{query_value_w, VersionValue};
 
 /// `VIF_TEMPFILE`: the temp file name was returned to the caller.
 pub const VIF_TEMPFILE: u32 = 0x0000_0001;
