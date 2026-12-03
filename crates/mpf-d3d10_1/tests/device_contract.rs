@@ -122,4 +122,12 @@ fn error_messages_are_descriptive() {
         CreateDeviceError::NullDeviceOutput.to_string(),
         "device output pointer is null"
     );
+    assert_eq!(
+        CreateDeviceError::ZeroFeatureLevel.to_string(),
+        "feature level is zero"
+    );
+    assert_eq!(
+        CreateDeviceError::MissingSoftwareRasterizer.to_string(),
+        "software driver requested without a swrast module"
+    );
 }
