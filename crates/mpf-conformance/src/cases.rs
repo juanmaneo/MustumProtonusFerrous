@@ -941,6 +941,40 @@ fn rasdlg_exports() {
     );
 }
 
+/// Conformance cases seeded from Wine's `dlls/cryptxml/tests/cryptxml.c`.
+fn cryptxml_stub_exports() {
+    use mpf_cryptxml::{stub_fault, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, STUB_EXPORTS};
+
+    assert_eq!(STUB_EXPORTS.len(), 13, "cryptxml.spec has 13 stub exports");
+    for name in STUB_EXPORTS {
+        let stub = stub_fault(name).expect("spec export must resolve to its stub");
+        assert_eq!(stub.code, EXCEPTION_WINE_STUB, "{name} exception code");
+        assert_eq!(
+            stub.flags, EXCEPTION_NONCONTINUABLE,
+            "{name} exception flags"
+        );
+        assert_eq!(stub.module, "cryptxml", "{name} module");
+        assert_eq!(stub.function, name, "{name} function identity");
+    }
+    assert_eq!(
+        stub_fault("CryptXmlOpenToDecode"),
+        None,
+        "non-stub export 'CryptXmlOpenToDecode' should not be a stub"
+    );
+}
+
+/// Conformance case seeded from Wine's `dlls/dataexchange/probes/dataexchange.c`.
+///
+/// The probe loads Wine's `dataexchange.dll` and calls `DllGetClassObject`, which
+/// always returns `CLASS_E_CLASSNOTAVAILABLE`.
+fn dataexchange_oracle_output() {
+    assert_eq!(
+        mpf_dataexchange::oracle_expected_output(),
+        "class_object=0x80040111",
+        "dataexchange DllGetClassObject must return CLASS_E_CLASSNOTAVAILABLE"
+    );
+}
+
 /// All seeded cases.
 pub fn all() -> Vec<Case> {
     vec![
@@ -1092,6 +1126,14 @@ pub fn all() -> Vec<Case> {
         Case {
             name: "rasdlg!dialog and stub exports",
             run: rasdlg_exports,
+        },
+        Case {
+            name: "cryptxml!stub export records",
+            run: cryptxml_stub_exports,
+        },
+        Case {
+            name: "dataexchange!oracle output matches",
+            run: dataexchange_oracle_output,
         },
     ]
 }
