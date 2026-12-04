@@ -13,10 +13,12 @@
 //! - `do_blt` blit mode selection, `eraseFlag` rect, and `roundCornersFlag` clip rects: [`BlitKind`], [`erase_rect`], [`round_corner_clip_rects`]
 //! - `SUIT_FROM_CARD` and `FACE_FROM_CARD` from `cards.h`: [`suit_from_card`] and [`face_from_card`]
 //!
-//! Skipped (3 of 5):
+//! Skipped (1 of 5):
 //! - `cdtInit`: loads bitmaps from resources (LoadBitmapA, GetObjectA); needs OS
-//! - `cdtAnimate`: FIXME stub in Wine, returns FALSE
-//! - `cdtTerm`: frees GDI bitmaps (DeleteObject); needs OS
+
+//! Stubs:
+//! - `cdtAnimate`: returns FALSE (Wine FIXME stub)
+//! - `cdtTerm`: no-op in the portable port (no GDI bitmaps to free)
 
 #[cfg(test)]
 mod edge_checks;
@@ -385,6 +387,26 @@ pub const fn suit_from_card(card: i32) -> i32 {
 /// Returns the face bits from a card index, mirroring `FACE_FROM_CARD` in `cards.h`.
 pub const fn face_from_card(card: i32) -> i32 {
     card >> 2
+}
+
+/// Stub for `cdtAnimate`. Wine returns FALSE with a FIXME comment.
+/// This is a portable stub matching Wine's cards.dll behavior.
+#[must_use]
+pub fn cdt_animate() -> bool {
+    false
+}
+
+/// Frees resources reserved by cdtInit.
+/// In the portable port, this is a no-op since GDI bitmaps are not loaded.
+#[must_use]
+pub fn cdt_term() -> InitPlan {
+    // In a full implementation, this would delete GDI bitmaps.
+    // For now, return an empty InitPlan.
+    InitPlan {
+        loaded_cards: Vec::new(),
+        cleanup_cards: Vec::new(),
+        success: true,
+    }
 }
 
 /// Deterministic bitmap-loading outcome for `cdtInit`.

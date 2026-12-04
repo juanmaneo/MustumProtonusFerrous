@@ -348,3 +348,19 @@ fn round_corners_with_decko_mode_flag() {
         "high bit set should disable round corners"
     );
 }
+
+#[test]
+fn cdt_animate_returns_false() {
+    assert!(
+        !super::cdt_animate(),
+        "cdtAnimate should return FALSE like Wine's stub"
+    );
+}
+
+#[test]
+fn cdt_term_returns_empty_init_plan() {
+    let plan = super::cdt_term();
+    assert!(plan.success);
+    assert!(plan.loaded_cards.is_empty());
+    assert!(plan.cleanup_cards.is_empty());
+}
