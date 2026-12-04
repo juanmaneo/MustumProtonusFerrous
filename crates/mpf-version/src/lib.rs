@@ -55,7 +55,7 @@ mod ne;
 mod query;
 
 pub use ne::query_ne_block;
-pub use query::{query_value_w, VersionValue};
+pub use query::{query_value_a, query_value_w, VersionQueryAnsiCodec, VersionValue, VersionValueA};
 
 /// `VIF_TEMPFILE`: the temp file name was returned to the caller.
 pub const VIF_TEMPFILE: u32 = 0x0000_0001;

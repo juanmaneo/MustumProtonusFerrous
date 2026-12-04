@@ -17,6 +17,28 @@ pub struct VersionValue {
     pub is_text: bool,
 }
 
+/// A `VerQueryValueA` value copied into owned storage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionValueA {
+    /// The value bytes. Text values are converted to the active ANSI code page;
+    /// binary and NE values are returned unchanged.
+    pub bytes: Vec<u8>,
+    /// The length returned through `puLen`, in bytes for the A export.
+    pub len: usize,
+    /// Whether the queried value is text in a PE version block.
+    pub is_text: bool,
+}
+
+/// Code-page conversions used by the safe `VerQueryValueA` projection.
+///
+/// Wine uses `CP_ACP` for both conversions. Inputs exclude a path terminator;
+/// text-value input contains exactly `wValueLength` UTF-16 code units and can
+/// therefore include its terminating NUL.
+pub trait VersionQueryAnsiCodec {
+    fn ansi_to_wide(&self, text: &[u8]) -> Option<Vec<u16>>;
+    fn wide_to_ansi(&self, text: &[u16]) -> Option<Vec<u8>>;
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Node {
     offset: usize,
@@ -149,4 +171,70 @@ pub fn query_value_w(block: &[u8], sub_block: &[u16]) -> Option<VersionValue> {
         node = node.find_child(block, component)?;
     }
     node.value(block)
+}
+
+/// Safely projects `VerQueryValueA` for a PE or NE version block.
+///
+/// PE paths are converted from the active ANSI code page to UTF-16, and text
+/// values are converted back to ANSI as Wine does. Binary PE values and NE
+/// values remain byte-for-byte unchanged. The returned owned bytes model the
+/// data and length, but not Wine's in-place scratch storage and pointer result.
+pub fn query_value_a(
+    block: &[u8],
+    sub_block: &[u8],
+    codec: &impl VersionQueryAnsiCodec,
+) -> Option<VersionValueA> {
+    let path_len = sub_block
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(sub_block.len());
+    let path = &sub_block[..path_len];
+
+    if block
+        .get(4)
+        .is_some_and(|&first_key_byte| first_key_byte >= b' ')
+    {
+        let value = crate::ne::query_ne_block(block, path)?;
+        let len = usize::from(value.len);
+        let bytes = if len == 0 {
+            Vec::new()
+        } else {
+            block
+                .get(value.offset..value.offset.checked_add(len)?)?
+                .to_vec()
+        };
+        return Some(VersionValueA {
+            len: bytes.len(),
+            bytes,
+            is_text: false,
+        });
+    }
+
+    let wide_path = codec.ansi_to_wide(path)?;
+    let value = query_value_w(block, &wide_path)?;
+    let source_len = usize::from(value.len);
+    let source_bytes = source_len.checked_mul(if value.is_text { 2 } else { 1 })?;
+    let bytes = if source_bytes == 0 {
+        Vec::new()
+    } else {
+        block
+            .get(value.offset..value.offset.checked_add(source_bytes)?)?
+            .to_vec()
+    };
+    let bytes = if value.is_text {
+        let (pairs, _) = bytes.as_chunks::<2>();
+        let wide_value = pairs
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect::<Vec<_>>();
+        codec.wide_to_ansi(&wide_value)?
+    } else {
+        bytes
+    };
+
+    Some(VersionValueA {
+        len: bytes.len(),
+        bytes,
+        is_text: value.is_text,
+    })
 }

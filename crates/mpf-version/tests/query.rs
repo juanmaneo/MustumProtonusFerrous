@@ -1,4 +1,4 @@
-use mpf_version::query_value_w;
+use mpf_version::{query_value_a, query_value_w, VersionQueryAnsiCodec};
 
 fn node(key: &str, value_length: u16, kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut bytes = vec![0; 2];
@@ -141,4 +141,77 @@ fn node_shorter_than_its_header_fails_the_query() {
     let mut root = node("Root", 0, 0, &[]);
     root[0] = 5;
     assert_eq!(query(&root, ""), None);
+}
+
+struct TestCp1252;
+
+impl VersionQueryAnsiCodec for TestCp1252 {
+    fn ansi_to_wide(&self, text: &[u8]) -> Option<Vec<u16>> {
+        Some(text.iter().map(|&byte| u16::from(byte)).collect())
+    }
+
+    fn wide_to_ansi(&self, text: &[u16]) -> Option<Vec<u8>> {
+        Some(
+            text.iter()
+                .map(|&unit| match unit {
+                    0..=0x7f | 0x00a0..=0x00ff => unit as u8,
+                    _ => b'?',
+                })
+                .collect(),
+        )
+    }
+}
+
+#[test]
+fn ansi_query_converts_pe_text_to_the_active_code_page() {
+    let text = node("Name", 5, 1, &[b'C', 0, b'a', 0, b'f', 0, 0xe9, 0, 0, 0]);
+    let root = node("Root", 0, 0, &node("Group", 0, 1, &text));
+
+    assert_eq!(
+        query_value_a(&root, b"Group\\Name", &TestCp1252),
+        Some(mpf_version::VersionValueA {
+            bytes: vec![b'C', b'a', b'f', 0xe9, 0],
+            len: 5,
+            is_text: true,
+        })
+    );
+}
+
+#[test]
+fn ansi_query_preserves_binary_pe_values_and_stops_path_at_nul() {
+    let binary = node("Blob", 3, 0, &[1, 2, 3]);
+
+    assert_eq!(
+        query_value_a(&binary, b"\0Ignored", &TestCp1252),
+        Some(mpf_version::VersionValueA {
+            bytes: vec![1, 2, 3],
+            len: 3,
+            is_text: false,
+        })
+    );
+}
+
+#[test]
+fn ansi_query_returns_raw_ne_values_without_code_page_conversion() {
+    fn ne_node(key: &str, value: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; 2];
+        bytes.extend(u16::try_from(value.len()).unwrap().to_le_bytes());
+        bytes.extend(key.bytes().chain([0]));
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes.extend(value);
+        let len = u16::try_from(bytes.len()).unwrap();
+        bytes[..2].copy_from_slice(&len.to_le_bytes());
+        bytes
+    }
+
+    let ne = ne_node("Root", &[0xe9, 0]);
+
+    assert_eq!(
+        query_value_a(&ne, b"", &TestCp1252),
+        Some(mpf_version::VersionValueA {
+            bytes: vec![0xe9, 0],
+            len: 2,
+            is_text: false,
+        })
+    );
 }
