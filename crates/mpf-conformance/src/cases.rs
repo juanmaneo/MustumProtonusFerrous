@@ -953,7 +953,7 @@ fn cryptxml_stub_exports() {
             stub.flags, EXCEPTION_NONCONTINUABLE,
             "{name} exception flags"
         );
-        assert_eq!(stub.module, "cryptxml", "{name} module");
+        assert_eq!(stub.module, "cryptxml.dll", "{name} module");
         assert_eq!(stub.function, name, "{name} function identity");
     }
     assert_eq!(

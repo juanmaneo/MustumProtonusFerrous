@@ -235,24 +235,24 @@ fn oracle_close_doc() {
 
 #[test]
 fn oracle_stub_rows() {
-    // stub export=<name> code=0x8000_0100u32 as i32 flags=0x1 params=2 module=cryptxml function=<name>
+    // stub export=<name> code=0x8000_0100u32 as i32 flags=0x1 params=2 module=cryptxml.dll function=<name>
     //   returned=0
     // params=2 is implied by StubFault carrying exactly two ExceptionInformation values.
     // returned=0: the stub raises and never returns normally.
     const STUB_ROWS: [(&str, u32, u32, &str); 13] = [
-        ("CryptXmlAddObject", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlCreateReference", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlDigestReference", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlEncode", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlEnumAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlFindAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlGetAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlGetReference", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlGetTransforms", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlImportPublicKey", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlOpenToEncode", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlSetHMACSecret", 0x8000_0100, 0x1, "cryptxml"),
-        ("CryptXmlSign", 0x8000_0100, 0x1, "cryptxml"),
+        ("CryptXmlAddObject", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlCreateReference", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlDigestReference", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlEncode", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlEnumAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlFindAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlGetAlgorithmInfo", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlGetReference", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlGetTransforms", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlImportPublicKey", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlOpenToEncode", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlSetHMACSecret", 0x8000_0100, 0x1, "cryptxml.dll"),
+        ("CryptXmlSign", 0x8000_0100, 0x1, "cryptxml.dll"),
     ];
     assert_eq!(STUB_EXPORTS, STUB_ROWS.map(|row| row.0));
     for (function, code, flags, module) in STUB_ROWS {

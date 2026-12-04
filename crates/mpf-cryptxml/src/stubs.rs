@@ -6,8 +6,8 @@ pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`, set on the record a stub raises.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
-/// Module name passed to `__wine_spec_unimplemented_stub`: the spec file name without `.spec`.
-pub const MODULE_NAME: &str = "cryptxml";
+/// Module name passed to `__wine_spec_unimplemented_stub`: the DLL file name.
+pub const MODULE_NAME: &str = "cryptxml.dll";
 
 /// Exports declared `stub` in `dlls/cryptxml/cryptxml.spec`.
 pub const STUB_EXPORTS: [&str; 13] = [
