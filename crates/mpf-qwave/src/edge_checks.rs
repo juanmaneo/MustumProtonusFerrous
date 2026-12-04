@@ -14,6 +14,7 @@ fn v(major: u16, minor: u16) -> Option<QosVersion> {
 fn error_constants_match_winerror() {
     // Not oracle-derived: values from Wine's include/winerror.h.
     assert_eq!(ERROR_INVALID_PARAMETER, 87);
+    assert_eq!(ERROR_NOT_SUPPORTED, 50);
     assert_eq!(ERROR_SERVICE_ALREADY_RUNNING, 1056);
 }
 

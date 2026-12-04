@@ -14,8 +14,9 @@
 //!   `EXCEPTION_WINE_STUB` with the module and function names as arguments, so
 //!   the port returns that exception. Ordinal lookup follows `acledit.spec`.
 //!
-//! - The full `acledit.spec` table (`spec` module): [`SPEC_ENTRIES`] with kinds,
-//!   ordinals and the private `DllMain`, plus [`call_export_by_ordinal`] dispatch.
+//! - The full `acledit.spec` table (`spec` module): [`SPEC_ENTRIES`] with exact
+//!   argument types, ordinals, and [`call_export_by_ordinal`] dispatch. The
+//!   `-private` `DllMain` remains a PE export but is not importable by another DLL.
 //!
 //! Skipped:
 //! - The `FIXME` trace in `FMExtensionProcW`: logging, no return value.
@@ -26,14 +27,14 @@
 mod spec;
 
 pub use spec::{
-    call_export_by_ordinal, export_ordinal, spec_entry_by_name, spec_entry_by_ordinal, ExportCall,
-    SpecEntry, SpecError, SpecKind, SPEC_ENTRIES,
+    call_export_by_ordinal, export_ordinal, import_ordinal, spec_entry_by_name,
+    spec_entry_by_ordinal, ExportCall, SpecArg, SpecEntry, SpecError, SpecKind, SPEC_ENTRIES,
 };
 
-/// A declared export target in `acledit.spec`.
+/// A declared PE-export target in `acledit.spec`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportTarget {
-    /// Implemented by the DLL's `FMExtensionProcW` entry point.
+    /// Implemented by `FMExtensionProcW` or the default `DllMain`.
     Local,
     /// Declared as a Wine `stub` export.
     Stub,
@@ -42,19 +43,17 @@ pub enum ExportTarget {
 /// The six `stub` declarations in `acledit.spec`.
 pub const STUB_EXPORT_NAMES: [&str; 6] = STUB_EXPORTS;
 
-/// Resolves a public export name using `acledit.spec`.
+/// Resolves a PE export name using `acledit.spec`.
 ///
-/// Returns `None` for names not declared as public exports; the private `DllMain`
-/// declaration is intentionally excluded.
+/// The `-private` `DllMain` is included: Wine marks it non-importable by other
+/// DLLs, but it remains accessible through `GetProcAddress`.
 #[must_use]
 pub fn resolve_export_target(name: &str) -> Option<ExportTarget> {
-    if name == "FMExtensionProcW" {
-        return Some(ExportTarget::Local);
-    }
-    if STUB_EXPORT_NAMES.contains(&name) {
-        return Some(ExportTarget::Stub);
-    }
-    None
+    let entry = spec_entry_by_name(name).ok()?;
+    Some(match entry.kind {
+        SpecKind::Stub => ExportTarget::Stub,
+        SpecKind::Stdcall { .. } => ExportTarget::Local,
+    })
 }
 
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.

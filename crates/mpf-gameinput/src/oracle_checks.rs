@@ -35,6 +35,13 @@ fn oracle_game_input_create_rows() {
 }
 
 #[test]
+fn wine_build_dll_can_unload_now_export_returns_s_false() {
+    // Wine 11.22's built gameinput.dll export at RVA 0x11a0 disassembles to
+    // `mov eax, 1; ret`; the spec declares this private export without a C body.
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+}
+
+#[test]
 fn oracle_dll_get_class_object_rows() {
     // (id, out is non-null, slot before, return value, slot after).
     // Rows D01 to D12 of target/canon/gameinput/out.txt. clsid and riid vary per row

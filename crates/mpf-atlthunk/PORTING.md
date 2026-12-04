@@ -16,6 +16,7 @@ run generated machine code, or replace the Windows DLL.
 | `AtlThunk_AllocateData` | Opens the current pool when absent, claims the next slot, clears `current_pool` when full | `ThunkAllocator::allocate`, `ThunkPool::allocate` |
 | `AtlThunk_InitData` | Stores procedure and argument in the slot | `ThunkAllocator::init_data`, `ThunkData::init_data` |
 | `AtlThunk_DataToCode` | Maps the slot to its thunk code | `ThunkAllocator::data_to_code`, which returns the byte offset of the thunk in the code array rather than an address |
+| Generated call-through | Replaces the first argument, then jumps to `proc` with remaining arguments unchanged | `ThunkData::dispatch` models this through a caller-supplied safe callback; it does not execute machine code |
 | `AtlThunk_FreeData` | Increments `free_count`; releases the page when it equals the slot count | `ThunkAllocator::free` (returns `true` when the page is released), `PoolCounters::free` |
 | `DllMain`, `DLL_PROCESS_DETACH` | Releases the current pool when `free_count == first_free` and `reserved` is null | `ThunkAllocator::process_detach` |
 | `#else` branch | Allocation returns NULL; the other functions do nothing | `ThunkAllocator::unsupported_architecture` (every allocation returns `UnsupportedArchitecture`) |
@@ -28,11 +29,9 @@ Skipped Wine behavior (not ported):
 - `VirtualAlloc` failure, which makes `AtlThunk_AllocateData` return NULL. The model has no failure injection.
 - `thunk_alloc_cs` and `Enter/LeaveCriticalSection`. The model uses `&mut self` instead.
 - `InterlockedIncrement` as a primitive. Its increment and comparison are ported in `PoolCounters::free`.
-- Executing the generated thunk code. The model does not run machine code.
-- Message pass-through. The generated thunk replaces only the first argument, and the model
-  models only that: `forward_first_argument` returns the configured argument. Wine's
-  `msg`, `wparam` and `lparam` pass-through is not modeled. The conformance test calls
-  `test_proc` with those constants directly.
+- Executing the generated thunk code. `ThunkData::dispatch` safely models the call-through
+  arguments using a callback, but does not execute the bytes or resolve the stored procedure
+  address.
 - `DllMain` attach handling (`DisableThreadLibraryCalls`). The caller owns process attach.
 - The `AtlThunkData_t` binary layout. The Rust struct is not byte-compatible with Wine's.
 - Address-valued `AtlThunk_DataToCode` return. The model returns an offset.
@@ -70,7 +69,7 @@ can reach `current_pool` after `DLL_PROCESS_DETACH` was not verified against a r
 
 ## Tests and sources
 
-- `tests/atlthunk_conformance.rs`: `test_thunk_proc`, seeded from `dlls/atlthunk/tests/atlthunk.c`.
+- `tests/atlthunk_conformance.rs`: `test_thunk_proc`, seeded from `dlls/atlthunk/tests/atlthunk.c`; it checks 513 configured thunks through the safe call-through model.
 - `tests/atlthunk_api.rs`: public-API checks for unsupported architecture, reserved detach
   argument, and error messages.
 - `src/allocator_checks.rs`, `src/edge_checks.rs`, `src/oracle_checks.rs` and the `#[cfg(test)]`

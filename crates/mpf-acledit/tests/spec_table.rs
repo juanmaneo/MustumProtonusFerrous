@@ -14,13 +14,13 @@
 //! ```
 
 use mpf_acledit::{
-    call_export_by_ordinal, export_ordinal, spec_entry_by_name, spec_entry_by_ordinal, ExportCall,
-    SpecError, SpecKind, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, MODULE_FILE_NAME,
-    SPEC_ENTRIES,
+    call_export_by_ordinal, dll_main, export_ordinal, import_ordinal, spec_entry_by_name,
+    spec_entry_by_ordinal, DllMainOutcome, ExportCall, SpecArg, SpecError, SpecKind,
+    EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, MODULE_FILE_NAME, SPEC_ENTRIES,
 };
 
 #[test]
-fn spec_table_lists_all_eight_entries_in_ordinal_order() {
+fn spec_table_lists_all_eight_pe_exports_in_ordinal_order() {
     let expected: [(u16, &str); 8] = [
         (1, "EditAuditInfo"),
         (2, "EditOwnerInfo"),
@@ -48,14 +48,27 @@ fn spec_entry_kinds_and_privacy_follow_the_spec() {
     }
 
     let fm = spec_entry_by_ordinal(4).expect("ordinal 4");
-    assert_eq!(fm.kind, SpecKind::Stdcall { arg_count: 3 });
+    assert_eq!(
+        fm.kind,
+        SpecKind::Stdcall {
+            args: &[SpecArg::Long, SpecArg::Long, SpecArg::Long]
+        }
+    );
     assert!(!fm.private);
     // Three `long` arguments, 4 bytes each.
     assert_eq!(fm.stdcall_arg_bytes(), Some(12));
 
     let dll_main = spec_entry_by_ordinal(5).expect("ordinal 5");
-    assert_eq!(dll_main.kind, SpecKind::Stdcall { arg_count: 3 });
-    assert!(dll_main.private);
+    assert_eq!(
+        dll_main.kind,
+        SpecKind::Stdcall {
+            args: &[SpecArg::Long, SpecArg::Long, SpecArg::Ptr]
+        }
+    );
+    assert!(
+        dll_main.private,
+        "-private affects importability, not PE exports"
+    );
     assert_eq!(dll_main.stdcall_arg_bytes(), Some(12));
 }
 
@@ -88,12 +101,17 @@ fn lookup_by_unknown_ordinal_is_a_typed_error() {
 }
 
 #[test]
-fn export_ordinal_resolves_public_names_only() {
+fn export_and_import_ordinals_apply_private_differently() {
+    // winebuild.man.in says `-private` is callable via GetProcAddress but not
+    // importable; the Wine 11.22 PE oracle also lists DllMain at ordinal 5.
     assert_eq!(export_ordinal("EditAuditInfo"), Ok(1));
     assert_eq!(export_ordinal("FMExtensionProcW"), Ok(4));
     assert_eq!(export_ordinal("SedTakeOwnership"), Ok(8));
-    assert_eq!(export_ordinal("DllMain"), Err(SpecError::PrivateExport));
+    assert_eq!(export_ordinal("DllMain"), Ok(5));
     assert_eq!(export_ordinal("nope"), Err(SpecError::UnknownName));
+    assert_eq!(import_ordinal("FMExtensionProcW"), Ok(4));
+    assert_eq!(import_ordinal("DllMain"), Err(SpecError::PrivateImport));
+    assert_eq!(import_ordinal("nope"), Err(SpecError::UnknownName));
 }
 
 #[test]
@@ -132,16 +150,23 @@ fn spec_errors_have_stable_messages() {
         "no acledit.spec entry with this name"
     );
     assert_eq!(
-        SpecError::PrivateExport.to_string(),
-        "acledit.spec entry is private"
+        SpecError::PrivateImport.to_string(),
+        "acledit.spec entry is private and cannot be imported"
     );
 }
 
 #[test]
-fn calling_private_dll_main_or_unknown_ordinals_is_rejected() {
+fn calling_private_dll_main_by_ordinal_dispatches_its_default_behavior() {
     assert_eq!(
-        call_export_by_ordinal(5, 0, 0, 0),
-        Err(SpecError::PrivateExport)
+        call_export_by_ordinal(5, 0, 1, 0),
+        Ok(ExportCall::DllMain(DllMainOutcome {
+            ret: true,
+            disable_thread_library_calls: true,
+        }))
+    );
+    assert_eq!(
+        call_export_by_ordinal(5, usize::MAX, 2, isize::MIN),
+        Ok(ExportCall::DllMain(dll_main(2)))
     );
     assert_eq!(
         call_export_by_ordinal(9, 0, 0, 0),

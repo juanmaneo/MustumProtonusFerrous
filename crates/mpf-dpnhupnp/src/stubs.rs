@@ -5,7 +5,8 @@ pub type Hresult = i32;
 pub const E_NOTIMPL: Hresult = 0x8000_4001u32 as i32;
 pub const E_FAIL: Hresult = 0x8000_4005u32 as i32;
 
-/// Stand-in for `GUID`. The stubs never read it.
+/// C-layout representation of `GUID`. The stubs never read it.
+#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Guid {
     pub data1: u32,

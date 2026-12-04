@@ -26,8 +26,14 @@ fn route_level_boundaries() {
     // Oracle-derived: levels 0, 1, 2, 3, 4 and -1 (rows 8-13 and 10).
     assert_eq!(route(true, 0), Err(ERROR_INVALID_PARAMETER));
     assert_eq!(route(true, 1), Ok(InfoRoute::Basic));
-    assert_eq!(route(true, 2), Ok(InfoRoute::NotImplemented));
-    assert_eq!(route(true, 3), Ok(InfoRoute::NotImplemented));
+    assert_eq!(
+        route(true, PRIMARY_DOMAIN_INFO_UPGRADE_STATUS),
+        Ok(InfoRoute::NotImplemented)
+    );
+    assert_eq!(
+        route(true, PRIMARY_DOMAIN_INFO_OPERATION_STATE),
+        Ok(InfoRoute::NotImplemented)
+    );
     assert_eq!(route(true, 4), Err(ERROR_INVALID_PARAMETER));
     assert_eq!(route(true, -1), Err(ERROR_INVALID_PARAMETER));
 }
@@ -98,6 +104,15 @@ fn copy_without_terminator_uses_slice_length() {
     let domain = [b'A' as u16, b'B' as u16];
     assert_eq!(wide_strlen(&domain), 2);
     assert_eq!(copy_domain_name(&domain), vec![b'A' as u16, b'B' as u16, 0]);
+}
+
+#[test]
+fn utf16_domain_length_counts_code_units() {
+    // Wine's lstrlenW counts WCHARs: a supplementary character occupies two units.
+    let domain = [0xd83d, 0xde00, 0];
+    let basic = try_get_primary_domain_information(&query(&domain)).expect("basic info");
+    assert_eq!(basic.domain_name_flat, domain);
+    assert_eq!(basic.alloc_size, 48 + 3 * 2);
 }
 
 #[test]

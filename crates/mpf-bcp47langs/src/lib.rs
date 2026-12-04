@@ -4,7 +4,7 @@
 //! the `GetUserLanguages` FIXME stub have bodies in `main.c`; the other 69 are
 //! spec stubs or need the OS. The port models the user-default-locale lookup
 //! as an input, so the NULL-`lang` branch can be exercised without depending
-//! on the host OS.
+//! on the host OS. Wine's `FIXME` debug logging is not modeled.
 //!
 //! Ported (2 of 71):
 //! - `GetFontFallbackLanguageList`: [`get_font_fallback_language_list`] handles
@@ -93,10 +93,11 @@ pub const E_INVALIDARG: i32 = 0x8007_0057u32 as i32;
 /// Insufficient buffer HRESULT, `HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)`.
 pub const E_NOT_SUFFICIENT_BUFFER: i32 = 0x8007_007au32 as i32;
 
-/// Wine's `GetUserLanguages` FIXME stub returns `S_OK` without using either argument.
-///
-/// The output `HSTRING` is intentionally not represented: Wine does not write it.
-pub fn get_user_languages(_delim: u16) -> i32 {
+/// Wine's `GetUserLanguages` FIXME stub logs its arguments and returns `S_OK`
+/// without writing the output slot. This model omits the debug log. `None`
+/// represents a null `HSTRING *`; the generic slot lets callers verify that
+/// any existing value is preserved without pretending to implement HSTRING.
+pub fn get_user_languages<T>(_delim: u16, _langs: Option<&mut T>) -> i32 {
     S_OK
 }
 
@@ -160,15 +161,15 @@ pub fn get_font_fallback_language_list_with_locale(
 mod tests {
     use super::*;
 
-    /// Value `harness.c` fills every output slot with before the call.
+    /// Sentinel used to detect writes outside the expected output range.
     const FILL: u16 = 0xcccc;
-    /// Value `harness.c` stores in `*required_buffer_length` before the call.
+    /// Sentinel used to detect whether `required_buffer_length` was written.
     const UNTOUCHED: usize = 0xdead_beef;
 
-    /// One oracle row, from `target/canon/bcp47langs/output.txt`. `capacity`
-    /// `None` passes a NULL buffer. `required` `None` means the length is not
-    /// written. `output` is the written prefix of the buffer, with the rest
-    /// still `FILL`.
+    /// One source-derived case for Wine 11.22's `GetFontFallbackLanguageList`.
+    /// `capacity` `None` passes a NULL buffer. `required` `None` means the
+    /// length is not written. `output` is the written prefix; remaining slots
+    /// stay `FILL`.
     struct Vector {
         name: &'static str,
         lang: &'static str,
@@ -178,8 +179,8 @@ mod tests {
         output: &'static str,
     }
 
-    /// Oracle vectors from the verbatim Wine body, built with
-    /// `gcc -fsanitize=address,undefined -g` and run clean under both.
+    /// Static expectations derived from the branch and copy behavior in Wine
+    /// 11.22's `dlls/bcp47langs/main.c`.
     const VECTORS: [Vector; 21] = [
         Vector {
             name: "en-US cap128",
@@ -356,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn matches_oracle_vectors() {
+    fn matches_source_derived_vectors() {
         for v in &VECTORS {
             let lang = wide(v.lang);
             let mut required = UNTOUCHED;

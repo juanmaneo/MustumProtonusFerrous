@@ -16,8 +16,9 @@
 //! - `AtlThunk_DataToCode` as the byte offset of the slot's thunk in the code
 //!   array (Wine returns the address): [`thunk_code_offset`]
 //! - `AtlThunk_InitData` target and argument assignment: [`ThunkData::init_data`]
-//! - The generated thunk's first-argument replacement (`alloc_thunk_pool`,
-//!   exposed by `AtlThunk_DataToCode`): [`ThunkData::forward_first_argument`]
+//! - The generated thunk's first-argument replacement and call-through semantics
+//!   (`alloc_thunk_pool`, exposed by `AtlThunk_DataToCode`):
+//!   [`ThunkData::forward_first_argument`] and [`ThunkData::dispatch`]
 //! - The `#else` unsupported-architecture branch, where allocation fails and no
 //!   page is created: [`ThunkAllocator::unsupported_architecture`]
 //! - The reserved-argument check of `DllMain` at detach:
@@ -32,9 +33,8 @@
 //!   so the caller owns the process-wide state.
 //! - `DllMain` attach handling (`DisableThreadLibraryCalls`): the caller owns
 //!   process attach.
-//! - Executing the generated thunk code: the model does not run machine code.
-//! - Pass-through of the message arguments (`msg`, `wparam`, `lparam`) by the
-//!   generated thunk: only the first-argument replacement is modeled.
+//! - Executing the generated thunk code: [`ThunkData::dispatch`] uses a
+//!   caller-supplied safe callback and does not execute or resolve raw addresses.
 //! - The `AtlThunkData_t` binary layout and the address-valued return of
 //!   `AtlThunk_DataToCode`: the model is not byte-compatible with Wine.
 //! - `VirtualAlloc` failure, which makes `AtlThunk_AllocateData` return NULL: the

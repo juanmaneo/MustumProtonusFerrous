@@ -6,13 +6,22 @@
 
 use crate::{export_stub, fm_extension_proc_w, StubException};
 
+/// Argument types supported by the signatures in `acledit.spec`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecArg {
+    /// A Wine spec `long` argument.
+    Long,
+    /// A Wine spec `ptr` argument.
+    Ptr,
+}
+
 /// How an entry is declared in `acledit.spec`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpecKind {
     /// `stub NAME`.
     Stub,
-    /// `stdcall NAME(...)` with `arg_count` 4-byte arguments (`long` or `ptr`).
-    Stdcall { arg_count: u8 },
+    /// `stdcall NAME(...)` with the argument types declared in the spec.
+    Stdcall { args: &'static [SpecArg] },
 }
 
 /// One line of `acledit.spec`.
@@ -21,7 +30,7 @@ pub struct SpecEntry {
     pub ordinal: u16,
     pub name: &'static str,
     pub kind: SpecKind,
-    /// Declared with `-private`: not in the export table.
+    /// Declared with `-private`: PE-exported, but not importable by other DLLs.
     pub private: bool,
 }
 
@@ -32,7 +41,7 @@ impl SpecEntry {
     pub fn stdcall_arg_bytes(&self) -> Option<u32> {
         match self.kind {
             SpecKind::Stub => None,
-            SpecKind::Stdcall { arg_count } => Some(u32::from(arg_count) * 4),
+            SpecKind::Stdcall { args } => Some(args.len() as u32 * 4),
         }
     }
 }
@@ -60,13 +69,17 @@ pub const SPEC_ENTRIES: [SpecEntry; 8] = [
     SpecEntry {
         ordinal: 4,
         name: "FMExtensionProcW",
-        kind: SpecKind::Stdcall { arg_count: 3 },
+        kind: SpecKind::Stdcall {
+            args: &[SpecArg::Long, SpecArg::Long, SpecArg::Long],
+        },
         private: false,
     },
     SpecEntry {
         ordinal: 5,
         name: "DllMain",
-        kind: SpecKind::Stdcall { arg_count: 3 },
+        kind: SpecKind::Stdcall {
+            args: &[SpecArg::Long, SpecArg::Long, SpecArg::Ptr],
+        },
         private: true,
     },
     SpecEntry {
@@ -96,8 +109,8 @@ pub enum SpecError {
     UnknownOrdinal(u16),
     /// No entry has this name (names are case-sensitive).
     UnknownName,
-    /// The entry is `-private` and is not reachable as an export.
-    PrivateExport,
+    /// The entry is `-private` and cannot be imported by another DLL.
+    PrivateImport,
 }
 
 impl core::fmt::Display for SpecError {
@@ -107,7 +120,9 @@ impl core::fmt::Display for SpecError {
                 write!(f, "no acledit.spec entry with ordinal {ordinal}")
             }
             Self::UnknownName => f.write_str("no acledit.spec entry with this name"),
-            Self::PrivateExport => f.write_str("acledit.spec entry is private"),
+            Self::PrivateImport => {
+                f.write_str("acledit.spec entry is private and cannot be imported")
+            }
         }
     }
 }
@@ -132,40 +147,57 @@ pub fn spec_entry_by_name(name: &str) -> Result<SpecEntry, SpecError> {
         .ok_or(SpecError::UnknownName)
 }
 
-/// The ordinal of a public export; private entries yield [`SpecError::PrivateExport`].
+/// The ordinal of a PE export, including entries marked `-private`.
 pub fn export_ordinal(name: &str) -> Result<u16, SpecError> {
+    Ok(spec_entry_by_name(name)?.ordinal)
+}
+
+/// The ordinal of an entry importable by another DLL.
+///
+/// Wine's `-private` flag does not remove an entry from the PE export table; it
+/// only prevents ordinary import-library linking. Private entries remain
+/// accessible by name or ordinal through `GetProcAddress`.
+pub fn import_ordinal(name: &str) -> Result<u16, SpecError> {
     let entry = spec_entry_by_name(name)?;
     if entry.private {
-        return Err(SpecError::PrivateExport);
+        return Err(SpecError::PrivateImport);
     }
     Ok(entry.ordinal)
 }
 
-/// Result of calling a public export.
+/// Result of calling a PE export.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportCall {
-    /// The export returned this `LONG`.
+    /// `FMExtensionProcW` returned this `LONG`.
     Returned(i32),
+    /// The private `DllMain` export returned this modeled outcome.
+    DllMain(crate::DllMainOutcome),
     /// The export is a `stub` and raised the Wine stub exception.
     Raised(StubException<'static>),
 }
 
-/// Calls a public export by ordinal with `FMExtensionProcW`-shaped arguments.
+/// Calls a PE export by ordinal.
 ///
-/// Ordinal 4 runs [`fm_extension_proc_w`]; `stub` ordinals yield the exception the
-/// stub raises. Private entries and unknown ordinals are errors.
+/// For ordinal 4, `first`, `second`, and `third` are the arguments to
+/// [`fm_extension_proc_w`]. For ordinal 5, `second` is the `DWORD reason` passed
+/// to the private default `DllMain`; `first` and `third` are ignored. Private
+/// entries are callable through the export table, though they cannot be linked
+/// through an ordinary Wine import library.
 pub fn call_export_by_ordinal(
     ordinal: u16,
-    hwnd: usize,
-    event: usize,
-    lparam: isize,
+    first: usize,
+    second: usize,
+    third: isize,
 ) -> Result<ExportCall, SpecError> {
     let entry = spec_entry_by_ordinal(ordinal)?;
-    if entry.private {
-        return Err(SpecError::PrivateExport);
-    }
     Ok(match entry.kind {
         SpecKind::Stub => ExportCall::Raised(export_stub(entry.name)),
-        SpecKind::Stdcall { .. } => ExportCall::Returned(fm_extension_proc_w(hwnd, event, lparam)),
+        SpecKind::Stdcall { .. } if entry.name == "FMExtensionProcW" => {
+            ExportCall::Returned(fm_extension_proc_w(first, second, third))
+        }
+        SpecKind::Stdcall { .. } if entry.name == "DllMain" => {
+            ExportCall::DllMain(crate::dll_main(second as u32))
+        }
+        SpecKind::Stdcall { .. } => unreachable!("unmodeled acledit stdcall export"),
     })
 }

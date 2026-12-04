@@ -12,7 +12,8 @@
 //! - `FIXME` tracing and `WINE_DEFAULT_DEBUG_CHANNEL`.
 //! - Writes through `ppv`: neither C body stores to it, so the port takes it as
 //!   `Option<&mut usize>` and leaves it untouched.
-//! - The `GUID` values are passed through unread; `Guid` is only a stand-in for `REFIID`.
+//! - The `GUID` values are passed through unread; [`Guid`] has C layout but is only a safe
+//!   stand-in for the pointer parameters.
 
 mod exports;
 mod stubs;

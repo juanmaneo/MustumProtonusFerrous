@@ -21,6 +21,29 @@ impl ThunkData {
     pub fn forward_first_argument(&self, _original: u64) -> u64 {
         self.arg
     }
+
+    /// Models the thunk's call-through without executing generated machine code.
+    ///
+    /// `call_proc` receives the configured procedure identity, the replacement
+    /// first argument, and the caller's remaining arguments unchanged. The
+    /// caller supplies the safe dispatch callback because `proc_` is an opaque
+    /// address and this crate never transmutes or invokes it.
+    pub fn dispatch<R>(
+        &self,
+        original_first_argument: u64,
+        message: u64,
+        wparam: u64,
+        lparam: u64,
+        call_proc: impl FnOnce(u64, u64, u64, u64, u64) -> R,
+    ) -> R {
+        call_proc(
+            self.proc_,
+            self.forward_first_argument(original_first_argument),
+            message,
+            wparam,
+            lparam,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -45,6 +68,22 @@ mod tests {
         };
 
         assert_eq!(data.forward_first_argument(0xdead), 0x1234);
+    }
+
+    #[test]
+    fn dispatch_replaces_first_argument_and_preserves_call_through() {
+        let data = ThunkData {
+            proc_: 0x9876,
+            arg: 0x0234,
+        };
+
+        let result = data.dispatch(0xdead, 1, 2, 3, |proc_, hwnd, msg, wparam, lparam| {
+            assert_eq!(proc_, 0x9876);
+            assert_eq!((hwnd, msg, wparam, lparam), (0x0234, 1, 2, 3));
+            hwnd | 0x1000
+        });
+
+        assert_eq!(result, 0x1234);
     }
 
     #[test]

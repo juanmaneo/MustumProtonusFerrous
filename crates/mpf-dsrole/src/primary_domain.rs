@@ -7,6 +7,7 @@ pub const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 
 /// `DSROLE_PRIMARY_DOMAIN_INFO_LEVEL` values from `dsrole.h`.
 pub const PRIMARY_DOMAIN_INFO_BASIC: i32 = 1;
+pub const PRIMARY_DOMAIN_INFO_UPGRADE_STATUS: i32 = 2;
 pub const PRIMARY_DOMAIN_INFO_OPERATION_STATE: i32 = 3;
 
 /// `DsRole_RoleStandaloneWorkstation`, the only role the Wine code reports.

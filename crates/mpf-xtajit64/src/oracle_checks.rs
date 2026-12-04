@@ -1,14 +1,12 @@
-//! Oracle rows for the xtajit64 port, checked against the output of Wine's
-//! `cpu.c`, compiled verbatim.
+//! Source-derived conformance rows for Wine 11.22's `cpu.c` feature mask.
 //!
-//! The expected lines are copied from the C oracle's run in
-//! `target/canon/xtajit64/ok.txt`, which is not committed. Do not edit them by
-//! hand.
+//! The referenced `target/canon/xtajit64/ok.txt` artifact is not present in this
+//! checkout, so these checks are not evidence of a live C-oracle run.
 
 use crate::is_processor_feature_present;
 
-const ORACLE_ROWS: &[(&str, u32, bool)] = &[
-    // feature, expected, from oracle
+const SOURCE_ROWS: &[(&str, u32, bool)] = &[
+    // feature, expected from Wine's source feature mask
     ("0", 0, true),
     ("1", 1, true),
     ("2", 2, true),
@@ -35,13 +33,27 @@ const ORACLE_ROWS: &[(&str, u32, bool)] = &[
 ];
 
 #[test]
-fn oracle_rows_match_the_c_driver() {
-    for (feature_str, feature, expected) in ORACLE_ROWS {
+fn source_rows_match_the_wine_feature_mask() {
+    for (feature_str, feature, expected) in SOURCE_ROWS {
         let result = is_processor_feature_present(*feature);
         assert_eq!(
             result, *expected,
-            "feature {} produced {} but oracle produced {}",
+            "feature {} produced {} but source-derived expectation is {}",
             feature_str, result, expected
+        );
+    }
+}
+
+#[test]
+fn every_feature_index_matches_the_wine_mask() {
+    const WINE_FEATURE_MASK: u64 = 0x1fff;
+
+    for feature in 0..64 {
+        let expected = (WINE_FEATURE_MASK & (1u64 << feature)) != 0;
+        assert_eq!(
+            is_processor_feature_present(feature),
+            expected,
+            "unexpected result for feature {feature}"
         );
     }
 }

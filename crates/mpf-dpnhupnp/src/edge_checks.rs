@@ -5,6 +5,13 @@
 use super::*;
 
 #[test]
+fn guid_matches_wine_c_header_layout() {
+    // Source-derived from target/wine/include/guiddef.h: four fields occupying 16 bytes.
+    assert_eq!(std::mem::size_of::<Guid>(), 16);
+    assert_eq!(std::mem::align_of::<Guid>(), 4);
+}
+
+#[test]
 fn hresult_constants_match_winerror() {
     // Not oracle-derived: values from winerror.h (E_NOTIMPL, E_FAIL).
     assert_eq!(E_NOTIMPL, -2147467263);

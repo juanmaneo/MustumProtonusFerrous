@@ -36,6 +36,19 @@ fn default_state_is_no_error() {
 }
 
 #[test]
+fn stub_fault_preserves_wine_raise_exception_metadata() {
+    // Derived from Wine 11.22 libs/winecrt0/stub.c: two args, non-continuable,
+    // with module and function passed in that order.
+    for name in STUB_EXPORTS {
+        let fault = stub_fault(name).expect("declared stub export");
+        assert_eq!(fault.flags, EXCEPTION_NONCONTINUABLE);
+        assert_eq!(fault.argument_count, STUB_ARGUMENT_COUNT);
+        assert_eq!(fault.module, MODULE_NAME);
+        assert_eq!(fault.function, name);
+    }
+}
+
+#[test]
 fn stub_fault_rejects_non_stub_exports() {
     // Derived from the reference source: the stdcall exports are not in the stub list.
     assert_eq!(stub_fault("DCIOpenProvider"), None);

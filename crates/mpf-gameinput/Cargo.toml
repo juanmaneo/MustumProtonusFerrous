@@ -3,6 +3,6 @@ name = "mpf-gameinput"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "gameinput subset for MPF: GameInputCreate and DllGetClassObject stub return codes and out-slot behaviour"
+description = "gameinput subset for MPF: GameInputCreate, DllGetClassObject, and DllCanUnloadNow behavior"
 
 [dependencies]

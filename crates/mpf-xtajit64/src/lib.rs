@@ -1,14 +1,30 @@
-//! Port of the deterministic logic in Wine's `dlls/xtajit64/cpu.c`,
-//! the x86-64 emulation on ARM64 support DLL.
+//! Safe Rust port of the platform-independent behavior in Wine 11.22's
+//! `dlls/xtajit64/cpu.c`, the x86-64 emulation on ARM64 support DLL.
 //!
-//! Ported:
-//! - [`processor::is_processor_feature_present`]: the `BTCpu64IsProcessorFeaturePresent`
-//!   function that checks if an x86 processor feature is present on ARM64EC.
-//!
-//! Skipped: all other exports are stubs that call `NtTerminateProcess` or only trace.
+//! This crate ports processor-feature detection, process/thread initialization,
+//! processor-information updates, and exports whose only effect is returning
+//! success or tracing. Trace output itself is not reproduced. `DllMain`'s attach
+//! branch is modeled through a caller-supplied safe callback, not by calling the
+//! Windows loader. The process-terminating x64 emulation entrypoints are not
+//! implemented.
 
-/// NTSTATUS success code returned by Wine's initialization exports.
+/// NTSTATUS success code returned by Wine's initialization and map-view exports.
 pub const STATUS_SUCCESS: i32 = 0;
+
+/// Windows `DLL_PROCESS_ATTACH` reason value.
+pub const DLL_PROCESS_ATTACH: u32 = 1;
+
+/// Models Wine's `DllMain` control flow without making a Windows loader call.
+///
+/// Wine invokes `LdrDisableThreadCalloutsForDll(instance)` on process attach,
+/// ignores its status, and returns `TRUE` for every reason. The callback models
+/// that loader operation and is invoked only for process attach.
+pub fn dll_main(instance: usize, reason: u32, disable_thread_callouts: impl FnOnce(usize)) -> bool {
+    if reason == DLL_PROCESS_ATTACH {
+        disable_thread_callouts(instance);
+    }
+    true
+}
 
 /// Initializes the process emulation state.
 ///
@@ -23,6 +39,104 @@ pub const fn process_init() -> i32 {
 pub const fn thread_init() -> i32 {
     STATUS_SUCCESS
 }
+
+/// Windows `PROCESSOR_ARCHITECTURE_AMD64` value used by Wine's updater.
+pub const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
+
+/// The fields of Wine's `SYSTEM_CPU_INFORMATION` structure.
+///
+/// `update_processor_information` intentionally changes only the first three
+/// fields, matching `UpdateProcessorInformation` in Wine's `cpu.c`.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SystemCpuInformation {
+    pub processor_architecture: u16,
+    pub processor_level: u16,
+    pub processor_revision: u16,
+    pub maximum_processors: u16,
+    pub processor_feature_bits: u32,
+}
+
+/// Applies Wine's fixed x64 processor identity to an information record.
+pub fn update_processor_information(info: &mut SystemCpuInformation) {
+    info.processor_architecture = PROCESSOR_ARCHITECTURE_AMD64;
+    info.processor_level = 21;
+    info.processor_revision = 1;
+}
+
+/// Wine only traces these cache notifications; it performs no cache operation.
+pub fn btcpu64_flush_instruction_cache(_address: usize, _size: usize) {}
+
+/// Wine only traces this memory notification.
+pub fn btcpu64_notify_memory_dirty(_address: usize, _size: usize) {}
+
+/// Wine only traces this file-read notification.
+pub fn btcpu64_notify_read_file(
+    _handle: usize,
+    _address: usize,
+    _size: usize,
+    _is_post: i32,
+    _status: i32,
+) {
+}
+
+/// Wine only traces this cache notification; it performs no cache operation.
+pub fn flush_instruction_cache_heavy(_address: usize, _size: usize) {}
+
+/// Wine traces the notification and always returns `STATUS_SUCCESS`.
+pub const fn notify_map_view_of_section(
+    _unknown_1: usize,
+    _address: usize,
+    _unknown_2: usize,
+    _size: usize,
+    _allocation_type: u32,
+    _protection: u32,
+) -> i32 {
+    STATUS_SUCCESS
+}
+
+/// Wine only traces this memory-allocation notification.
+pub fn notify_memory_alloc(
+    _address: usize,
+    _size: usize,
+    _allocation_type: u32,
+    _protection: u32,
+    _is_post: i32,
+    _status: i32,
+) {
+}
+
+/// Wine only traces this memory-free notification.
+pub fn notify_memory_free(
+    _address: usize,
+    _size: usize,
+    _allocation_type: u32,
+    _is_post: i32,
+    _status: i32,
+) {
+}
+
+/// Wine only traces this memory-protection notification.
+pub fn notify_memory_protect(
+    _address: usize,
+    _size: usize,
+    _protection: u32,
+    _is_post: i32,
+    _status: i32,
+) {
+}
+
+/// Wine only traces this view-unmap notification.
+pub fn notify_unmap_view_of_section(_address: usize, _is_post: i32, _status: i32) {}
+
+/// Wine only traces process termination notifications.
+pub fn process_term(_handle: usize, _is_post: i32, _status: i32) {}
+
+/// Wine only traces this exception-state notification.
+pub fn reset_to_consistent_state(_exception_record: usize, _context: usize, _arm_context: usize) {}
+
+/// Wine only traces thread termination notifications.
+pub fn thread_term(_handle: usize, _exit_code: i32) {}
 
 /// Processor feature constants matching Windows `PF_*` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,3 +210,6 @@ mod edge_checks;
 
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod behavior_checks;

@@ -1,11 +1,13 @@
-//! Port of the portable logic in Wine's `dlls/amsi/main.c`, `dlls/amsi/amsi.spec`,
-//! and the winecrt0 default bodies that amsi.dll links in (`libs/winecrt0/`).
+//! Safe behavioral model of Wine's AMSI exports and the winecrt0 defaults used by amsi.dll.
+//! This is not an FFI DLL: it does not expose Wine's ABI or dereference raw pointers.
 //!
 //! Ported:
-//! - `AmsiInitialize`, `AmsiOpenSession`: the fixed handle `0xdeadbeef` is stored
-//!   through the out pointer and `S_OK` is returned: [`amsi_initialize`], [`amsi_open_session`]
-//! - `AmsiScanBuffer`, `AmsiScanString`: `AMSI_RESULT_NOT_DETECTED` is stored through the
-//!   result pointer and `S_OK` is returned: [`amsi_scan_buffer`], [`amsi_scan_string`]
+//! - `AmsiInitialize`, `AmsiOpenSession`: declared inputs are represented safely, the fixed
+//!   handle `0xdeadbeef` is stored through the out pointer, and `S_OK` is returned:
+//!   [`amsi_initialize`], [`amsi_open_session`]
+//! - `AmsiScanBuffer`, `AmsiScanString`: declared inputs are represented safely,
+//!   `AMSI_RESULT_NOT_DETECTED` is stored through the result pointer, and `S_OK` is returned:
+//!   [`amsi_scan_buffer`], [`amsi_scan_string`]
 //! - NULL out pointers: Wine's unconditional C dereference is safely represented as
 //!   [`NullOutPointer`] by the nullable `try_amsi_*` entry points
 //! - `AmsiCloseSession`, `AmsiUninitialize`: no-ops: [`amsi_close_session`], [`amsi_uninitialize`]
@@ -22,8 +24,8 @@
 //!   `__wine_unregister_resources` ([`wine_unregister_resources`])
 //!
 //! Skipped:
-//! - Input arguments that the C bodies only pass to `FIXME` tracing and never read
-//!   (`appname`, `context`, `session`, `buffer`, `length`, `name`, `string`).
+//! - The input values themselves are not interpreted by the Rust model. Wine diagnostic
+//!   tracing is not reproduced, and borrowed slices are not raw-pointer/ABI equivalents.
 //! - A NULL out pointer on the `&mut` entry points: the C bodies store through it and crash,
 //!   so those signatures cannot take NULL. The `try_*` entry points report it as [`NullOutPointer`].
 //! - `DllMain`'s `DisableThreadLibraryCalls` call: reported as a flag in [`DllMainOutcome`],

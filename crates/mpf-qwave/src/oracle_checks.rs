@@ -1,10 +1,11 @@
 //! Oracle-derived test vectors for `qos_create_handle`.
 //!
-//! Vectors were captured by compiling the verbatim Wine C body of `QOSCreateHandle`
-//! from `dlls/qwave/main.c` with `gcc -fsanitize=address,undefined -g` under
-//! `target/canon/qwave/` and running the harness. The 21 printed rows all ran clean
-//! under ASan and UBSan, so none were excluded. Every row returned `ret=0` (FALSE),
-//! which matches the BOOL result documented on `qos_create_handle`.
+//! These 21 checked-in vectors are documented as having been captured by compiling
+//! the Wine C body of `QOSCreateHandle` with ASan/UBSan. The original
+//! `target/canon/qwave` harness and binaries are not present in this checkout, so
+//! the vectors below are the available oracle artifact. The Wine 11.22 source also
+//! returns `FALSE` on every branch; that return value is covered separately in
+//! `source_checks`.
 
 use super::*;
 

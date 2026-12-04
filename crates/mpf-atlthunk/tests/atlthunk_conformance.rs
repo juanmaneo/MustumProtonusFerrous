@@ -39,8 +39,16 @@ fn test_thunk_proc() {
         allocator.data_to_code(thunk).expect("live handle");
         let data = allocator.data(thunk).expect("live handle");
         assert_eq!(data.proc_, TEST_PROC);
-        let hwnd = data.forward_first_argument(WINDOW_HANDLE);
-        let res = test_proc(hwnd, 1, 2, 3);
+        let res = data.dispatch(
+            WINDOW_HANDLE,
+            1,
+            2,
+            3,
+            |proc_, hwnd, msg, wparam, lparam| {
+                assert_eq!(proc_, TEST_PROC);
+                test_proc(hwnd, msg, wparam, lparam)
+            },
+        );
         assert_eq!(res, i as u64 | 0x1000);
     }
 

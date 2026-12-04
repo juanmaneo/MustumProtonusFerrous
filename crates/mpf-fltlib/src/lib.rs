@@ -12,8 +12,9 @@
 //!   `FilterInstance*`, `FilterVolume*`, `FilterGetMessage`, ...). Wine has no C body for them,
 //!   so there is no reference return value to model.
 //! - The `FIXME` trace calls, which have no observable effect.
-//! - Stub arguments: Wine does not read them, so the ported stubs take none except
-//!   `filter_unload`, whose NULL check is the only argument-dependent behaviour.
+//! - The Wine ABI itself and FIXME tracing are not reproduced. Pointer inputs are represented by
+//!   safe slices/optional borrows, and output parameters by mutable references where Wine writes
+//!   them. `FilterFindFirst`'s output parameters remain unchanged, as in the C body.
 
 mod filter;
 mod hresult;

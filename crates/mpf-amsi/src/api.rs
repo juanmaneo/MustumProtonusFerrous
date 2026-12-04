@@ -1,5 +1,8 @@
-//! Port of `AmsiInitialize`, `AmsiOpenSession`, `AmsiCloseSession`, `AmsiScanBuffer`,
-//! `AmsiScanString` and `AmsiUninitialize` from `dlls/amsi/main.c`.
+//! Safe models of the six declared AMSI functions in `include/amsi.idl`.
+//!
+//! Pointer inputs are represented by borrowed byte or UTF-16 slices where practical. The models
+//! do not read them. Handle inputs are represented as pointer-sized integers, with zero denoting
+//! NULL.
 
 /// `HRESULT`.
 pub type Hresult = i32;
@@ -33,64 +36,99 @@ fn write_out<T: Copy>(out: Option<&mut T>, value: T) -> Result<(), NullOutPointe
     Ok(())
 }
 
-/// Models `AmsiInitialize` with a nullable out pointer.
+/// Models `AmsiInitialize` with the safe equivalents of its declared inputs and a nullable out
+/// pointer. The app name is ignored, as it is not used by the modeled body.
 ///
 /// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
-pub fn try_amsi_initialize(context: Option<&mut Handle>) -> Result<Hresult, NullOutPointer> {
+pub fn try_amsi_initialize(
+    _app_name: Option<&[u16]>,
+    context: Option<&mut Handle>,
+) -> Result<Hresult, NullOutPointer> {
     write_out(context, FAKE_HANDLE)?;
     Ok(S_OK)
 }
 
-/// Models `AmsiOpenSession` with a nullable out pointer.
+/// Models `AmsiOpenSession` with its context input and a nullable out pointer.
 ///
 /// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
-pub fn try_amsi_open_session(session: Option<&mut Handle>) -> Result<Hresult, NullOutPointer> {
+pub fn try_amsi_open_session(
+    _context: Handle,
+    session: Option<&mut Handle>,
+) -> Result<Hresult, NullOutPointer> {
     write_out(session, FAKE_HANDLE)?;
     Ok(S_OK)
 }
 
-/// Models `AmsiScanBuffer` with a nullable result pointer.
+/// Models `AmsiScanBuffer` with all declared inputs and a nullable result pointer. The context,
+/// buffer, length, content name, and session do not affect the modeled result.
 ///
 /// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
-pub fn try_amsi_scan_buffer(result: Option<&mut AmsiResult>) -> Result<Hresult, NullOutPointer> {
+pub fn try_amsi_scan_buffer(
+    _context: Handle,
+    _buffer: Option<&[u8]>,
+    _length: u32,
+    _content_name: Option<&[u16]>,
+    _session: Handle,
+    result: Option<&mut AmsiResult>,
+) -> Result<Hresult, NullOutPointer> {
     write_out(result, AMSI_RESULT_NOT_DETECTED)?;
     Ok(S_OK)
 }
 
-/// Models `AmsiScanString` with a nullable result pointer.
+/// Models `AmsiScanString` with all declared inputs and a nullable result pointer. The input
+/// strings, context, and session do not affect the modeled result.
 ///
 /// Returns [`NullOutPointer`] for NULL, which Wine dereferences without checking.
-pub fn try_amsi_scan_string(result: Option<&mut AmsiResult>) -> Result<Hresult, NullOutPointer> {
+pub fn try_amsi_scan_string(
+    _context: Handle,
+    _string: Option<&[u16]>,
+    _content_name: Option<&[u16]>,
+    _session: Handle,
+    result: Option<&mut AmsiResult>,
+) -> Result<Hresult, NullOutPointer> {
     write_out(result, AMSI_RESULT_NOT_DETECTED)?;
     Ok(S_OK)
 }
 
 /// Stores `FAKE_HANDLE` into `context` and returns `S_OK`.
-pub fn amsi_initialize(context: &mut Handle) -> Hresult {
+pub fn amsi_initialize(_app_name: Option<&[u16]>, context: &mut Handle) -> Hresult {
     *context = FAKE_HANDLE;
     S_OK
 }
 
 /// Stores `FAKE_HANDLE` into `session` and returns `S_OK`.
-pub fn amsi_open_session(session: &mut Handle) -> Hresult {
+pub fn amsi_open_session(_context: Handle, session: &mut Handle) -> Hresult {
     *session = FAKE_HANDLE;
     S_OK
 }
 
-/// Does nothing.
-pub fn amsi_close_session() {}
+/// Does nothing, regardless of the supplied context and session.
+pub fn amsi_close_session(_context: Handle, _session: Handle) {}
 
 /// Stores `AMSI_RESULT_NOT_DETECTED` into `result` and returns `S_OK`.
-pub fn amsi_scan_buffer(result: &mut AmsiResult) -> Hresult {
+pub fn amsi_scan_buffer(
+    _context: Handle,
+    _buffer: Option<&[u8]>,
+    _length: u32,
+    _content_name: Option<&[u16]>,
+    _session: Handle,
+    result: &mut AmsiResult,
+) -> Hresult {
     *result = AMSI_RESULT_NOT_DETECTED;
     S_OK
 }
 
 /// Stores `AMSI_RESULT_NOT_DETECTED` into `result` and returns `S_OK`.
-pub fn amsi_scan_string(result: &mut AmsiResult) -> Hresult {
+pub fn amsi_scan_string(
+    _context: Handle,
+    _string: Option<&[u16]>,
+    _content_name: Option<&[u16]>,
+    _session: Handle,
+    result: &mut AmsiResult,
+) -> Hresult {
     *result = AMSI_RESULT_NOT_DETECTED;
     S_OK
 }
 
-/// Does nothing.
-pub fn amsi_uninitialize() {}
+/// Does nothing, regardless of the supplied context.
+pub fn amsi_uninitialize(_context: Handle) {}

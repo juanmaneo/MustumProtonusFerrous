@@ -1,64 +1,69 @@
-# Wine amsi port status
+# Wine AMSI port status
 
-Reference: Wine 11.22, `dlls/amsi`. The directory has no `tests/` subdirectory, so there
-are no Wine conformance tests to seed from. The Wine source is small: `main.c` (six
-exported functions with bodies), `amsi.spec` (exports), and `Makefile.in` (one source file,
-no resources). This crate is a **headless model** of that source, not a replacement COM DLL.
+## Scope and available evidence
 
-## Inventory and coverage
+Wine version is 11.22 (`target/wine/VERSION`). The checkout includes
+`target/wine/include/amsi.idl` and the referenced `target/wine/libs/winecrt0` sources, but
+`target/wine/dlls/amsi/` is empty: `main.c`, `amsi.spec`, and `Makefile.in` are not available to
+re-inspect here. `target/canon/amsi/` is also absent, and `target/tmp-amsi/` is empty. The
+existing `src/oracle_checks.rs` contains 20 previously captured vectors, but the original oracle
+harness cannot be rerun from this checkout.
 
-| Wine source | Real behavior | Rust coverage |
+Accordingly, this crate is a **partial, safe behavioral model**, not a full implementation of
+Wine's AMSI DLL. The API declarations below are grounded in the checked-in `amsi.idl`; the
+function-body expectations are those recorded by the existing source/oracle-derived vectors and
+port notes, rather than a fresh inspection of the missing `main.c` and `amsi.spec`.
+
+## Modeled behavior
+
+| Export/source | Recorded behavior | Rust coverage |
 | --- | --- | --- |
-| `main.c` `AmsiInitialize` | Stores `(HAMSICONTEXT)0xdeadbeef` through `context`, returns `S_OK`. `appname` only reaches `FIXME` | `amsi_initialize`, `try_amsi_initialize` |
-| `main.c` `AmsiOpenSession` | Stores `(HAMSISESSION)0xdeadbeef` through `session`, returns `S_OK` | `amsi_open_session`, `try_amsi_open_session` |
-| `main.c` `AmsiCloseSession` | No-op after `FIXME` | `amsi_close_session` |
-| `main.c` `AmsiScanBuffer` | Stores `AMSI_RESULT_NOT_DETECTED` through `result`, returns `S_OK`. Buffer, length, and name are only traced | `amsi_scan_buffer`, `try_amsi_scan_buffer` |
-| `main.c` `AmsiScanString` | Stores `AMSI_RESULT_NOT_DETECTED` through `result`, returns `S_OK`. Arguments are only traced | `amsi_scan_string`, `try_amsi_scan_string` |
-| `main.c` `AmsiUninitialize` | No-op after `FIXME` | `amsi_uninitialize` |
-| `main.c` NULL out pointers | Each store is unchecked, so NULL faults | `try_*` entry points return `NullOutPointer` |
-| `amsi.spec` `@ stdcall` | Parameter types, argument counts, i386 stack bytes for the six implemented exports | `export_kind`, `stdcall_parameters`, `stdcall_argument_count`, `stdcall_stack_bytes_i386` |
-| `amsi.spec` `@ stub` | `AmsiUacInitialize`, `AmsiUacScan`, `AmsiUacUninitialize`, `DllGetClassObject` raise `EXCEPTION_WINE_STUB` through `__wine_spec_unimplemented_stub` | `wine_spec_unimplemented_stub`, `amsi_stub_exception` |
-| `amsi.spec` `-private` | `DllCanUnloadNow`, `DllRegisterServer`, `DllUnregisterServer` have no body in `main.c` and come from winecrt0 | `dll_can_unload_now`, `dll_register_server`, `dll_unregister_server` |
-| `libs/winecrt0/dll_main.c` | `DllMain`: `DisableThreadLibraryCalls` on `DLL_PROCESS_ATTACH`, returns `TRUE` | `dll_main` (reports the flag) |
-| `libs/winecrt0/register.c` | Resource loop for `WINE_REGISTRY` resources, stopping at the first failed HRESULT | `wine_register_resources`, `wine_unregister_resources`, `Registrar` |
-| `Makefile.in` | `SOURCES = main.c` and no resources | `AMSI_REGISTRY_RESOURCES` is empty |
+| `AmsiInitialize` | Stores `0xdeadbeef` through the context output and returns `S_OK`; the app-name input does not affect the result | `amsi_initialize`, `try_amsi_initialize` |
+| `AmsiOpenSession` | Stores `0xdeadbeef` through the session output and returns `S_OK`; context input does not affect the result | `amsi_open_session`, `try_amsi_open_session` |
+| `AmsiCloseSession` | No result or state change | `amsi_close_session` |
+| `AmsiScanBuffer` | Stores `AMSI_RESULT_NOT_DETECTED` and returns `S_OK`; context, buffer, length, content name, and session do not affect the modeled result | `amsi_scan_buffer`, `try_amsi_scan_buffer` |
+| `AmsiScanString` | Stores `AMSI_RESULT_NOT_DETECTED` and returns `S_OK`; context, strings, and session do not affect the modeled result | `amsi_scan_string`, `try_amsi_scan_string` |
+| `AmsiUninitialize` | No result or state change | `amsi_uninitialize` |
+| `include/amsi.idl` | Declares the six functions' parameter shapes and AMSI result values | Safe Rust entry points and constants in `src/api.rs` |
+| `libs/winecrt0/dll_main.c` | `DllMain` returns `TRUE`, and calls `DisableThreadLibraryCalls` on process attach | `dll_main` reports the call as a flag; it does not perform it |
+| `libs/winecrt0/dll_canunload.c` | `DllCanUnloadNow` returns `S_FALSE` | `dll_can_unload_now` |
+| `libs/winecrt0/dll_register.c`, `register.c` | Registration uses resources and an ATL registrar, returns the last HRESULT, and stops on failure | `wine_register_resources`, `wine_unregister_resources`, and the `Registrar` abstraction |
+| `libs/winecrt0/stub.c` | Raises `EXCEPTION_WINE_STUB`, noncontinuable, with two exception arguments, in a loop | `wine_spec_unimplemented_stub`, `amsi_stub_exception` return the modeled record; they do not raise it or loop |
 
-Every behavior of the amsi DLL's own code is ported. Inputs that `main.c` only traces are
-accepted by the API and ignored, as in Wine. No behavior is inferred from export names.
+The AMSI-specific export classification and empty resource list in `spec.rs` and
+`dll_defaults.rs` are retained from the existing port, but cannot be freshly checked against the
+missing `amsi.spec` and `Makefile.in` in this checkout.
 
-## Portable-model boundaries
+## Safe-model boundaries and unported behavior
 
-- `&mut` out parameters cannot be NULL. The `try_*` variants accept `Option<&mut _>` and
-  return `NullOutPointer` for NULL, which models Wine's unchecked store (a crash).
-- The C bodies keep no state. Context and session handles are always the fixed value
-  `0xdeadbeef`, and no lifecycle is tracked.
-- `DllMain`'s `DisableThreadLibraryCalls` call is reported as `disables_thread_library_calls`
-  and not performed. Its effect is in the loader (`kernelbase`), not in amsi's source.
-  `__wine_init_so_dll` on attach is Unix-side loader setup and is not modeled.
-- Resource registration: amsi has no `WINE_REGISTRY` resources, so the registrar is never
-  created. The ATL `IRegistrar` (`atl100.dll`) is the [`Registrar`] trait. Registry script
-  contents and the real `create_registrar` failure codes are not modeled; a missing
-  registrar maps to `E_NOINTERFACE`.
-- Scan verdicts are always `AMSI_RESULT_NOT_DETECTED`. A real antimalware provider is out of
-  scope, and the C body has no other verdict.
-- `amsi.spec` gives no ordinals. winebuild assigns them, which was not verified here.
-- The ntdll `RtlRaiseException` path is not part of the amsi DLL's code. The port models the
-  winecrt0 `__wine_spec_unimplemented_stub`, which raises the same code and flags. The stub
-  record is returned instead of looping forever.
+- The function signatures use safe borrowed UTF-16/byte slices for pointer inputs and
+  `Option<&mut _>` for nullable output pointers. They are not ABI-compatible declarations and do
+  not model arbitrary, invalid, or aliased C pointers. Input values are accepted but not read.
+- The C output writes are represented safely. For a NULL output pointer, Wine's unchecked store
+  faults; the `try_*` Rust functions return `NullOutPointer` instead of crashing or invoking
+  undefined behavior. The stored vectors include a sanitizer fault for `AmsiInitialize(NULL)`;
+  the other NULL-output checks are source-pattern-derived, not separate oracle captures.
+- The crate does not reproduce Wine's `FIXME` diagnostics, loader work, or actual
+  `DisableThreadLibraryCalls` side effect. It does not build or register a Windows DLL.
+- Stub exports return an exception description. They do not call `RaiseException`, preserve the
+  C stack/exception machinery, or reproduce the non-returning re-raise loop.
+- Resource registration is an abstract helper. It does not perform resource lookup, UTF-8
+  conversion, module/environment replacements, COM object creation/release, or registry script
+  interpretation. The crate's empty AMSI resource list is not verifiable from the missing
+  `Makefile.in`.
+- `amsi.spec` and winebuild were unavailable for rechecking export ordinals, export
+  classification, and i386 decoration rules. The checked-in tests for those tables are
+  source-derived/hand-derived expectations, not Wine runtime oracle results.
 
-## Tests and sources
+## Tests and oracle evidence
 
-- `src/oracle_checks.rs` holds vectors captured earlier by compiling the verbatim `main.c`
-  and `stub.c` bodies under ASan/UBSan. The harness directory `target/canon/amsi/` is not
-  present in this checkout, so those vectors were not re-run here.
-- `src/edge_checks.rs` pins constants and spec tables; several expectations are
-  hand-derived from `amsi.spec` and `include/winerror.h`, and are labeled as such.
-- `tests/dll_default_exports.rs` covers the winecrt0 defaults, including the registration
-  loop's stop-on-failure behavior.
-- `tests/stub_exports.rs` covers `amsi_stub_exception` for each stub export and the
-  implemented and unknown names.
-- `tests/api_out_pointers.rs` covers the non-NULL and NULL out-pointer paths of the
-  `try_*` entry points through the public API.
-
-Coverage with `cargo llvm-cov -p mpf-amsi --no-cfg-coverage` is 100% of regions, lines,
-and functions in every file.
+- `src/oracle_checks.rs` records the 20 prior oracle rows: initialize/open, close/uninitialize,
+  buffer/string scan, and four stub exports. Those vectors are retained and now pass the declared
+  input values into the safe Rust API.
+- `src/edge_checks.rs` covers out-value overwrite boundaries, NULL out-pointer modeling, result
+  constants, and the retained export/signature tables. Non-oracle-derived expectations are
+  identified in test comments.
+- `tests/api_out_pointers.rs`, `tests/dll_default_exports.rs`, and `tests/stub_exports.rs` cover
+  the public safe API, modeled winecrt0 defaults, and stub classification.
+- The captured C oracle and Wine AMSI component source are unavailable in the current checkout,
+  so neither was rerun or independently compared during this port update.

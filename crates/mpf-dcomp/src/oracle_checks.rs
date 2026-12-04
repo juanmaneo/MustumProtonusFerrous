@@ -1,11 +1,11 @@
-//! Oracle-derived test vectors for the ported dcomp logic.
+//! Expected-result checks for the ported dcomp logic.
 //!
-//! Rows were captured by compiling the verbatim Wine C body of
-//! `dlls/dcomp/device.c` with `gcc -fsanitize=address,undefined -g` under
-//! `target/canon/dcomp/` (raw output in `target/canon/dcomp/rows.txt`). The harness
-//! runs each export with four argument patterns and prints the `HRESULT` and whether
-//! the out pointer was set. The sanitizers flagged no rows, so none are excluded.
-//! The last three rows are the `winerror.h` and `winnt.h` constants the harness prints.
+//! These assertions retain rows attributed to a C harness for Wine's
+//! `dlls/dcomp/device.c`. The referenced capture directory `target/canon/dcomp/`
+//! is not present in this checkout, so the raw rows and sanitizer run cannot be
+//! independently verified here. The result values and untouched out pointers also
+//! match the checked Wine 11.22 source; this file is not a live runtime oracle.
+//! The final assertions cover the relevant `winerror.h` and `winnt.h` constants.
 
 use super::*;
 

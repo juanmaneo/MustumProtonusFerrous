@@ -42,4 +42,5 @@ fn hresult_constants_match_winerror() {
     // Not oracle-derived: checked against `winerror.h` in target/repos/wine/include.
     assert_eq!(E_NOTIMPL as u32, 0x8000_4001);
     assert_eq!(CLASS_E_CLASSNOTAVAILABLE as u32, 0x8004_0111);
+    assert_eq!(S_FALSE, 1);
 }

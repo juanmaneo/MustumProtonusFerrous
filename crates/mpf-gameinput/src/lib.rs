@@ -1,23 +1,27 @@
-//! Port of the portable logic in Wine's `dlls/gameinput/gameinput.c`.
+//! Port of the implemented exports in Wine 11.22's `dlls/gameinput` component.
 //!
 //! Ported:
-//! - `GameInputCreate` as [`game_input_create`]: a stub that returns `E_NOTIMPL`
-//!   and never writes the out-slot.
-//! - `DllGetClassObject` as [`dll_get_class_object`]: a stub that returns
-//!   `CLASS_E_CLASSNOTAVAILABLE` and never writes the out-slot. The C body never
-//!   reads `clsid` or `riid` except for the `FIXME` log, so the port does not take them.
-//! - The two HRESULT values: [`E_NOTIMPL`] and [`CLASS_E_CLASSNOTAVAILABLE`].
+//! - `GameInputCreate` as [`game_input_create`]: returns `E_NOTIMPL` and never
+//!   writes the out-slot.
+//! - `DllGetClassObject` as [`dll_get_class_object`]: returns
+//!   `CLASS_E_CLASSNOTAVAILABLE` and never writes the out-slot. The C body only
+//!   uses `clsid` and `riid` for its `FIXME` log, so the port omits those arguments.
+//! - The spec-generated private `DllCanUnloadNow` export as
+//!   [`dll_can_unload_now`], which returns `S_FALSE` in the Wine 11.22 build.
+//! - The corresponding HRESULT values: [`E_NOTIMPL`],
+//!   [`CLASS_E_CLASSNOTAVAILABLE`], and [`S_FALSE`].
 //!
 //! Skipped:
-//! - `DllCanUnloadNow`: listed in `gameinput.spec` as private, but it has no body
-//!   in `gameinput.c`, so there is no behaviour to port.
-//! - The `FIXME` and `WINE_DEFAULT_DEBUG_CHANNEL` logging, and `debugstr_guid`.
-//! - The `v0_IGameInput` COM object: `GameInputCreate` always fails, so none is created.
+//! - Wine's `FIXME`/debug-channel output and `debugstr_guid` formatting.
+//! - The `IGameInput` COM object and input/device behavior declared by the IDL;
+//!   `GameInputCreate` always fails, and `gameinput.c` implements no such object.
 
 /// `E_NOTIMPL`, from `winerror.h`.
 pub const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
 /// `CLASS_E_CLASSNOTAVAILABLE`, from `winerror.h`.
 pub const CLASS_E_CLASSNOTAVAILABLE: i32 = 0x8004_0111u32 as i32;
+/// `S_FALSE`, the spec-generated `DllCanUnloadNow` result in Wine 11.22.
+pub const S_FALSE: i32 = 1;
 
 /// `GameInputCreate`: returns `E_NOTIMPL` and leaves `out` unchanged, whether or not it is null.
 pub fn game_input_create<T>(_out: Option<&mut T>) -> i32 {
@@ -27,6 +31,11 @@ pub fn game_input_create<T>(_out: Option<&mut T>) -> i32 {
 /// `DllGetClassObject`: returns `CLASS_E_CLASSNOTAVAILABLE` and leaves `out` unchanged.
 pub fn dll_get_class_object<T>(_out: Option<&mut T>) -> i32 {
     CLASS_E_CLASSNOTAVAILABLE
+}
+
+/// Spec-generated private `DllCanUnloadNow`: returns `S_FALSE`.
+pub fn dll_can_unload_now() -> i32 {
+    S_FALSE
 }
 
 #[cfg(test)]

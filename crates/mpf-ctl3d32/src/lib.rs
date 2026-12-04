@@ -1,19 +1,18 @@
-//! Port of the portable logic in Wine's `dlls/ctl3d32/ctl3d32.c`.
+//! Safe Rust model of Wine 11.22's `dlls/ctl3d32/ctl3d32.c` behavior.
 //!
 //! Ported:
-//! - `CTL3D_is_auto_subclass` state machine: `Ctl3dAutoSubclass`,
-//!   `Ctl3dAutoSubclassEx`, `Ctl3dUnAutoSubclass`, `Ctl3dUnregister`,
-//!   `Ctl3dIsAutoSubclass`: [`Ctl3d`]
-//! - `Ctl3dGetVer` (`MAKEWORD(31, 2)`): [`get_ver`]
+//! - The `CTL3D_is_auto_subclass` flag state transitions and getter: [`Ctl3d`].
+//! - `Ctl3dGetVer` (`MAKEWORD(31, 2)`): [`get_ver`].
+//! - The fixed-result and no-op exports in the C source: functions in [`fixed`].
+//! - The six window procedures that always return 0: functions in [`window_proc`].
+//! - `Ctl3dDlgFramePaint` forwards to an injected safe callback representing
+//!   `DefWindowProcA`: [`ctl3d_dlg_frame_paint`].
 //!
-//! Skipped:
-//! - `Ctl3dDlgFramePaint`: forwards to `DefWindowProcA`.
-//! - `BtnWndProc3d`, `EditWndProc3d`, `ListWndProc3d`, `ComboWndProc3d`,
-//!   `StaticWndProc3d`, `Ctl3dDlgProc`: window procedures that always return 0.
-//! - `Ctl3dRegister`, `Ctl3dEnabled`, `Ctl3dColorChange`, `Ctl3dCtlColor`,
-//!   `Ctl3dCtlColorEx`, `Ctl3dSubclassCtl`, `Ctl3dSubclassCtlEx`,
-//!   `Ctl3dSubclassDlg`, `Ctl3dSubclassDlgEx`, `Ctl3dUnsubclassCtl`,
-//!   `Ctl3dWinIniChange`: fixed-value or no-op stubs that never read or write the flag.
+//! Not ported:
+//! - The `.spec`-only `Ctl3dSetStyle` `@ stub`, whose Wine-generated entry point
+//!   raises a noncontinuable Wine stub exception rather than returning normally.
+//! - The process-wide C static and Windows DLL/ABI wiring: [`Ctl3d`] intentionally
+//!   models the flag per Rust instance, and this crate does not build a DLL.
 
 /// The `CTL3D_is_auto_subclass` flag. Wine keeps it in a process-wide static;
 /// this type holds the same single bit per instance, and it defaults to FALSE.
@@ -58,8 +57,24 @@ pub fn get_ver() -> u16 {
     u16::from_le_bytes([31, 2])
 }
 
+mod fixed;
+mod window_proc;
+
+pub use fixed::{
+    ctl3d_color_change, ctl3d_ctl_color, ctl3d_ctl_color_ex, ctl3d_dlg_frame_paint, ctl3d_enabled,
+    ctl3d_register, ctl3d_subclass_ctl, ctl3d_subclass_ctl_ex, ctl3d_subclass_dlg,
+    ctl3d_subclass_dlg_ex, ctl3d_unsubclass_ctl, ctl3d_win_ini_change,
+};
+pub use window_proc::{
+    btn_wnd_proc3d, combo_wnd_proc3d, ctl3d_dlg_proc, edit_wnd_proc3d, list_wnd_proc3d,
+    static_wnd_proc3d,
+};
+
 #[cfg(test)]
 mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod source_checks;

@@ -7,6 +7,11 @@ fn resolves_callable_and_stub_exports_from_wine_spec() {
         Some(ExportTarget::Local),
         "FMExtensionProcW should resolve to the implemented entry point"
     );
+    assert_eq!(
+        resolve_export_target("DllMain"),
+        Some(ExportTarget::Local),
+        "-private DllMain remains available through GetProcAddress"
+    );
 
     for name in [
         "EditAuditInfo",
@@ -27,10 +32,9 @@ fn resolves_callable_and_stub_exports_from_wine_spec() {
 #[test]
 fn export_resolution_agrees_with_the_spec_table() {
     for entry in SPEC_ENTRIES {
-        let expected = match (entry.private, entry.kind) {
-            (true, _) => None,
-            (false, SpecKind::Stub) => Some(ExportTarget::Stub),
-            (false, SpecKind::Stdcall { .. }) => Some(ExportTarget::Local),
+        let expected = match entry.kind {
+            SpecKind::Stub => Some(ExportTarget::Stub),
+            SpecKind::Stdcall { .. } => Some(ExportTarget::Local),
         };
         assert_eq!(
             resolve_export_target(entry.name),
@@ -52,10 +56,5 @@ fn unknown_and_case_mismatched_export_names_do_not_resolve() {
         resolve_export_target("fmextensionprocw"),
         None,
         "export names should match Wine's spec casing exactly"
-    );
-    assert_eq!(
-        resolve_export_target("DllMain"),
-        None,
-        "the private DllMain entry should not be exposed as a public export"
     );
 }

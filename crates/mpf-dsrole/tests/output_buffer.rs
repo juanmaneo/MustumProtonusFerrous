@@ -92,6 +92,21 @@ fn policy_failure_clears_output() {
 }
 
 #[test]
+fn allocation_failure_clears_output() {
+    let mut output = Some(sentinel());
+    let allocation_failure = Query {
+        alloc_ok: false,
+        ..query(PRIMARY_DOMAIN_INFO_BASIC)
+    };
+    assert_eq!(
+        get_primary_domain_information_into(&allocation_failure, &mut output),
+        Err(DsRoleError::OutOfMemory),
+        "HeapAlloc failure maps to ERROR_OUTOFMEMORY"
+    );
+    assert_eq!(output, None, "allocation failure leaves *Buffer NULL");
+}
+
+#[test]
 fn successful_query_replaces_output() {
     let mut output = Some(sentinel());
     get_primary_domain_information_into(&query(PRIMARY_DOMAIN_INFO_BASIC), &mut output)

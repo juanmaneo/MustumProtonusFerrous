@@ -20,6 +20,10 @@ pub const SPEC_STUBS: [&str; 12] = [
     "SerializeEffectDescription",
 ];
 
+/// Ordinal-only exports declared as `stub @` in `dcomp.spec`.
+pub const SPEC_STUB_ORDINALS: [u16; 10] =
+    [1017, 1019, 1028, 1031, 1033, 1038, 1039, 1040, 1041, 1042];
+
 /// The `EXCEPTION_RECORD` fields that `__wine_spec_unimplemented_stub` sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StubException {
@@ -41,4 +45,9 @@ pub fn unimplemented_stub_exception() -> StubException {
 /// Whether `name` is one of the named `stub` exports in [`SPEC_STUBS`].
 pub fn is_spec_stub(name: &str) -> bool {
     SPEC_STUBS.contains(&name)
+}
+
+/// Whether `ordinal` is one of the ordinal-only `stub @` exports in [`SPEC_STUB_ORDINALS`].
+pub fn is_spec_stub_ordinal(ordinal: u16) -> bool {
+    SPEC_STUB_ORDINALS.contains(&ordinal)
 }

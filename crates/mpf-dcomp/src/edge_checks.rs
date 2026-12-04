@@ -53,12 +53,39 @@ fn spec_stub_exception_record() {
 }
 
 #[test]
-fn spec_stub_names_are_recognised() {
-    // Not oracle-derived: names copied from `dcomp.spec` `stub` lines.
-    for name in SPEC_STUBS {
+fn spec_stub_names_match_wine_spec() {
+    // Source-derived from the named `stub` entries in Wine 11.22 dcomp.spec.
+    let expected = [
+        "CompileEffectDescription",
+        "CreateEffectDescription",
+        "DCompositionAttachMouseDragToHwnd",
+        "DCompositionAttachMouseWheelToHwnd",
+        "DCompositionCreateSurfaceHandle",
+        "DeserializeEffectDescription",
+        "DllGetActivationFactory",
+        "DllGetClassObject",
+        "DwmEnableMMCSS",
+        "DwmFlush",
+        "DwmpEnableDDASupport",
+        "SerializeEffectDescription",
+    ];
+    assert_eq!(SPEC_STUBS, expected);
+    for name in expected {
         assert!(is_spec_stub(name), "{name}");
     }
-    assert_eq!(SPEC_STUBS.len(), 12);
+}
+
+#[test]
+fn ordinal_stub_exports_match_wine_spec() {
+    // Source-derived from the `stub @` entries in Wine 11.22 dcomp.spec.
+    let expected = [1017, 1019, 1028, 1031, 1033, 1038, 1039, 1040, 1041, 1042];
+    assert_eq!(SPEC_STUB_ORDINALS, expected);
+    for ordinal in expected {
+        assert!(is_spec_stub_ordinal(ordinal), "ordinal {ordinal}");
+    }
+    for non_stub in [0, 1016, 1018, 1029, 1043, u16::MAX] {
+        assert!(!is_spec_stub_ordinal(non_stub), "ordinal {non_stub}");
+    }
 }
 
 #[test]

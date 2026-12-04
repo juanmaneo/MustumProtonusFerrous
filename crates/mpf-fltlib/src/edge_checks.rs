@@ -45,9 +45,12 @@ fn filter_unload_empty_name_is_not_null() {
 }
 
 #[test]
-fn filter_connect_port_is_invalid_handle() {
-    // Not oracle-derived: the port is INVALID_HANDLE_VALUE, which is not a valid handle.
-    let (hr, port) = filter_connect_communication_port();
-    assert_eq!(hr, E_NOTIMPL);
+fn filter_connect_port_overwrites_output_handle() {
+    // Source-derived: fltlib.c unconditionally writes INVALID_HANDLE_VALUE through hPort.
+    let mut port = 0x1234;
+    assert_eq!(
+        filter_connect_communication_port(None, 0, None, 0, None, &mut port),
+        E_NOTIMPL
+    );
     assert_eq!(port, INVALID_HANDLE_VALUE);
 }

@@ -157,18 +157,24 @@ fn out_pointers_are_overwritten_regardless_of_prior_value() {
     // harness did not capture. The C bodies store unconditionally, so they must be overwritten.
     for prior in [0, FAKE_HANDLE, usize::MAX] {
         let mut ctx = prior;
-        assert_eq!(amsi_initialize(&mut ctx), S_OK);
+        assert_eq!(amsi_initialize(None, &mut ctx), S_OK);
         assert_eq!(ctx, FAKE_HANDLE);
         let mut sess = prior;
-        assert_eq!(amsi_open_session(&mut sess), S_OK);
+        assert_eq!(amsi_open_session(prior, &mut sess), S_OK);
         assert_eq!(sess, FAKE_HANDLE);
     }
     for prior in [0, AMSI_RESULT_NOT_DETECTED, u32::MAX] {
         let mut res = prior;
-        assert_eq!(amsi_scan_buffer(&mut res), S_OK);
+        assert_eq!(
+            amsi_scan_buffer(prior as usize, None, 0, None, prior as usize, &mut res),
+            S_OK
+        );
         assert_eq!(res, AMSI_RESULT_NOT_DETECTED);
         let mut res = prior;
-        assert_eq!(amsi_scan_string(&mut res), S_OK);
+        assert_eq!(
+            amsi_scan_string(prior as usize, None, None, prior as usize, &mut res),
+            S_OK
+        );
         assert_eq!(res, AMSI_RESULT_NOT_DETECTED);
     }
 }
@@ -177,17 +183,26 @@ fn out_pointers_are_overwritten_regardless_of_prior_value() {
 fn nullable_out_pointer_models_wines_unconditional_dereference() {
     // `main.c` writes through each out pointer without checking it. The oracle captured
     // AmsiInitialize(NULL) as a sanitizer fault; the other three stores have the same form.
-    assert_eq!(try_amsi_initialize(None), Err(NullOutPointer));
-    assert_eq!(try_amsi_open_session(None), Err(NullOutPointer));
-    assert_eq!(try_amsi_scan_buffer(None), Err(NullOutPointer));
-    assert_eq!(try_amsi_scan_string(None), Err(NullOutPointer));
+    assert_eq!(try_amsi_initialize(None, None), Err(NullOutPointer));
+    assert_eq!(try_amsi_open_session(0, None), Err(NullOutPointer));
+    assert_eq!(
+        try_amsi_scan_buffer(0, None, 0, None, 0, None),
+        Err(NullOutPointer)
+    );
+    assert_eq!(
+        try_amsi_scan_string(0, None, None, 0, None),
+        Err(NullOutPointer)
+    );
 
     // A non-NULL pointer still follows the ordinary source behavior.
     let mut context = 0;
-    assert_eq!(try_amsi_initialize(Some(&mut context)), Ok(S_OK));
+    assert_eq!(try_amsi_initialize(None, Some(&mut context)), Ok(S_OK));
     assert_eq!(context, FAKE_HANDLE);
     let mut result = 0;
-    assert_eq!(try_amsi_scan_buffer(Some(&mut result)), Ok(S_OK));
+    assert_eq!(
+        try_amsi_scan_buffer(FAKE_HANDLE, None, 0, None, FAKE_HANDLE, Some(&mut result)),
+        Ok(S_OK)
+    );
     assert_eq!(result, AMSI_RESULT_NOT_DETECTED);
 }
 
