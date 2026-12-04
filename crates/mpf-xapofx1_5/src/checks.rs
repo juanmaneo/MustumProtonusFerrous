@@ -1,21 +1,47 @@
 use super::*;
 
 #[test]
-fn version_and_exports_match_spec() {
+fn export_metadata_matches_wine_spec_and_makefile() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let spec = std::fs::read_to_string(root.join("target/wine/dlls/xapofx1_5/xapofx1_5.spec"))
+        .expect("read Wine xapofx1_5.spec");
+    let entries: Vec<_> = spec
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(entries, ["@ cdecl CreateFX(ptr ptr)"]);
+
+    let makefile = std::fs::read_to_string(root.join("target/wine/dlls/xapofx1_5/Makefile.in"))
+        .expect("read Wine xapofx1_5 Makefile.in");
+    let assignment = |key: &str| {
+        makefile.lines().find_map(|line| {
+            let (name, value) = line.split_once('=')?;
+            (name.trim() == key).then(|| value.trim())
+        })
+    };
+    assert_eq!(assignment("MODULE"), Some("xapofx1_5.dll"));
+    assert_eq!(
+        assignment("EXTRADEFS"),
+        Some("-DXAPOFX1_VER=5 -DXAUDIO2_VER=7")
+    );
     assert_eq!(XAPOFX1_VER, 5);
     assert_eq!(XAUDIO2_VER, 7);
     assert_eq!(MODULE_NAME, "xapofx1_5.dll");
-    assert_eq!(EXPORTS.len(), 1);
-    let entry = find_by_name("CreateFX").unwrap();
-    assert!(
-        entry
-            == &ExportEntry {
-                name: "CreateFX",
-                calling_convention: "cdecl",
-                arg_count: 2,
-            }
-    );
-    assert!(find_by_name("Missing").is_none());
+
+    let expected = ExportEntry {
+        name: "CreateFX",
+        ordinal: 1,
+        calling_convention: "cdecl",
+        argument_types: &["ptr", "ptr"],
+        target: ExportTarget::Code,
+    };
+    assert_eq!(EXPORTS, [expected]);
+    assert_eq!(find_by_name("CreateFX"), Some(&expected));
+    assert_eq!(find_by_ordinal(1), Some(&expected));
+    assert_eq!(find_by_name("Missing"), None);
+    assert_eq!(find_by_ordinal(0), None);
+    assert_eq!(find_by_ordinal(2), None);
 }
 
 #[test]

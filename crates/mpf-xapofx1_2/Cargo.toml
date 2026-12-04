@@ -3,6 +3,6 @@ name = "mpf-xapofx1_2"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "xapofx1_2 partial port for MPF: CreateFX CLSID mapping, XAPOFX class-factory dispatch, QueryInterface, and spec export table"
+description = "xapofx1_2 export metadata and partial helper models for MPF; not a DLL implementation"
 
 [dependencies]

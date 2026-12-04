@@ -3028,6 +3028,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-xapofx1_3"
 version = "0.1.0"
+dependencies = [
+ "mpf-pe",
+]
 
 [[package]]
 name = "mpf-xapofx1_4"

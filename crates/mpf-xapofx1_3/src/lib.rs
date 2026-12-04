@@ -19,7 +19,7 @@
 mod exports;
 mod xapofx;
 
-pub use exports::{find_by_name, ExportEntry, EXPORTS, MODULE_NAME};
+pub use exports::{find_by_name, find_by_ordinal, ExportEntry, EXPORTS, MODULE_NAME};
 pub use xapofx::{
     aggregation_gate, calc_input_frames, calc_output_frames, failed,
     get_registration_properties_status, is_equal_guid, resolve_fx_class, xapo_cf_lock_server,
@@ -32,3 +32,5 @@ pub use xapofx::{
 
 #[cfg(test)]
 mod checks;
+#[cfg(test)]
+mod pe_conformance;

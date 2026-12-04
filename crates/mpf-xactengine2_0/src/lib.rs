@@ -11,7 +11,7 @@
 mod exports;
 mod xact;
 
-pub use exports::{find_by_name, ExportEntry, EXPORTS, MODULE_NAME};
+pub use exports::{find_by_name, ExportEntry, EXPORTS, MODULE_NAME, ORDINAL_BASE};
 pub use xact::*;
 
 #[cfg(test)]

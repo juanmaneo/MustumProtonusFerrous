@@ -6,3 +6,6 @@ license.workspace = true
 description = "xapofx1_3 partial port for MPF: CreateFX CLSID mapping, XAPOFX class-factory dispatch, QueryInterface, and spec export table"
 
 [dependencies]
+
+[dev-dependencies]
+mpf-pe = { path = "../mpf-pe" }

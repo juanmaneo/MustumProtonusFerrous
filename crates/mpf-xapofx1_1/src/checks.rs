@@ -11,10 +11,15 @@ fn version_and_exports_match_spec() {
         entry
             == &ExportEntry {
                 name: "CreateFX",
+                ordinal: 1,
                 calling_convention: "cdecl",
+                arg_types: &["ptr", "ptr"],
                 arg_count: 2,
+                forwarder: None,
             }
     );
+    assert_eq!(find_by_ordinal(1), Some(entry));
+    assert!(find_by_ordinal(2).is_none());
     assert!(find_by_name("Missing").is_none());
 }
 

@@ -6,7 +6,7 @@ pub const X3DAUDIO_HANDLE_BYTESIZE: usize = 20;
 /// `X3DAUDIO_HANDLE` is an opaque byte array filled in by FAudio.
 pub type X3dAudioHandle = [u8; X3DAUDIO_HANDLE_BYTESIZE];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallingConvention {
     Cdecl,
     Stdcall,
@@ -26,8 +26,9 @@ pub const CALCULATE_CALLING_CONVENTION: CallingConvention = if X3DAUDIO1_VER <= 
     CallingConvention::Cdecl
 };
 
-/// The FAudio call an export forwards to. Pointers are carried as raw addresses.
-#[derive(Clone, Copy, PartialEq)]
+/// A description of the FAudio call made by the shared Wine source. This is not a runtime call;
+/// pointers are represented as raw addresses only so the call contract can be inspected.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ForwardedCall {
     F3DAudioInitialize {
         chanmask: u32,
@@ -52,7 +53,7 @@ impl ForwardedCall {
     }
 }
 
-/// `LEGACY_X3DAudioInitialize`: forwards unchanged to `F3DAudioInitialize` (returns void).
+/// Describes `LEGACY_X3DAudioInitialize`'s call to `F3DAudioInitialize` in the shared Wine source.
 pub fn legacy_x3daudio_initialize(
     chanmask: u32,
     speed_of_sound: f32,
@@ -65,8 +66,8 @@ pub fn legacy_x3daudio_initialize(
     }
 }
 
-/// `X3DAudioCalculate`: forwards unchanged to `F3DAudioCalculate` (returns void); the
-/// X3DAUDIO listener/emitter/DSP structs are layout-compatible casts to the F3DAUDIO ones.
+/// Describes `X3DAudioCalculate`'s call to `F3DAudioCalculate` in the shared Wine source. The
+/// C implementation casts the X3DAUDIO listener/emitter/DSP pointers to their F3DAUDIO types.
 pub fn x3daudio_calculate(
     handle: usize,
     listener: usize,

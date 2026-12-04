@@ -1,25 +1,21 @@
-//! Partial port of Wine's `dlls/xapofx1_1`.
+//! Export metadata and partial helper models for Wine's `dlls/xapofx1_1`.
 //!
 //! `dlls/xapofx1_1/Makefile.in` sets `MODULE = xapofx1_1.dll`, `XAPOFX1_VER = 1`,
 //! `XAUDIO2_VER = 2`, and `PARENTSRC = ../xaudio2_7`, compiling `xapo.c`, `xapofx.c`, and
 //! `xaudio_allocator.c` with `xapofx1_1.spec`.
 //!
-//! Ported:
-//! - `xapofx1_1.spec` export table and module name: [`MODULE_NAME`], [`EXPORTS`],
-//!   [`find_by_name`].
-//! - `CreateFX` CLSID mapping from `xapofx.c`: [`resolve_fx_class`], [`FxClass`],
-//!   [`CreateFxTarget`].
-//! - `xapocf_CreateInstance`, `xapocf_LockServer`, `XAPOFX_QueryInterface`,
-//!   `XAPOFX_CalcInputFrames`, `XAPOFX_CalcOutputFrames`, `XAPO_GetRegistrationProperties`
-//!   from `xapo.c`.
+//! [`MODULE_NAME`] and [`EXPORTS`] describe the spec/PE export metadata. The remaining
+//! functions model selected helper decisions from `xapofx.c` and `xapo.c`; they are not an
+//! implementation of the exported `CreateFX` ABI or of the DLL runtime.
 //!
-//! Skipped:
-//! - `FAPOFX_CreateFXWithCustomAllocatorEXT`, `CoCreateInstance`, COM vtables, and `xaudio_allocator.c`.
+//! Not implemented here: COM objects and vtables, effect/XAPO instances, `CoCreateInstance`,
+//! `FAPOFX_CreateFXWithCustomAllocatorEXT`, and the allocator implementation in
+//! `xaudio_allocator.c`.
 
 mod exports;
 mod xapofx;
 
-pub use exports::{find_by_name, ExportEntry, EXPORTS, MODULE_NAME};
+pub use exports::{find_by_name, find_by_ordinal, ExportEntry, EXPORTS, MODULE_NAME};
 pub use xapofx::{
     aggregation_gate, calc_input_frames, calc_output_frames, failed,
     get_registration_properties_status, is_equal_guid, resolve_fx_class, xapo_cf_lock_server,
@@ -32,3 +28,6 @@ pub use xapofx::{
 
 #[cfg(test)]
 mod checks;
+
+#[cfg(test)]
+mod pe_conformance;

@@ -1,17 +1,16 @@
-//! Partial port of the portable Wine XACT2 logic for `xactengine2_4.dll` (`XACT3_VER = 0x0204`).
+//! Spec-derived PE export metadata for Wine's `xactengine2_4.dll`.
 //!
-//! Reference: `dlls/xactengine2_4/Makefile.in`, `dlls/xactengine2_4/xactengine2_4.spec`,
-//! `dlls/xactengine3_7/xact_dll.c`, and `include/xact.h`.
-//!
-//! Exposes the spec exports, version constants, COM GUIDs, class-factory and interface
-//! dispatch gates, notification type maps, notification field selection (`notify_flags`),
-//! and version-gated helpers. Live FACT pointers, COM vtables, and heap/rbtree wrappers
-//! remain outside this partial port.
+//! The exact export declarations are in `target/wine/dlls/xactengine2_4/xactengine2_4.spec`;
+//! `Makefile.in` selects the Wine C implementation from `../xactengine3_7` with
+//! `XACT3_VER=0x0204`. Alongside export metadata, this crate preserves partial source-derived
+//! models for notification mapping and COM/HRESULT gates; those helpers are not the DLL runtime.
 
 mod exports;
 mod xact;
 
-pub use exports::{find_by_name, ExportEntry, EXPORTS, MODULE_NAME};
+pub use exports::{
+    find_by_name, find_by_ordinal, CallingConvention, ExportEntry, SpecArg, EXPORTS, MODULE_NAME,
+};
 pub use xact::*;
 
 #[cfg(test)]

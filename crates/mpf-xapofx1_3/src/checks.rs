@@ -7,14 +7,19 @@ fn version_and_exports_match_spec() {
     assert_eq!(MODULE_NAME, "xapofx1_3.dll");
     assert_eq!(EXPORTS.len(), 1);
     let entry = find_by_name("CreateFX").unwrap();
-    assert!(
-        entry
-            == &ExportEntry {
-                name: "CreateFX",
-                calling_convention: "cdecl",
-                arg_count: 2,
-            }
+    assert_eq!(
+        *entry,
+        ExportEntry {
+            name: "CreateFX",
+            ordinal: 1,
+            calling_convention: "cdecl",
+            arg_count: 2,
+            forwarder: None,
+        }
     );
+    assert_eq!(find_by_ordinal(1), Some(entry));
+    assert!(find_by_ordinal(0).is_none());
+    assert!(find_by_ordinal(2).is_none());
     assert!(find_by_name("Missing").is_none());
 }
 

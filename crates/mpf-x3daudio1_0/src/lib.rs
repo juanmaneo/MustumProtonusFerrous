@@ -1,7 +1,10 @@
-//! Partial port of the portable Wine X3DAudio logic for `x3daudio1_0.dll`.
+//! Export metadata for Wine's `x3daudio1_0.dll` spec.
 //!
-//! Exposes the spec exports, version and calling-convention metadata, and thin forwarding
-//! wrappers for `F3DAudioInitialize` and `F3DAudioCalculate`. FAudio itself is not linked.
+//! This crate does not implement the DLL entrypoints or X3DAudio calculations. The spec targets
+//! are recorded as metadata and are not PE forwarder strings.
+
+//! `x3daudio.rs` also preserves source-derived wrapper call descriptions and version constants;
+//! those helpers do not execute the native X3DAudio algorithms.
 
 mod exports;
 mod x3daudio;
