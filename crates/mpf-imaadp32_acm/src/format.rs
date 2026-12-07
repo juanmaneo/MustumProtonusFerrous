@@ -234,6 +234,8 @@ pub struct FormatDetails {
     pub format_index: u32,
     pub support: u32,
     pub format: WaveFormat,
+    /// The `szFormat` string, cleared by a successful query for MSACM to fill.
+    pub format_name: String,
 }
 
 /// `ADPCM_FormatDetails`: with [`ACM_FORMATDETAILSF_INDEX`], fills `format`
@@ -253,6 +255,7 @@ pub fn format_details(details: &mut FormatDetails, query: u32) -> Result<(), Err
         _ => return Err(Error::NotSupported),
     }
     details.support = ACM_DRIVERDETAILS_SUPPORTF_CODEC;
+    details.format_name.clear();
     Ok(())
 }
 
@@ -274,7 +277,7 @@ fn fill_by_index(details: &mut FormatDetails) -> Result<(), Error> {
             wfx.channels = row.channels;
             wfx.samples_per_sec = row.rate;
             wfx.bits_per_sample = row.bits;
-            init_ima_adpcm(wfx).expect("table rows are valid IMA ADPCM formats");
+            init_ima_adpcm(wfx)?;
         }
         _ => return Err(Error::InvalidParam),
     }

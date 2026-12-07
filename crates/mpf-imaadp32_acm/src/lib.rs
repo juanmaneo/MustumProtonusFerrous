@@ -2,14 +2,15 @@
 //! the IMA ADPCM codec of the Audio Compression Manager.
 //!
 //! Ported: the PCM and ADPCM format tables and index lookup, the format-tag and
-//! format details queries, format suggestion, the IMA step and index tables,
-//! the nibble encoder and decoder, stream size arithmetic, the stream open
-//! checks, and the block loop of the convert step.
+//! format details queries, format suggestion, driver metadata, the `DriverProc`
+//! message routing, the IMA step and index tables, the nibble encoder and
+//! decoder, stream size arithmetic, stream open and close, and the block loop
+//! of the convert step.
 //!
-//! Skipped: the driver entry points, driver details (which need
-//! MultiByteToWideChar), stream close, driver open and close (heap allocation),
-//! the `DriverProc` dispatch, the `szFormat` output, and the Wine debug
-//! channel.
+//! Platform glue not modelled: the native x86 `stdcall` export, the configure
+//! dialog, `DefDriverProc` forwarding, OS heap allocation, and Wine debug
+//! output. Driver metadata strings are static ASCII; the native entry point's
+//! ACP-to-wide conversion is lossless for these values.
 //!
 //! Deviations, where Wine's C is undefined behaviour or reads past a buffer:
 //! a zero divisor in a size query, an ADPCM format with a zero block align, or
@@ -22,6 +23,7 @@
 
 mod codec;
 pub mod convert;
+pub mod driver;
 pub mod format;
 pub mod open;
 pub mod size;

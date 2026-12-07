@@ -278,6 +278,7 @@ fn replay(command: &str) -> String {
                 format_index,
                 support: 0,
                 format: wfx(&mut words),
+                format_name: String::new(),
             };
             let rc = match format::format_details(&mut details, query) {
                 Ok(()) => 0,
