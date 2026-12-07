@@ -6,3 +6,4 @@ license.workspace = true
 description = "dinput8 export, COM activation, and DirectInput 8 create ABI behavior for MPF"
 
 [dependencies]
+mpf-dinput = { path = "../mpf-dinput" }

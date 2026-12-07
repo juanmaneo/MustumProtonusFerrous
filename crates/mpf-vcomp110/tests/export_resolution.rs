@@ -8,6 +8,17 @@ static BROKEN_TABLE: [Export; 1] = [Export {
     kind: ExportKind::Alias("missing_target"),
 }];
 
+static CYCLIC_TABLE: [Export; 2] = [
+    Export {
+        name: "ping",
+        kind: ExportKind::Alias("pong"),
+    },
+    Export {
+        name: "pong",
+        kind: ExportKind::Alias("ping"),
+    },
+];
+
 #[test]
 fn exposes_the_reference_dll_export_set() {
     const REFERENCE_EXPORTS: &str = "C2VectParallel
@@ -126,4 +137,15 @@ fn export_resolution_is_exact_and_missing_alias_targets_do_not_resolve() {
         exports: &BROKEN_TABLE,
     };
     assert!(dll.resolve("broken_alias").is_none());
+}
+
+#[test]
+fn alias_cycle_does_not_resolve() {
+    let dll = DllExports {
+        module: "test.dll",
+        exports: &CYCLIC_TABLE,
+    };
+    assert!(dll.find("ping").is_some());
+    assert!(dll.resolve("ping").is_none());
+    assert!(dll.resolve("pong").is_none());
 }

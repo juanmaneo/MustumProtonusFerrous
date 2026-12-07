@@ -6,3 +6,4 @@ license.workspace = true
 description = "Partial port of Wine mfmp4srcsnk.dll class-factory dispatch and registration"
 
 [dependencies]
+mpf-mfsrcsnk = { path = "../mpf-mfsrcsnk" }

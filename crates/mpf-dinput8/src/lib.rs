@@ -6,8 +6,16 @@
 //! state, COM vtables, Windows handles, registration plumbing, and input-thread behavior remain
 //! outside the portable slice.
 //!
-//! The `DllCanUnloadNow`, `DllRegisterServer`, and `DllUnregisterServer` names are recorded as
-//! spec exports only; the Wine source tree provides no C bodies for them in this DLL.
+//! `dinput8/Makefile.in` sets `PARENTSRC = ../dinput`, so the shared `keyboard.c`, `joystick_hid.c`
+//! and device-type logic are the `mpf-dinput` implementations. They are re-exported here, not
+//! reimplemented: [`map_dik_code`], [`device_type_for_version`], [`convert_directions`], the
+//! `DIEFF_*` flags, and the axis scaling functions with [`ObjectProperties`] and [`ValueRange`].
+//! The `GUID`-typed items (`object_usage_to_guid`, `effect_guid_to_usage`,
+//! `effect_usage_to_guid`, `GUID_*`) are not re-exported, because `mpf-dinput` and this crate
+//! define distinct `Guid` types.
+//!
+//! Stub-only (no C body in this DLL): `DllCanUnloadNow`, `DllRegisterServer`, and
+//! `DllUnregisterServer` are recorded as spec exports only.
 
 mod class_object;
 mod create;
@@ -37,4 +45,9 @@ pub use hresult::{
     Hresult, CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, DIERR_BETADIRECTINPUTVERSION,
     DIERR_INVALIDPARAM, DIERR_NOINTERFACE, DIERR_NOTINITIALIZED, DIERR_OLDDIRECTINPUTVERSION,
     E_INVALIDARG, E_NOINTERFACE, E_POINTER, S_OK,
+};
+pub use mpf_dinput::{
+    clamp_to_physical_value, convert_directions, device_type_for_version, map_dik_code,
+    scale_axis_value, scale_to_logical_value, scale_value, sign_extend, ObjectProperties,
+    ValueRange, DIEFF_CARTESIAN, DIEFF_POLAR, DIEFF_SPHERICAL,
 };

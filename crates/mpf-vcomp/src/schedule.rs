@@ -74,15 +74,21 @@ define_static_simple!(static_simple_init_i8, u64, i64);
 /// The chunks of one thread, as set by `_vcomp_for_static_init{,_i8}`. `loops` is the number of
 /// chunks; `range` is `None` when the C leaves the bounds untouched.
 pub struct StaticChunks<U, S> {
+    /// The number of chunks this thread runs.
     pub loops: U,
+    /// The bounds of its chunks, or `None` when the C leaves the caller's bounds untouched.
     pub range: Option<ChunkRange<S>>,
 }
 
 /// The first chunk of a thread, the distance to its next chunk, and the last chunk of the loop.
 pub struct ChunkRange<S> {
+    /// The first value of this thread's first chunk.
     pub begin: S,
+    /// The last value of this thread's first chunk.
     pub end: S,
+    /// The distance from one of this thread's chunks to its next one.
     pub next: S,
+    /// The first value of the loop's last chunk, which the C reports as `lastchunk`.
     pub lastchunk: S,
 }
 
@@ -164,7 +170,9 @@ define_static_init!(static_init_i8, u64, i64);
 
 /// The per-thread dynamic state (`thread_data->dynamic*`). A new thread starts at generation 1.
 pub struct ThreadDynamic {
+    /// The generation of the loop this thread last entered (`thread_data->dynamic_generation`).
     pub generation: u32,
+    /// What the thread's next `dynamic_next` call hands out.
     pub pending: Pending,
 }
 
@@ -180,27 +188,45 @@ impl Default for ThreadDynamic {
 /// What `_vcomp_for_dynamic_next` hands this thread: nothing, one static block, or a share of
 /// the team's chunked or guided loop.
 pub enum Pending {
+    /// Nothing is left for this thread.
     Idle,
-    Static { begin: u32, end: u32 },
+    /// One static block, already computed, that `dynamic_next` returns once.
+    Static {
+        /// The first iteration of the block.
+        begin: u32,
+        /// The last iteration of the block.
+        end: u32,
+    },
+    /// A share of the team's chunked loop, claimed from the shared task.
     Chunked,
+    /// A share of the team's guided loop, claimed from the shared task.
     Guided,
 }
 
 /// The loop state shared by the team (`task_data->dynamic*`).
 #[derive(Default)]
 pub struct DynamicTask {
+    /// The generation of the published loop (`task_data->dynamic_generation`).
     pub generation: u32,
+    /// The first iteration not yet handed out (`task_data->dynamic_first`).
     pub first: u32,
+    /// The last iteration of the loop (`task_data->dynamic_last`).
     pub last: u32,
+    /// The iterations not yet handed out (`task_data->dynamic_iterations`).
     pub iterations: u32,
+    /// The loop step (`task_data->dynamic_step`).
     pub step: i32,
+    /// The chunk size (`task_data->dynamic_chunksize`).
     pub chunksize: u32,
 }
 
 /// The `first`, `last` and `step` of a `for` loop.
 pub struct LoopBounds {
+    /// The first iteration of the loop.
     pub first: u32,
+    /// The last iteration of the loop.
     pub last: u32,
+    /// The loop step. A step of zero or less leaves the thread idle.
     pub step: i32,
 }
 

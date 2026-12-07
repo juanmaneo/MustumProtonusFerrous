@@ -1,8 +1,36 @@
-//! Export and local alias-resolution model for Wine's `dlls/vcomp110/vcomp110.spec`.
+//! vcomp110 subset for MPF: the export table of Wine's `dlls/vcomp110/vcomp110.spec`, with the
+//! local alias-resolution model, built from the `dlls/vcomp` sources.
+//!
+//! `dlls/vcomp110/Makefile.in` sets `PARENTSRC = ../vcomp`, so its C bodies are `fork.c` and
+//! `main.c` from `dlls/vcomp`. `mpf-vcomp` ports the deterministic parts of those files, and this
+//! crate re-exports that port.
 //!
 //! The Wine spec has no DLL-to-DLL forwarders. Its trailing alias names point to other
 //! exports in this same DLL; [`DllExports::resolve`] follows those edges to the
 //! implementation export.
+//!
+//! The `Implemented` kind in [`EXPORTS`] means a non-stub declaration, not a complete port. The
+//! ported parts are reachable through the re-exported modules below:
+//! - `_vcomp_atomic_<op>_<type>`: [`atomic`].
+//! - `_vcomp_reduction_{i1,i2,i4,i8,r4,r8}`: [`reduction`]. `_vcomp_reduction_u{1,2,4,8}` alias
+//!   the `i` forms in this spec.
+//! - `C2VectParallel`: [`vect`], the range split. The thread launch is not ported.
+//! - `_vcomp_for_static_simple_init`, `_vcomp_for_static_init`, `_vcomp_for_dynamic_init` and
+//!   `_vcomp_for_dynamic_next`: [`schedule`].
+//! - `_vcomp_single_begin`, `_vcomp_sections_init` and `_vcomp_sections_next`: [`workshare`].
+//! - `omp_get_*` and `omp_set_num_threads`: [`runtime`] and [`thread`].
+//! - `omp_set_lock`, `omp_unset_lock`, `omp_test_lock` and the nest-lock forms: [`lock`]. The
+//!   `omp_destroy_nest_lock` and `omp_init_nest_lock` aliases resolve to `omp_destroy_lock` and
+//!   `omp_init_lock`.
+//!
+//! Not ported by name in `mpf-vcomp`: the thread launch and worker pool behind `_vcomp_fork`,
+//! the blocking part of `_vcomp_barrier`, `_vcomp_master_end`, `_vcomp_flush`, the critical
+//! section exports, `_vcomp_get_thread_num`, `_vcomp_set_num_threads`, and the
+//! `_vcomp_for_static_end` and `_vcomp_single_end` exits. The 8 `@ stub` exports
+//! (`_vcomp_copyprivate_*`, `_vcomp_for_dynamic_*_i8`, `_vcomp_master_barrier` and
+//! `_vcomp_ordered_*`) have only their table entries here.
+
+pub use mpf_vcomp::{atomic, lock, reduction, runtime, schedule, thread, vect, workshare};
 
 pub const MODULE: &str = "vcomp110.dll";
 

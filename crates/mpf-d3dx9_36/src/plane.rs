@@ -5,9 +5,13 @@ use crate::{Matrix, Vec3};
 /// A `D3DXPLANE`: `a*x + b*y + c*z + d = 0`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plane {
+    /// The x coefficient.
     pub a: f32,
+    /// The y coefficient.
     pub b: f32,
+    /// The z coefficient.
     pub c: f32,
+    /// The constant term.
     pub d: f32,
 }
 
@@ -72,8 +76,8 @@ impl Plane {
     }
 
     /// `D3DXPlaneTransform`: `self` transformed by `m`.
-    pub fn transform(self, m: Matrix) -> Self {
-        let m = m.m;
+    pub fn transform(self, matrix: Matrix) -> Self {
+        let m = matrix.m;
         Self {
             a: m[0][0] * self.a + m[1][0] * self.b + m[2][0] * self.c + m[3][0] * self.d,
             b: m[0][1] * self.a + m[1][1] * self.b + m[2][1] * self.c + m[3][1] * self.d,

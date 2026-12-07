@@ -7,8 +7,8 @@
 //! The matrix and plane expectations come from an earlier edge driver whose output is not kept
 //! in that directory. Expectations marked "not oracle-derived" follow from the C branches alone.
 
-use super::*;
 use crate::oracle_checks::{assert_bits, quat, xy, xyz, xyzw};
+use mpf_d3dx9_36::*;
 
 fn vec3(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3 { x, y, z }

@@ -69,6 +69,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-atl"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "mpf-atl100"
@@ -209,6 +212,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-comctl32_v6"
 version = "0.1.0"
+dependencies = [
+ "mpf-comctl32",
+]
 
 [[package]]
 name = "mpf-comdlg32"
@@ -251,9 +257,31 @@ dependencies = [
  "mpf-atlthunk",
  "mpf-bcrypt",
  "mpf-cards",
+ "mpf-comctl32_v6",
  "mpf-cryptxml",
  "mpf-d3d8thk",
+ "mpf-d3dx9_24",
+ "mpf-d3dx9_25",
+ "mpf-d3dx9_26",
+ "mpf-d3dx9_27",
+ "mpf-d3dx9_28",
+ "mpf-d3dx9_29",
+ "mpf-d3dx9_30",
+ "mpf-d3dx9_31",
+ "mpf-d3dx9_32",
+ "mpf-d3dx9_33",
+ "mpf-d3dx9_34",
+ "mpf-d3dx9_35",
+ "mpf-d3dx9_36",
+ "mpf-d3dx9_37",
+ "mpf-d3dx9_38",
+ "mpf-d3dx9_39",
+ "mpf-d3dx9_40",
+ "mpf-d3dx9_41",
+ "mpf-d3dx9_42",
+ "mpf-d3dx9_43",
  "mpf-dataexchange",
+ "mpf-dinput8",
  "mpf-dsound",
  "mpf-dx8vb",
  "mpf-infosoft",
@@ -261,8 +289,17 @@ dependencies = [
  "mpf-kernelbase",
  "mpf-l3codecx_ax",
  "mpf-loader",
+ "mpf-mfasfsrcsnk",
+ "mpf-mfmp4srcsnk",
  "mpf-msident",
+ "mpf-msvcr100",
+ "mpf-msvcr110",
+ "mpf-msvcr120",
+ "mpf-msvcr120_app",
  "mpf-msvcrt",
+ "mpf-msvcrt20",
+ "mpf-msvcrt40",
+ "mpf-msvcrtd",
  "mpf-msvdsp",
  "mpf-mswsock",
  "mpf-nddeapi",
@@ -279,6 +316,11 @@ dependencies = [
  "mpf-shfolder",
  "mpf-shlwapi",
  "mpf-ucrtbase",
+ "mpf-vcomp100",
+ "mpf-vcomp110",
+ "mpf-vcomp120",
+ "mpf-vcomp140",
+ "mpf-vcomp90",
  "mpf-version",
  "mpf-wevtapi",
  "mpf-wineboot",
@@ -443,6 +485,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-d3dcompiler_43"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "mpf-d3dcompiler_46"
@@ -519,50 +564,86 @@ version = "0.1.0"
 [[package]]
 name = "mpf-d3dx9_24"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_25"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_26"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_27"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_28"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_29"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_30"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_31"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_32"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_33"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_34"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_35"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_36"
@@ -571,30 +652,51 @@ version = "0.1.0"
 [[package]]
 name = "mpf-d3dx9_37"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_38"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_39"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_40"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_41"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_42"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dx9_43"
 version = "0.1.0"
+dependencies = [
+ "mpf-d3dx9_36",
+]
 
 [[package]]
 name = "mpf-d3dxof"
@@ -671,6 +773,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-dinput8"
 version = "0.1.0"
+dependencies = [
+ "mpf-dinput",
+]
 
 [[package]]
 name = "mpf-directmanipulation"
@@ -1226,6 +1331,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-mfasfsrcsnk"
 version = "0.1.0"
+dependencies = [
+ "mpf-mfsrcsnk",
+]
 
 [[package]]
 name = "mpf-mferror"
@@ -1242,6 +1350,9 @@ version = "0.1.0"
 [[package]]
 name = "mpf-mfmp4srcsnk"
 version = "0.1.0"
+dependencies = [
+ "mpf-mfsrcsnk",
+]
 
 [[package]]
 name = "mpf-mfplat"
@@ -1566,18 +1677,31 @@ version = "0.1.0"
 [[package]]
 name = "mpf-msvcr100"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcr110"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcr120"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcr120_app"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcr120",
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcr70"
@@ -1602,14 +1726,23 @@ version = "0.1.0"
 [[package]]
 name = "mpf-msvcrt20"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcrt40"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvcrtd"
 version = "0.1.0"
+dependencies = [
+ "mpf-msvcrt",
+]
 
 [[package]]
 name = "mpf-msvdsp"
@@ -2361,26 +2494,44 @@ version = "0.1.0"
 [[package]]
 name = "mpf-vcomp"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "mpf-vcomp100"
 version = "0.1.0"
+dependencies = [
+ "mpf-vcomp",
+]
 
 [[package]]
 name = "mpf-vcomp110"
 version = "0.1.0"
+dependencies = [
+ "mpf-vcomp",
+]
 
 [[package]]
 name = "mpf-vcomp120"
 version = "0.1.0"
+dependencies = [
+ "mpf-vcomp",
+]
 
 [[package]]
 name = "mpf-vcomp140"
 version = "0.1.0"
+dependencies = [
+ "mpf-vcomp",
+]
 
 [[package]]
 name = "mpf-vcomp90"
 version = "0.1.0"
+dependencies = [
+ "mpf-vcomp",
+]
 
 [[package]]
 name = "mpf-vcruntime140"

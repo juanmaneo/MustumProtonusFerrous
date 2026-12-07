@@ -5,4 +5,8 @@ edition.workspace = true
 license.workspace = true
 description = "atl subset for MPF: registrar script tokenizer, %NAME% replacement, registry walk behind IRegistrar::StringRegister, HIMETRIC/pixel conversion"
 
+[lints.rust]
+unsafe_code = "forbid"
+
 [dependencies]
+thiserror = "2"

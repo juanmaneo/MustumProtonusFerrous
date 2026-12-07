@@ -4,6 +4,7 @@ use crate::roots::RootKey;
 use crate::script::Cursor;
 
 /// A value written by `RegSetValueExW`. `Sz` holds the text without its NUL terminator.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Sz(Vec<u16>),
     Dword(u32),

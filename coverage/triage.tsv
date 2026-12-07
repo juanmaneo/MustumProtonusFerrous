@@ -21,7 +21,7 @@ mfwmaaec	partial	registered as mpf-mfwmaaec (11d7154 -> 4e49fde); DMO media type
 inetmib1	partial	registered as mpf-inetmib1 (f86c0e7 -> 021622a); SNMP OID, table and row logic
 usp10	partial	registered as mpf-usp10 (a001c7b -> cdc6e59); real code lives in dlls/gdi32/uniscribe, dlls/usp10 is forwarders only
 qwave	partial	registered as mpf-qwave (61b2356 -> d0246c1); QOSCreateHandle argument validation only
-d3dx9_36	extended	vec2 and vec4 operations added on top of partial port (5dd8be4 -> a424c5e); D3DXColor and *Array variants still open
+d3dx9_36	extended	vec2/vec4 and D3DXColor helpers, DWORD conversion and D3DXFresnelTerm added; stride-based *Array variants still open
 opcservices	partial	rels part path, content-type decision, array capacity policy (99957d7 -> 6eed3b3)
 aclui	partial	SID from ACE, access masks and access list rows (70dcfbc -> 6c03a21)
 dpnet	partial	IDirectPlay8Address component store and URL formatting (751bb82 -> 4929504)

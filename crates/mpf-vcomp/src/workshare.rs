@@ -9,7 +9,9 @@ use crate::is_after;
 /// The per-thread `single` and `section` counters. A new thread starts at 1, so its first
 /// construct is one ahead of the team's initial value of 0.
 pub struct WorkshareThread {
+    /// The number of `single` constructs this thread has passed (`thread_data->single`).
     pub single: u32,
+    /// The number of `sections` constructs this thread has passed (`thread_data->section`).
     pub section: u32,
 }
 
@@ -25,9 +27,13 @@ impl Default for WorkshareThread {
 /// The team-wide `single` and `section` state (`task_data`).
 #[derive(Default)]
 pub struct WorkshareTask {
+    /// The `single` construct the team last published (`task_data->single`).
     pub single: u32,
+    /// The `sections` construct the team last published (`task_data->section`).
     pub section: u32,
+    /// The section count of the published construct (`task_data->num_sections`).
     pub num_sections: i32,
+    /// The next section to hand out (`task_data->section_index`).
     pub section_index: i32,
 }
 

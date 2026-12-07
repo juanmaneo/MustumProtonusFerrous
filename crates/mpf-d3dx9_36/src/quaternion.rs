@@ -6,9 +6,13 @@ use crate::{Matrix, Vec3};
 /// A `D3DXQUATERNION`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quaternion {
+    /// The x component.
     pub x: f32,
+    /// The y component.
     pub y: f32,
+    /// The z component.
     pub z: f32,
+    /// The w component.
     pub w: f32,
 }
 
@@ -121,8 +125,8 @@ impl Quaternion {
 
     /// `D3DXQuaternionRotationMatrix`. The largest diagonal entry picks the branch when the
     /// trace is at most 1, as in C.
-    pub fn rotation_matrix(m: Matrix) -> Self {
-        let m = m.m;
+    pub fn rotation_matrix(matrix: Matrix) -> Self {
+        let m = matrix.m;
         let trace = m[0][0] + m[1][1] + m[2][2] + 1.0;
         if trace > 1.0 {
             let s = 2.0 * trace.sqrt();
@@ -188,22 +192,22 @@ impl Quaternion {
     /// takes the shorter arc, and a dot product within 0.001 of 1 is blended linearly.
     pub fn slerp(self, other: Self, t: f32) -> Self {
         let mut temp = 1.0 - t;
-        let mut t = t;
+        let mut weight = t;
         let mut dot = self.dot(other);
         if dot < 0.0 {
-            t = -t;
+            weight = -weight;
             dot = -dot;
         }
         if 1.0 - dot > 0.001 {
             let theta = dot.acos();
             temp = (theta * temp).sin() / theta.sin();
-            t = (theta * t).sin() / theta.sin();
+            weight = (theta * weight).sin() / theta.sin();
         }
         Self {
-            x: temp * self.x + t * other.x,
-            y: temp * self.y + t * other.y,
-            z: temp * self.z + t * other.z,
-            w: temp * self.w + t * other.w,
+            x: temp * self.x + weight * other.x,
+            y: temp * self.y + weight * other.y,
+            z: temp * self.z + weight * other.z,
+            w: temp * self.w + weight * other.w,
         }
     }
 
@@ -239,18 +243,8 @@ impl Quaternion {
             pq3
         };
 
-        let inv1 = pq1.inverse();
-        let temp2 = inv1.multiply(temp2).ln();
-        let q = inv1.multiply(cout).ln();
-        let temp1 = add_diff(temp2, q, 1.0).scale(-0.25).exp();
-        let aout = pq1.multiply(temp1);
-
-        let inv_c = cout.inverse();
-        let temp2 = inv_c.multiply(pq1).ln();
-        let q = inv_c.multiply(temp3).ln();
-        let temp1 = add_diff(temp2, q, 1.0).scale(-0.25).exp();
-        let bout = cout.multiply(temp1);
-
+        let aout = squad_tangent(pq1, temp2, cout);
+        let bout = squad_tangent(cout, pq1, temp3);
         (aout, bout, cout)
     }
 
@@ -272,6 +266,15 @@ impl Quaternion {
         let temp2 = self.slerp(pq3, f + g);
         temp1.slerp(temp2, g / (f + g))
     }
+}
+
+/// One control point of `D3DXQuaternionSquadSetup`: `pivot * exp(-(ln(pivot^-1 * prev) +
+/// ln(pivot^-1 * next)) / 4)`.
+fn squad_tangent(pivot: Quaternion, prev: Quaternion, next: Quaternion) -> Quaternion {
+    let inv = pivot.inverse();
+    let log_prev = inv.multiply(prev).ln();
+    let log_next = inv.multiply(next).ln();
+    pivot.multiply(add_diff(log_prev, log_next, 1.0).scale(-0.25).exp())
 }
 
 /// `add_diff` of `math.c`: `q1 + add * q2`, component-wise.

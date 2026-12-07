@@ -6,3 +6,4 @@ license.workspace = true
 description = "d3dx9_32 partial port: spec stubs and D3DXCheckVersion"
 
 [dependencies]
+mpf-d3dx9_36 = { path = "../mpf-d3dx9_36" }

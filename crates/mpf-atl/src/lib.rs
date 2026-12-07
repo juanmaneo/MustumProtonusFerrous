@@ -21,6 +21,10 @@
 //!   creation records (`module.rs`), plus `AtlGetVersion` (0x0300).
 //! - `AtlRegisterClassCategoriesHelper` dispatch, failure propagation and registry cleanup;
 //!   a [`CategoryManager`] backend supplies activation/caching and ICatRegister calls.
+//! - `AtlModuleRegisterServer` and `AtlModuleRegisterTypeLib` as [`Module::register_server`]
+//!   and [`Module::register_type_lib`], driven through a [`ServerHost`] backend.
+//! - Wine's stub results for `AtlModuleUnregisterServer`, `AtlModuleUnregisterServerEx` and
+//!   `AtlModuleRevokeClassObjects` ([`Module::unregister_server`] and the others).
 //!
 //! Skipped:
 //! - `IRegistrar` COM vtable, `QueryInterface`, `AddRef`, `Release`: COM plumbing.
@@ -28,15 +32,16 @@
 //!   `FindResourceW`, `CreateFileW`.
 //! - The `Reg*W` calls: the caller supplies them through [`Registry`].
 //! - `strbuf` and its `malloc`/`realloc` calls: `Vec` replaces them.
-//! - Module server/class-object registration, class-factory caching, resource registration,
-//!   type-library loading/registration and window-class registration (`atl30.c`, `atl.c`).
+//! - Class-object registration and class-factory caching (`AtlModuleGetClassObject`,
+//!   `AtlModuleRegisterClassObjects`): they need COM class factories.
+//! - Resource and file registration (`AtlModuleUpdateRegistryFromResource*`) and window-class
+//!   registration (`AtlModuleRegisterWndClassInfo*`): they need resource and window APIs.
 //! - Connection-point advise/unadvise, COM pointer assignment, object source-interface
 //!   discovery, target DC creation and the message wait loop (`atl.c`).
 //! - ActiveX hosting, controls and dialogs (`atl_ax.c`), and DLL entry points.
 //! - Module instance/heap handles, critical-section initialization and native COM ABI.
 //!
 //! Not implemented because Wine itself stubs them: marshaling helpers, persistence helpers,
-//! `AtlModuleUnregisterServer`, `AtlModuleUnregisterServerEx`, `AtlModuleRevokeClassObjects`,
 //! `AtlSetErrorInfo`, `AtlDevModeW2A`, and `AtlModuleUnRegisterTypeLib`. Later-version functions
 //! under `_ATL_VER > _ATL_VER_30` are not part of this DLL's Makefile configuration.
 //!
@@ -66,7 +71,7 @@ pub use error::Error;
 pub use guid::{Guid, IID_IUNKNOWN};
 pub use interface_map::{internal_query_interface, Creator, IntMapEntry, Resolved, Target};
 pub use metric::{hi_metric_to_pixel, pixel_to_hi_metric, Size};
-pub use module::{atl_version, Module, ObjectMain, TermFunc};
+pub use module::{atl_version, Module, ObjectMain, ObjectMapEntry, ServerHost, TermFunc};
 pub use registry::{Registry, Value};
 pub use roots::RootKey;
 
@@ -104,6 +109,7 @@ impl Registrar {
         let script = preprocess::preprocess(text::until_nul(data), &self.replacements)?;
         let result = walk::process_root_keys(reg, &script, register);
         if register && result.is_err() {
+            // Wine runs this cleanup and ignores its result, so the register error is reported.
             let _ = walk::process_root_keys(reg, &script, false);
         }
         result

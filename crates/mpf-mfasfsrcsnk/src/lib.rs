@@ -1,8 +1,15 @@
 //! Partial port of Wine's `dlls/mfasfsrcsnk/mfasfsrcsnk.c` and its registry resource.
 //!
 //! Models the class-factory lookup and the Media Foundation byte-stream
-//! handler registration keys. The ASF handler implementation is in Wine's
-//! shared `mfsrcsnk/media_source.c` and is not ported here yet.
+//! handler registration keys.
+//!
+//! `mfasfsrcsnk/Makefile.in` sets `PARENTSRC = ../mfsrcsnk`, so `media_source.c` is the
+//! `mfsrcsnk` source. The spec exports only `DllGetClassObject`, `DllRegisterServer` and
+//! `DllUnregisterServer`, and all three are `-private`, so no spec export name reaches the
+//! shared code. The shared rate and thinning modules are re-exported below under their
+//! `mpf-mfsrcsnk` names: [`rate`] and [`thin`]. `wave.c` is not compiled into this DLL and is
+//! not re-exported. This crate's `Hresult` is `i32` and `mpf-mfsrcsnk` uses `u32`, so the
+//! HRESULTs of the re-exported modules are not converted.
 
 pub type Hresult = i32;
 pub const S_OK: Hresult = 0;
@@ -74,6 +81,8 @@ pub fn dll_register_server() -> Hresult {
 pub fn dll_unregister_server() -> Hresult {
     S_OK
 }
+
+pub use mpf_mfsrcsnk::{rate, thin};
 
 #[cfg(test)]
 mod oracle_checks;

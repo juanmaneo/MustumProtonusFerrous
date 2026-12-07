@@ -6,3 +6,4 @@ license.workspace = true
 description = "msvcrt40 subset for MPF: the msvcrt40.spec export table with its forwards, and the two @ stub exceptions"
 
 [dependencies]
+mpf-msvcrt = { path = "../mpf-msvcrt" }

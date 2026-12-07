@@ -6,3 +6,4 @@ license.workspace = true
 description = "msvcrt20 subset for MPF: __getmainargs and __wgetmainargs argument forwarding, _matherr return value, and the Iostream_init deleting-destructor stub exceptions"
 
 [dependencies]
+mpf-msvcrt = { path = "../mpf-msvcrt" }

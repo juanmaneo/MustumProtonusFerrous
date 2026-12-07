@@ -7,7 +7,7 @@
 //! `row 01` to `row 20` in `target/canon/d3dx9_36/vec_oracle_out.txt`. Comparisons are on the
 //! bit pattern, so the sign of zero is checked as well.
 
-use super::*;
+use mpf_d3dx9_36::*;
 
 const A: Matrix = Matrix {
     m: [
@@ -185,9 +185,9 @@ const V4: Vec4 = Vec4 {
 };
 
 pub(crate) fn assert_bits(actual: &[f32], expected: &[f32]) {
-    let actual: Vec<u32> = actual.iter().map(|v| v.to_bits()).collect();
-    let expected: Vec<u32> = expected.iter().map(|v| v.to_bits()).collect();
-    assert_eq!(actual, expected);
+    let actual_bits: Vec<u32> = actual.iter().map(|v| v.to_bits()).collect();
+    let expected_bits: Vec<u32> = expected.iter().map(|v| v.to_bits()).collect();
+    assert_eq!(actual_bits, expected_bits);
 }
 
 pub(crate) fn xyz(v: Vec3) -> [f32; 3] {

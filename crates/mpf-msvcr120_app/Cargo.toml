@@ -6,3 +6,5 @@ license.workspace = true
 description = "msvcr120_app subset for MPF: the msvcr120_app.spec export table (1758 forwards to msvcr120, 400 stubs) and the __wine_spec_unimplemented_stub record each stub raises"
 
 [dependencies]
+mpf-msvcr120 = { path = "../mpf-msvcr120" }
+mpf-msvcrt = { path = "../mpf-msvcrt" }

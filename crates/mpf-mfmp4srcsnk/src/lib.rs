@@ -1,8 +1,16 @@
 //! Partial port of Wine's `dlls/mfmp4srcsnk/mfmp4srcsnk.c` and its registry resource.
 //!
 //! Models class-factory lookup and the registry keys for MPEG-4 byte-stream
-//! handlers. Sink and source factories delegate into Wine's shared
-//! `mfsrcsnk` implementations and are not fully ported here yet.
+//! handlers.
+//!
+//! `mfmp4srcsnk/Makefile.in` sets `PARENTSRC = ../mfsrcsnk`, so `media_source.c` is the
+//! `mfsrcsnk` source. The spec exports only `DllGetClassObject`, `DllRegisterServer` and
+//! `DllUnregisterServer`, and all three are `-private`, so no spec export name reaches the
+//! shared code. The shared rate and thinning modules are re-exported below under their
+//! `mpf-mfsrcsnk` names: [`rate`] and [`thin`]. `media_sink.c` is compiled into this DLL but
+//! has no port in `mpf-mfsrcsnk`, so the MPEG-4 sink is not ported here. `wave.c` is not
+//! compiled into this DLL and is not re-exported. This crate's `Hresult` is `i32` and
+//! `mpf-mfsrcsnk` uses `u32`, so the HRESULTs of the re-exported modules are not converted.
 
 pub type Hresult = i32;
 pub const S_OK: Hresult = 0;
@@ -104,6 +112,8 @@ pub fn dll_register_server() -> Hresult {
 pub fn dll_unregister_server() -> Hresult {
     S_OK
 }
+
+pub use mpf_mfsrcsnk::{rate, thin};
 
 #[cfg(test)]
 mod oracle_checks;

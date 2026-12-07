@@ -6,3 +6,4 @@ license.workspace = true
 description = "d3dx9_24 subset for MPF: the @ stub export table of d3dx9_24.spec and its stub records"
 
 [dependencies]
+mpf-d3dx9_36 = { path = "../mpf-d3dx9_36" }

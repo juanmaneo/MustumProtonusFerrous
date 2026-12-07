@@ -6,3 +6,4 @@ license.workspace = true
 description = "MSVCR120 module/version metadata and shared CRT build contract"
 
 [dependencies]
+mpf-msvcrt = { path = "../mpf-msvcrt" }

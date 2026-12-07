@@ -6,3 +6,4 @@ license.workspace = true
 description = "d3dx9_34 subset for MPF: Wine @ stub records and D3DXCheckVersion"
 
 [dependencies]
+mpf-d3dx9_36 = { path = "../mpf-d3dx9_36" }

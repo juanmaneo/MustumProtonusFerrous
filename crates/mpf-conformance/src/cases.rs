@@ -1,6 +1,10 @@
 //! Seeded conformance cases, one per ported behavior. Names follow wine's
 //! `dlls/<dll>/tests` conventions where applicable.
 
+// The expected values are Wine's literals, copied digit for digit from the `tests/*.c` files;
+// truncating them would hide a transcription error.
+#![allow(clippy::excessive_precision)]
+
 use crate::Case;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -975,6 +979,1111 @@ fn dataexchange_oracle_output() {
     );
 }
 
+/// Seeded from `D3DXColorTest` and `D3DXFresnelTest` in Wine's `dlls/d3dx9_36/tests/math.c`.
+/// Only the expectations Wine checks with a tolerance of 0 ULPs are compared exactly; the
+/// others stay within the test's ULP bound by allowing one float step.
+fn d3dx9_36_color_and_fresnel() {
+    use mpf_d3dx9_36::{fresnel_term, Color};
+
+    fn rgba(c: Color) -> [f32; 4] {
+        [c.r, c.g, c.b, c.a]
+    }
+    fn near(got: [f32; 4], expected: [f32; 4]) {
+        for (g, e) in got.into_iter().zip(expected) {
+            assert!(
+                g.to_bits().abs_diff(e.to_bits()) <= 1,
+                "{got:?} != {expected:?}"
+            );
+        }
+    }
+
+    let color = Color {
+        r: 0.2,
+        g: 0.75,
+        b: 0.41,
+        a: 0.93,
+    };
+    let color1 = Color {
+        r: 0.6,
+        g: 0.55,
+        b: 0.23,
+        a: 0.82,
+    };
+    let color2 = Color {
+        r: 0.3,
+        g: 0.5,
+        b: 0.76,
+        a: 0.11,
+    };
+    let scale = 0.3;
+
+    near(rgba(color1 + color2), [0.9, 1.05, 0.99, 0.93]);
+    assert_eq!(
+        rgba(color.adjust_contrast(scale)),
+        [0.41, 0.575, 0.473, 0.93]
+    );
+    assert_eq!(rgba(color.lerp(color1, scale)), [0.32, 0.69, 0.356, 0.897]);
+    assert_eq!(rgba(color1.modulate(color2)), [0.18, 0.275, 0.1748, 0.0902]);
+    near(rgba(color.negative()), [0.8, 0.25, 0.59, 0.93]);
+    near(rgba(color.scale(scale)), [0.06, 0.225, 0.123, 0.279]);
+    near(rgba(color.subtract(color2)), [-0.1, 0.25, -0.35, 0.82]);
+    assert_eq!(Color::from_argb(0x1234_5678).to_argb(), 0x1234_5678);
+
+    let fresnel = fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `compare_float` of Wine's `dlls/d3dx9_36/tests/math.c`: the ULP distance between `f` and `g`,
+/// with negative floats mapped below zero so that the distance crosses zero correctly.
+fn d3dx9_36_ulps(f: f32, g: f32) -> u32 {
+    fn order(v: f32) -> i32 {
+        let x = v.to_bits() as i32;
+        if x < 0 {
+            i32::MIN.wrapping_sub(x)
+        } else {
+            x
+        }
+    }
+    order(f).wrapping_sub(order(g)).unsigned_abs()
+}
+
+fn d3dx9_36_near(expected: &[f32], got: &[f32], ulps: u32) {
+    let close = expected
+        .iter()
+        .zip(got)
+        .all(|(e, g)| d3dx9_36_ulps(*e, *g) <= ulps);
+    assert!(close, "{got:?} != {expected:?} (more than {ulps} ulps)");
+}
+
+fn d3dx9_36_matrix_near(expected: [[f32; 4]; 4], got: mpf_d3dx9_36::Matrix, ulps: u32) {
+    d3dx9_36_near(&expected.concat(), &got.m.concat(), ulps);
+}
+
+// Wine's `D3DX_PI` is `((FLOAT)3.141592654)`, which rounds to the same f32 as `consts::PI`.
+const D3DX_PI: f32 = core::f32::consts::PI;
+
+/// Seeded from `D3DXMatrixTest` in Wine's `dlls/d3dx9_36/tests/math.c`: the look-at calls.
+fn d3dx9_36_matrix_look_at() {
+    use mpf_d3dx9_36::{Matrix, Vec3};
+
+    let eye = Vec3 {
+        x: 8.0,
+        y: -5.0,
+        z: 5.75,
+    };
+    let at = Vec3 {
+        x: -2.0,
+        y: 13.0,
+        z: -9.0,
+    };
+    let up = Vec3 {
+        x: 1.0,
+        y: -3.0,
+        z: 7.0,
+    };
+    d3dx9_36_matrix_near(
+        [
+            [-0.82246518, -0.40948939, -0.39480308, 0.0],
+            [-0.55585691, 0.43128574, 0.71064550, 0.0],
+            [-0.12072885, 0.80393475, -0.58233452, 0.0],
+            [4.4946337, 0.80971903, 10.060076, 1.0],
+        ],
+        Matrix::look_at_lh(eye, at, up),
+        32,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [0.82246518, -0.40948939, 0.39480308, 0.0],
+            [0.55585691, 0.43128574, -0.71064550, 0.0],
+            [0.12072885, 0.80393475, 0.58233452, 0.0],
+            [-4.4946337, 0.80971903, -10.060076, 1.0],
+        ],
+        Matrix::look_at_rh(eye, at, up),
+        32,
+    );
+}
+
+/// Seeded from `D3DXMatrixTest` in Wine's `dlls/d3dx9_36/tests/math.c`: the orthographic and
+/// perspective projection calls.
+fn d3dx9_36_matrix_projection() {
+    use mpf_d3dx9_36::Matrix;
+
+    d3dx9_36_matrix_near(
+        [
+            [0.8, 0.0, 0.0, 0.0],
+            [0.0, 0.27027027, 0.0, 0.0],
+            [0.0, 0.0, -0.15151515, 0.0],
+            [0.0, 0.0, -0.48484848, 1.0],
+        ],
+        Matrix::ortho_lh(2.5, 7.4, -3.2, -9.8),
+        16,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [0.8, 0.0, 0.0, 0.0],
+            [0.0, 0.27027027, 0.0, 0.0],
+            [0.0, 0.0, 0.15151515, 0.0],
+            [0.0, 0.0, -0.48484848, 1.0],
+        ],
+        Matrix::ortho_rh(2.5, 7.4, -3.2, -9.8),
+        16,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [3.6363636, 0.0, 0.0, 0.0],
+            [0.0, 0.18018018, 0.0, 0.0],
+            [0.0, 0.0, -0.0456621, 0.0],
+            [-1.7272727, -0.56756757, 0.42465753, 1.0],
+        ],
+        Matrix::ortho_off_center_lh(0.2, 0.75, -2.4, 8.7, 9.3_f64 as f32, -12.6_f64 as f32),
+        32,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [3.6363636, 0.0, 0.0, 0.0],
+            [0.0, 0.18018018, 0.0, 0.0],
+            [0.0, 0.0, 0.0456621, 0.0],
+            [-1.7272727, -0.56756757, 0.42465753, 1.0],
+        ],
+        Matrix::ortho_off_center_rh(0.2, 0.75, -2.4, 8.7, 9.3_f64 as f32, -12.6_f64 as f32),
+        32,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [13.288858, 0.0, 0.0, 0.0],
+            [0.0, 9.9666444, 0.0, 0.0],
+            [0.0, 0.0, 0.78378378, 1.0],
+            [0.0, 0.0, 1.8810811, 0.0],
+        ],
+        Matrix::perspective_fov_lh(0.2, 0.75, -2.4, 8.7),
+        4,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [13.288858, 0.0, 0.0, 0.0],
+            [0.0, 9.9666444, 0.0, 0.0],
+            [0.0, 0.0, -0.78378378, -1.0],
+            [0.0, 0.0, 1.8810811, 0.0],
+        ],
+        Matrix::perspective_fov_rh(0.2, 0.75, -2.4, 8.7),
+        4,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [-24.0, 0.0, 0.0, 0.0],
+            [0.0, -6.4, 0.0, 0.0],
+            [0.0, 0.0, 0.78378378, 1.0],
+            [0.0, 0.0, 1.8810811, 0.0],
+        ],
+        Matrix::perspective_lh(0.2, 0.75, -2.4, 8.7),
+        4,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [-24.0, 0.0, 0.0, 0.0],
+            [0.0, -6.4, 0.0, 0.0],
+            [0.0, 0.0, -0.78378378, -1.0],
+            [0.0, 0.0, 1.8810811, 0.0],
+        ],
+        Matrix::perspective_rh(0.2, 0.75, -2.4, 8.7),
+        4,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [11.636364, 0.0, 0.0, 0.0],
+            [0.0, 0.57657658, 0.0, 0.0],
+            [-1.7272727, -0.56756757, 0.84079602, 1.0],
+            [0.0, 0.0, -2.6905473, 0.0],
+        ],
+        Matrix::perspective_off_center_lh(0.2, 0.75, -2.4, 8.7, 3.2, -16.9),
+        8,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [11.636364, 0.0, 0.0, 0.0],
+            [0.0, 0.57657658, 0.0, 0.0],
+            [1.7272727, 0.56756757, -0.84079602, -1.0],
+            [0.0, 0.0, -2.6905473, 0.0],
+        ],
+        Matrix::perspective_off_center_rh(0.2, 0.75, -2.4, 8.7, 3.2, -16.9),
+        8,
+    );
+}
+
+/// Seeded from `D3DXMatrixTest` in Wine's `dlls/d3dx9_36/tests/math.c`: the axis, quaternion
+/// and yaw-pitch-roll rotation calls.
+fn d3dx9_36_matrix_rotation() {
+    use mpf_d3dx9_36::{Matrix, Quaternion, Vec3};
+
+    let angle = D3DX_PI / 3.0;
+    d3dx9_36_matrix_near(
+        [
+            [0.50847453, 0.76380461, 0.39756277, 0.0],
+            [-0.81465209, 0.57627118, -0.065219201, 0.0],
+            [-0.27891868, -0.29071301, 0.91525424, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        Matrix::rotation_axis(
+            Vec3 {
+                x: 1.0,
+                y: -3.0,
+                z: 7.0,
+            },
+            angle,
+        ),
+        32,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [-129.0, -162.0, -74.0, 0.0],
+            [146.0, -99.0, -78.0, 0.0],
+            [102.0, -34.0, -33.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        Matrix::rotation_quaternion(Quaternion {
+            x: 1.0,
+            y: -4.0,
+            z: 7.0,
+            w: -11.0,
+        }),
+        0,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [0.88877726, 0.091874748, -0.44903678, 0.0],
+            [0.35171318, 0.49148652, 0.79670501, 0.0],
+            [0.29389259, -0.86602545, 0.40450847, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        Matrix::rotation_yaw_pitch_roll(3.0 * angle / 5.0, angle, 3.0 * angle / 17.0),
+        64,
+    );
+}
+
+/// Seeded from `D3DXMatrixTest` in Wine's `dlls/d3dx9_36/tests/math.c`: the translation-only,
+/// identity and full `D3DXMatrixTransformation` calls.
+fn d3dx9_36_matrix_transformation() {
+    use mpf_d3dx9_36::{Matrix, Quaternion, Vec3};
+
+    let last = Vec3 {
+        x: 9.7,
+        y: -8.6_f64 as f32,
+        z: 1.3,
+    };
+    d3dx9_36_matrix_near(
+        Matrix::identity().m,
+        Matrix::transformation(None, None, None, None, None, None),
+        0,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [9.7, -8.6, 1.3, 1.0],
+        ],
+        Matrix::transformation(None, None, None, None, None, Some(last)),
+        0,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [-0.2148, 1.3116, 0.4752, 0.0],
+            [0.9504, -0.8836, 0.9244, 0.0],
+            [1.0212, 0.1936, -1.3588, 0.0],
+            [9.7, -8.6, 1.3, 1.0],
+        ],
+        Matrix::transformation(
+            None,
+            None,
+            None,
+            None,
+            Some(Quaternion {
+                x: 0.87,
+                y: 0.65,
+                z: 0.43,
+                w: 0.21,
+            }),
+            Some(last),
+        ),
+        8,
+    );
+}
+
+/// Seeded from `test_Matrix_Transformation2D` in Wine's `dlls/d3dx9_36/tests/math.c`.
+fn d3dx9_36_matrix_transformation_2d() {
+    use mpf_d3dx9_36::{Matrix, Vec2};
+
+    let sca_rot = 5.0 * D3DX_PI / 4.0;
+    let rot = D3DX_PI / 3.0;
+    d3dx9_36_matrix_near(
+        [
+            [-4.245192, 7.647113, 0.0, 0.0],
+            [-0.147116, 8.745192, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [45.265373, -13.401899, 0.0, 1.0],
+        ],
+        Matrix::transformation_2d(
+            Some(Vec2 { x: 9.0, y: -5.0 }),
+            sca_rot,
+            Some(Vec2 { x: 12.0, y: -3.0 }),
+            Some(Vec2 { x: 3.0, y: 4.0 }),
+            rot,
+            Some(Vec2 { x: -6.0, y: 7.0 }),
+        ),
+        64,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [0.5, 0.866025, 0.0, 0.0],
+            [-0.866025, 0.5, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [-6.0, 7.0, 0.0, 1.0],
+        ],
+        Matrix::transformation_2d(
+            Some(Vec2 { x: 9.0, y: -5.0 }),
+            sca_rot,
+            None,
+            None,
+            rot,
+            Some(Vec2 { x: -6.0, y: 7.0 }),
+        ),
+        8,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [0.5, 0.866025, 0.0, 0.0],
+            [-0.866025, 0.5, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        Matrix::transformation_2d(None, sca_rot, None, None, rot, None),
+        8,
+    );
+}
+
+/// Seeded from `test_Matrix_Decompose` in Wine's `dlls/d3dx9_36/tests/math.c`.
+fn d3dx9_36_matrix_decompose() {
+    use mpf_d3dx9_36::{Matrix, Vec3};
+
+    let pm = Matrix {
+        m: [
+            [-9.23879206e-01, 2.70598471e-01, -2.70598441e-01, 0.0],
+            [-2.70598412e-01, 3.80604863e-02, 9.61939573e-01, 0.0],
+            [2.70598441e-01, 9.61939573e-01, 3.80603075e-02, 0.0],
+            [-5.0, 0.0, 10.0, 1.0],
+        ],
+    };
+    let (scale, rotation, translation) = pm.decompose();
+    d3dx9_36_near(
+        &[scale.x, scale.y, scale.z],
+        &[9.99999881e-01, 9.99999881e-01, 9.99999881e-01],
+        1,
+    );
+    let rotation = rotation.expect("non-zero scale");
+    d3dx9_36_near(
+        &[rotation.x, rotation.y, rotation.z, rotation.w],
+        &[
+            2.14862776e-08,
+            6.93519890e-01,
+            6.93519890e-01,
+            1.95090637e-01,
+        ],
+        1,
+    );
+    d3dx9_36_near(
+        &[translation.x, translation.y, translation.z],
+        &[-5.0, 0.0, 10.0],
+        0,
+    );
+
+    let pm = Matrix {
+        m: [
+            [-2.255813, 1.302327, 1.488371, 0.0],
+            [1.302324, -0.7209296, 2.604651, 0.0],
+            [1.488373, 2.60465, -0.02325551, 0.0],
+            [1.0, 2.0, 3.0, 1.0],
+        ],
+    };
+    let (scale, rotation, translation) = pm.decompose();
+    d3dx9_36_near(
+        &[scale.x, scale.y, scale.z],
+        &[2.99999928, 2.99999905, 2.99999952],
+        0,
+    );
+    let rotation = rotation.expect("non-zero scale");
+    d3dx9_36_near(
+        &[rotation.x, rotation.y, rotation.z, rotation.w],
+        &[
+            3.52180451e-01,
+            6.16315663e-01,
+            7.04360664e-01,
+            3.38489343e-07,
+        ],
+        2,
+    );
+    d3dx9_36_near(
+        &[translation.x, translation.y, translation.z],
+        &[1.0, 2.0, 3.0],
+        0,
+    );
+
+    let (scale, rotation, translation) = Matrix::scaling(0.0, 2.0, 3.0).decompose();
+    assert_eq!(
+        scale,
+        Vec3 {
+            x: 0.0,
+            y: 2.0,
+            z: 3.0,
+        }
+    );
+    assert!(rotation.is_none());
+    assert_eq!(
+        translation,
+        Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+    );
+}
+
+/// Seeded from `test_matrix_stack` in Wine's `dlls/d3dx9_36/tests/math.c`.
+fn d3dx9_36_matrix_stack() {
+    use mpf_d3dx9_36::{Matrix, MatrixStack};
+
+    let mat1 = Matrix {
+        m: std::array::from_fn(|i| std::array::from_fn(|j| (4 * i + j + 1) as f32)),
+    };
+    let mat2 = Matrix {
+        m: std::array::from_fn(|i| std::array::from_fn(|j| (4 * i + j + 17) as f32)),
+    };
+    let identity = Matrix::identity();
+
+    let mut stack = MatrixStack::new();
+    stack.pop();
+    stack.push();
+    assert_eq!(stack.top(), identity);
+    stack.push();
+    stack.load_matrix(mat1);
+    assert_eq!(stack.top(), mat1);
+    stack.push();
+    assert_eq!(stack.top(), mat1);
+    stack.load_matrix(mat2);
+    assert_eq!(stack.top(), mat2);
+    stack.push();
+    assert_eq!(stack.top(), mat2);
+    stack.load_identity();
+    assert_eq!(stack.top(), identity);
+    stack.pop();
+    assert_eq!(stack.top(), mat2);
+    stack.pop();
+    assert_eq!(stack.top(), mat1);
+    stack.pop();
+    assert_eq!(stack.top(), identity);
+    stack.pop();
+    assert_eq!(stack.top(), identity);
+}
+
+fn d3dx9_36_vec3_near(expected: [f32; 3], got: mpf_d3dx9_36::Vec3, ulps: u32) {
+    d3dx9_36_near(&expected, &[got.x, got.y, got.z], ulps);
+}
+
+fn d3dx9_36_vec3(x: f32, y: f32, z: f32) -> mpf_d3dx9_36::Vec3 {
+    mpf_d3dx9_36::Vec3 { x, y, z }
+}
+
+fn d3dx9_36_vec3_scalar() {
+    use mpf_d3dx9_36::Vec3;
+
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let v = d3dx9_36_vec3(2.0, -3.0, -4.0);
+    d3dx9_36_vec3_near([11.0, 3.0, -2.0], u + v, 0);
+    d3dx9_36_vec3_near([-58.5, -39.0, -13.0], u.scale(-6.5), 0);
+    d3dx9_36_vec3_near([54.5, 64.5, 41.0], u.lerp(v, -6.5), 0);
+    d3dx9_36_vec3_near([9.0, 6.0, 2.0], u.maximize(v), 0);
+    d3dx9_36_vec3_near([2.0, -3.0, -4.0], u.minimize(v), 0);
+    assert_eq!(u.length_sq().to_bits(), 121.0f32.to_bits());
+    let nan = f32::NAN;
+    let _ = Vec3 {
+        x: nan,
+        y: nan,
+        z: nan,
+    }
+    .maximize(u);
+}
+
+fn d3dx9_36_vec3_cross_dot_length_normalize_subtract() {
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let v = d3dx9_36_vec3(2.0, -3.0, -4.0);
+    let cross = u.cross(v);
+    d3dx9_36_vec3_near([-18.0, 40.0, -39.0], cross, 0);
+    d3dx9_36_vec3_near([-277.0, -150.0, -26.0], cross.cross(v), 0);
+    d3dx9_36_vec3_near([7.0, 9.0, 6.0], u.subtract(v), 0);
+    assert_eq!(u.dot(v).to_bits(), (-8.0f32).to_bits());
+    assert_eq!(u.length().to_bits(), 11.0f32.to_bits());
+    d3dx9_36_vec3_near([9.0 / 11.0, 6.0 / 11.0, 2.0 / 11.0], u.normalize(), 1);
+    d3dx9_36_vec3_near([0.0, 0.0, 0.0], d3dx9_36_vec3(0.0, 0.0, 0.0).normalize(), 0);
+}
+
+fn d3dx9_36_vec3_interpolation() {
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let v = d3dx9_36_vec3(2.0, -3.0, -4.0);
+    let w = d3dx9_36_vec3(3.0, -5.0, 7.0);
+    let x = d3dx9_36_vec3(4.0, 1.0, 11.0);
+    d3dx9_36_vec3_near([-35.0, -67.0, 15.0], u.bary_centric(v, w, 2.0, 5.0), 0);
+    d3dx9_36_vec3_near([1458.0, 22.1875, 4141.375], u.catmull_rom(v, w, x, -6.5), 0);
+    d3dx9_36_vec3_near([-6045.75, -6650.0, 1358.875], u.hermite(v, w, x, -6.5), 0);
+}
+
+fn d3dx9_36_vec3_matrix() -> mpf_d3dx9_36::Matrix {
+    mpf_d3dx9_36::Matrix {
+        m: std::array::from_fn(|i| std::array::from_fn(|j| (4 * i + j + 1) as f32)),
+    }
+}
+
+fn d3dx9_36_vec3_transform() {
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let mat = d3dx9_36_vec3_matrix();
+    let got = u.transform(mat);
+    d3dx9_36_near(
+        &[70.0, 88.0, 106.0, 124.0],
+        &[got.x, got.y, got.z, got.w],
+        0,
+    );
+    d3dx9_36_vec3_near(
+        [70.0 / 124.0, 88.0 / 124.0, 106.0 / 124.0],
+        u.transform_coord(mat),
+        1,
+    );
+    d3dx9_36_vec3_near([57.0, 74.0, 91.0], u.transform_normal(mat), 0);
+}
+
+fn d3dx9_36_vec3_project_unproject_matrices() -> (
+    mpf_d3dx9_36::Matrix,
+    mpf_d3dx9_36::Matrix,
+    mpf_d3dx9_36::Matrix,
+) {
+    use mpf_d3dx9_36::Matrix;
+    let view = Matrix {
+        m: [
+            [10.0, 5.0, 7.0, 8.0],
+            [11.0, 20.0, 16.0, 33.0],
+            [19.0, -21.0, 30.0, 43.0],
+            [2.0, 3.0, -4.0, -40.0],
+        ],
+    };
+    let world = Matrix {
+        m: [
+            [21.0, 2.0, 3.0, 4.0],
+            [5.0, 23.0, 7.0, 8.0],
+            [-8.0, -7.0, 25.0, -5.0],
+            [-4.0, -3.0, -2.0, 27.0],
+        ],
+    };
+    let projection = Matrix::perspective_fov_lh(D3DX_PI / 4.0, 20.0 / 17.0, 1.0, 1000.0);
+    (projection, view, world)
+}
+
+fn d3dx9_36_viewport() -> mpf_d3dx9_36::Viewport {
+    mpf_d3dx9_36::Viewport {
+        x: 10,
+        y: 5,
+        width: 800,
+        height: 680,
+        min_z: 0.2,
+        max_z: 0.9,
+    }
+}
+
+fn d3dx9_36_vec3_project() {
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let (proj, view, world) = d3dx9_36_vec3_project_unproject_matrices();
+    let vp = Some(d3dx9_36_viewport());
+    d3dx9_36_vec3_near(
+        [1135.721924, 147.086914, 0.153412],
+        u.project(vp, Some(proj), Some(view), Some(world)),
+        32,
+    );
+    d3dx9_36_vec3_near(
+        [1135.721924, 147.086914, 0.153412],
+        u.project(vp, Some(proj), Some(world.multiply(view)), None),
+        32,
+    );
+    d3dx9_36_vec3_near(
+        [1135.721924, 147.086914, 0.153412],
+        u.project(vp, None, Some(view.multiply(proj)), Some(world)),
+        32,
+    );
+    d3dx9_36_vec3_near(
+        [1135.721924, 147.086914, 0.153412],
+        u.project(vp, Some(proj), None, Some(world.multiply(view))),
+        32,
+    );
+    d3dx9_36_vec3_near([4010.0, -1695.0, 1.6], u.project(vp, None, None, None), 2);
+    d3dx9_36_vec3_near(
+        [1.814305, 0.582097, -0.066555],
+        u.project(None, Some(proj), Some(view), Some(world)),
+        64,
+    );
+}
+
+fn d3dx9_36_vec3_unproject() {
+    let u = d3dx9_36_vec3(9.0, 6.0, 2.0);
+    let (proj, view, world) = d3dx9_36_vec3_project_unproject_matrices();
+    let vp = Some(d3dx9_36_viewport());
+    d3dx9_36_vec3_near(
+        [-2.913411, 1.593215, 0.380724],
+        u.unproject(vp, Some(proj), Some(view), Some(world)),
+        16,
+    );
+    d3dx9_36_vec3_near(
+        [-2.913411, 1.593215, 0.380724],
+        u.unproject(vp, Some(proj), Some(world.multiply(view)), None),
+        16,
+    );
+    d3dx9_36_vec3_near(
+        [-2.913411, 1.593215, 0.380724],
+        u.unproject(vp, None, Some(view.multiply(proj)), Some(world)),
+        32,
+    );
+    d3dx9_36_vec3_near(
+        [-2.913411, 1.593215, 0.380724],
+        u.unproject(vp, Some(proj), None, Some(world.multiply(view))),
+        16,
+    );
+    d3dx9_36_vec3_near(
+        [-1.0025, 0.997059, 2.571429],
+        u.unproject(vp, None, None, None),
+        4,
+    );
+    d3dx9_36_vec3_near(
+        [-11.018396, 3.218991, 1.380329],
+        u.unproject(None, Some(proj), Some(view), Some(world)),
+        8,
+    );
+}
+
+fn d3dx9_36_vec_array_input() -> Vec<u8> {
+    (0..5)
+        .flat_map(|i| {
+            let float_index = i as f32;
+            [
+                float_index,
+                5.0 - float_index,
+                float_index,
+                5.0 - float_index,
+            ]
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+        })
+        .collect()
+}
+
+fn d3dx9_36_vec_array_near(out: &[u8], expected: &[[f32; 4]; 5], ulps: u32) {
+    let read = |slot: usize, component: usize| {
+        f32::from_le_bytes(
+            out[slot * 16 + component * 4..slot * 16 + component * 4 + 4]
+                .try_into()
+                .unwrap(),
+        )
+    };
+    for (i, row) in expected.iter().enumerate() {
+        for (c, e) in row.iter().enumerate() {
+            let got = read(i + 1, c);
+            assert!(
+                d3dx9_36_ulps(*e, got) <= ulps,
+                "slot {}, component {c}: {got} != {e}",
+                i + 1
+            );
+        }
+    }
+    assert!(out[..16].iter().chain(&out[96..112]).all(|&b| b == 0));
+}
+
+fn d3dx9_36_vec_arrays() {
+    use mpf_d3dx9_36::*;
+    let input = d3dx9_36_vec_array_input();
+    let matrix = d3dx9_36_vec3_matrix();
+    let mut out = [0u8; 112];
+    vec2_transform_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [38.0, 44.0, 50.0, 56.0],
+            [34.0, 40.0, 46.0, 52.0],
+            [30.0, 36.0, 42.0, 48.0],
+            [26.0, 32.0, 38.0, 44.0],
+            [22.0, 28.0, 34.0, 40.0],
+        ],
+        0,
+    );
+    out.fill(0);
+    vec2_transform_coord_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [0.678571403, 0.785714269, 0.0, 0.0],
+            [0.653846204, 0.769230783, 0.0, 0.0],
+            [0.625, 0.75, 0.0, 0.0],
+            [0.590909123, 0.727272749, 0.0, 0.0],
+            [0.549999952, 0.699999928, 0.0, 0.0],
+        ],
+        1,
+    );
+    out.fill(0);
+    vec2_transform_normal_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [25.0, 30.0, 0.0, 0.0],
+            [21.0, 26.0, 0.0, 0.0],
+            [17.0, 22.0, 0.0, 0.0],
+            [13.0, 18.0, 0.0, 0.0],
+            [9.0, 14.0, 0.0, 0.0],
+        ],
+        0,
+    );
+    out.fill(0);
+    vec3_transform_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [38.0, 44.0, 50.0, 56.0],
+            [43.0, 50.0, 57.0, 64.0],
+            [48.0, 56.0, 64.0, 72.0],
+            [53.0, 62.0, 71.0, 80.0],
+            [58.0, 68.0, 78.0, 88.0],
+        ],
+        0,
+    );
+    out.fill(0);
+    vec3_transform_coord_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [0.678571403, 0.785714269, 0.892857075, 0.0],
+            [0.67187494, 0.78124994, 0.89062494, 0.0],
+            [0.666666627, 0.777777731, 0.888888836, 0.0],
+            [0.662499964, 0.774999976, 0.887499928, 0.0],
+            [0.659090877, 0.772727251, 0.886363566, 0.0],
+        ],
+        1,
+    );
+    out.fill(0);
+    vec3_transform_normal_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [25.0, 30.0, 35.0, 0.0],
+            [30.0, 36.0, 42.0, 0.0],
+            [35.0, 42.0, 49.0, 0.0],
+            [40.0, 48.0, 56.0, 0.0],
+            [45.0, 54.0, 63.0, 0.0],
+        ],
+        0,
+    );
+    let (proj, view, world) = d3dx9_36_vec3_project_unproject_matrices();
+    let vp = Some(d3dx9_36_viewport());
+    out.fill(0);
+    vec3_project_array(
+        &mut out[16..],
+        16,
+        &input,
+        16,
+        vp,
+        Some(proj),
+        Some(view),
+        Some(world),
+        5,
+    );
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [1089.5542, -226.590622, 0.215272754, 0.0],
+            [1068.90344, 103.085144, 0.18304956, 0.0],
+            [1051.77905, 376.46228, 0.15632908, 0.0],
+            [1037.34888, 606.827393, 0.133812696, 0.0],
+            [1025.02356, 803.591248, 0.114580572, 0.0],
+        ],
+        8,
+    );
+    out.fill(0);
+    vec3_unproject_array(
+        &mut out[16..],
+        16,
+        &input,
+        16,
+        vp,
+        Some(proj),
+        Some(view),
+        Some(world),
+        5,
+    );
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [-6.12403107, 3.22536016, 0.620571136, 0.0],
+            [-3.80710936, 2.04657936, 0.446894377, 0.0],
+            [-2.92283988, 1.59668946, 0.380609393, 0.0],
+            [-2.45622563, 1.35928988, 0.345631927, 0.0],
+            [-2.16789746, 1.21259713, 0.324018806, 0.0],
+        ],
+        4,
+    );
+    out.fill(0);
+    vec4_transform_array(&mut out[16..], 16, &input, 16, matrix, 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [90.0, 100.0, 110.0, 120.0],
+            [82.0, 92.0, 102.0, 112.0],
+            [74.0, 84.0, 94.0, 104.0],
+            [66.0, 76.0, 86.0, 96.0],
+            [58.0, 68.0, 78.0, 88.0],
+        ],
+        0,
+    );
+}
+
+/// `D3DXMatrixAffineTransformation` of Wine's `D3DXMatrixTest` in `dlls/d3dx9_36/tests/math.c`:
+/// a full call with a center and a translation, and a call without a rotation.
+fn d3dx9_36_affine_transformation() {
+    use mpf_d3dx9_36::{Matrix, Quaternion, Vec3};
+
+    let at = Vec3 {
+        x: -2.0,
+        y: 13.0,
+        z: -9.0,
+    };
+    let axis = Vec3 {
+        x: 1.0,
+        y: -3.0,
+        z: 7.0,
+    };
+    let rotation = Quaternion {
+        x: 1.0,
+        y: -4.0,
+        z: 7.0,
+        w: -11.0,
+    };
+    d3dx9_36_matrix_near(
+        [
+            [-459.239990, -576.719971, -263.440002, 0.0],
+            [519.760010, -352.440002, -277.679993, 0.0],
+            [363.119995, -121.040001, -117.479996, 0.0],
+            [-1239.0, 667.0, 567.0, 1.0],
+        ],
+        Matrix::affine_transformation(3.56, Some(at), Some(rotation), Some(axis)),
+        0,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [3.56, 0.0, 0.0, 0.0],
+            [0.0, 3.56, 0.0, 0.0],
+            [0.0, 0.0, 3.56, 0.0],
+            [1.0, -3.0, 7.0, 1.0],
+        ],
+        Matrix::affine_transformation(3.56, None, None, Some(axis)),
+        0,
+    );
+}
+
+/// `D3DXMatrixAffineTransformation2D` of Wine's `test_Matrix_AffineTransformation2D` in
+/// `dlls/d3dx9_36/tests/math.c`: a center and a translation, a translation alone, a center
+/// alone, and neither.
+fn d3dx9_36_affine_transformation_2d() {
+    use mpf_d3dx9_36::{Matrix, Vec2};
+
+    let angle = D3DX_PI / 3.0;
+    let center = Vec2 { x: 3.0, y: 4.0 };
+    let translation = Vec2 { x: -6.0, y: 7.0 };
+    d3dx9_36_matrix_near(
+        [
+            [10.0, 17.320507, 0.0, 0.0],
+            [-17.320507, 10.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [-1.035898, 6.401924, 0.0, 1.0],
+        ],
+        Matrix::affine_transformation_2d(20.0, Some(center), angle, Some(translation)),
+        2,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [10.0, 17.320507, 0.0, 0.0],
+            [-17.320507, 10.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [4.964102, -0.598076, 0.0, 1.0],
+        ],
+        Matrix::affine_transformation_2d(20.0, Some(center), angle, None),
+        8,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [10.0, 17.320507, 0.0, 0.0],
+            [-17.320507, 10.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [-6.0, 7.0, 0.0, 1.0],
+        ],
+        Matrix::affine_transformation_2d(20.0, None, angle, Some(translation)),
+        1,
+    );
+    d3dx9_36_matrix_near(
+        [
+            [14.142133, 14.142133, 0.0, 0.0],
+            [-14.142133, 14.142133, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        Matrix::affine_transformation_2d(-20.0, None, 5.0 * D3DX_PI / 4.0, None),
+        8,
+    );
+}
+
+/// `D3DXMatrixReflect` and `D3DXMatrixShadow` of Wine's `D3DXMatrixTest` in
+/// `dlls/d3dx9_36/tests/math.c`, with the same plane, light and ULP tolerances. Wine's `light.z`
+/// is a C `double` literal, so it is rounded from `f64` as the C code does.
+fn d3dx9_36_matrix_reflect_shadow() {
+    use mpf_d3dx9_36::{Matrix, Plane, Vec4};
+
+    let plane = Plane {
+        a: -3.0,
+        b: -1.0,
+        c: 4.0,
+        d: 7.0,
+    };
+    d3dx9_36_matrix_near(
+        [
+            [0.30769235, -0.23076922, 0.92307687, 0.0],
+            [-0.23076922, 0.92307693, 0.30769232, 0.0],
+            [0.92307687, 0.30769232, -0.23076922, 0.0],
+            [1.6153846, 0.53846157, -2.1538463, 1.0],
+        ],
+        Matrix::reflect(plane),
+        32,
+    );
+    let light = Vec4 {
+        x: 9.6,
+        y: 8.5,
+        z: 7.4_f64 as f32,
+        w: 6.3,
+    };
+    d3dx9_36_matrix_near(
+        [
+            [12.786773, 5.0009613, 4.3537784, 3.7065949],
+            [1.8827150, 8.8056154, 1.4512594, 1.2355317],
+            [-7.5308599, -6.6679487, 1.3335901, -4.9421268],
+            [-13.179006, -11.668910, -10.158816, -1.5100943],
+        ],
+        Matrix::shadow(light, plane),
+        8,
+    );
+}
+
+/// `D3DXFloat32To16Array` and `D3DXFloat16To32Array` of Wine's `test_D3DXFloat_Array` in
+/// `dlls/d3dx9_36/tests/math.c`. The inputs are bit patterns, as in Wine. Encoding accepts either
+/// platform result of Wine's table; decoding must give each platform's single output.
+fn d3dx9_36_float_arrays() {
+    use mpf_d3dx9_36::{float16_to_32_array, float32_to_16_array};
+
+    // (single input bits, half version 1, half version 2, single output version 1, version 2)
+    const TABLE: [(u32, u16, u16, u32, u32); 27] = [
+        (0x479c4000, 0x7c00, 0x7ce2, 0x47800000, 0x479c4000),
+        (0x477fdf00, 0x7bff, 0x7bff, 0x477fe000, 0x477fe000),
+        (0x477fe000, 0x7bff, 0x7bff, 0x477fe000, 0x477fe000),
+        (0x477ff000, 0x7bff, 0x7c00, 0x477fe000, 0x47800000),
+        (0x477ff100, 0x7c00, 0x7c00, 0x47800000, 0x47800000),
+        (0x477ffe00, 0x7c00, 0x7c00, 0x47800000, 0x47800000),
+        (0x477fff00, 0x7c00, 0x7c00, 0x47800000, 0x47800000),
+        (0x47800000, 0x7c00, 0x7c00, 0x47800000, 0x47800000),
+        (0xc79c4000, 0xfc00, 0xfce2, 0xc7800000, 0xc79c4000),
+        (0xc77fdf00, 0xfbff, 0xfbff, 0xc77fe000, 0xc77fe000),
+        (0xc77fe000, 0xfbff, 0xfbff, 0xc77fe000, 0xc77fe000),
+        (0xc77ff000, 0xfbff, 0xfc00, 0xc77fe000, 0xc7800000),
+        (0xc77ff100, 0xfc00, 0xfc00, 0xc7800000, 0xc7800000),
+        (0xc77ffe00, 0xfc00, 0xfc00, 0xc7800000, 0xc7800000),
+        (0xc77fff00, 0xfc00, 0xfc00, 0xc7800000, 0xc7800000),
+        (0xc7800000, 0xfc00, 0xfc00, 0xc7800000, 0xc7800000),
+        (0x7f800000, 0x7c00, 0x7fff, 0x47800000, 0x47ffe000),
+        (0xff800000, 0xffff, 0xffff, 0xc7ffe000, 0xc7ffe000),
+        (0x7fc00000, 0x7fff, 0xffff, 0x47ffe000, 0xc7ffe000),
+        (0xffc00000, 0xffff, 0xffff, 0xc7ffe000, 0xc7ffe000),
+        (0x00000000, 0x0000, 0x0000, 0x00000000, 0x00000000),
+        (0x80000000, 0x8000, 0x8000, 0x80000000, 0x80000000),
+        (0x330007ff, 0x0000, 0x0000, 0x00000000, 0x00000000),
+        (0xb30007ff, 0x8000, 0x8000, 0x80000000, 0x80000000),
+        (0x33000800, 0x0001, 0x0000, 0x33800000, 0x00000000),
+        (0xb3000800, 0x8001, 0x8000, 0xb3800000, 0x80000000),
+        (0x33c00000, 0x0002, 0x0001, 0x34000000, 0x33800000),
+    ];
+    for (single_in, half_v1, half_v2, single_v1, single_v2) in TABLE {
+        let mut half = [0u16];
+        float32_to_16_array(&mut half, &[f32::from_bits(single_in)]);
+        assert!(
+            half[0] == half_v1 || half[0] == half_v2,
+            "encoding {single_in:#010x}: expected {half_v1:#06x} or {half_v2:#06x}, got {:#06x}",
+            half[0]
+        );
+        let mut single = [0.0f32];
+        float16_to_32_array(&mut single, &[half_v1]);
+        assert_eq!(single[0].to_bits(), single_v1, "decoding {half_v1:#06x}");
+        float16_to_32_array(&mut single, &[half_v2]);
+        assert_eq!(single[0].to_bits(), single_v2, "decoding {half_v2:#06x}");
+    }
+
+    // Wine returns 0x7fff for values past the half range; 0xffff is the negative pattern.
+    let mut overflow = [0u16; 4];
+    float32_to_16_array(&mut overflow, &[1.0e6, -1.0e6, f32::MAX, -f32::MAX]);
+    assert_eq!(overflow, [0x7fff, 0xffff, 0x7fff, 0xffff]);
+}
+
+/// `D3DXPlaneTransformArray` of Wine's `test_D3DXVec_Array` in `dlls/d3dx9_36/tests/math.c`.
+fn d3dx9_36_plane_transform_array() {
+    use mpf_d3dx9_36::plane_transform_array;
+
+    let input = d3dx9_36_vec_array_input();
+    let mut out = [0u8; 112];
+    plane_transform_array(&mut out[16..], 16, &input, 16, d3dx9_36_vec3_matrix(), 5);
+    d3dx9_36_vec_array_near(
+        &out,
+        &[
+            [90.0, 100.0, 110.0, 120.0],
+            [82.0, 92.0, 102.0, 112.0],
+            [74.0, 84.0, 94.0, 104.0],
+            [66.0, 76.0, 86.0, 96.0],
+            [58.0, 68.0, 78.0, 88.0],
+        ],
+        0,
+    );
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_32 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_32_fresnel() {
+    let fresnel = mpf_d3dx9_32::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_33 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_33_fresnel() {
+    let fresnel = mpf_d3dx9_33::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_34 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_34_fresnel() {
+    let fresnel = mpf_d3dx9_34::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_35 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_35_fresnel() {
+    let fresnel = mpf_d3dx9_35::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
 /// All seeded cases.
 pub fn all() -> Vec<Case> {
     vec![
@@ -1135,7 +2244,551 @@ pub fn all() -> Vec<Case> {
             name: "dataexchange!oracle output matches",
             run: dataexchange_oracle_output,
         },
+        Case {
+            name: "d3dx9_36!D3DXColor*/D3DXFresnelTerm",
+            run: d3dx9_36_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixLookAtLH/RH",
+            run: d3dx9_36_matrix_look_at,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixOrtho*/PerspectiveFov/Perspective*",
+            run: d3dx9_36_matrix_projection,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixRotationAxis/Quaternion/YawPitchRoll",
+            run: d3dx9_36_matrix_rotation,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixTransformation",
+            run: d3dx9_36_matrix_transformation,
+        },
+        Case {
+            name: "d3dx9_36!test_Matrix_Transformation2D/D3DXMatrixTransformation2D",
+            run: d3dx9_36_matrix_transformation_2d,
+        },
+        Case {
+            name: "d3dx9_36!test_Matrix_Decompose/D3DXMatrixDecompose",
+            run: d3dx9_36_matrix_decompose,
+        },
+        Case {
+            name: "d3dx9_36!test_matrix_stack/ID3DXMatrixStack",
+            run: d3dx9_36_matrix_stack,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3Add,Scale,Lerp,Maximize,Minimize,LengthSq",
+            run: d3dx9_36_vec3_scalar,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3Cross,Dot,Length,Normalize,Subtract",
+            run: d3dx9_36_vec3_cross_dot_length_normalize_subtract,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3BaryCentric,CatmullRom,Hermite",
+            run: d3dx9_36_vec3_interpolation,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3Transform,TransformCoord,TransformNormal",
+            run: d3dx9_36_vec3_transform,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3Project",
+            run: d3dx9_36_vec3_project,
+        },
+        Case {
+            name: "d3dx9_36!D3DXVector3Test/D3DXVec3Unproject",
+            run: d3dx9_36_vec3_unproject,
+        },
+        Case {
+            name: "d3dx9_36!test_D3DXVec_Array/D3DXVec2TransformArray,D3DXVec2TransformCoordArray,D3DXVec2TransformNormalArray,D3DXVec3ProjectArray,D3DXVec3TransformArray,D3DXVec3TransformCoordArray,D3DXVec3TransformNormalArray,D3DXVec3UnprojectArray,D3DXVec4TransformArray",
+            run: d3dx9_36_vec_arrays,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixAffineTransformation",
+            run: d3dx9_36_affine_transformation,
+        },
+        Case {
+            name: "d3dx9_36!test_Matrix_AffineTransformation2D/D3DXMatrixAffineTransformation2D",
+            run: d3dx9_36_affine_transformation_2d,
+        },
+        Case {
+            name: "d3dx9_36!D3DXMatrixTest/D3DXMatrixReflect,D3DXMatrixShadow",
+            run: d3dx9_36_matrix_reflect_shadow,
+        },
+        Case {
+            name: "d3dx9_36!test_D3DXFloat_Array/D3DXFloat32To16Array,D3DXFloat16To32Array",
+            run: d3dx9_36_float_arrays,
+        },
+        Case {
+            name: "d3dx9_36!test_D3DXVec_Array/D3DXPlaneTransformArray",
+            run: d3dx9_36_plane_transform_array,
+        },
+        Case {
+            name: "d3dx9_37!D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_37_fresnel_alias,
+        },
+        Case {
+            name: "d3dx9_38!D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_38_fresnel_alias,
+        },
+        Case {
+            name: "d3dx9_39!D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_39_fresnel_alias,
+        },
+        Case {
+            name: "d3dx9_40!D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_40_fresnel_alias,
+        },
+        Case {
+            name: "d3dx9_41!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_41_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_42!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_42_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_43!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_43_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_24!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_24_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_25!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_25_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_26!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_26_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_27!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_27_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_28!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_28_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_29!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_29_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_30!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_30_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_31!D3DXColor*/D3DXFresnelTerm (alias of d3dx9_36)",
+            run: d3dx9_31_color_and_fresnel,
+        },
+        Case {
+            name: "d3dx9_32!D3DXColor*/D3DXFresnelTerm",
+            run: d3dx9_32_fresnel,
+        },
+        Case {
+            name: "d3dx9_33!D3DXColor*/D3DXFresnelTerm",
+            run: d3dx9_33_fresnel,
+        },
+        Case {
+            name: "d3dx9_34!D3DXColor*/D3DXFresnelTerm",
+            run: d3dx9_34_fresnel,
+        },
+        Case {
+            name: "d3dx9_35!D3DXColor*/D3DXFresnelTerm",
+            run: d3dx9_35_fresnel,
+        },
+        Case {
+            name: "dinput8!keyboard/map_dik_code (alias of dinput)",
+            run: dinput8_map_dik_code_alias,
+        },
+        Case {
+            name: "comctl32_v6!test_dpa/DPA_Create/DPA_InsertPtr/DPA_GetPtr (alias of comctl32)",
+            run: comctl32_v6_dpa_alias,
+        },
+        Case {
+            name: "mfasfsrcsnk!media_source/GetSlowestRate/GetFastestRate/IsRateSupported (alias of mfsrcsnk)",
+            run: mfasfsrcsnk_rate_alias,
+        },
+        Case {
+            name: "mfmp4srcsnk!media_source/GetSlowestRate/GetFastestRate/IsRateSupported (alias of mfsrcsnk)",
+            run: mfmp4srcsnk_rate_alias,
+        },
+        Case {
+            name: "vcomp90!test_atomic_integer32/_vcomp_atomic_add_i4 (alias of vcomp)",
+            run: vcomp90_atomic_add_i4_alias,
+        },
+        Case {
+            name: "vcomp100!test_reduction_integer8/_vcomp_reduction_u1 (alias of vcomp)",
+            run: vcomp100_reduction_u1_alias,
+        },
+        Case {
+            name: "vcomp110!test_reduction_integer8/_vcomp_reduction_u1 (alias of vcomp)",
+            run: vcomp110_reduction_u1_alias,
+        },
+        Case {
+            name: "vcomp120!test_atomic_integer32/_vcomp_atomic_add_i4 (alias of vcomp)",
+            run: vcomp120_atomic_add_i4_alias,
+        },
+        Case {
+            name: "vcomp140!test_atomic_integer32/_vcomp_atomic_add_i4 (alias of vcomp)",
+            run: vcomp140_atomic_add_i4_alias,
+        },
+        Case {
+            name: "msvcr100!test_strcmp/strcmp (alias of msvcrt)",
+            run: msvcr100_strcmp_alias,
+        },
+        Case {
+            name: "msvcr110!test__stricmp/_stricmp (alias of msvcrt)",
+            run: msvcr110_stricmp_alias,
+        },
+        Case {
+            name: "msvcr120!test_wcscmp/wcscmp (alias of msvcrt)",
+            run: msvcr120_wcscmp_alias,
+        },
+        Case {
+            name: "msvcr120_app!test_tolower/tolower (alias of msvcrt)",
+            run: msvcr120_app_tolower_alias,
+        },
+        Case {
+            name: "msvcrtd!test__stricmp/_strcmpi (alias of msvcrt)",
+            run: msvcrtd_strcmpi_alias,
+        },
+        Case {
+            name: "msvcrt20!test_atoi/atoi (alias of msvcrt)",
+            run: msvcrt20_atoi_alias,
+        },
+        Case {
+            name: "msvcrt40!test_atoi/atoi (alias of msvcrt)",
+            run: msvcrt40_atoi_forward_alias,
+        },
     ]
+}
+
+/// `map_dik_code` through the dinput8 alias crate, which re-exports the dinput port. A version
+/// 0x0700 keyboard with a zero scan code takes the VK-to-scan value, here 0x1e.
+fn dinput8_map_dik_code_alias() {
+    assert_eq!(mpf_dinput8::map_dik_code(0, 0, 0x0700, 0x1e), 0x1e);
+}
+
+/// DPA create, insert and lookup through the comctl32_v6 alias, which re-exports the comctl32
+/// `dpa.c` port that Wine's `test_dpa` exercises.
+fn comctl32_v6_dpa_alias() {
+    let mut dpa =
+        mpf_comctl32_v6::dpa_create(8, &mut |_| true).expect("DPA header allocation succeeds");
+    let index = mpf_comctl32_v6::dpa_insert_ptr(Some(dpa.as_mut()), 0, 0x10, &mut |_| true);
+    assert_eq!(index, 0, "inserting at the end returns the index");
+    assert_eq!(mpf_comctl32_v6::dpa_get_ptr(Some(&dpa), 0), 0x10);
+}
+
+/// The shared `mfsrcsnk` rate checks through the mfasfsrcsnk alias, which re-exports the
+/// `mpf-mfsrcsnk` rate module. The values are the ones that module's oracle checks.
+fn mfasfsrcsnk_rate_alias() {
+    use mpf_mfasfsrcsnk::rate::{
+        fastest_rate, is_rate_supported, set_rate, slowest_rate, RateDirection,
+    };
+    assert_eq!(slowest_rate().to_bits(), 0);
+    assert_eq!(fastest_rate(RateDirection::Forward).to_bits(), 0x4974_2400);
+    assert_eq!(fastest_rate(RateDirection::Reverse).to_bits(), 0xC974_2400);
+    assert_eq!(is_rate_supported(1_000_001.0), (0xC00D_36D0, 1_000_001.0));
+    assert_eq!(set_rate(-1.0), Err(0xC00D_36D2));
+}
+
+/// The shared `mfsrcsnk` rate checks through the mfmp4srcsnk alias, which re-exports the
+/// `mpf-mfsrcsnk` rate module. The values are the ones that module's oracle checks.
+fn mfmp4srcsnk_rate_alias() {
+    use mpf_mfmp4srcsnk::rate::{
+        fastest_rate, is_rate_supported, set_rate, slowest_rate, RateDirection,
+    };
+    assert_eq!(slowest_rate().to_bits(), 0);
+    assert_eq!(fastest_rate(RateDirection::Forward).to_bits(), 0x4974_2400);
+    assert_eq!(fastest_rate(RateDirection::Reverse).to_bits(), 0xC974_2400);
+    assert_eq!(is_rate_supported(1_000_001.0), (0xC00D_36D0, 1_000_001.0));
+    assert_eq!(set_rate(-1.0), Err(0xC00D_36D2));
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_37 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_37_fresnel_alias() {
+    let fresnel = mpf_d3dx9_37::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_38 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_38_fresnel_alias() {
+    let fresnel = mpf_d3dx9_38::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_39 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_39_fresnel_alias() {
+    let fresnel = mpf_d3dx9_39::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXFresnelTerm` through the d3dx9_40 alias crate, which re-exports the d3dx9_36 port.
+/// The expectation is the one `d3dx9_36_color_and_fresnel` checks.
+fn d3dx9_40_fresnel_alias() {
+    let fresnel = mpf_d3dx9_40::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_41 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_41_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_41::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_41::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_42 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_42_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_42::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_42::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_43 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_43_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_43::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_43::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_24 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_24_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_24::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_24::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_25 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_25_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_25::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_25::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_26 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_26_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_26::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_26::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_27 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_27_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_27::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_27::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_28 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_28_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_28::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_28::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_29 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_29_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_29::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_29::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_30 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_30_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_30::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_30::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `D3DXCOLOR` DWORD round trip and `D3DXFresnelTerm` through the d3dx9_31 alias crate, which
+/// re-exports the d3dx9_36 port. The expectations are the ones `d3dx9_36_color_and_fresnel`
+/// checks.
+fn d3dx9_31_color_and_fresnel() {
+    assert_eq!(
+        mpf_d3dx9_31::Color::from_argb(0x1234_5678).to_argb(),
+        0x1234_5678
+    );
+    let fresnel = mpf_d3dx9_31::fresnel_term(0.5, 1.5);
+    assert!(fresnel.to_bits().abs_diff(8.918_671_28e-2f32.to_bits()) <= 1);
+}
+
+/// `_vcomp_atomic_add_i4` through the vcomp90 forwarder crate, which re-exports the vcomp port.
+/// The row is `test_atomic_integer32` in `dlls/vcomp/tests/vcomp.c`.
+fn vcomp90_atomic_add_i4_alias() {
+    assert_eq!(
+        mpf_vcomp90::atomic::add_i4(0x11223344, 0x77665544),
+        -0x77777778
+    );
+}
+
+/// `_vcomp_reduction_u1` through the vcomp100 crate, built from `dlls/vcomp`. The spec makes it
+/// an alias of `_vcomp_reduction_i1`, so the same combine runs. The row is the ADD case of
+/// `test_reduction_integer8`.
+fn vcomp100_reduction_u1_alias() {
+    assert_eq!(
+        mpf_vcomp100::reduction::combine_i8(0x100, 0x11, 0x77),
+        -0x78
+    );
+}
+
+/// `_vcomp_reduction_u1` through the vcomp110 spec table: the alias resolves to
+/// `_vcomp_reduction_i1`, and the combine of that export gives the ADD row of
+/// `test_reduction_integer8`.
+fn vcomp110_reduction_u1_alias() {
+    let export = mpf_vcomp110::resolve_export("_vcomp_reduction_u1");
+    assert_eq!(export.map(|e| e.name), Some("_vcomp_reduction_i1"));
+    assert_eq!(
+        mpf_vcomp110::reduction::combine_i8(0x100, 0x11, 0x77),
+        -0x78
+    );
+}
+
+/// `_vcomp_atomic_add_i4` through the vcomp120 crate, which re-exports the vcomp port.
+fn vcomp120_atomic_add_i4_alias() {
+    assert_eq!(
+        mpf_vcomp120::atomic::add_i4(0x11223344, 0x77665544),
+        -0x77777778
+    );
+}
+
+/// `_vcomp_atomic_add_i4` through the vcomp140 crate, which re-exports the vcomp port.
+fn vcomp140_atomic_add_i4_alias() {
+    assert_eq!(
+        mpf_vcomp140::atomic::add_i4(0x11223344, 0x77665544),
+        -0x77777778
+    );
+}
+
+/// `strcmp` through the msvcr100 alias crate, which re-exports the msvcrt port. msvcr100 builds
+/// from msvcrt's sources, so Wine's `test_strcmp` in `dlls/msvcrt/tests/string.c` covers it.
+fn msvcr100_strcmp_alias() {
+    assert_eq!(
+        mpf_msvcr100::strcmp(b"abc", b"abd"),
+        mpf_msvcrt::strcmp(b"abc", b"abd")
+    );
+    assert!(mpf_msvcr100::strcmp(b"abc", b"abd") < 0);
+}
+
+/// `_stricmp` through the msvcr110 alias crate, which re-exports the msvcrt port. Wine's
+/// `test__stricmp` in `dlls/msvcrt/tests/string.c` covers the shared source.
+fn msvcr110_stricmp_alias() {
+    assert_eq!(
+        mpf_msvcr110::_stricmp(b"ABC", b"abc"),
+        mpf_msvcrt::stricmp(b"ABC", b"abc")
+    );
+}
+
+/// `wcscmp` through the msvcr120 alias crate, which re-exports the msvcrt port. Wine's
+/// `test_wcscmp` in `dlls/msvcrt/tests/string.c` covers the shared source.
+fn msvcr120_wcscmp_alias() {
+    assert_eq!(
+        mpf_msvcr120::wcscmp(&w("a"), &w("z")),
+        mpf_msvcrt::wcscmp(&w("a"), &w("z"))
+    );
+    assert_eq!(mpf_msvcr120::wcscmp(&w("a"), &w("z")).signum(), -1);
+}
+
+/// `tolower` through the msvcr120_app alias crate, which forwards to the msvcr120 re-export of the
+/// msvcrt port. msvcr120_app has no Wine tests, so the case uses `test_tolower` from msvcrt's
+/// `dlls/msvcrt/tests/string.c`.
+fn msvcr120_app_tolower_alias() {
+    assert_eq!(
+        mpf_msvcr120_app::tolower(0x41),
+        mpf_msvcrt::ctype::tolower(0x41)
+    );
+    assert_eq!(mpf_msvcr120_app::tolower(0x41), 0x61);
+}
+
+/// `_strcmpi` through the msvcrtd alias crate, which re-exports the msvcrt `stricmp` port. Wine's
+/// `test__stricmp` in `dlls/msvcrt/tests/string.c` covers the shared source that msvcrtd builds from.
+fn msvcrtd_strcmpi_alias() {
+    assert_eq!(
+        mpf_msvcrtd::_strcmpi(b"ABC", b"abc"),
+        mpf_msvcrt::stricmp(b"ABC", b"abc")
+    );
+}
+
+/// `atoi` through the msvcrt20 alias crate, which re-exports the msvcrt port. Wine's `test_atoi`
+/// in `dlls/msvcrt/tests/string.c` expects `0` for `"4294967296"`: msvcrt.dll wraps the overflow.
+fn msvcrt20_atoi_alias() {
+    assert_eq!(mpf_msvcrt20::atoi(b"-1"), mpf_msvcrt::atoi(b"-1"));
+    assert_eq!(mpf_msvcrt20::atoi(b"-1"), -1);
+    assert_eq!(
+        mpf_msvcrt20::atoi(b"4294967296"),
+        mpf_msvcrt::atoi(b"4294967296")
+    );
+    assert_eq!(mpf_msvcrt20::atoi(b"4294967296"), 0);
+}
+
+/// `atoi` through the msvcrt40 alias crate: the export table forwards `atoi` to `msvcrt`, and the
+/// re-export resolves to the `mpf-msvcrt` port, which gives Wine's `test_atoi` results.
+fn msvcrt40_atoi_forward_alias() {
+    let forward = mpf_msvcrt40::forward("atoi").map(|target| (target.module, target.function));
+    assert_eq!(forward, Some(("msvcrt", "atoi")));
+    assert_eq!(mpf_msvcrt40::atoi(b"-1"), mpf_msvcrt::atoi(b"-1"));
+    assert_eq!(mpf_msvcrt40::atoi(b"-1"), -1);
+    assert_eq!(
+        mpf_msvcrt40::atoi(b"4294967296"),
+        mpf_msvcrt::atoi(b"4294967296")
+    );
+    assert_eq!(mpf_msvcrt40::atoi(b"4294967296"), 0);
 }
 
 #[cfg(test)]

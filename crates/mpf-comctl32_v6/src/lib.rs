@@ -1,5 +1,19 @@
 //! Port of the deterministic button style helpers in Wine's `dlls/comctl32_v6/button.c`.
 //!
+//! `comctl32_v6/Makefile.in` sets `PARENTSRC = ../comctl32`, so its `dpa.c`, `dsa.c` and `string.c`
+//! are the `mpf-comctl32` implementations. They are re-exported below under the Rust names of that
+//! port, not reimplemented. The v6 export names map one to one: `DPA_*` to `dpa_*`, `DSA_*` to
+//! `dsa_*`, and `Str_GetPtrA`, `Str_SetPtrA`, `Str_GetPtrW` and `Str_SetPtrW` to
+//! `str_get_ptr_a`, `str_set_ptr_a`, `str_get_ptr_w` and `str_set_ptr_w`. `DPA_Merge` is
+//! `-noname` in the spec, and `DPA_EnumCallback`, `DPA_DestroyCallback`, `DSA_EnumCallback`
+//! and `DSA_DestroyCallback` are ordinal exports.
+//!
+//! Not ported, and not re-exported: `DPA_GetSize`, `DSA_Clone` and `DSA_GetSize`, which
+//! `mpf-comctl32` does not port; `DPA_LoadStream` and `DPA_SaveStream`, which need an `IStream`;
+//! the MRU list, `ImageList_*`, `TaskDialog`, `TaskDialogIndirect`, `LoadIconMetric`, `DllInstall`
+//! and `DllGetVersion`. The `mpf-comctl32` stub records are not re-exported, because their module
+//! name is `comctl32.dll`, not `comctl32_v6.dll`.
+//!
 //! Ported:
 //! - `get_button_type`: [`button_type`].
 //! - `button_centers_text`: [`button_centers_text`].
@@ -160,6 +174,16 @@ pub fn il_align_to_bs(align: u32) -> u32 {
         _ => BS_LEFT | BS_VCENTER,
     }
 }
+
+pub use mpf_comctl32::{
+    dpa_clone, dpa_clone_into, dpa_create, dpa_create_ex, dpa_delete_all_ptrs, dpa_delete_ptr,
+    dpa_destroy, dpa_destroy_callback, dpa_enum_callback, dpa_get_ptr, dpa_get_ptr_index, dpa_grow,
+    dpa_insert_ptr, dpa_merge, dpa_search, dpa_set_ptr, dpa_sort, dsa_create, dsa_delete_all_items,
+    dsa_delete_item, dsa_destroy, dsa_destroy_callback, dsa_enum_callback, dsa_get_item,
+    dsa_get_item_ptr, dsa_insert_item, dsa_set_item, str_get_ptr_a, str_get_ptr_w, str_set_ptr_a,
+    str_set_ptr_w, Dpa, Dsa, MergeOp, DPAMM_DELETE, DPAMM_INSERT, DPAMM_MERGE, DPAM_INTERSECT,
+    DPAM_NORMAL, DPAM_SORTED, DPAM_UNION, DPAS_INSERTAFTER, DPAS_INSERTBEFORE, DPAS_SORTED,
+};
 
 #[cfg(test)]
 mod dlgcode_checks;

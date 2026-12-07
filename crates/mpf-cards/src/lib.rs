@@ -15,7 +15,7 @@
 //!
 //! Skipped (1 of 5):
 //! - `cdtInit`: loads bitmaps from resources (LoadBitmapA, GetObjectA); needs OS
-
+//!
 //! Stubs:
 //! - `cdtAnimate`: returns FALSE (Wine FIXME stub)
 //! - `cdtTerm`: no-op in the portable port (no GDI bitmaps to free)

@@ -6,3 +6,4 @@ license.workspace = true
 description = "comctl32_v6 subset for MPF: button style and layout flag helpers"
 
 [dependencies]
+mpf-comctl32 = { path = "../mpf-comctl32" }

@@ -1,4 +1,9 @@
-//! Blob part and strip checks of Wine's `dlls/d3dcompiler_43/blob.c`.
+//! Blob part and strip checks of Wine's `dlls/d3dcompiler_43/blob.c`, and the blob functions that
+//! use them: `D3DCreateBlob`, `D3DGetBlobPart`, `D3DStripShader` and the signature and debug-info
+//! getters.
+
+use crate::dxbc::{parse_dxbc, serialize_dxbc, DxbcError, Section};
+use crate::hresult::{D3DERR_INVALIDCALL, E_FAIL};
 
 // BEGIN GENERATED: consts-blob
 pub const D3DCOMPILER_STRIP_REFLECTION_DATA: u32 = 0x1;
@@ -97,4 +102,159 @@ pub fn get_blob_part_args_valid(
         return false;
     };
     data.len() >= DXBC_HEADER_SIZE && flags == 0 && has_blob && !blob_part_out_of_range(part)
+}
+
+/// An `ID3DBlob`: the owned bytes that the blob functions return.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blob {
+    bytes: Vec<u8>,
+}
+
+impl Blob {
+    pub(crate) fn from_vec(bytes: Vec<u8>) -> Self {
+        Self { bytes }
+    }
+
+    /// The blob's bytes, as `ID3DBlob::GetBufferPointer` and `GetBufferSize` expose them.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// The blob's bytes, writable in place.
+    pub fn as_bytes_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes
+    }
+}
+
+/// Errors of the blob functions. [`BlobError::hresult`] gives the HRESULT that Wine returns.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum BlobError {
+    /// The container is shorter than its 32-byte header.
+    #[error("DXBC data of {len} bytes is shorter than its 32-byte header")]
+    DataTooSmall { len: usize },
+    /// The `flags` argument of `D3DGetBlobPart` is not zero.
+    #[error("blob flags {0:#x} must be zero")]
+    NonzeroFlags(u32),
+    /// The part is outside the ranges that `d3dcompiler_get_blob_part` accepts.
+    #[error("blob part {0:#x} is out of range")]
+    InvalidPart(u32),
+    /// The container is malformed (see [`DxbcError`]).
+    #[error("DXBC container is malformed")]
+    Parse(#[source] DxbcError),
+    /// The container has no section for the part.
+    #[error("no DXBC section matches blob part {0:#x}")]
+    NoMatchingSections(u32),
+    /// The selected sections could not be written as a new container.
+    #[error("cannot serialise the selected DXBC sections")]
+    Serialize(#[source] DxbcError),
+}
+
+impl BlobError {
+    /// The HRESULT that Wine returns: `D3DERR_INVALIDCALL` for bad arguments, and `E_FAIL` for a
+    /// container that cannot give the part.
+    #[must_use]
+    pub fn hresult(&self) -> u32 {
+        match self {
+            Self::DataTooSmall { .. } | Self::NonzeroFlags(_) | Self::InvalidPart(_) => {
+                D3DERR_INVALIDCALL
+            }
+            Self::Parse(_) | Self::NoMatchingSections(_) | Self::Serialize(_) => E_FAIL,
+        }
+    }
+}
+
+/// `D3DCreateBlob`: a zero-filled blob of `size` bytes. Wine's check for a NULL out-pointer has
+/// no counterpart here, because the blob is always returned.
+pub fn create_blob(size: usize) -> Blob {
+    Blob::from_vec(vec![0; size])
+}
+
+/// `D3DGetBlobPart`: the blob `part` of the DXBC container `data`. Signature parts are rebuilt
+/// as a new container from their matching sections. Debug info, legacy and XNA shaders give the
+/// section's own payload when the container has exactly one such section.
+///
+/// # Errors
+///
+/// Returns [`BlobError::DataTooSmall`], [`BlobError::NonzeroFlags`] or
+/// [`BlobError::InvalidPart`] for bad arguments, and [`BlobError::Parse`],
+/// [`BlobError::NoMatchingSections`] or [`BlobError::Serialize`] when the container cannot
+/// give the part.
+pub fn get_blob_part(data: &[u8], part: u32, flags: u32) -> Result<Blob, BlobError> {
+    if data.len() < DXBC_HEADER_SIZE {
+        return Err(BlobError::DataTooSmall { len: data.len() });
+    }
+    if flags != 0 {
+        return Err(BlobError::NonzeroFlags(flags));
+    }
+    if blob_part_out_of_range(part) {
+        return Err(BlobError::InvalidPart(part));
+    }
+    let sections = parse_dxbc(data).map_err(BlobError::Parse)?;
+    let selected: Vec<Section<'_>> = sections
+        .into_iter()
+        .filter(|section| check_blob_part(section.tag(), part))
+        .collect();
+    // A container's offset table holds at most `u32::MAX` entries, so this never saturates.
+    let count = u32::try_from(selected.len()).unwrap_or(u32::MAX);
+    if blob_part_section_count(part, count) == 0 {
+        return Err(BlobError::NoMatchingSections(part));
+    }
+    match selected.as_slice() {
+        [section]
+            if matches!(
+                part,
+                D3D_BLOB_DEBUG_INFO
+                    | D3D_BLOB_LEGACY_SHADER
+                    | D3D_BLOB_XNA_PREPASS_SHADER
+                    | D3D_BLOB_XNA_SHADER
+            ) =>
+        {
+            Ok(Blob::from_vec(section.data().to_vec()))
+        }
+        _ => serialize_dxbc(&selected)
+            .map(Blob::from_vec)
+            .map_err(BlobError::Serialize),
+    }
+}
+
+/// `D3DStripShader`: a new container with the sections that `flags` does not remove. Unknown
+/// flag bits are accepted. A container left with no sections is still a valid 32-byte container.
+///
+/// # Errors
+///
+/// Returns [`BlobError::DataTooSmall`] for a container shorter than 32 bytes, and
+/// [`BlobError::Parse`] for a malformed one.
+pub fn strip_shader(data: &[u8], flags: u32) -> Result<Blob, BlobError> {
+    if data.len() < DXBC_HEADER_SIZE {
+        return Err(BlobError::DataTooSmall { len: data.len() });
+    }
+    let sections = parse_dxbc(data).map_err(BlobError::Parse)?;
+    let kept: Vec<Section<'_>> = sections
+        .into_iter()
+        .filter(|section| check_blob_strip(section.tag(), flags))
+        .collect();
+    serialize_dxbc(&kept)
+        .map(Blob::from_vec)
+        .map_err(BlobError::Serialize)
+}
+
+/// `D3DGetInputSignatureBlob`: the input signature part.
+pub fn get_input_signature_blob(data: &[u8]) -> Result<Blob, BlobError> {
+    get_blob_part(data, D3D_BLOB_INPUT_SIGNATURE_BLOB, 0)
+}
+
+/// `D3DGetOutputSignatureBlob`: the output signature part.
+pub fn get_output_signature_blob(data: &[u8]) -> Result<Blob, BlobError> {
+    get_blob_part(data, D3D_BLOB_OUTPUT_SIGNATURE_BLOB, 0)
+}
+
+/// `D3DGetInputAndOutputSignatureBlob`: the input and output signature parts together.
+pub fn get_input_and_output_signature_blob(data: &[u8]) -> Result<Blob, BlobError> {
+    get_blob_part(data, D3D_BLOB_INPUT_AND_OUTPUT_SIGNATURE_BLOB, 0)
+}
+
+/// `D3DGetDebugInfo`: the debug info part (`SDBG`).
+pub fn get_debug_info(data: &[u8]) -> Result<Blob, BlobError> {
+    get_blob_part(data, D3D_BLOB_DEBUG_INFO, 0)
 }

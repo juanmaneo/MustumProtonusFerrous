@@ -6,7 +6,9 @@ use crate::{Matrix, Vec4};
 /// A `D3DXVECTOR2`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vec2 {
+    /// The x component.
     pub x: f32,
+    /// The y component.
     pub y: f32,
 }
 

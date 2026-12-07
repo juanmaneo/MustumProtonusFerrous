@@ -3,6 +3,30 @@
 //! The two debug setters preserve and replace their C global values. The
 //! remaining modeled debug entry points match the deterministic return values
 //! in Wine's source; other runtime exports are not included.
+//!
+//! Forwarded to `mpf-msvcrt`, re-exported under the spec export name. An `as` in the re-export marks
+//! a spec name that differs from the port's name. Forwarded exports (90): `_atoi64`, `_cabs`,
+//! `_chgsign`, `_finite`, `_fpclass`, `_i64toa`, `_i64tow`, `_isctype`, `_isnan`, `_lrotl`,
+//! `_lrotr`, `_mbsdup`, `_memccpy`, `_memicmp`, `_rotl`, `_rotr`, `_strcmpi`, `_strdup`, `_stricmp`,
+//! `_strlwr`, `_strnicmp`, `_strnset`, `_strrev`, `_strset`, `_strupr`, `_swab`, `_ui64toa`,
+//! `_ui64tow`, `_wcsdup`, `_wcsicmp`, `_wcslwr`, `_wcsnicmp`, `_wcsnset`, `_wcsrev`, `_wcsset`,
+//! `_wcsupr`, `abs`, `atoi`, `atol`, `bsearch`, `div`, `isalnum`, `isalpha`, `iscntrl`, `isdigit`,
+//! `isgraph`, `islower`, `isprint`, `ispunct`, `isspace`, `isupper`, `isxdigit`, `labs`, `ldiv`,
+//! `memchr`, `memcmp`, `memcpy`, `memmove`, `memset`, `qsort`, `strcat`, `strchr`, `strcmp`,
+//! `strcpy`, `strcspn`, `strncat`, `strncmp`, `strncpy`, `strpbrk`, `strrchr`, `strspn`, `strstr`,
+//! `strtol`, `strtoul`, `tolower`, `toupper`, `wcscat`, `wcschr`, `wcscmp`, `wcscpy`, `wcscspn`,
+//! `wcslen`, `wcsncat`, `wcsncmp`, `wcsncpy`, `wcspbrk`, `wcsrchr`, `wcsspn`, `wcsstr`, `wcstol`.
+//!
+//! Own code, in the private `own` module, ported from Wine's C source and tested in `tests/suite` (4
+//! exports): `_tolower`, `_toupper`, `_wtoi64`, `wcstoul`.
+//!
+//! Unported: 575 identifier exports, by name pattern (internal `__` 59, other `_` 376, plain 140).
+//! Not counted here: 33 `@ stub` entries and 46 `@ extern` entries, which have no code, and 46
+//! mangled C++ names (`??...`).
+//!
+//! Divergences from Wine that this crate does not fix:
+//! - `_i64toa`, `_ui64toa`, `_i64tow` and `_ui64tow` return the digits as an owned `Vec`, or `None`
+//!   for a radix outside `2..=36`. Wine writes into a caller buffer; that ABI is not modeled.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -77,6 +101,31 @@ pub const fn crt_dump_memory_leaks() -> i32 {
 pub const fn crt_check_memory() -> bool {
     true
 }
+
+mod own;
+
+pub use mpf_msvcrt::ctype::{
+    isalnum, isalpha, iscntrl, isctype as _isctype, isdigit, isgraph, islower, isprint, ispunct,
+    isspace, isupper, isxdigit, tolower, toupper,
+};
+pub use mpf_msvcrt::math::{
+    abs, cabs as _cabs, chgsign as _chgsign, div, finite as _finite, fpclass as _fpclass,
+    isnan as _isnan, labs, ldiv, lrotl as _lrotl, lrotr as _lrotr, rotl as _rotl, rotr as _rotr,
+};
+pub use mpf_msvcrt::misc::{bsearch, qsort};
+pub use mpf_msvcrt::{
+    atoi, atoi64 as _atoi64, atol, format_i64 as _i64toa, format_i64_wide as _i64tow,
+    format_u64 as _ui64toa, format_u64_wide as _ui64tow, memccpy as _memccpy, memchr, memcmp,
+    memcpy, memicmp as _memicmp, memmove, memset, strcat, strchr, strcmp, strcpy, strcspn,
+    strdup as _mbsdup, strdup as _strdup, stricmp as _strcmpi, stricmp as _stricmp,
+    strlwr as _strlwr, strncat, strncmp, strncpy, strnicmp as _strnicmp, strnset as _strnset,
+    strpbrk, strrchr, strrev as _strrev, strset as _strset, strspn, strstr, strtol, strtoul,
+    strupr as _strupr, swab as _swab, wcscat, wcschr, wcscmp, wcscpy, wcscspn, wcsdup as _wcsdup,
+    wcsicmp as _wcsicmp, wcslen, wcslwr as _wcslwr, wcsncat, wcsncmp, wcsncpy,
+    wcsnicmp as _wcsnicmp, wcsnset as _wcsnset, wcspbrk, wcsrchr, wcsrev as _wcsrev,
+    wcsset as _wcsset, wcsspn, wcsstr, wcstol, wcsupr as _wcsupr,
+};
+pub use own::{_tolower, _toupper, _wtoi64, wcstoul};
 
 #[cfg(test)]
 mod tests {

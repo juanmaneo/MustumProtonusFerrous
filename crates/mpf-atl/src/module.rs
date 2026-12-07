@@ -2,10 +2,34 @@
 //! OS handles, heap acquisition and critical sections are not emulated. Callers supply
 //! thread IDs and opaque object identities; exclusive Rust access serializes mutation.
 
-use crate::Error;
+use crate::{CategoryMapEntry, Error, Guid};
 
 pub type ObjectMain = fn(bool);
 pub type TermFunc = fn(usize);
+
+/// One `_ATL_OBJMAP_ENTRYW` row: the class, its registration callback and its category map.
+pub struct ObjectMapEntry<'a> {
+    /// `pclsid`.
+    pub clsid: Guid,
+    /// `pfnUpdateRegistry`. The server walk calls it with `true` to register.
+    pub update_registry: fn(bool) -> Result<(), Error>,
+    /// The map returned by `pfnGetCategoryMap`; `None` means no categories.
+    pub category_map: Option<&'a [CategoryMapEntry]>,
+}
+
+/// Host operations that the server walk delegates to. The host owns the registry, the
+/// category manager and the module's type library instance (`m_hInstTypeLib`).
+pub trait ServerHost {
+    /// `AtlRegisterClassCategoriesHelper(clsid, catmap, TRUE)`.
+    fn register_class_categories(
+        &mut self,
+        clsid: &Guid,
+        catmap: &[CategoryMapEntry],
+    ) -> Result<(), Error>;
+
+    /// `AtlRegisterTypeLib(m_hInstTypeLib, index)`. `None` registers the whole library.
+    fn register_type_lib(&mut self, index: Option<&[u16]>) -> Result<(), Error>;
+}
 
 /// The value selected by `dlls/atl/Makefile.in` for `AtlGetVersion`.
 pub const fn atl_version() -> u32 {
@@ -38,6 +62,10 @@ impl Module {
     /// `AtlModuleInit` size validation and object-main startup callbacks.
     /// The slice contains callbacks before the object map's null-CLSID terminator.
     /// V1 modules do not read or invoke object-main callbacks. Invalid sizes have no effects.
+    ///
+    /// # Errors
+    /// `Error::InvalidArg` when `cb_size` is neither V1, the current size, nor (on 64-bit)
+    /// the current size plus one pointer.
     pub fn init(cb_size: u32, object_mains: &[Option<ObjectMain>]) -> Result<Self, Error> {
         if cb_size != Self::V1_SIZE
             && cb_size != Self::SIZE
@@ -87,5 +115,74 @@ impl Module {
             .iter()
             .rposition(|&(id, _)| id == thread_id)?;
         Some(self.create_windows.remove(position).1)
+    }
+
+    /// `AtlModuleRegisterServer`: registers each object whose CLSID matches `clsid` (all
+    /// objects for `None`), then its categories when the module is not V1, then the type
+    /// library when `register_type_lib` is set. The first failure stops the walk, and
+    /// nothing already registered is rolled back.
+    ///
+    /// # Errors
+    /// The first error from an object's registration callback or from the host.
+    pub fn register_server<H: ServerHost>(
+        &self,
+        host: &mut H,
+        objects: &[ObjectMapEntry<'_>],
+        clsid: Option<&Guid>,
+        register_type_lib: bool,
+    ) -> Result<(), Error> {
+        for entry in objects
+            .iter()
+            .filter(|entry| clsid.is_none_or(|wanted| *wanted == entry.clsid))
+        {
+            (entry.update_registry)(true)?;
+            let catmap = if self.cb_size > Self::V1_SIZE {
+                entry.category_map
+            } else {
+                None
+            };
+            if let Some(catmap) = catmap {
+                host.register_class_categories(&entry.clsid, catmap)?;
+            }
+        }
+        if register_type_lib {
+            host.register_type_lib(None)?;
+        }
+        Ok(())
+    }
+
+    /// `AtlModuleRegisterTypeLib`: registers the module's type library, or the given index.
+    ///
+    /// # Errors
+    /// Whatever the host's type-library registration reports.
+    pub fn register_type_lib<H: ServerHost>(
+        &self,
+        host: &mut H,
+        index: Option<&[u16]>,
+    ) -> Result<(), Error> {
+        host.register_type_lib(index)
+    }
+
+    /// `AtlModuleUnregisterServer`. Wine stubs it (FIXME) and returns E_FAIL without touching
+    /// the registry; the port keeps that result and takes no arguments.
+    ///
+    /// # Errors
+    /// Always `Error::Fail`, as in Wine.
+    pub fn unregister_server(&self) -> Result<(), Error> {
+        Err(Error::Fail)
+    }
+
+    /// `AtlModuleUnregisterServerEx`. Wine stubs it (FIXME) and returns S_OK without
+    /// unregistering anything.
+    pub fn unregister_server_ex(&self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// `AtlModuleRevokeClassObjects`. Wine stubs it (FIXME) and returns E_FAIL.
+    ///
+    /// # Errors
+    /// Always `Error::Fail`, as in Wine.
+    pub fn revoke_class_objects(&self) -> Result<(), Error> {
+        Err(Error::Fail)
     }
 }
