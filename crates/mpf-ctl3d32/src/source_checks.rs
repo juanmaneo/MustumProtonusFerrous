@@ -52,3 +52,90 @@ fn window_procedures_always_return_zero() {
     assert_eq!(static_wnd_proc3d(args.0, args.1, args.2, args.3), 0);
     assert_eq!(ctl3d_dlg_proc(args.0, args.1, args.2, args.3), 0);
 }
+
+#[test]
+fn export_table_matches_the_32_bit_spec() {
+    let ordinals: Vec<u16> = EXPORTS.iter().map(|entry| entry.ordinal).collect();
+    assert_eq!(ordinals, (1..=13).chain(16..=27).collect::<Vec<_>>());
+    assert!(EXPORTS
+        .windows(2)
+        .all(|pair| pair[0].ordinal < pair[1].ordinal));
+
+    let names: Vec<&str> = EXPORTS.iter().map(|entry| entry.name).collect();
+    assert_eq!(
+        names,
+        [
+            "Ctl3dGetVer",
+            "Ctl3dSubclassDlg",
+            "Ctl3dSubclassCtl",
+            "Ctl3dCtlColor",
+            "Ctl3dEnabled",
+            "Ctl3dColorChange",
+            "BtnWndProc3d",
+            "EditWndProc3d",
+            "ListWndProc3d",
+            "ComboWndProc3d",
+            "StaticWndProc3d",
+            "Ctl3dRegister",
+            "Ctl3dUnregister",
+            "Ctl3dAutoSubclass",
+            "Ctl3dDlgProc",
+            "Ctl3dCtlColorEx",
+            "Ctl3dSetStyle",
+            "Ctl3dDlgFramePaint",
+            "Ctl3dSubclassDlgEx",
+            "Ctl3dWinIniChange",
+            "Ctl3dIsAutoSubclass",
+            "Ctl3dUnAutoSubclass",
+            "Ctl3dSubclassCtlEx",
+            "Ctl3dUnsubclassCtl",
+            "Ctl3dAutoSubclassEx",
+        ]
+    );
+
+    let argument_counts: Vec<u8> = EXPORTS.iter().map(|entry| entry.argument_count).collect();
+    assert_eq!(
+        argument_counts,
+        [0, 2, 1, 2, 0, 0, 4, 4, 4, 4, 4, 1, 1, 1, 4, 3, 0, 4, 2, 0, 0, 0, 2, 1, 2]
+    );
+    assert_eq!(
+        EXPORTS
+            .iter()
+            .filter(|entry| entry.kind == ExportKind::Stdcall)
+            .count(),
+        24
+    );
+    assert_eq!(
+        EXPORTS
+            .iter()
+            .filter(|entry| entry.kind == ExportKind::Stub)
+            .count(),
+        1
+    );
+    assert_eq!(
+        export("Ctl3dGetVer").map(|entry| entry.kind),
+        Some(ExportKind::Stdcall)
+    );
+    assert_eq!(
+        export("Ctl3dSetStyle").map(|entry| entry.kind),
+        Some(ExportKind::Stub)
+    );
+    assert_eq!(export("ctl3dgetver"), None);
+    assert_eq!(export("Ctl3dGetVer16"), None);
+}
+
+#[test]
+fn set_style_describes_the_generated_wine_stub_exception() {
+    assert_eq!(EXCEPTION_WINE_STUB, 0x8000_0100);
+    assert_eq!(EXCEPTION_NONCONTINUABLE, 0x01);
+    assert_eq!(
+        ctl3d_set_style(),
+        StubException {
+            code: EXCEPTION_WINE_STUB,
+            flags: EXCEPTION_NONCONTINUABLE,
+            number_parameters: 2,
+            module: "ctl3d32.dll",
+            function: "Ctl3dSetStyle",
+        }
+    );
+}

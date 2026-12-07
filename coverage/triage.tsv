@@ -14,7 +14,7 @@ powrprof	partial	registered as mpf-powrprof (5f4df14 -> 3a48b6c)
 atl	partial	registered as mpf-atl (ac28b07 -> 19f726c); registrar only
 msvcp140_2	partial	registered as mpf-msvcp140_2 (cdefe70 -> 05e2500); agent said ported, registered partial since 42 of 44 exports are stubs
 avicap32	partial	registered as mpf-avicap32 (0afadc9 -> ac0fc0d)
-ctl3d32	partial	registered as mpf-ctl3d32 (c4ef3a0 -> 2cc2312); thin, skip is defensible
+ctl3d32	partial	C bodies and 32-bit export/stub metadata modeled; native DLL/x86 ABI, process-global state and DefWindowProcA integration remain
 d3dx9_36	extended	quaternion slice added on top of partial port (c28aea7 -> 2dd7499)
 mfwmaaec	partial	registered as mpf-mfwmaaec (11d7154 -> 4e49fde); DMO media type check and output size
 inetmib1	partial	registered as mpf-inetmib1 (f86c0e7 -> 021622a); SNMP OID, table and row logic
