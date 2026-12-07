@@ -24,6 +24,59 @@ fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Wine's `dlls/prntvpt/tests/prntvpt.c` checks invalid provider versions, rejects a zero
+/// `PTOpenProviderEx` maximum, and negotiates version 1 for preferred/max versions 1 through 19.
+/// A deterministic backend supplies the printer boundary that Wine's native test takes from the
+/// host's default printer; no live printer or oracle probe is involved here.
+fn prntvpt_provider_version_negotiation() {
+    struct DeterministicBackend;
+
+    impl mpf_prntvpt::PrinterBackend for DeterministicBackend {
+        fn open_printer(
+            &self,
+            _printer: &str,
+        ) -> Result<mpf_prntvpt::PrinterProfile, mpf_prntvpt::BackendError> {
+            Ok(mpf_prntvpt::PrinterProfile::default())
+        }
+    }
+
+    let backend = DeterministicBackend;
+
+    for version in 0..20 {
+        if version == 1 {
+            let mut provider = mpf_prntvpt::pt_open_provider(&backend, "printer", version)
+                .expect("Wine accepts PTOpenProvider version 1");
+            mpf_prntvpt::pt_close_provider(Some(&mut provider))
+                .expect("Wine closes a successfully opened provider");
+        } else {
+            let error = mpf_prntvpt::pt_open_provider(&backend, "printer", version)
+                .err()
+                .expect("Wine rejects PTOpenProvider versions other than 1");
+            assert_eq!(error.hresult(), Some(mpf_prntvpt::E_INVALIDARG));
+        }
+    }
+
+    for preferred_version in 1..20 {
+        let error = mpf_prntvpt::pt_open_provider_ex(&backend, "printer", 0, preferred_version)
+            .err()
+            .expect("Wine rejects a zero PTOpenProviderEx maximum version");
+        assert_eq!(error.hresult(), Some(mpf_prntvpt::E_INVALIDARG));
+
+        for max_version in [1, preferred_version] {
+            let (mut provider, negotiated_version) = mpf_prntvpt::pt_open_provider_ex(
+                &backend,
+                "printer",
+                max_version,
+                preferred_version,
+            )
+            .expect("Wine opens a provider for a nonzero maximum version");
+            assert_eq!(negotiated_version, 1);
+            mpf_prntvpt::pt_close_provider(Some(&mut provider))
+                .expect("Wine closes a successfully opened provider");
+        }
+    }
+}
+
 fn shlwapi_path_helpers() {
     let path = w("dir\\file.txt");
     assert_eq!(mpf_shlwapi::path_find_file_name(&path), 4);
@@ -2087,6 +2140,10 @@ fn d3dx9_35_fresnel() {
 /// All seeded cases.
 pub fn all() -> Vec<Case> {
     vec![
+        Case {
+            name: "prntvpt!PTOpenProvider/PTOpenProviderEx version negotiation",
+            run: prntvpt_provider_version_negotiation,
+        },
         Case {
             name: "shlwapi!PathFindFileName/Extension/IsRelative/UNC/SkipRoot/RemoveFileSpecW",
             run: shlwapi_path_helpers,

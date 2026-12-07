@@ -3,7 +3,6 @@
 # Components listed here have no mapping row in coverage/mapping.txt.
 dll	verdict	reason
 d3dx9_36	existing	already partial in mapping (045422b); extension candidate, not a new port
-prntvpt	partial	registered as mpf-prntvpt (9d9977c)
 msisip	partial	registered as mpf-msisip (4fad27a)
 msacm32.drv	partial	registered as mpf-msacm32_drv (9bb9aba)
 cryptsp	partial	registered as mpf-cryptsp (db6b8b4)

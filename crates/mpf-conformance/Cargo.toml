@@ -63,6 +63,7 @@ mpf-oleaut32 = { path = "../mpf-oleaut32" }
 mpf-ntdll = { path = "../mpf-ntdll" }
 mpf-pe = { path = "../mpf-pe" }
 mpf-profapi = { path = "../mpf-profapi" }
+mpf-prntvpt = { path = "../mpf-prntvpt" }
 mpf-rasdlg = { path = "../mpf-rasdlg" }
 mpf-sfc_os = { path = "../mpf-sfc_os" }
 mpf-shfolder = { path = "../mpf-shfolder" }

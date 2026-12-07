@@ -1,25 +1,26 @@
-use crate::{paper_to_media, DMORIENT_PORTRAIT};
+use crate::{DMORIENT_PORTRAIT, PrntvptError, paper_to_media};
 
 /// `MulDiv` from `dlls/kernelbase/main.c`: `a * b / c`, rounded half away from zero.
 /// Returns `-1` when `c` is 0 or the rounded result is outside `-2147483647..=2147483647`.
 ///
 /// The C code negates `a` and `c` as `int`, which is undefined for `INT_MIN`. This port
 /// widens to `i64` first, so those inputs give the exact quotient instead.
-pub fn mul_div(a: i32, b: i32, c: i32) -> i32 {
-    if c == 0 {
+pub fn mul_div(input_a: i32, input_b: i32, input_c: i32) -> i32 {
+    if input_c == 0 {
         return -1;
     }
-    let (mut a, b, mut c) = (i64::from(a), i64::from(b), i64::from(c));
-    if c < 0 {
-        a = -a;
-        c = -c;
+    let (mut numerator, multiplier, mut denominator) =
+        (i64::from(input_a), i64::from(input_b), i64::from(input_c));
+    if denominator < 0 {
+        numerator = -numerator;
+        denominator = -denominator;
     }
-    let product = a * b;
+    let product = numerator * multiplier;
     // A non-negative result (zero counts as non-negative) rounds up, otherwise down.
-    let ret = if (a < 0) == (b < 0) {
-        (product + c / 2) / c
+    let ret = if (numerator < 0) == (multiplier < 0) {
+        (product + denominator / 2) / denominator
     } else {
-        (product - c / 2) / c
+        (product - denominator / 2) / denominator
     };
     if ret.abs() > i64::from(i32::MAX) {
         -1
@@ -36,24 +37,38 @@ pub fn pixels_to_mm_x1000(pixels: i32, dpi: i32) -> i32 {
 /// The `GetDeviceCaps` values that `write_PageImageableSize_caps` reads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DeviceMetrics {
+    /// Horizontal logical resolution in pixels per inch (`LOGPIXELSX`).
     pub logpixels_x: i32,
+    /// Vertical logical resolution in pixels per inch (`LOGPIXELSY`).
     pub logpixels_y: i32,
+    /// Physical page width in device pixels (`PHYSICALWIDTH`).
     pub physical_width: i32,
+    /// Physical page height in device pixels (`PHYSICALHEIGHT`).
     pub physical_height: i32,
+    /// Printable horizontal resolution in device pixels (`HORZRES`).
     pub horz_res: i32,
+    /// Printable vertical resolution in device pixels (`VERTRES`).
     pub vert_res: i32,
+    /// Horizontal physical-page offset of the printable area in device pixels (`PHYSICALOFFSETX`).
     pub physical_offset_x: i32,
+    /// Vertical physical-page offset of the printable area in device pixels (`PHYSICALOFFSETY`).
     pub physical_offset_y: i32,
 }
 
 /// The `psk:PageImageableSize` values, in thousandths of a millimetre.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImageableArea {
+    /// Physical page width in thousandths of a millimetre.
     pub imageable_size_width: i32,
+    /// Physical page height in thousandths of a millimetre.
     pub imageable_size_height: i32,
+    /// Horizontal printable-area origin in thousandths of a millimetre.
     pub origin_width: i32,
+    /// Vertical printable-area origin in thousandths of a millimetre.
     pub origin_height: i32,
+    /// Printable-area width in thousandths of a millimetre.
     pub extent_width: i32,
+    /// Printable-area height in thousandths of a millimetre.
     pub extent_height: i32,
 }
 
@@ -94,9 +109,13 @@ pub fn imageable_area(metrics: &DeviceMetrics, orientation: i32) -> ImageableAre
 /// One `psk:PageMediaSize` option: its media name, display name and size in micrometres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaperOption<'a> {
+    /// PrintSchema media keyword corresponding to the Windows paper code.
     pub media: &'static str,
+    /// Display name from the matching `DC_PAPERNAMES` entry.
     pub display_name: &'a str,
+    /// Paper width in micrometres.
     pub width: i32,
+    /// Paper height in micrometres.
     pub height: i32,
 }
 
@@ -104,16 +123,24 @@ pub struct PaperOption<'a> {
 /// (`DC_PAPERSIZE`, in tenths of a millimetre) and `names` (`DC_PAPERNAMES`) are read
 /// in parallel. Entries whose paper code has no media name are skipped.
 ///
-/// Wine checks that the three lists have equal length. This port stops at the shortest.
-/// Sizes are scaled by 100 to micrometres with `wrapping_mul`. The C multiplication
-/// overflows as signed `int` (undefined behaviour), and gcc wraps it. Oracle row 24
-/// shows that wrap, but the row is excluded from the vectors.
+/// Wine checks that the three lists have equal length. Sizes are scaled by 100 to
+/// micrometres with `wrapping_mul`. The C multiplication overflows as signed `int`
+/// (undefined behaviour), and gcc wraps it. Oracle row 24 shows that wrap, but the row
+/// is excluded from the vectors.
+///
+/// # Errors
+/// Returns [`PrntvptError::CapabilityListMismatch`] if the three lists have different
+/// lengths. Entries whose paper code has no media name are skipped.
 pub fn paper_size_options<'a>(
     papers: &[u16],
     sizes: &[(i32, i32)],
     names: &[&'a str],
-) -> Vec<PaperOption<'a>> {
-    papers
+) -> Result<Vec<PaperOption<'a>>, PrntvptError> {
+    if papers.len() != sizes.len() || papers.len() != names.len() {
+        return Err(PrntvptError::CapabilityListMismatch);
+    }
+
+    Ok(papers
         .iter()
         .zip(sizes)
         .zip(names)
@@ -125,5 +152,5 @@ pub fn paper_size_options<'a>(
                 height: y.wrapping_mul(100),
             })
         })
-        .collect()
+        .collect())
 }

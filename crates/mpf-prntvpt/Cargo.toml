@@ -1,8 +1,10 @@
 [package]
 name = "mpf-prntvpt"
 version = "0.1.0"
-edition.workspace = true
+edition = "2024"
 license.workspace = true
-description = "prntvpt subset for MPF: ticket and DEVMODE conversion, media and option name mapping, MulDiv-based imageable geometry, selection namespaces"
+description = "Safe behavioral model of Wine's prntvpt print-ticket provider, conversions, merges and capabilities"
 
 [dependencies]
+roxmltree = "0.21.2"
+thiserror = "2"

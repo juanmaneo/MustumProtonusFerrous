@@ -43,11 +43,7 @@ pub fn page_scaling_from_option(option: Option<&str>, param: Option<i32>) -> i32
         Some("psk:None") => 100,
         _ => param.unwrap_or(0),
     };
-    if scaling == 0 {
-        100
-    } else {
-        scaling
-    }
+    if scaling == 0 { 100 } else { scaling }
 }
 
 /// The option name `write_PageOutputColor` writes for a colour mode.
