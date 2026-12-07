@@ -358,9 +358,231 @@ fn cdt_animate_returns_false() {
 }
 
 #[test]
-fn cdt_term_returns_empty_init_plan() {
-    let plan = super::cdt_term();
-    assert!(plan.success);
-    assert!(plan.loaded_cards.is_empty());
-    assert!(plan.cleanup_cards.is_empty());
+fn planner_helpers_cover_all_execution_shapes() {
+    assert_eq!(
+        erase_rect(10, 20, 71, 96),
+        Rect {
+            left: 10,
+            top: 20,
+            right: 80,
+            bottom: 115,
+        },
+        "erase geometry should use card dimensions minus one"
+    );
+    assert_eq!(
+        round_corner_clip_rects(10, 20, 71, 96),
+        [
+            Rect {
+                left: 10,
+                top: 22,
+                right: 81,
+                bottom: 114
+            },
+            Rect {
+                left: 12,
+                top: 20,
+                right: 79,
+                bottom: 21
+            },
+            Rect {
+                left: 11,
+                top: 21,
+                right: 80,
+                bottom: 22
+            },
+            Rect {
+                left: 11,
+                top: 114,
+                right: 80,
+                bottom: 115
+            },
+            Rect {
+                left: 12,
+                top: 115,
+                right: 79,
+                bottom: 116
+            },
+        ],
+        "rounded corners should use Wine's five rectangles in order"
+    );
+
+    let complete_init = plan_init(None);
+    assert!(complete_init.success, "all resource IDs should initialize");
+    assert_eq!(
+        complete_init.loaded_cards,
+        (0..=CARD_MAX).collect::<Vec<_>>()
+    );
+    assert!(complete_init.cleanup_cards.is_empty());
+
+    let failed_init = plan_init(Some(2));
+    assert!(
+        !failed_init.success,
+        "a missing in-range resource should fail"
+    );
+    assert_eq!(failed_init.loaded_cards, vec![0, 1]);
+    assert_eq!(failed_init.cleanup_cards, vec![0, 1]);
+    assert!(
+        plan_init(Some(-1)).success,
+        "out-of-range failure indices are ignored"
+    );
+
+    let face_up = plan_draw_ext(10, 20, 71, 96, 5, MODE_FACEUP, 0, 71, 96)
+        .expect("valid face-up draw should plan");
+    assert_eq!(face_up.args.card, 5);
+    assert!(face_up.erase.is_none());
+    assert!(matches!(
+        face_up.blit.map(|blit| blit.kind),
+        Some(BlitKind::BitBlt {
+            width: 71,
+            height: 96
+        })
+    ));
+    assert!(face_up.blit.is_some_and(|blit| blit.clip_rects.is_some()));
+
+    let stretched = plan_draw_ext(10, 20, 72, 96, 5, MODE_FACEUP, 0, 71, 96)
+        .expect("valid stretched draw should plan");
+    assert!(matches!(
+        stretched.blit.map(|blit| blit.kind),
+        Some(BlitKind::StretchBlt {
+            dest_width: 72,
+            dest_height: 96,
+            src_width: 71,
+            src_height: 96,
+        })
+    ));
+    assert!(stretched.blit.is_some_and(|blit| blit.clip_rects.is_none()));
+
+    let ghost = plan_draw_ext(10, 20, 100, 130, 5, MODE_GHOST, 0x1234, 71, 96)
+        .expect("valid ghost draw should plan");
+    assert!(ghost.erase.is_some());
+    assert_eq!(ghost.blit.map(|blit| blit.card), Some(CARD_FREE_MASK));
+
+    let removed = plan_draw_ext(10, 20, 71, 96, 5, MODE_REMOVE, 0x1234, 71, 96)
+        .expect("remove mode should plan an erase");
+    assert!(removed.erase.is_some());
+    assert!(removed.blit.is_none());
+
+    let unrounded = plan_draw_ext(
+        10,
+        20,
+        71,
+        96,
+        5,
+        MODE_FACEUP | MODEFLAG_DONT_ROUND_CORNERS,
+        0,
+        71,
+        96,
+    )
+    .expect("valid unrounded draw should plan");
+    assert!(unrounded.blit.is_some_and(|blit| blit.clip_rects.is_none()));
+
+    let default_size =
+        plan_draw(10, 20, 5, MODE_FACEUP, 0, 71, 96).expect("default-size draw should plan");
+    assert_eq!(default_size.args, face_up.args);
+}
+
+#[test]
+fn public_value_derived_impls_and_error_metadata_are_exercised() {
+    let size = CardSize {
+        width: 71,
+        height: 96,
+    };
+    assert_eq!(size.clone(), size);
+    assert!(format!("{size:?}").contains("width: 71"));
+    assert_eq!(
+        CardSize::default(),
+        CardSize {
+            width: 0,
+            height: 0
+        }
+    );
+
+    let library = CardsLibrary::<i32>::default();
+    assert!(format!("{library:?}").contains("card_size"));
+
+    let args = DrawArgs {
+        card: 5,
+        erase_flag: false,
+        draw_flag: true,
+        raster_op: SRCCOPY,
+        round_corners: true,
+    };
+    assert_eq!(args.clone(), args);
+    assert!(format!("{args:?}").contains("card: 5"));
+
+    let rect = Rect {
+        left: 1,
+        top: 2,
+        right: 3,
+        bottom: 4,
+    };
+    assert_eq!(rect.clone(), rect);
+    assert!(format!("{rect:?}").contains("right: 3"));
+
+    let erase = ErasePlan {
+        rect,
+        color: 0x1234,
+    };
+    assert_eq!(erase.clone(), erase);
+    assert!(format!("{erase:?}").contains("color: 4660"));
+
+    let bit_blt = BlitKind::BitBlt {
+        width: 71,
+        height: 96,
+    };
+    let stretch_blt = BlitKind::StretchBlt {
+        dest_width: 100,
+        dest_height: 130,
+        src_width: 71,
+        src_height: 96,
+    };
+    assert_eq!(bit_blt.clone(), bit_blt);
+    assert_eq!(stretch_blt.clone(), stretch_blt);
+    assert!(format!("{bit_blt:?}").contains("BitBlt"));
+    assert!(format!("{stretch_blt:?}").contains("StretchBlt"));
+
+    let blit = BlitPlan {
+        card: 5,
+        x: 1,
+        y: 2,
+        kind: bit_blt,
+        raster_op: SRCCOPY,
+        bk_color: 0,
+        clip_rects: Some([rect; 5]),
+    };
+    assert_eq!(blit.clone(), blit);
+    assert!(format!("{blit:?}").contains("card: 5"));
+
+    let draw = DrawPlan {
+        args,
+        erase: Some(erase),
+        blit: Some(blit),
+    };
+    assert_eq!(draw.clone(), draw);
+    assert!(format!("{draw:?}").contains("erase: Some"));
+
+    let init = InitPlan {
+        loaded_cards: vec![0, 1],
+        cleanup_cards: vec![0],
+        success: false,
+    };
+    assert_eq!(init.clone(), init);
+    assert!(format!("{init:?}").contains("success: false"));
+
+    let errors = [
+        CardsError::InvalidCard,
+        CardsError::InvalidMode,
+        CardsError::BitmapResourceUnavailable { resource_id: 1 },
+        CardsError::CompatibleDcCreationFailed,
+        CardsError::BitmapNotLoaded { card: 2 },
+        CardsError::BitmapSelectionFailed { card: 3 },
+    ];
+    for error in errors {
+        assert_eq!(error, error.clone());
+        assert!(!format!("{error:?}").is_empty());
+        assert!(!error.to_string().is_empty());
+        let _ = error.kind();
+        assert_eq!(error.raw_os_error(), None);
+        assert!(std::error::Error::source(&error).is_none());
+    }
 }

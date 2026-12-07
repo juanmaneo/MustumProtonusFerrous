@@ -1,29 +1,28 @@
 //! Port of the portable logic in Wine's `dlls/cards/cards.c`.
 //!
-//! `cards.spec` exports 5 functions. Only `cdtDrawExt` and `cdtDraw` contain
-//! deterministic logic; the others need OS resources (bitmaps, GDI) or are
-//! stubs. The port extracts the argument validation, mode flag handling, the
-//! mode → card/erase/draw/rasterOp state machine, the erase rectangle, the
-//! 5-rectangle rounded-corner clip region, `do_blt` (`BitBlt` vs `StretchBlt`)
-//! selection, and the card-index extraction macros from `cards.h`.
+//! Portable Rust model of all five exports in Wine's `dlls/cards/cards.c`.
 //!
-//! Ported (2 of 5):
-//! - `cdtDrawExt` argument checks, mode resolution, and draw planning: [`resolve_draw_args`], [`plan_draw_ext`]
-//! - `cdtDraw` delegates to `cdtDrawExt` with default size: [`resolve_draw`], [`plan_draw`]
-//! - `do_blt` blit mode selection, `eraseFlag` rect, and `roundCornersFlag` clip rects: [`BlitKind`], [`erase_rect`], [`round_corner_clip_rects`]
-//! - `SUIT_FROM_CARD` and `FACE_FROM_CARD` from `cards.h`: [`suit_from_card`] and [`face_from_card`]
+//! The drawing planners expose deterministic geometry, while [`CardsLibrary`]
+//! runs initialization, cleanup, and drawing through [`CardsBackend`]. A host
+//! supplies the resource and GDI operations; this crate contains no unsafe
+//! Win32 bindings. `cdtAnimate` remains Wine's intentional `FALSE` stub.
 //!
-//! Skipped (1 of 5):
-//! - `cdtInit`: loads bitmaps from resources (LoadBitmapA, GetObjectA); needs OS
+//! Implemented exports:
+//! - `cdtInit` and `cdtTerm`: resource loading, dimensions, and cleanup through [`CardsLibrary`]
+//! - `cdtDrawExt` and `cdtDraw`: argument validation and ordered backend operations through [`CardsLibrary`]
+//! - `cdtAnimate`: Wine's stub behavior through [`cdt_animate`]
 //!
-//! Stubs:
-//! - `cdtAnimate`: returns FALSE (Wine FIXME stub)
-//! - `cdtTerm`: no-op in the portable port (no GDI bitmaps to free)
+//! The draw-planning API also exposes the mode state machine, `do_blt`
+//! (`BitBlt` versus `StretchBlt`) selection, erase rectangle, rounded-corner
+//! clip rectangles, and card-index macros from `cards.h`.
 
 #[cfg(test)]
 mod edge_checks;
 #[cfg(test)]
 mod oracle_checks;
+
+mod runtime;
+pub use runtime::{CardSize, CardsBackend, CardsLibrary};
 
 /// Maximum card index (0-51 = faces, 52 = ghost mask, 53-68 = backs).
 pub const CARD_MAX: i32 = 68;
@@ -53,12 +52,56 @@ pub const SRCCOPY: u32 = 0x00CC_2094;
 pub const NOTSRCCOPY: u32 = 0x0033_0006;
 pub const SRCAND: u32 = 0x0088_00C6;
 
-/// Error returned when the card index is out of range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DrawError {
+/// Errors returned by card initialization and drawing operations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum CardsError {
+    /// The card index is outside `0..=CARD_MAX`.
+    #[error("card index is outside the supported range")]
     InvalidCard,
+    /// The mode is outside `MODE_FACEUP..=MODE_DECKO` after clearing its flags.
+    #[error("drawing mode is outside the supported range")]
     InvalidMode,
+    /// The resource loader did not provide the requested bitmap.
+    #[error("bitmap resource {resource_id} could not be loaded")]
+    BitmapResourceUnavailable { resource_id: i32 },
+    /// The host could not create a compatible memory device context.
+    #[error("compatible device context creation failed")]
+    CompatibleDcCreationFailed,
+    /// The selected card bitmap is not currently loaded.
+    #[error("card bitmap {card} is not loaded")]
+    BitmapNotLoaded { card: i32 },
+    /// The host could not select a card bitmap into the memory device context.
+    #[error("card bitmap {card} could not be selected")]
+    BitmapSelectionFailed { card: i32 },
 }
+
+impl CardsError {
+    /// Returns the standard error category for this failure.
+    #[must_use]
+    pub const fn kind(self) -> std::io::ErrorKind {
+        match self {
+            Self::InvalidCard | Self::InvalidMode => std::io::ErrorKind::InvalidInput,
+            Self::BitmapResourceUnavailable { .. } | Self::BitmapNotLoaded { .. } => {
+                std::io::ErrorKind::NotFound
+            }
+            Self::CompatibleDcCreationFailed | Self::BitmapSelectionFailed { .. } => {
+                std::io::ErrorKind::Other
+            }
+        }
+    }
+
+    /// Returns the operating-system error code, when one is available.
+    #[must_use]
+    pub const fn raw_os_error(self) -> Option<i32> {
+        None
+    }
+}
+
+/// Backward-compatible name for validation errors returned by draw planners.
+///
+/// Runtime failures from [`CardsLibrary`] use the same error type.
+pub type DrawError = CardsError;
 
 /// Resolved draw arguments after mode processing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -389,24 +432,10 @@ pub const fn face_from_card(card: i32) -> i32 {
     card >> 2
 }
 
-/// Stub for `cdtAnimate`. Wine returns FALSE with a FIXME comment.
-/// This is a portable stub matching Wine's cards.dll behavior.
+/// Models `cdtAnimate`, which Wine leaves unimplemented and always returns `FALSE`.
 #[must_use]
 pub fn cdt_animate() -> bool {
     false
-}
-
-/// Frees resources reserved by cdtInit.
-/// In the portable port, this is a no-op since GDI bitmaps are not loaded.
-#[must_use]
-pub fn cdt_term() -> InitPlan {
-    // In a full implementation, this would delete GDI bitmaps.
-    // For now, return an empty InitPlan.
-    InitPlan {
-        loaded_cards: Vec::new(),
-        cleanup_cards: Vec::new(),
-        success: true,
-    }
 }
 
 /// Deterministic bitmap-loading outcome for `cdtInit`.
