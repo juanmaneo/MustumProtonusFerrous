@@ -1,8 +1,8 @@
 //! Safe model of the pure-logic parts of `dlls/ntdll/rtl.c`: CRC-32, byte
 //! swapping, the linear congruential generators `RtlUniform` and `RtlRandom`,
 //! pointer encoding, the LZNT1 codec, the device family helpers, and a generic
-//! splay-tree table. The caller-positioned red-black tree lives in
-//! [`crate::rbtree`].
+//! splay-tree table. The caller-positioned splay and red-black operations live
+//! in [`crate::splay`] and [`crate::rbtree`], respectively.
 //!
 //! Port notes:
 //! - `RtlRandom` keeps its 128-entry history table in a static. The port moves
@@ -12,6 +12,10 @@
 //!   owns the element memory. The port stores the elements in an arena owned by
 //!   [`GenericTable`]. The splay steps follow the C code. An [`ElementId`]
 //!   names an element and is rejected once that element is deleted.
+//! - `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`,
+//!   `RtlRealSuccessor`, and `RtlSplay` have safe arena-backed equivalents in
+//!   [`crate::splay::SplayTree`]. The root is represented with a missing parent
+//!   link rather than Wine's self-parent pointer.
 //! - `RtlRbInsertNodeEx` and `RtlRbRemoveNode` are implemented by the safe,
 //!   arena-backed [`crate::rbtree::RbTree`] API, which replaces embedded raw
 //!   pointer links with tree-bound handles.
@@ -42,9 +46,10 @@
 //! - `get_process_cookie` and the `RtlEncodePointer` / `RtlDecodePointer`
 //!   wrappers: they fetch the cookie from the OS. The cookie is a parameter
 //!   here.
-//! - `RtlSplay`, `RtlDelete`, `RtlDeleteNoSplay`, `RtlSubtree*`, `RtlReal*`,
-//!   `RtlInsertAs*`: raw splay primitives over intrusive caller-owned links.
-//!   The arena table replaces them.
+//! - `RtlDelete` and `RtlDeleteNoSplay`: intrusive deletion over caller-owned
+//!   links; deletion is not yet modeled by the safe tree API.
+//! - `RtlInsertAs*`: raw-pointer insertion helpers. [`crate::splay::SplayTree`]
+//!   provides equivalent caller-positioned insertion through node handles.
 //! - AVL routines: Wine stubs them out with FIXMEs.
 //! - The 32-bit `ULONG_PTR` model: the port uses `u64` only.
 //! - `RtlCompareMemory*`, `RtlFillMemory*`, `RtlMoveMemory`, `RtlZeroMemory`:

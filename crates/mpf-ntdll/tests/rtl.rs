@@ -7,10 +7,7 @@
 //! the port against a `BTreeSet` model.
 //!
 //! # Skipped Wine cases
-//! - Splay and intrusive-list primitives that need caller-owned links:
-//!   `test_RtlSubtreePredecessor`, `test_RtlSubtreeSuccessor`,
-//!   `test_RtlRealPredecessor`, `test_RtlRealSuccessor`, `test_RtlSplay`,
-//!   `test_RtlDeleteNoSplay`, `test_RtlDelete`.
+//! - Intrusive splay deletion: `test_RtlDeleteNoSplay`, `test_RtlDelete`.
 //! - Cases that need the OS: `test_HandleTables`, `test_RtlThreadErrorMode`,
 //!   `test_RtlDeleteTimer`, `test_LdrAddRefDll`, `test_LdrLockLoaderLock`,
 //!   `test_LdrEnumerateLoadedModules`, `test_LdrRegisterDllNotification`,
