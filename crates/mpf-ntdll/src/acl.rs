@@ -98,6 +98,57 @@ pub fn rtl_valid_acl(acl: &[u8]) -> bool {
     ace_offset <= acl_size
 }
 
+/// The result of `RtlGetAce`, preserving its status and optional offset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum GetAceResult {
+    /// The index was at least `AceCount`; Wine returns `STATUS_INVALID_PARAMETER`.
+    InvalidIndex,
+    /// Wine returned `STATUS_SUCCESS` and set the output pointer.
+    Succeeded {
+        /// Byte offset of the requested ACE, if it lies within the supplied
+        /// slice. `None` means the computed pointer is outside that slice.
+        offset: Option<usize>,
+    },
+    /// The slice is missing the ACL header or an `AceSize` field Wine reads.
+    TruncatedInput,
+}
+
+/// Returns the byte offset for ACE `index`, as Wine `RtlGetAce` does.
+///
+/// `AceCount` is checked before walking earlier ACEs. The implementation does
+/// not validate `AclRevision`, `AclSize`, or ACE structure, matching Wine. A
+/// missing header or preceding `AceSize` field returns
+/// [`GetAceResult::TruncatedInput`] rather than reading out of bounds.
+#[must_use]
+pub fn rtl_get_ace(acl: &[u8], index: u32) -> GetAceResult {
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return GetAceResult::TruncatedInput;
+    };
+    let ace_count = u32::from(u16::from_le_bytes([header[4], header[5]]));
+    if index >= ace_count {
+        return GetAceResult::InvalidIndex;
+    }
+
+    let mut ace_offset = usize::from(ACL_HEADER_SIZE);
+    for _ in 0..index {
+        let Some(size_start) = ace_offset.checked_add(ACE_SIZE_OFFSET) else {
+            return GetAceResult::TruncatedInput;
+        };
+        let Some(size_end) = size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+            return GetAceResult::TruncatedInput;
+        };
+        let Some(&[size_low, size_high]) = acl.get(size_start..size_end) else {
+            return GetAceResult::TruncatedInput;
+        };
+        let ace_size = usize::from(u16::from_le_bytes([size_low, size_high]));
+        ace_offset = ace_offset.saturating_add(ace_size);
+    }
+
+    let offset = (ace_offset <= acl.len()).then_some(ace_offset);
+    GetAceResult::Succeeded { offset }
+}
+
 /// The result of `RtlFirstFreeAce`, including its optional output pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

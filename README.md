@@ -6,7 +6,7 @@ The full name is a joke. **Mustum** is Latin for young wine (must), so the proje
 
 A Rust port of Wine (Proton flavour), built incrementally, one component at a time.
 
-The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's caller-positioned `RtlRbInsertNodeEx` and `RtlRbRemoveNode` operations. It preserves node handles while replacing intrusive raw-pointer links with tree-bound IDs. The `mpf-ntdll::splay` module provides the corresponding safe arena API for `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`, `RtlRealSuccessor`, `RtlSplay`, `RtlDeleteNoSplay`, and `RtlDelete`. The `mpf-ntdll::acl` module provides bounds-checked byte-slice models of `RtlCreateAcl`, `RtlValidAcl`, and `RtlFirstFreeAce`, preserving Wine's status/result behavior while avoiding out-of-bounds reads and writes.
+The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's caller-positioned `RtlRbInsertNodeEx` and `RtlRbRemoveNode` operations. It preserves node handles while replacing intrusive raw-pointer links with tree-bound IDs. The `mpf-ntdll::splay` module provides the corresponding safe arena API for `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`, `RtlRealSuccessor`, `RtlSplay`, `RtlDeleteNoSplay`, and `RtlDelete`. The `mpf-ntdll::acl` module provides bounds-checked byte-slice models of `RtlCreateAcl`, `RtlGetAce`, `RtlValidAcl`, and `RtlFirstFreeAce`, preserving Wine's status/result behavior while avoiding out-of-bounds reads and writes.
 
 - [ROADMAP.md](ROADMAP.md): phases and current progress
 - [ARCHITECTURE.md](ARCHITECTURE.md): mapping from Wine/Proton components to MPF crates

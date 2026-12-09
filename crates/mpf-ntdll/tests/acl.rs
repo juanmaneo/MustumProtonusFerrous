@@ -1,6 +1,9 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::acl::{rtl_create_acl, rtl_first_free_ace, rtl_valid_acl, FirstFreeAceResult};
+use mpf_ntdll::acl::{
+    rtl_create_acl, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, FirstFreeAceResult,
+    GetAceResult,
+};
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
 
 const ACL_HEADER_SIZE: usize = 8;
@@ -368,5 +371,90 @@ fn rtl_valid_acl_accepts_counted_zero_sized_ace_at_acl_end() {
     assert!(
         rtl_valid_acl(&acl),
         "Wine accepts a counted ACE cursor at AclSize when the trailing AceSize is readable"
+    );
+}
+
+#[test]
+fn rtl_get_ace_returns_the_first_ace_without_reading_its_header() {
+    let acl = acl_bytes(8, 8, 1);
+    assert_eq!(
+        rtl_get_ace(&acl, 0),
+        GetAceResult::Succeeded { offset: Some(8) },
+        "index zero should return the first ACE position after the ACL header"
+    );
+}
+
+#[test]
+fn rtl_get_ace_rejects_indexes_at_or_above_ace_count() {
+    let acl = acl_bytes(8, 8, 1);
+    for index in [1, u32::MAX] {
+        assert_eq!(
+            rtl_get_ace(&acl, index),
+            GetAceResult::InvalidIndex,
+            "index {index} must return STATUS_INVALID_PARAMETER when AceCount is 1"
+        );
+    }
+}
+
+#[test]
+fn rtl_get_ace_walks_prior_ace_sizes() {
+    let mut acl = acl_bytes(16, 16, 2);
+    set_ace_size(&mut acl, 8, 8);
+    assert_eq!(
+        rtl_get_ace(&acl, 1),
+        GetAceResult::Succeeded { offset: Some(16) },
+        "index one should advance by the first ACE's AceSize"
+    );
+}
+
+#[test]
+fn rtl_get_ace_does_not_check_acl_size() {
+    let mut acl = acl_bytes(12, 8, 2);
+    set_ace_size(&mut acl, 8, 4);
+    assert_eq!(
+        rtl_get_ace(&acl, 1),
+        GetAceResult::Succeeded { offset: Some(12) },
+        "Wine walks by AceCount and AceSize without validating AclSize"
+    );
+}
+
+#[test]
+fn rtl_get_ace_preserves_success_when_the_offset_exceeds_the_slice() {
+    let mut acl = acl_bytes(12, 12, 2);
+    set_ace_size(&mut acl, 8, 5);
+    assert_eq!(
+        rtl_get_ace(&acl, 1),
+        GetAceResult::Succeeded { offset: None },
+        "Wine returns STATUS_SUCCESS even when its computed pointer is not representable in the slice"
+    );
+}
+
+#[test]
+fn rtl_get_ace_reuses_zero_sized_ace_offsets() {
+    let acl = acl_bytes(12, 12, 2);
+    assert_eq!(
+        rtl_get_ace(&acl, 1),
+        GetAceResult::Succeeded { offset: Some(8) },
+        "a zero-sized preceding ACE leaves the cursor at the same offset"
+    );
+}
+
+#[test]
+fn rtl_get_ace_rejects_a_truncated_acl_header_safely() {
+    let acl = [0; ACL_HEADER_SIZE - 1];
+    assert_eq!(
+        rtl_get_ace(&acl, 0),
+        GetAceResult::TruncatedInput,
+        "a short ACL header must not be read past the input slice"
+    );
+}
+
+#[test]
+fn rtl_get_ace_rejects_a_truncated_preceding_ace_size_safely() {
+    let acl = acl_bytes(11, 11, 2);
+    assert_eq!(
+        rtl_get_ace(&acl, 1),
+        GetAceResult::TruncatedInput,
+        "a short AceSize field must not be read past the input slice"
     );
 }
