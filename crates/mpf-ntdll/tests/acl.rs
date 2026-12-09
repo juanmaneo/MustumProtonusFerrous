@@ -6,7 +6,8 @@ use mpf_ntdll::acl::{
     rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex,
     rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_add_process_trust_label_ace,
     rtl_create_acl, rtl_default_np_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace,
-    rtl_query_information_acl, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_query_information_acl, rtl_set_information_acl, rtl_valid_acl, DeleteAceResult,
+    FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1563,4 +1564,30 @@ fn rtl_default_np_acl_returns_success_and_clears_the_acl_output() {
         "Wine's default named-pipe ACL stub returns success"
     );
     assert_eq!(acl, None, "Wine's stub writes a null ACL output pointer");
+}
+
+#[test]
+fn rtl_set_information_acl_matches_wine_stub_without_mutating_the_acl() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let original_acl = acl.clone();
+    let information = [0xAA; 4];
+
+    assert_eq!(
+        rtl_set_information_acl(&mut acl, &information, 1),
+        STATUS_NOT_IMPLEMENTED,
+        "Wine's generated RtlSetInformationAcl stub always returns not implemented"
+    );
+    assert_eq!(acl, original_acl, "the stub should not modify the ACL");
+
+    let mut invalid_acl = [0xAA; ACL_HEADER_SIZE - 1];
+    let original_invalid_acl = invalid_acl;
+    assert_eq!(
+        rtl_set_information_acl(&mut invalid_acl, &[], u32::MAX),
+        STATUS_NOT_IMPLEMENTED,
+        "the stub does not validate the ACL, buffer, or information class"
+    );
+    assert_eq!(
+        invalid_acl, original_invalid_acl,
+        "the stub should not modify a truncated ACL either"
+    );
 }

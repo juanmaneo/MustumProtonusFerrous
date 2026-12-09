@@ -874,3 +874,21 @@ pub fn rtl_default_np_acl(acl: &mut Option<Vec<u8>>) -> NtStatus {
     *acl = None;
     STATUS_SUCCESS
 }
+
+/// Returns the result of Wine's generated `RtlSetInformationAcl` stub.
+///
+/// The `ntdll.spec` export is a stub that ignores its inputs and does not modify
+/// the ACL. `information` is the safe byte-slice equivalent of the information
+/// pointer and its length; `information_class` is passed through as a raw class
+/// value.
+///
+/// # Status
+/// Always returns `STATUS_NOT_IMPLEMENTED`.
+#[must_use]
+pub fn rtl_set_information_acl(
+    _acl: &mut [u8],
+    _information: &[u8],
+    _information_class: u32,
+) -> NtStatus {
+    STATUS_NOT_IMPLEMENTED
+}
