@@ -1,15 +1,14 @@
 //! Integration tests for `mpf_ntdll::sid`.
 //!
-//! Wine's `dlls/ntdll/tests` has no SID vectors, so every test here is an
-//! `ours_*` check of the behaviour described by `dlls/ntdll/sec.c`.
-//!
-//! The `ours_*` tests cover the deviations documented in `mpf_ntdll::sid`.
+//! Tests for `mpf_ntdll::sid`, covering behavior from Wine's `rtl.c` and safe-slice
+//! deviations from `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID};
 use mpf_ntdll::sid::{
-    rtl_copy_sid, rtl_equal_prefix_sid, rtl_equal_sid, rtl_identifier_authority_sid,
-    rtl_initialize_sid, rtl_length_required_sid, rtl_length_sid, rtl_sub_authority_count_sid,
-    rtl_sub_authority_sid, rtl_valid_sid, SidError, SID_MAX_SUB_AUTHORITIES, SID_REVISION,
+    rtl_allocate_and_initialize_sid, rtl_copy_sid, rtl_equal_prefix_sid, rtl_equal_sid,
+    rtl_identifier_authority_sid, rtl_initialize_sid, rtl_length_required_sid, rtl_length_sid,
+    rtl_sub_authority_count_sid, rtl_sub_authority_sid, rtl_valid_sid, SidError,
+    SID_MAX_SUB_AUTHORITIES, SID_REVISION,
 };
 
 const NT_AUTHORITY: [u8; 6] = [0, 0, 0, 0, 0, 5];
@@ -368,4 +367,54 @@ fn ours_sid_error_display_names_each_variant() {
             "each SID error should have its documented display"
         );
     }
+}
+
+#[test]
+fn ours_allocate_and_initialize_sid_builds_eight_sub_authorities() {
+    let authority = [1, 2, 3, 4, 5, 6];
+    let sub_authorities = [1, 2, 3, 4, 5, 6, 7, 8];
+    let mut sid_output = Some(vec![0xAA; 8]);
+
+    assert_eq!(
+        rtl_allocate_and_initialize_sid(Some(authority), &sub_authorities, &mut sid_output,),
+        mpf_ntdll::ntstatus::STATUS_SUCCESS,
+        "Wine accepts the maximum eight fixed sub-authority values"
+    );
+    assert_eq!(
+        sid_output,
+        Some(sid(SID_REVISION, authority, &sub_authorities)),
+        "the output should contain the initialized header and all sub-authorities"
+    );
+}
+
+#[test]
+fn ours_allocate_and_initialize_sid_zeroes_missing_authority_bytes() {
+    let mut sid_output = None;
+
+    assert_eq!(
+        rtl_allocate_and_initialize_sid(None, &[], &mut sid_output),
+        mpf_ntdll::ntstatus::STATUS_SUCCESS,
+        "Wine accepts a zero-count SID and a null authority pointer"
+    );
+    assert_eq!(
+        sid_output,
+        Some(sid(SID_REVISION, [0; 6], &[])),
+        "the safe allocation should zero authority bytes absent from Wine's input"
+    );
+}
+
+#[test]
+fn ours_allocate_and_initialize_sid_rejects_more_than_eight_without_replacing_output() {
+    let mut sid_output = Some(vec![0xAA; 8]);
+    let original_sid_output = sid_output.clone();
+
+    assert_eq!(
+        rtl_allocate_and_initialize_sid(Some(NT_AUTHORITY), &[0; 9], &mut sid_output),
+        STATUS_INVALID_SID,
+        "Wine rejects counts above its eight fixed sub-authority arguments"
+    );
+    assert_eq!(
+        sid_output, original_sid_output,
+        "an invalid count should leave the caller's SID output unchanged"
+    );
 }

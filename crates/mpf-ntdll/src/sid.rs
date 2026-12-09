@@ -15,14 +15,17 @@
 //! - [`rtl_equal_prefix_sid`] returns `false` for a SID with no sub-authorities.
 //!   C computes the prefix length from `count - 1`, which wraps, and then reads
 //!   past the SID.
-//! - Allocation (`RtlAllocateAndInitializeSid`, `RtlFreeSid`) and security
-//!   descriptor routines remain out of scope. Selected ACL operations are in
-//!   `acl`.
+//! - [`rtl_allocate_and_initialize_sid`] returns an owned SID. When the
+//!   identifier authority is absent, it zero-initializes those bytes rather
+//!   than exposing uninitialized heap data.
+//! - `RtlFreeSid` and security descriptor routines remain out of scope. Selected
+//!   ACL operations are in `acl`.
 
 use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID,
+    STATUS_NO_MEMORY, STATUS_SUCCESS,
 };
 
 /// `SID_REVISION`: the only revision Windows defines.
@@ -37,6 +40,7 @@ const HEADER_LENGTH: usize = 8;
 const SUB_AUTHORITY_LENGTH: usize = 4;
 /// `sizeof(SID)`, which includes one sub-authority.
 const SID_STRUCT_LENGTH: u32 = 12;
+const ALLOCATE_AND_INITIALIZE_MAX_SUB_AUTHORITIES: usize = 8;
 
 /// Failure of a SID routine. Each variant maps to one NTSTATUS code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +202,55 @@ pub fn rtl_initialize_sid(
     }
     out[HEADER_LENGTH..].fill(0);
     Ok(())
+}
+
+/// Allocates and initializes a SID, as Wine `RtlAllocateAndInitializeSid` does.
+///
+/// The slice length supplies the sub-authority count; at most eight values are
+/// accepted, matching Wine's fixed-parameter export. If `identifier_authority`
+/// is `None`, the six authority bytes are zeroed rather than exposing
+/// uninitialized heap memory. The new SID replaces `sid_output` only after the
+/// allocation and initialization succeed.
+///
+/// # Status
+/// Returns `STATUS_INVALID_SID` for more than eight sub-authorities,
+/// `STATUS_NO_MEMORY` if the output allocation fails, and `STATUS_SUCCESS` when
+/// `sid_output` receives the initialized SID.
+#[must_use]
+pub fn rtl_allocate_and_initialize_sid(
+    identifier_authority: Option<IdentifierAuthority>,
+    sub_authorities: &[u32],
+    sid_output: &mut Option<Vec<u8>>,
+) -> NtStatus {
+    if sub_authorities.len() > ALLOCATE_AND_INITIALIZE_MAX_SUB_AUTHORITIES {
+        return STATUS_INVALID_SID;
+    }
+    let sub_authority_count = match u8::try_from(sub_authorities.len()) {
+        Ok(count) => count,
+        Err(_) => return STATUS_INVALID_SID,
+    };
+    let sid_length = length_bytes(sub_authority_count);
+    let mut new_sid = Vec::new();
+    match new_sid.try_reserve_exact(sid_length) {
+        Ok(()) => {}
+        Err(_) => return STATUS_NO_MEMORY,
+    }
+    new_sid.resize(sid_length, 0);
+    new_sid[0] = SID_REVISION;
+    new_sid[1] = sub_authority_count;
+    if let Some(authority_bytes) = identifier_authority {
+        new_sid[2..HEADER_LENGTH].copy_from_slice(&authority_bytes);
+    }
+    for (destination, sub_authority) in new_sid[HEADER_LENGTH..]
+        .as_chunks_mut::<SUB_AUTHORITY_LENGTH>()
+        .0
+        .iter_mut()
+        .zip(sub_authorities)
+    {
+        destination.copy_from_slice(&sub_authority.to_le_bytes());
+    }
+    *sid_output = Some(new_sid);
+    STATUS_SUCCESS
 }
 
 /// Returns the `SubAuthorityCount` byte of `sid`.
