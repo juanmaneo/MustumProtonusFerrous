@@ -3,6 +3,8 @@
 //! Wine's ntdll test tree has no direct cases for the generic-mask and LUID
 //! helpers; their behavior here follows the `sec.c` implementations.
 
+use std::fmt;
+
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;
 /// `GENERIC_WRITE` access-mask bit.
@@ -35,6 +37,49 @@ pub struct Luid {
     /// Signed high 32 bits.
     pub high_part: i32,
 }
+
+/// A LUID paired with its privilege attributes, as in `LUID_AND_ATTRIBUTES`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LuidAndAttributes {
+    /// The locally unique identifier.
+    pub luid: Luid,
+    /// Flags describing the privilege.
+    pub attributes: u32,
+}
+
+/// Slice-bound failure while copying a counted LUID array.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LuidArrayCopyError {
+    /// The source slice has fewer entries than the requested count.
+    SourceTooShort { required: usize, available: usize },
+    /// The destination slice has fewer entries than the requested count.
+    DestinationTooShort { required: usize, available: usize },
+}
+
+impl fmt::Display for LuidArrayCopyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SourceTooShort {
+                required,
+                available,
+            } => write!(
+                f,
+                "LUID array source has {available} entries, needs {required}"
+            ),
+            Self::DestinationTooShort {
+                required,
+                available,
+            } => write!(
+                f,
+                "LUID array destination has {available} entries, needs {required}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LuidArrayCopyError {}
 
 /// Returns whether `granted` contains every bit requested by `desired`, as
 /// `RtlAreAllAccessesGranted` does.
@@ -79,4 +124,31 @@ pub fn rtl_copy_luid(destination: &mut Luid, source: &Luid) {
 #[must_use]
 pub const fn rtl_equal_luid(first: &Luid, second: &Luid) -> bool {
     first.low_part == second.low_part && first.high_part == second.high_part
+}
+
+/// Copies `count` `LUID_AND_ATTRIBUTES` entries from `source` into
+/// `destination`, as `RtlCopyLuidAndAttributesArray` does.
+///
+/// # Errors
+/// Returns `SourceTooShort` or `DestinationTooShort` if that slice has fewer
+/// than `count` entries. The destination is unchanged on either error.
+pub fn rtl_copy_luid_and_attributes_array(
+    source: &[LuidAndAttributes],
+    destination: &mut [LuidAndAttributes],
+    count: usize,
+) -> Result<(), LuidArrayCopyError> {
+    let Some(source_prefix) = source.get(..count) else {
+        return Err(LuidArrayCopyError::SourceTooShort {
+            required: count,
+            available: source.len(),
+        });
+    };
+    let Some(destination_prefix) = destination.get_mut(..count) else {
+        return Err(LuidArrayCopyError::DestinationTooShort {
+            required: count,
+            available: destination.len(),
+        });
+    };
+    destination_prefix.copy_from_slice(source_prefix);
+    Ok(())
 }

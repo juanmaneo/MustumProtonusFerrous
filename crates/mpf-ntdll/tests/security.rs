@@ -1,8 +1,9 @@
 //! Conformance tests for the pure access-mask helpers in `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::security::{
-    rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid, rtl_equal_luid,
-    rtl_map_generic_mask, GenericMapping, Luid, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
+    rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
+    rtl_copy_luid_and_attributes_array, rtl_equal_luid, rtl_map_generic_mask, GenericMapping, Luid,
+    LuidAndAttributes, LuidArrayCopyError, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
     GENERIC_WRITE,
 };
 
@@ -177,5 +178,166 @@ fn ours_security_types_have_windows_c_layouts() {
         std::mem::align_of::<Luid>(),
         4,
         "LUID should have DWORD alignment"
+    );
+    assert_eq!(
+        std::mem::size_of::<LuidAndAttributes>(),
+        12,
+        "LUID_AND_ATTRIBUTES should contain a LUID and a DWORD"
+    );
+    assert_eq!(
+        std::mem::align_of::<LuidAndAttributes>(),
+        4,
+        "LUID_AND_ATTRIBUTES should use four-byte packing"
+    );
+}
+
+#[test]
+fn ours_copy_luid_and_attributes_array_copies_only_the_requested_count() {
+    let source = [
+        LuidAndAttributes {
+            luid: Luid {
+                low_part: 1,
+                high_part: -2,
+            },
+            attributes: 3,
+        },
+        LuidAndAttributes {
+            luid: Luid {
+                low_part: 4,
+                high_part: -5,
+            },
+            attributes: 6,
+        },
+    ];
+    let sentinel = LuidAndAttributes {
+        luid: Luid {
+            low_part: 0xAA,
+            high_part: -0xAA,
+        },
+        attributes: 0xBB,
+    };
+    let mut destination = [sentinel; 3];
+
+    assert_eq!(
+        rtl_copy_luid_and_attributes_array(&source, &mut destination, 1),
+        Ok(()),
+        "a destination with at least one entry should accept a one-entry copy"
+    );
+    assert_eq!(
+        destination[0], source[0],
+        "the requested first entry should be copied"
+    );
+    assert_eq!(
+        destination[1], sentinel,
+        "entries after the requested count should remain unchanged"
+    );
+    assert_eq!(
+        destination[2], sentinel,
+        "destination entries beyond the count should not be overwritten"
+    );
+}
+
+#[test]
+fn ours_copy_luid_and_attributes_array_zero_count_touches_nothing() {
+    let mut destination = [];
+    assert_eq!(
+        rtl_copy_luid_and_attributes_array(&[], &mut destination, 0),
+        Ok(()),
+        "zero entries should copy successfully without requiring storage"
+    );
+}
+
+#[test]
+fn ours_copy_luid_and_attributes_array_source_short_is_atomic() {
+    let source = [LuidAndAttributes {
+        luid: Luid {
+            low_part: 1,
+            high_part: 2,
+        },
+        attributes: 3,
+    }];
+    let sentinel = LuidAndAttributes {
+        luid: Luid {
+            low_part: 0xAA,
+            high_part: -0xAA,
+        },
+        attributes: 0xBB,
+    };
+    let mut destination = [sentinel; 2];
+
+    assert_eq!(
+        rtl_copy_luid_and_attributes_array(&source, &mut destination, 2),
+        Err(LuidArrayCopyError::SourceTooShort {
+            required: 2,
+            available: 1,
+        }),
+        "a source shorter than count should return its available length"
+    );
+    assert_eq!(
+        destination, [sentinel; 2],
+        "a short source should not partially update the destination"
+    );
+}
+
+#[test]
+fn ours_copy_luid_and_attributes_array_destination_short_is_atomic() {
+    let source = [
+        LuidAndAttributes {
+            luid: Luid {
+                low_part: 1,
+                high_part: 2,
+            },
+            attributes: 3,
+        },
+        LuidAndAttributes {
+            luid: Luid {
+                low_part: 4,
+                high_part: 5,
+            },
+            attributes: 6,
+        },
+    ];
+    let sentinel = LuidAndAttributes {
+        luid: Luid {
+            low_part: 0xAA,
+            high_part: -0xAA,
+        },
+        attributes: 0xBB,
+    };
+    let mut destination = [sentinel; 1];
+
+    assert_eq!(
+        rtl_copy_luid_and_attributes_array(&source, &mut destination, 2),
+        Err(LuidArrayCopyError::DestinationTooShort {
+            required: 2,
+            available: 1,
+        }),
+        "a destination shorter than count should return its available length"
+    );
+    assert_eq!(
+        destination, [sentinel; 1],
+        "a short destination should not receive a partial copy"
+    );
+}
+
+#[test]
+fn ours_luid_array_copy_error_display_is_descriptive() {
+    assert_eq!(
+        LuidArrayCopyError::SourceTooShort {
+            required: 4,
+            available: 2,
+        }
+        .to_string(),
+        "LUID array source has 2 entries, needs 4",
+        "source length errors should identify their required and available counts"
+    );
+    assert_eq!(
+        LuidArrayCopyError::DestinationTooShort {
+            required: 4,
+            available: 2,
+        }
+        .to_string(),
+        "LUID array destination has 2 entries, needs 4",
+        "destination length errors should identify their required and available counts"
     );
 }
