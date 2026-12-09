@@ -21,6 +21,8 @@ const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 const SYSTEM_AUDIT_ACE_TYPE: u8 = 2;
 const SYSTEM_MANDATORY_LABEL_ACE_TYPE: u8 = 0x11;
 const SYSTEM_MANDATORY_LABEL_VALID_MASK: u32 = 0x7;
+const SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE: u8 = 0x14;
+const SYSTEM_PROCESS_TRUST_LABEL_VALID_MASK: u32 = 0x00ff_ffff;
 const SUCCESSFUL_ACCESS_ACE_FLAG: u32 = 0x40;
 const FAILED_ACCESS_ACE_FLAG: u32 = 0x80;
 const MIN_ACL_REVISION: u8 = 2;
@@ -740,5 +742,40 @@ pub fn rtl_add_mandatory_ace(
         mandatory_flags,
         sid,
         SYSTEM_MANDATORY_LABEL_ACE_TYPE,
+    )
+}
+
+/// Adds a process-trust-label ACE, as Wine `RtlAddProcessTrustLabelAce` does.
+///
+/// `ace_type` must be `SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE` (`0x14`), and
+/// `mask` may contain only the low 24 bits (`0x00ff_ffff`). The mask is stored
+/// in the ACE access-mask field; the shared builder handles SID, ACL, revision,
+/// and capacity validation.
+///
+/// # Status
+/// Returns `STATUS_INVALID_PARAMETER` for an unsupported ACE type or mask bit.
+/// Otherwise it returns the statuses of [`rtl_add_access_allowed_ace_ex`].
+#[must_use]
+pub fn rtl_add_process_trust_label_ace(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    sid: &[u8],
+    ace_type: u32,
+    mask: u32,
+) -> NtStatus {
+    if ace_type != u32::from(SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if mask & !SYSTEM_PROCESS_TRUST_LABEL_VALID_MASK != 0 {
+        return STATUS_INVALID_PARAMETER;
+    }
+    add_access_ace(
+        acl,
+        ace_revision,
+        ace_flags,
+        mask,
+        sid,
+        SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE,
     )
 }

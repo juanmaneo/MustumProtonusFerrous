@@ -4,9 +4,9 @@ use mpf_ntdll::acl::{
     rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_allowed_object_ace,
     rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_access_denied_object_ace,
     rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex,
-    rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_create_acl, rtl_delete_ace,
-    rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult,
-    GetAceResult,
+    rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_add_process_trust_label_ace,
+    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
+    DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1366,6 +1366,71 @@ fn rtl_add_mandatory_ace_rejects_unsupported_flag_bits_without_mutation() {
         assert_eq!(
             acl, original_acl,
             "invalid mandatory flags must not mutate the ACL"
+        );
+    }
+}
+
+#[test]
+fn rtl_add_process_trust_label_ace_writes_supported_mask_boundaries() {
+    let sid = valid_sid(&[0x1234_5678]);
+
+    for mask in [0, 1, 0x0080_0000, 0x00ff_ffff] {
+        let mut acl = acl_bytes(32, 32, 0);
+        assert_eq!(
+            rtl_add_process_trust_label_ace(&mut acl, 3, 0x181, &sid, 0x14, mask),
+            STATUS_SUCCESS,
+            "process-trust mask {mask:#x} is within the valid 24-bit range"
+        );
+        assert_eq!(acl[0], 3, "the ACL revision should rise to three");
+        assert_eq!(acl[4..6], [1, 0], "one process-trust ACE should be counted");
+        assert_eq!(acl[8], 0x14, "the ACE type should be process-trust label");
+        assert_eq!(acl[9], 0x81, "the low ACE-flags byte should be preserved");
+        assert_eq!(acl[10..12], [20, 0], "the ACE size should include its SID");
+        assert_eq!(
+            &acl[12..16],
+            &mask.to_le_bytes(),
+            "the process-trust mask should occupy the access-mask field"
+        );
+        assert_eq!(
+            &acl[16..28],
+            sid.as_slice(),
+            "the SID should follow the access-mask field"
+        );
+    }
+}
+
+#[test]
+fn rtl_add_process_trust_label_ace_rejects_an_unsupported_type_without_mutation() {
+    let sid = valid_sid(&[1]);
+    let mut acl = acl_bytes(32, 32, 0);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_add_process_trust_label_ace(&mut acl, 3, 0, &sid, 0x13, 0x1),
+        STATUS_INVALID_PARAMETER,
+        "only SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE should be accepted"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an unsupported process-trust ACE type must not mutate the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_process_trust_label_ace_rejects_mask_bits_above_bit_23_without_mutation() {
+    let sid = valid_sid(&[1]);
+
+    for mask in [0x0100_0000, u32::MAX] {
+        let mut acl = acl_bytes(32, 32, 0);
+        let original_acl = acl.clone();
+        assert_eq!(
+            rtl_add_process_trust_label_ace(&mut acl, 3, 0, &sid, 0x14, mask),
+            STATUS_INVALID_PARAMETER,
+            "process-trust mask {mask:#x} exceeds the 24-bit valid mask"
+        );
+        assert_eq!(
+            acl, original_acl,
+            "an unsupported process-trust mask must not mutate the ACL"
         );
     }
 }
