@@ -38,14 +38,15 @@ use mpf_ntdll::rtlstr::{
     rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
     rtl_ipv4_address_to_string_a, rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a,
-    rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex,
-    rtl_ipv6_address_to_string_a, rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a,
-    rtl_ipv6_address_to_string_w, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex,
-    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
-    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
-    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
-    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
-    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_a,
+    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_a, rtl_ipv6_address_to_string_ex,
+    rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w, rtl_ipv6_string_to_address,
+    rtl_ipv6_string_to_address_ex, rtl_is_text_unicode, rtl_prefix_string,
+    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
+    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
+    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
+    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
+    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1999,8 +2000,8 @@ fn ours_error_display_formats_each_variant() {
 fn ours_address_parse_error_has_position_display() {
     assert_eq!(
         AddressParseError { position: 7 }.to_string(),
-        "invalid address at unit 7",
-        "an address parse error should display its failing unit"
+        "invalid address at position 7",
+        "an address parse error should display its failing input position"
     );
 }
 
@@ -2523,6 +2524,35 @@ fn ours_ipv4_non_ex_parser_leaves_trailing_text_unconsumed() {
         rtl_ipv4_string_to_address(&utf16("1.2.3.4tail"), false),
         Ok((Ipv4Addr::new(1, 2, 3, 4), 7)),
         "the non-Ex IPv4 parser should return before unrelated trailing text"
+    );
+}
+
+#[test]
+fn test_rtl_ipv4_string_to_address_a_returns_byte_terminator() {
+    let address = Ipv4Addr::new(1, 2, 3, 4);
+    assert_eq!(
+        rtl_ipv4_string_to_address_a(b"1.2.3.4tail", false),
+        Ok((address, 7)),
+        "the ANSI parser should report a byte offset before trailing text"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_a(b"1.2.3.4:80", true),
+        Ok((address, 7)),
+        "a validated port should not move the address terminator"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_a(b"1.2.3.4\0ignored", false),
+        Ok((address, 7)),
+        "the ANSI parser should stop at the first NUL"
+    );
+}
+
+#[test]
+fn ours_ipv4_ansi_parser_reports_byte_failure_position() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_a(b"1.2.3.x", false),
+        Err(AddressParseError { position: 6 }),
+        "ANSI parse errors should report byte positions"
     );
 }
 

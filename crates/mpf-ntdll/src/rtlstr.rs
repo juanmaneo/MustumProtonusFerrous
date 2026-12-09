@@ -174,17 +174,17 @@ pub struct RtlUtf8Conversion {
     pub status: RtlUtf8Status,
 }
 
-/// An address text failed to parse. `position` is the unit index where
-/// parsing stopped, which is the value C stores in `*terminator`.
+/// An address text failed to parse. `position` is an index into the input:
+/// UTF-16 code units for wide APIs and bytes for ANSI APIs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddressParseError {
-    /// Unit index into the input where parsing stopped.
+    /// Code-unit or byte index into the input where parsing stopped.
     pub position: usize,
 }
 
 impl fmt::Display for AddressParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "invalid address at unit {}", self.position)
+        write!(f, "invalid address at position {}", self.position)
     }
 }
 
@@ -1472,6 +1472,19 @@ struct Ipv4Parse {
     terminator: usize,
 }
 
+const IPV4_ANSI_WCHAR_BUFFER_UNITS: usize = 32;
+
+/// Wine's ANSI wrappers stage input in a 32-unit wide buffer. IPv4 syntax is
+/// ASCII, so direct byte widening preserves the grammar without code-page tables.
+fn ipv4_ansi_input(input: &[u8]) -> Vec<u16> {
+    input
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .take(IPV4_ANSI_WCHAR_BUFFER_UNITS - 1)
+        .map(|&byte| u16::from(byte))
+        .collect()
+}
+
 /// Parses an IPv4 address with an optional port, as C
 /// `ipv4_string_to_address` does. `ex` requires the whole input to be
 /// consumed.
@@ -1559,6 +1572,23 @@ pub fn rtl_ipv4_string_to_address(
     strict: bool,
 ) -> Result<(Ipv4Addr, usize), AddressParseError> {
     let parsed = ipv4_parse(input, strict, false)?;
+    Ok((parsed.addr, parsed.terminator))
+}
+
+/// Parses an IPv4 address from an ANSI byte string, as
+/// `RtlIpv4StringToAddressA` does. Returns the address terminator's byte offset;
+/// trailing text is allowed, and a `:port` is validated but not consumed.
+/// The parser recognizes ASCII IPv4 syntax without process-code-page conversion.
+/// Wine's 32-unit staging buffer limits the parsed prefix to 31 bytes.
+///
+/// # Errors
+/// [`AddressParseError`] at the byte where parsing failed.
+pub fn rtl_ipv4_string_to_address_a(
+    input: &[u8],
+    strict: bool,
+) -> Result<(Ipv4Addr, usize), AddressParseError> {
+    let units = ipv4_ansi_input(input);
+    let parsed = ipv4_parse(&units, strict, false)?;
     Ok((parsed.addr, parsed.terminator))
 }
 
