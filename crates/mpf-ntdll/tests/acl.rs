@@ -2,8 +2,9 @@
 
 use mpf_ntdll::acl::{
     rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_denied_ace,
-    rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace,
-    rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_add_audit_access_ace_ex, rtl_create_acl,
+    rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, DeleteAceResult,
+    FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1109,4 +1110,42 @@ fn rtl_add_access_denied_ace_matches_the_zero_flag_ex_form() {
     );
     assert_eq!(acl[8], 1, "the ACE type should be access denied");
     assert_eq!(acl[9], 0, "the ACE flags byte should be zero");
+}
+
+#[test]
+fn rtl_add_audit_access_ace_ex_combines_success_and_failure_flags() {
+    let sid = valid_sid(&[0x1234_5678]);
+    let cases = [
+        (false, false, 0x01_u8),
+        (true, false, 0x41),
+        (false, true, 0x81),
+        (true, true, 0xC1),
+    ];
+
+    for (audit_success, audit_failure, expected_flags) in cases {
+        let mut acl = acl_bytes(32, 32, 0);
+        assert_eq!(
+            rtl_add_audit_access_ace_ex(
+                &mut acl,
+                3,
+                0x101,
+                0x0102_0304,
+                &sid,
+                audit_success,
+                audit_failure,
+            ),
+            STATUS_SUCCESS,
+            "a valid audit ACE should be appended"
+        );
+        assert_eq!(acl[8], 2, "the ACE type should be system-audit");
+        assert_eq!(
+            acl[9], expected_flags,
+            "audit booleans should OR their bits into the low ACE-flags byte"
+        );
+        assert_eq!(
+            &acl[12..16],
+            &[4, 3, 2, 1],
+            "the access mask should remain unchanged"
+        );
+    }
 }

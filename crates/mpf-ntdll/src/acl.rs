@@ -17,6 +17,9 @@ const ACCESS_MASK_SIZE: usize = 4;
 const ACCESS_ACE_FIXED_SIZE: usize = ACE_HEADER_SIZE + ACCESS_MASK_SIZE;
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE: u8 = 1;
+const SYSTEM_AUDIT_ACE_TYPE: u8 = 2;
+const SUCCESSFUL_ACCESS_ACE_FLAG: u32 = 0x40;
+const FAILED_ACCESS_ACE_FLAG: u32 = 0x80;
 const MIN_ACL_REVISION: u8 = 2;
 const MAX_ACL_REVISION: u8 = 4;
 
@@ -569,4 +572,41 @@ pub fn rtl_add_access_denied_ace(
     sid: &[u8],
 ) -> NtStatus {
     rtl_add_access_denied_ace_ex(acl, ace_revision, 0, access_mask, sid)
+}
+
+/// Adds an audit ACE, applying Wine's successful/failed access flag bits.
+///
+/// `audit_success` adds `SUCCESSFUL_ACCESS_ACE_FLAG` (`0x40`) and
+/// `audit_failure` adds `FAILED_ACCESS_ACE_FLAG` (`0x80`) to `ace_flags` before
+/// the shared ACE builder stores its low byte.
+///
+/// # Status
+/// Returns the same statuses as [`rtl_add_access_allowed_ace_ex`]:
+/// `STATUS_INVALID_SID`, `STATUS_REVISION_MISMATCH`, `STATUS_INVALID_ACL`,
+/// `STATUS_ALLOTTED_SPACE_EXCEEDED`, or `STATUS_SUCCESS`.
+#[must_use]
+pub fn rtl_add_audit_access_ace_ex(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    access_mask: u32,
+    sid: &[u8],
+    audit_success: bool,
+    audit_failure: bool,
+) -> NtStatus {
+    let mut ace_flags = ace_flags;
+    if audit_success {
+        ace_flags |= SUCCESSFUL_ACCESS_ACE_FLAG;
+    }
+    if audit_failure {
+        ace_flags |= FAILED_ACCESS_ACE_FLAG;
+    }
+    add_access_ace(
+        acl,
+        ace_revision,
+        ace_flags,
+        access_mask,
+        sid,
+        SYSTEM_AUDIT_ACE_TYPE,
+    )
 }
