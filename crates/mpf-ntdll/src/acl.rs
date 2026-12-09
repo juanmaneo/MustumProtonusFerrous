@@ -555,3 +555,18 @@ pub fn rtl_add_access_denied_ace_ex(
         ACCESS_DENIED_ACE_TYPE,
     )
 }
+
+/// Adds an access-denied ACE with zero flags, as Wine `RtlAddAccessDeniedAce` does.
+///
+/// This is the non-extended form of [`rtl_add_access_denied_ace_ex`]. It has
+/// the same status behavior and writes the same ACE layout with `ace_flags` set
+/// to zero.
+#[must_use]
+pub fn rtl_add_access_denied_ace(
+    acl: &mut [u8],
+    ace_revision: u32,
+    access_mask: u32,
+    sid: &[u8],
+) -> NtStatus {
+    rtl_add_access_denied_ace_ex(acl, ace_revision, 0, access_mask, sid)
+}

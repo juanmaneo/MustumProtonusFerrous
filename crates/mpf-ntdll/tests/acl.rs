@@ -1,9 +1,9 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::acl::{
-    rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_denied_ace_ex,
-    rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
-    DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_denied_ace,
+    rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace,
+    rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1085,4 +1085,28 @@ fn rtl_add_access_denied_ace_ex_writes_an_access_denied_ace() {
         &[1, 0x80, 20, 0, 4, 3, 2, 1, 1, 1, 0, 0, 0, 0, 0, 5, 0x78, 0x56, 0x34, 0x12],
         "the ACE should use the denied type and low flag byte while preserving mask and SID"
     );
+}
+
+#[test]
+fn rtl_add_access_denied_ace_matches_the_zero_flag_ex_form() {
+    let sid = valid_sid(&[0x1020_3040]);
+    let mut acl = acl_bytes(32, 32, 0);
+    let mut ex_acl = acl_bytes(32, 32, 0);
+
+    assert_eq!(
+        rtl_add_access_denied_ace(&mut acl, 3, 0xAABB_CCDD, &sid),
+        STATUS_SUCCESS,
+        "the non-extended API should append an access-denied ACE"
+    );
+    assert_eq!(
+        rtl_add_access_denied_ace_ex(&mut ex_acl, 3, 0, 0xAABB_CCDD, &sid),
+        STATUS_SUCCESS,
+        "the Ex API with zero flags should have the same result"
+    );
+    assert_eq!(
+        acl, ex_acl,
+        "the base API delegates to the Ex form with zero flags"
+    );
+    assert_eq!(acl[8], 1, "the ACE type should be access denied");
+    assert_eq!(acl[9], 0, "the ACE flags byte should be zero");
 }
