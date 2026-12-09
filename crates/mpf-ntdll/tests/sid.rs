@@ -3,11 +3,13 @@
 //! Tests for `mpf_ntdll::sid`, covering behavior from Wine's `rtl.c` and safe-slice
 //! deviations from `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID};
+use mpf_ntdll::ntstatus::{
+    STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_SUCCESS,
+};
 use mpf_ntdll::sid::{
     rtl_allocate_and_initialize_sid, rtl_copy_sid, rtl_equal_prefix_sid, rtl_equal_sid,
-    rtl_identifier_authority_sid, rtl_initialize_sid, rtl_length_required_sid, rtl_length_sid,
-    rtl_sub_authority_count_sid, rtl_sub_authority_sid, rtl_valid_sid, SidError,
+    rtl_free_sid, rtl_identifier_authority_sid, rtl_initialize_sid, rtl_length_required_sid,
+    rtl_length_sid, rtl_sub_authority_count_sid, rtl_sub_authority_sid, rtl_valid_sid, SidError,
     SID_MAX_SUB_AUTHORITIES, SID_REVISION,
 };
 
@@ -416,5 +418,25 @@ fn ours_allocate_and_initialize_sid_rejects_more_than_eight_without_replacing_ou
     assert_eq!(
         sid_output, original_sid_output,
         "an invalid count should leave the caller's SID output unchanged"
+    );
+}
+
+#[test]
+fn ours_free_sid_consumes_owned_sid_and_returns_success_for_null() {
+    let mut sid_output = None;
+    assert_eq!(
+        rtl_allocate_and_initialize_sid(Some(NT_AUTHORITY), &[1, 2], &mut sid_output),
+        STATUS_SUCCESS,
+        "a SID should be allocated before being freed"
+    );
+    assert_eq!(
+        rtl_free_sid(sid_output),
+        STATUS_SUCCESS,
+        "freeing the owned SID should release it and return success"
+    );
+    assert_eq!(
+        rtl_free_sid(None),
+        STATUS_SUCCESS,
+        "Wine's RtlFreeSid returns success for a null SID pointer"
     );
 }

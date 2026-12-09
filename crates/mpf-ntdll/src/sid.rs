@@ -18,8 +18,9 @@
 //! - [`rtl_allocate_and_initialize_sid`] returns an owned SID. When the
 //!   identifier authority is absent, it zero-initializes those bytes rather
 //!   than exposing uninitialized heap data.
-//! - `RtlFreeSid` and security descriptor routines remain out of scope. Selected
-//!   ACL operations are in `acl`.
+//! - [`rtl_free_sid`] consumes owned SID storage instead of accepting a raw
+//!   pointer. Security descriptor routines remain out of scope. Selected ACL
+//!   operations are in `acl`.
 
 use std::fmt;
 
@@ -250,6 +251,17 @@ pub fn rtl_allocate_and_initialize_sid(
         destination.copy_from_slice(&sub_authority.to_le_bytes());
     }
     *sid_output = Some(new_sid);
+    STATUS_SUCCESS
+}
+
+/// Frees SID storage previously returned by [`rtl_allocate_and_initialize_sid`].
+///
+/// `None` models a null SID pointer. Wine returns `STATUS_SUCCESS` without
+/// checking the result of its heap-free call, so this consumes the owned buffer
+/// if present and returns success in either case.
+#[must_use]
+pub fn rtl_free_sid(sid: Option<Vec<u8>>) -> NtStatus {
+    drop(sid);
     STATUS_SUCCESS
 }
 
