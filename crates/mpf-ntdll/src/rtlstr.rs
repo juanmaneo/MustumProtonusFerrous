@@ -76,9 +76,8 @@
 //!   from the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
-//! - Remaining ANSI IP wrappers (`*A`), including string parsers. Safe buffer
-//!   models for `RtlIpv4AddressToStringW/A`, `RtlIpv6AddressToStringW/A`, and
-//!   the IPv4/IPv6 `ExA` address formatters are provided.
+//! - Remaining ANSI IP wrappers (`*A`), especially IPv6 string parsers. Safe
+//!   models cover all IPv4/IPv6 address formatters and IPv4 address parsers.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -1590,6 +1589,24 @@ pub fn rtl_ipv4_string_to_address_a(
     let units = ipv4_ansi_input(input);
     let parsed = ipv4_parse(&units, strict, false)?;
     Ok((parsed.addr, parsed.terminator))
+}
+
+/// Parses an ANSI IPv4 address with an optional `:port`, as
+/// `RtlIpv4StringToAddressExA` does. The entire input must be consumed. The
+/// returned port is host order, matching the wide Rust API.
+///
+/// ASCII syntax is widened directly without process-code-page conversion, and
+/// the 32-unit staging buffer limits the parsed prefix to 31 bytes.
+///
+/// # Errors
+/// [`AddressParseError`] at the byte where parsing failed.
+pub fn rtl_ipv4_string_to_address_ex_a(
+    input: &[u8],
+    strict: bool,
+) -> Result<(Ipv4Addr, u16), AddressParseError> {
+    let units = ipv4_ansi_input(input);
+    let parsed = ipv4_parse(&units, strict, true)?;
+    Ok((parsed.addr, parsed.port))
 }
 
 fn format_ipv4_address(addr: Ipv4Addr, port_host_order: u16) -> String {
