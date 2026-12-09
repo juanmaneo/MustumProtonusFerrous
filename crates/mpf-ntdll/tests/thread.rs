@@ -1,0 +1,326 @@
+//! Integration tests for `mpf_ntdll::thread`.
+//!
+//! Tests named `test_nt_thread_*` port one case from Wine's
+//! `dlls/ntdll/tests/thread.c`. Tests named `ours_*` check behaviour of
+//! `dlls/ntdll/unix/thread.c` that the Wine test does not reach.
+//!
+//! # Skipped Wine cases
+//!
+//! - `test_dbg_hidden_thread_creation`, lines 83-127: the `NtCreateThreadEx`,
+//!   `NtResumeThread` and `WaitForSingleObject` calls need real threads. The
+//!   flag checks of lines 104-107 and 119-122 are ported as
+//!   `test_nt_thread_dbg_hidden_*`.
+//! - `test_dbg_hidden_thread_creation`, lines 129-162: the `NtCreateUserProcess`
+//!   half. It needs process creation, and its `STATUS_INVALID_PARAMETER` answer
+//!   for `HIDE_FROM_DEBUGGER` comes from the process path.
+//! - `test_unique_teb`, lines 164-221: real threads and their TEBs.
+//! - `test_errno`, lines 223-239: the TLS slot 16 and `_errno`.
+//! - `test_NtCreateUserProcess`, lines 241-277: process creation.
+//! - `terminate_subprocess` and `test_NtTerminateProcess`, lines 279-330:
+//!   process termination and exit codes.
+//! - `test_thread_bypass_process_freeze`, lines 332-364:
+//!   `BYPASS_PROCESS_FREEZE` with `NtSuspendProcess`.
+//! - `test_NtQueueApcThreadEx`, lines 366-425: the APC queue and reserve objects.
+//! - `test_skip_thread_attach`, lines 427-510, and
+//!   `test_arm64_skip_loader_init`, lines 512-571: DLL attach and the TEB
+//!   flags.
+//! - `START_TEST`, lines 573-615: the WOW64 and ARM64 detection, and the
+//!   dispatch to the tests above.
+
+use std::error::Error;
+
+use mpf_ntdll::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
+};
+use mpf_ntdll::thread::{Thread, ThreadCreateFlags, ThreadError};
+
+/// `ThreadHideFromDebugger` from `include/winternl.h`.
+const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
+/// `ThreadIdealProcessor` from `include/winternl.h`.
+const CLASS_IDEAL_PROCESSOR: u32 = 13;
+/// `ThreadEnableAlignmentFaultFixup` from `include/winternl.h`.
+const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
+
+/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
+/// `mpf_ntdll::ntstatus`.
+const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
+
+/// Queries `ThreadHideFromDebugger` through a one-byte buffer that starts at
+/// `0xcc`, as the Wine test does, and returns the byte the query wrote.
+fn query_hidden(thread: &Thread) -> u8 {
+    let mut buf = [0xcc_u8];
+    let written = thread
+        .query_information(CLASS_HIDE_FROM_DEBUGGER, Some(&mut buf))
+        .expect("a one-byte ThreadHideFromDebugger query should succeed");
+    assert_eq!(
+        written, 1,
+        "ThreadHideFromDebugger should write one BOOLEAN"
+    );
+    buf[0]
+}
+
+#[test]
+fn test_nt_thread_dbg_hidden_default_clear() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(
+        query_hidden(&thread),
+        0,
+        "a thread created without HIDE_FROM_DEBUGGER should not be hidden"
+    );
+}
+
+#[test]
+fn test_nt_thread_dbg_hidden_creation_flag() {
+    let flags = ThreadCreateFlags::CREATE_SUSPENDED | ThreadCreateFlags::HIDE_FROM_DEBUGGER;
+    let thread = Thread::new(flags);
+    assert_eq!(
+        query_hidden(&thread),
+        1,
+        "a thread created with HIDE_FROM_DEBUGGER should be hidden"
+    );
+}
+
+#[test]
+fn ours_thread_create_flags_match_winternl() {
+    assert_eq!(
+        ThreadCreateFlags::from_bits(0x0000_0001),
+        ThreadCreateFlags::CREATE_SUSPENDED,
+        "CREATE_SUSPENDED should be bit 0x1"
+    );
+    assert_eq!(
+        ThreadCreateFlags::from_bits(0x0000_0002),
+        ThreadCreateFlags::SKIP_THREAD_ATTACH,
+        "SKIP_THREAD_ATTACH should be bit 0x2"
+    );
+    assert_eq!(
+        ThreadCreateFlags::from_bits(0x0000_0004),
+        ThreadCreateFlags::HIDE_FROM_DEBUGGER,
+        "HIDE_FROM_DEBUGGER should be bit 0x4"
+    );
+    assert_eq!(
+        ThreadCreateFlags::from_bits(0x0000_0020),
+        ThreadCreateFlags::SKIP_LOADER_INIT,
+        "SKIP_LOADER_INIT should be bit 0x20"
+    );
+    assert_eq!(
+        ThreadCreateFlags::from_bits(0x0000_0040),
+        ThreadCreateFlags::BYPASS_PROCESS_FREEZE,
+        "BYPASS_PROCESS_FREEZE should be bit 0x40"
+    );
+}
+
+#[test]
+fn ours_thread_create_flags_bitor_and_contains() {
+    let flags = ThreadCreateFlags::CREATE_SUSPENDED | ThreadCreateFlags::HIDE_FROM_DEBUGGER;
+    assert_eq!(
+        flags,
+        ThreadCreateFlags::from_bits(0x5),
+        "the union of CREATE_SUSPENDED and HIDE_FROM_DEBUGGER should be 0x5"
+    );
+    assert!(
+        flags.contains(ThreadCreateFlags::HIDE_FROM_DEBUGGER),
+        "the union should contain HIDE_FROM_DEBUGGER"
+    );
+    assert!(
+        !flags.contains(ThreadCreateFlags::SKIP_THREAD_ATTACH),
+        "the union should not contain SKIP_THREAD_ATTACH"
+    );
+}
+
+#[test]
+fn ours_thread_create_unknown_bits_do_not_hide() {
+    let unknown = Thread::new(ThreadCreateFlags::from_bits(0x8000_0030));
+    assert_eq!(
+        query_hidden(&unknown),
+        0,
+        "bits this module does not name should not hide the thread"
+    );
+
+    let all_but_hide = Thread::new(ThreadCreateFlags::from_bits(0xFFFF_FFFB));
+    assert_eq!(
+        query_hidden(&all_but_hide),
+        0,
+        "every bit except HIDE_FROM_DEBUGGER should leave the thread visible"
+    );
+
+    let all_bits = Thread::new(ThreadCreateFlags::from_bits(0xFFFF_FFFF));
+    assert_eq!(
+        query_hidden(&all_bits),
+        1,
+        "every bit set, including HIDE_FROM_DEBUGGER, should hide the thread"
+    );
+}
+
+#[test]
+fn ours_thread_query_rejects_wrong_length_and_keeps_buffer() {
+    let thread = Thread::new(ThreadCreateFlags::HIDE_FROM_DEBUGGER);
+    for len in [0_usize, 2, 8] {
+        let mut buf = vec![0xcc_u8; len];
+        let result = thread.query_information(CLASS_HIDE_FROM_DEBUGGER, Some(&mut buf));
+        assert_eq!(
+            result,
+            Err(ThreadError::InfoLengthMismatch),
+            "a {len}-byte buffer should be rejected for ThreadHideFromDebugger"
+        );
+        assert!(
+            buf.iter().all(|&byte| byte == 0xcc),
+            "a rejected {len}-byte buffer should not be written"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_query_null_buffer_is_access_violation() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let result = thread.query_information(CLASS_HIDE_FROM_DEBUGGER, None);
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "a NULL buffer should be reported as NullBuffer"
+    );
+    let status = result.expect_err("a NULL buffer should fail").status();
+    assert_eq!(
+        status, STATUS_ACCESS_VIOLATION,
+        "a NULL buffer should map to STATUS_ACCESS_VIOLATION"
+    );
+}
+
+#[test]
+fn ours_thread_error_status_matches_ntstatus() {
+    assert_eq!(
+        ThreadError::InfoLengthMismatch.status(),
+        STATUS_INFO_LENGTH_MISMATCH,
+        "InfoLengthMismatch should map to STATUS_INFO_LENGTH_MISMATCH"
+    );
+    assert_eq!(
+        ThreadError::NullBuffer.status(),
+        STATUS_ACCESS_VIOLATION,
+        "NullBuffer should map to STATUS_ACCESS_VIOLATION"
+    );
+    assert_eq!(
+        ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR).status(),
+        STATUS_INVALID_INFO_CLASS,
+        "InvalidInfoClass should map to STATUS_INVALID_INFO_CLASS"
+    );
+    assert_eq!(
+        ThreadError::NotImplemented(0).status(),
+        STATUS_NOT_IMPLEMENTED,
+        "NotImplemented should map to STATUS_NOT_IMPLEMENTED"
+    );
+}
+
+#[test]
+fn ours_thread_query_invalid_class_checked_before_buffer() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    let mut buf = [0xcc_u8];
+    assert_eq!(
+        thread.query_information(CLASS_IDEAL_PROCESSOR, Some(&mut buf)),
+        Err(ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR)),
+        "ThreadIdealProcessor should not be queryable"
+    );
+    assert_eq!(buf, [0xcc], "a rejected query should not write the buffer");
+
+    assert_eq!(
+        thread.query_information(CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP, None),
+        Err(ThreadError::InvalidInfoClass(
+            CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP
+        )),
+        "ThreadEnableAlignmentFaultFixup should be rejected even with a NULL buffer"
+    );
+}
+
+#[test]
+fn ours_thread_query_unmodelled_class_not_implemented() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    let mut buf = [0xcc_u8];
+    assert_eq!(
+        thread.query_information(0, Some(&mut buf)),
+        Err(ThreadError::NotImplemented(0)),
+        "ThreadBasicInformation is not modelled here, so it reports NotImplemented"
+    );
+    assert_eq!(
+        buf,
+        [0xcc],
+        "an unmodelled query should not write the buffer"
+    );
+
+    assert_eq!(
+        thread.query_information(0x1234, None),
+        Err(ThreadError::NotImplemented(0x1234)),
+        "an unknown class number should be NotImplemented"
+    );
+}
+
+#[test]
+fn ours_thread_set_hides_from_debugger() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(query_hidden(&thread), 0, "the thread should start visible");
+
+    assert_eq!(
+        thread.set_hide_from_debugger(&[]),
+        Ok(()),
+        "an empty input should be accepted for ThreadHideFromDebugger"
+    );
+    assert_eq!(
+        query_hidden(&thread),
+        1,
+        "set_hide_from_debugger should hide the thread"
+    );
+
+    assert_eq!(
+        thread.set_hide_from_debugger(&[]),
+        Ok(()),
+        "setting the flag twice should succeed"
+    );
+    assert_eq!(
+        query_hidden(&thread),
+        1,
+        "the hidden flag should stay set once it is set"
+    );
+}
+
+#[test]
+fn ours_thread_set_rejects_input_and_keeps_state() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(
+        thread.set_hide_from_debugger(&[0]),
+        Err(ThreadError::InfoLengthMismatch),
+        "a one-byte input should be rejected for ThreadHideFromDebugger"
+    );
+    assert_eq!(
+        query_hidden(&thread),
+        0,
+        "a rejected set should leave the thread visible"
+    );
+}
+
+#[test]
+fn ours_thread_error_display_names_the_problem() {
+    let errors = [
+        ThreadError::InfoLengthMismatch,
+        ThreadError::NullBuffer,
+        ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR),
+        ThreadError::NotImplemented(0x1234),
+    ];
+    for error in &errors {
+        let source: &dyn Error = error;
+        assert!(
+            !source.to_string().is_empty(),
+            "{error:?} should have a non-empty message"
+        );
+    }
+    assert!(
+        ThreadError::NotImplemented(0x1234)
+            .to_string()
+            .contains("4660"),
+        "NotImplemented should name its class number in decimal, as Wine's %d does"
+    );
+    assert!(
+        ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR)
+            .to_string()
+            .contains("13"),
+        "InvalidInfoClass should name its class number"
+    );
+}
