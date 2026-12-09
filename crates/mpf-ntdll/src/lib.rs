@@ -5,9 +5,12 @@
 //! `repos/wine/dlls/ntdll/unicode.c`, `rtlstr.c`, `heap.c`, `sync.c`,
 //! `om.c`, `exception.c`).
 
+pub mod bitmap;
 pub mod critical_section;
 pub mod exception;
 pub mod heap;
+pub mod large_int;
 pub mod ntstatus;
 pub mod object;
+pub mod time;
 pub mod unicode;
