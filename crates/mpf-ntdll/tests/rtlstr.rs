@@ -10,7 +10,6 @@
 //!   these read the OS locale case tables. The port folds ASCII only.
 //! - The upcase column of `RtlCompareUnicodeString`: same reason.
 //! - `RtlUnicodeStringToAnsiString`: needs the OS codepage tables.
-//! - `RtlHashUnicodeString`: its case folding uses the OS locale tables.
 //! - NULL source/result pointers, invalid addresses, and odd UTF-16 source
 //!   byte counts for `Rtl*UTF8*N` cannot be represented with safe slices.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
@@ -24,6 +23,8 @@
 //!   overflows there (`broken_len`). The test asserts the overflow.
 //! - `rtl_find_char_in_unicode_string` returns `Err(NotFound)` without a
 //!   position. Wine sets `pos` to 0.
+//! - Case-insensitive `rtl_hash_unicode_string` uses the port's ASCII and
+//!   Latin-1 subset upcase map, not Wine's full locale table.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -33,14 +34,15 @@ use mpf_ntdll::rtlstr::{
     rtl_compare_unicode_string, rtl_copy_string, rtl_copy_unicode_string,
     rtl_duplicate_unicode_string, rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string,
     rtl_erase_unicode_string, rtl_find_char_in_unicode_string, rtl_guid_from_string,
-    rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
-    rtl_integer_to_char, rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_ex,
-    rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex,
-    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
-    rtl_prefix_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
-    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlResult, RtlStrError, UnicodeString,
-    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
-    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
+    rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
+    rtl_ipv4_address_to_string_ex, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex,
+    rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_string_from_guid, rtl_unicode_string_to_integer,
+    rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
+    RtlHashCaseSensitivity, RtlResult, RtlStrError, UnicodeString, IS_TEXT_UNICODE_CONTROLS,
+    IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK,
+    IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -61,12 +63,44 @@ type AppendStringRow = (Fields, Fields, Fields, Status);
 type AppendUnicodeRow = (Fields, Option<&'static str>, Fields, Status);
 type AppendUstrRow = (Fields, Fields, Fields, Status);
 type DupRow = (i32, Fields, Fields, Status);
+type HashRow = (&'static str, RtlHashCaseSensitivity, u32);
 
 const SUCCESS: Status = None;
 const INVALID: Status = Some(RtlStrError::InvalidParameter);
 const NOT_FOUND: Status = Some(RtlStrError::NotFound);
 const BUFFER_TOO_SMALL: Status = Some(RtlStrError::BufferTooSmall);
 const BUFFER_OVERFLOW: Status = Some(RtlStrError::BufferOverflow);
+
+const HASH_ROWS: &[HashRow] = &[
+    ("T", RtlHashCaseSensitivity::CaseSensitive, 0x0000_0054),
+    ("Test", RtlHashCaseSensitivity::CaseSensitive, 0x766b_b952),
+    ("TeSt", RtlHashCaseSensitivity::CaseSensitive, 0x764b_b172),
+    ("test", RtlHashCaseSensitivity::CaseSensitive, 0x4745_d132),
+    ("test", RtlHashCaseSensitivity::CaseInsensitive, 0x6689_c132),
+    ("TEST", RtlHashCaseSensitivity::CaseInsensitive, 0x6689_c132),
+    ("TEST", RtlHashCaseSensitivity::CaseSensitive, 0x6689_c132),
+    (
+        "t\u{e9}st",
+        RtlHashCaseSensitivity::CaseSensitive,
+        0x8845_cfb6,
+    ),
+    (
+        "t\u{e9}st",
+        RtlHashCaseSensitivity::CaseInsensitive,
+        0xa789_bfb6,
+    ),
+    (
+        "T\u{c9}ST",
+        RtlHashCaseSensitivity::CaseInsensitive,
+        0xa789_bfb6,
+    ),
+    (
+        "T\u{c9}ST",
+        RtlHashCaseSensitivity::CaseSensitive,
+        0xa789_bfb6,
+    ),
+    ("abcdef", RtlHashCaseSensitivity::CaseSensitive, 0x9713_18c3),
+];
 
 const WILD_ANSI: &[u8] = b"Some Wild String\0";
 const ALPHA: &str = "abcdefghijklmnopqrstuvwxyz";
@@ -1132,6 +1166,148 @@ fn test_rtl_is_text_unicode() {
         (false, Some(0x44))
     );
     assert!(!rtl_is_text_unicode(false_negative, None));
+}
+
+#[test]
+fn test_rtl_hash_unicode_string() {
+    for &(text, case_sensitivity, expected) in HASH_ROWS {
+        assert_eq!(
+            rtl_hash_unicode_string(&ustr_of(text), case_sensitivity, RtlHashAlgorithm::X65599),
+            Ok(expected),
+            "Wine's hash vector for {text:?} ({case_sensitivity:?}) should match"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_hash_unicode_string_embedded_nul() {
+    let text = ustr(&[0x0054, 0x0065, 0x0073, 0x0074, 0, 0x0031]);
+    assert_eq!(
+        rtl_hash_unicode_string(
+            &text,
+            RtlHashCaseSensitivity::CaseSensitive,
+            RtlHashAlgorithm::X65599
+        ),
+        Ok(0x3280_3083),
+        "an embedded NUL within Length should contribute to the Wine hash"
+    );
+}
+
+#[test]
+fn ours_hash_unicode_string_empty_input_returns_zero() {
+    let empty = UnicodeString::default();
+    for case_sensitivity in [
+        RtlHashCaseSensitivity::CaseSensitive,
+        RtlHashCaseSensitivity::CaseInsensitive,
+    ] {
+        for algorithm in [RtlHashAlgorithm::Default, RtlHashAlgorithm::X65599] {
+            assert_eq!(
+                rtl_hash_unicode_string(&empty, case_sensitivity, algorithm),
+                Ok(0),
+                "an empty counted string should hash to zero"
+            );
+        }
+    }
+}
+
+#[test]
+fn ours_hash_unicode_string_ignores_units_after_length() {
+    let mut buffer = utf16("Test");
+    buffer.extend(utf16(" ignored"));
+    let text = UnicodeString {
+        length: unit_bytes(4),
+        maximum_length: unit_bytes(buffer.len()),
+        buffer: Some(buffer),
+    };
+
+    assert_eq!(
+        rtl_hash_unicode_string(
+            &text,
+            RtlHashCaseSensitivity::CaseSensitive,
+            RtlHashAlgorithm::X65599
+        ),
+        Ok(0x766b_b952),
+        "units after Length should not affect the counted string hash"
+    );
+}
+
+#[test]
+fn ours_hash_unicode_string_algorithm_codes_follow_wine_constants() {
+    assert_eq!(
+        RtlHashAlgorithm::try_from(0),
+        Ok(RtlHashAlgorithm::Default),
+        "Wine algorithm constant 0 should select the default hash"
+    );
+    assert_eq!(
+        RtlHashAlgorithm::try_from(1),
+        Ok(RtlHashAlgorithm::X65599),
+        "Wine algorithm constant 1 should select X65599"
+    );
+    for value in [2, u32::MAX] {
+        assert_eq!(
+            RtlHashAlgorithm::try_from(value),
+            Err(RtlStrError::InvalidParameter),
+            "unsupported Wine algorithm {value} should be invalid"
+        );
+    }
+}
+
+#[test]
+fn ours_hash_unicode_string_algorithms_match() {
+    let text = ustr_of("Test");
+    let default_hash = rtl_hash_unicode_string(
+        &text,
+        RtlHashCaseSensitivity::CaseSensitive,
+        RtlHashAlgorithm::Default,
+    );
+    let x65599_hash = rtl_hash_unicode_string(
+        &text,
+        RtlHashCaseSensitivity::CaseSensitive,
+        RtlHashAlgorithm::X65599,
+    );
+
+    assert_eq!(
+        default_hash,
+        Ok(0x766b_b952),
+        "the default algorithm should use Wine's X65599 recurrence"
+    );
+    assert_eq!(
+        x65599_hash, default_hash,
+        "the default and X65599 algorithms should produce identical hashes"
+    );
+}
+
+#[test]
+fn ours_hash_unicode_string_requires_storage_for_counted_units() {
+    let missing = UnicodeString {
+        length: 2,
+        maximum_length: 2,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_hash_unicode_string(
+            &missing,
+            RtlHashCaseSensitivity::CaseSensitive,
+            RtlHashAlgorithm::X65599
+        ),
+        Err(RtlStrError::AccessViolation),
+        "a missing buffer for a counted UTF-16 unit should return access violation"
+    );
+
+    let odd_byte_count = UnicodeString {
+        length: 1,
+        maximum_length: 1,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_hash_unicode_string(
+            &odd_byte_count,
+            RtlHashCaseSensitivity::CaseSensitive,
+            RtlHashAlgorithm::X65599
+        ),
+        Ok(0),
+        "an odd trailing byte should not require a UTF-16 unit"
+    );
 }
 
 #[test]

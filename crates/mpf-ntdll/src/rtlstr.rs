@@ -1,6 +1,7 @@
 //! Safe model of `dlls/ntdll/rtlstr.c`: RTL routines over counted ANSI and
 //! Unicode strings, UTF-8 conversion, ASCII case conversion, comparison,
-//! integer and string conversion, GUID text, `RtlIsTextUnicode`, and IP text.
+//! hashing, integer and string conversion, GUID text, `RtlIsTextUnicode`, and
+//! IP text.
 //!
 //! Port notes:
 //! - `ANSI_STRING` and `UNICODE_STRING` become [`AnsiString`] and
@@ -60,6 +61,9 @@
 //!   parse errors instead, which C never reaches.
 //! - Early IP `too_big` errors report the scan position. C leaves
 //!   `*terminator` untouched there.
+//! - `rtl_hash_unicode_string` uses `rtl_upcase_unicode_char` for
+//!   case-insensitive hashing. Its mapping covers ASCII and a Latin-1 subset,
+//!   not the full locale/NLS case tables used by Wine.
 //!
 //! # Out of scope
 //! - ANSI, OEM and Unicode codepage conversions, and the `*Size` helpers
@@ -70,7 +74,6 @@
 //!   locale case tables, which are not in the tree.
 //! - `RtlCreateUnicodeString*` and `RtlFreeUnicodeString*`. These allocate
 //!   from the process heap.
-//! - `RtlHashUnicodeString`. Its hash depends on the locale-folded text.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - Pointer-returning address formatters (`RtlIpv4AddressToStringW/A`,
@@ -229,6 +232,51 @@ impl UnicodeString {
             None => &[],
         }
     }
+}
+
+/// Algorithm selector accepted by `RtlHashUnicodeString`. Both values use
+/// Wine's X65599 hash recurrence.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RtlHashAlgorithm {
+    /// `HASH_STRING_ALGORITHM_DEFAULT` (`0`).
+    Default,
+    /// `HASH_STRING_ALGORITHM_X65599` (`1`).
+    X65599,
+}
+
+impl TryFrom<u32> for RtlHashAlgorithm {
+    type Error = RtlStrError;
+
+    /// Converts a Wine hash algorithm constant to its typed representation.
+    ///
+    /// # Errors
+    /// Returns `InvalidParameter` for unsupported algorithm values.
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Default),
+            1 => Ok(Self::X65599),
+            _ => Err(RtlStrError::InvalidParameter),
+        }
+    }
+}
+
+impl RtlHashAlgorithm {
+    const fn multiplier(self) -> u32 {
+        match self {
+            Self::Default | Self::X65599 => 65_599,
+        }
+    }
+}
+
+/// Case handling for [`rtl_hash_unicode_string`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RtlHashCaseSensitivity {
+    /// Hashes each counted UTF-16 unit without case conversion.
+    CaseSensitive,
+    /// Upcases each counted UTF-16 unit before hashing.
+    CaseInsensitive,
 }
 
 /// A 128-bit GUID, the model of `GUID`.
@@ -849,6 +897,40 @@ pub fn rtl_equal_string(s1: &AnsiString, s2: &AnsiString, ignore_case: bool) -> 
 /// Returns whether two `UnicodeString`s have the same length and compare equal.
 pub fn rtl_equal_unicode_string(s1: &UnicodeString, s2: &UnicodeString, ignore_case: bool) -> bool {
     s1.length == s2.length && rtl_compare_unicode_string(s1, s2, ignore_case) == 0
+}
+
+/// Hashes the counted UTF-16 units using wrapping `hash * 65_599 + unit`,
+/// starting from zero. Embedded NULs are included; only `Length / 2` units are
+/// eligible, and the available buffer also limits readable units.
+/// Case-insensitive hashing uses the crate's ASCII and Latin-1 subset upcase
+/// mapping rather than the full locale tables used by Wine.
+///
+/// # Errors
+/// Returns `AccessViolation` when at least one counted UTF-16 unit is required
+/// but `string.buffer` is `None`.
+pub fn rtl_hash_unicode_string(
+    string: &UnicodeString,
+    case_sensitivity: RtlHashCaseSensitivity,
+    algorithm: RtlHashAlgorithm,
+) -> RtlResult<u32> {
+    if string.length / 2 != 0 && string.buffer.is_none() {
+        return Err(RtlStrError::AccessViolation);
+    }
+
+    let multiplier = algorithm.multiplier();
+    let mut hash = 0_u32;
+    for &unit in string.units() {
+        let folded_unit = match case_sensitivity {
+            RtlHashCaseSensitivity::CaseSensitive => unit,
+            RtlHashCaseSensitivity::CaseInsensitive => {
+                crate::unicode::rtl_upcase_unicode_char(unit)
+            }
+        };
+        hash = hash
+            .wrapping_mul(multiplier)
+            .wrapping_add(u32::from(folded_unit));
+    }
+    Ok(hash)
 }
 
 /// Returns whether `prefix` starts `text`, folding ASCII case when
