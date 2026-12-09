@@ -38,13 +38,13 @@ use mpf_ntdll::rtlstr::{
     rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
     rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_string_to_address,
-    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address,
-    rtl_ipv6_string_to_address_ex, rtl_is_text_unicode, rtl_prefix_string,
-    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
-    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
-    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
-    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
-    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a,
+    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
+    rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
+    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
+    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
+    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1733,6 +1733,83 @@ fn ours_ipv4_address_to_string() {
     assert_eq!(
         rtl_ipv4_address_to_string_ex(Ipv4Addr::new(1, 2, 3, 4), 80, &mut small),
         Err(RtlStrError::InvalidParameter)
+    );
+}
+
+#[test]
+fn test_rtl_ipv6_address_to_string_ex_a() {
+    let cases = [
+        (Ipv6Addr::from([0_u8; 16]), 0, 0, "::"),
+        (
+            Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0x0d01, 0x4403),
+            0,
+            0,
+            "::13.1.68.3",
+        ),
+        (
+            Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x0102, 0x0304),
+            0xffff_bbbb,
+            65_518,
+            "[::ffff:1.2.3.4%4294949819]:65518",
+        ),
+        (
+            Ipv6Addr::new(0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426),
+            0,
+            0,
+            "1111:2222:3333:4444:0:5efe:129.144.52.38",
+        ),
+    ];
+
+    for (address, scope, port, expected) in cases {
+        let mut buffer = [b'#'; 70];
+        let mut buffer_size = buffer.len();
+        assert_eq!(
+            rtl_ipv6_address_to_string_ex_a(&address, scope, port, &mut buffer, &mut buffer_size,),
+            Ok(()),
+            "Wine IPv6 vector {expected:?} should format"
+        );
+        assert_eq!(
+            buffer_size,
+            expected.len() + 1,
+            "the required size for {expected:?} should include NUL"
+        );
+        assert_eq!(
+            &buffer[..expected.len()],
+            expected.as_bytes(),
+            "the IPv6 formatter should match Wine vector {expected:?}"
+        );
+        assert_eq!(
+            buffer[expected.len()],
+            0,
+            "the IPv6 formatter should NUL-terminate {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn ours_ipv6_address_to_string_ex_a_reports_required_size_without_writing() {
+    let mut buffer = [b'#'; 70];
+    let original = buffer;
+    let mut buffer_size = 2;
+
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex_a(
+            &Ipv6Addr::from([0_u8; 16]),
+            0,
+            0,
+            &mut buffer,
+            &mut buffer_size,
+        ),
+        Err(RtlStrError::InvalidParameter),
+        "a capacity short by the NUL byte should return invalid parameter"
+    );
+    assert_eq!(
+        buffer_size, 3,
+        "the short buffer should report the IPv6 unspecified address size"
+    );
+    assert_eq!(
+        buffer, original,
+        "an undersized capacity should leave the destination unchanged"
     );
 }
 

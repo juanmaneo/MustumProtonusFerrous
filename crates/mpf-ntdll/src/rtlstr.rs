@@ -78,8 +78,8 @@
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - Pointer-returning address formatters (`RtlIpv4AddressToStringW/A`,
 //!   `RtlIpv6AddressToStringA/W`) and the remaining ANSI IP wrappers (`*A`).
-//!   `RtlIpv4AddressToStringExA` is modeled; the other wrappers remain out of
-//!   scope.
+//!   `RtlIpv4AddressToStringExA` and `RtlIpv6AddressToStringExA` are modeled;
+//!   the other wrappers remain out of scope.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -408,6 +408,24 @@ fn write_ascii(text: &str, dst: &mut [u16]) -> RtlResult<()> {
     let mut units: Vec<u16> = text.encode_utf16().collect();
     units.push(0);
     write_text(&units, dst)
+}
+
+fn write_ascii_with_size(text: &str, dst: &mut [u8], buffer_size: &mut usize) -> RtlResult<()> {
+    let required_size = text.len() + 1;
+    if *buffer_size < required_size {
+        *buffer_size = required_size;
+        return Err(RtlStrError::InvalidParameter);
+    }
+
+    let Some(output) = dst.get_mut(..required_size) else {
+        *buffer_size = required_size;
+        return Err(RtlStrError::InvalidParameter);
+    };
+    let (text_output, terminator) = output.split_at_mut(text.len());
+    text_output.copy_from_slice(text.as_bytes());
+    terminator[0] = 0;
+    *buffer_size = required_size;
+    Ok(())
 }
 
 /// Builds a `UnicodeString` from a C wide string, clamped to the `Length`
@@ -1579,22 +1597,11 @@ pub fn rtl_ipv4_address_to_string_ex_a(
     dst: &mut [u8],
     buffer_size: &mut usize,
 ) -> RtlResult<()> {
-    let text = format_ipv4_address(addr, port_host_order);
-    let required_size = text.len() + 1;
-    if *buffer_size < required_size {
-        *buffer_size = required_size;
-        return Err(RtlStrError::InvalidParameter);
-    }
-
-    let Some(output) = dst.get_mut(..required_size) else {
-        *buffer_size = required_size;
-        return Err(RtlStrError::InvalidParameter);
-    };
-    let (text_output, terminator) = output.split_at_mut(text.len());
-    text_output.copy_from_slice(text.as_bytes());
-    terminator[0] = 0;
-    *buffer_size = required_size;
-    Ok(())
+    write_ascii_with_size(
+        &format_ipv4_address(addr, port_host_order),
+        dst,
+        buffer_size,
+    )
 }
 
 /// Parses one IPv6 field at `pos` in `base`, as `parse_ipv6_component` does.
@@ -1913,4 +1920,23 @@ pub fn rtl_ipv6_address_to_string_ex(
     dst: &mut [u16],
 ) -> RtlResult<()> {
     write_ascii(&format_ipv6(addr, scope, port), dst)
+}
+
+/// Formats an IPv6 address, scope and optional host-order port as ASCII into
+/// `dst`. A port of 0 is omitted; a nonzero port brackets the address. The
+/// required byte size, including NUL, is written to `buffer_size` on success
+/// and failure.
+///
+/// # Errors
+/// Returns `InvalidParameter` if `buffer_size` or the actual `dst` slice is too
+/// small. On failure, `dst` is unchanged and `buffer_size` reports the required
+/// byte count.
+pub fn rtl_ipv6_address_to_string_ex_a(
+    addr: &Ipv6Addr,
+    scope: u32,
+    port_host_order: u16,
+    dst: &mut [u8],
+    buffer_size: &mut usize,
+) -> RtlResult<()> {
+    write_ascii_with_size(&format_ipv6(addr, scope, port_host_order), dst, buffer_size)
 }
