@@ -1,11 +1,15 @@
-//! Conformance tests for `RtlFirstFreeAce` in `dlls/ntdll/tests/rtl.c`.
+//! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::acl::{rtl_first_free_ace, FirstFreeAceResult};
+use mpf_ntdll::acl::{rtl_create_acl, rtl_first_free_ace, FirstFreeAceResult};
+use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
 
 const ACL_HEADER_SIZE: usize = 8;
 
 fn acl_bytes(storage_size: usize, declared_size: u16, ace_count: u16) -> Vec<u8> {
-    assert!(storage_size >= ACL_HEADER_SIZE);
+    assert!(
+        storage_size >= ACL_HEADER_SIZE,
+        "test ACL storage must contain the fixed header"
+    );
     let mut bytes = vec![0; storage_size];
     bytes[2..4].copy_from_slice(&declared_size.to_le_bytes());
     bytes[4..6].copy_from_slice(&ace_count.to_le_bytes());
@@ -117,5 +121,145 @@ fn rtl_first_free_ace_does_not_return_offsets_past_the_input_slice() {
         rtl_first_free_ace(&acl),
         FirstFreeAceResult::Succeeded { offset: None },
         "the Windows return value is preserved while an out-of-slice pointer is withheld"
+    );
+}
+
+#[test]
+fn rtl_create_acl_initializes_only_the_acl_header() {
+    let mut acl = [0xAA; 16];
+    assert_eq!(
+        rtl_create_acl(&mut acl, 16, 2),
+        STATUS_SUCCESS,
+        "a valid revision and size should initialize the ACL"
+    );
+    assert_eq!(
+        &acl[..ACL_HEADER_SIZE],
+        &[2, 0, 16, 0, 0, 0, 0, 0],
+        "RtlCreateAcl should zero the fixed header and store its revision and size"
+    );
+    assert_eq!(
+        &acl[ACL_HEADER_SIZE..],
+        &[0xAA; 8],
+        "bytes after the fixed ACL header should remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_create_acl_accepts_each_supported_revision() {
+    for (revision, expected_byte) in [(2, 2), (3, 3), (4, 4)] {
+        let mut acl = [0xAA; ACL_HEADER_SIZE];
+        assert_eq!(
+            rtl_create_acl(&mut acl, 8, revision),
+            STATUS_SUCCESS,
+            "ACL revision {revision} should be accepted"
+        );
+        assert_eq!(
+            acl[0], expected_byte,
+            "the accepted ACL revision should be stored in the header"
+        );
+    }
+}
+
+#[test]
+fn rtl_create_acl_rejects_revisions_outside_wine_range_without_writing() {
+    for revision in [1, 5, u32::MAX] {
+        let mut acl = [0xAA; ACL_HEADER_SIZE];
+        assert_eq!(
+            rtl_create_acl(&mut acl, 16, revision),
+            STATUS_INVALID_PARAMETER,
+            "revision {revision} is outside Wine's supported ACL revision range"
+        );
+        assert_eq!(
+            acl, [0xAA; ACL_HEADER_SIZE],
+            "an unsupported revision must not modify the destination"
+        );
+    }
+}
+
+#[test]
+fn rtl_create_acl_checks_revision_before_declared_size() {
+    let mut acl = [0xAA; ACL_HEADER_SIZE];
+    assert_eq!(
+        rtl_create_acl(&mut acl, 7, 1),
+        STATUS_INVALID_PARAMETER,
+        "Wine rejects the revision before checking the too-small size"
+    );
+    assert_eq!(
+        acl, [0xAA; ACL_HEADER_SIZE],
+        "invalid revision precedence must leave the destination unchanged"
+    );
+}
+
+#[test]
+fn rtl_create_acl_rejects_declared_sizes_smaller_than_the_header() {
+    for size in [0, 7] {
+        let mut acl = [0xAA; ACL_HEADER_SIZE];
+        assert_eq!(
+            rtl_create_acl(&mut acl, size, 2),
+            STATUS_BUFFER_TOO_SMALL,
+            "declared size {size} cannot contain an ACL header"
+        );
+        assert_eq!(
+            acl, [0xAA; ACL_HEADER_SIZE],
+            "a too-small declared size must not modify the destination"
+        );
+    }
+}
+
+#[test]
+fn rtl_create_acl_rejects_sizes_above_the_acl_field_limit() {
+    let mut acl = [0xAA; ACL_HEADER_SIZE];
+    assert_eq!(
+        rtl_create_acl(&mut acl, 0x1_0000, 2),
+        STATUS_INVALID_PARAMETER,
+        "an ACL size above u16::MAX should return STATUS_INVALID_PARAMETER"
+    );
+    assert_eq!(
+        acl, [0xAA; ACL_HEADER_SIZE],
+        "an oversized ACL must not modify the destination"
+    );
+}
+
+#[test]
+fn rtl_create_acl_returns_buffer_too_small_for_a_slice_shorter_than_the_header() {
+    let mut acl = [0xAA; ACL_HEADER_SIZE - 1];
+    assert_eq!(
+        rtl_create_acl(&mut acl, 8, 2),
+        STATUS_BUFFER_TOO_SMALL,
+        "a slice shorter than the declared ACL size must be rejected safely"
+    );
+    assert_eq!(
+        acl,
+        [0xAA; ACL_HEADER_SIZE - 1],
+        "a short destination must remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_create_acl_rejects_a_slice_shorter_than_the_declared_size() {
+    let mut acl = [0xAA; ACL_HEADER_SIZE];
+    assert_eq!(
+        rtl_create_acl(&mut acl, 16, 2),
+        STATUS_BUFFER_TOO_SMALL,
+        "the slice must contain the full declared ACL allocation"
+    );
+    assert_eq!(
+        acl, [0xAA; ACL_HEADER_SIZE],
+        "a slice shorter than the declared size must remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_create_acl_accepts_the_maximum_declared_size() {
+    let mut acl = vec![0xAA; usize::from(u16::MAX)];
+    assert_eq!(
+        rtl_create_acl(&mut acl, u32::from(u16::MAX), 4),
+        STATUS_SUCCESS,
+        "u16::MAX is the largest ACL size accepted by Wine"
+    );
+    assert_eq!(
+        &acl[2..4],
+        &u16::MAX.to_le_bytes(),
+        "the maximum declared size should be stored without truncation"
     );
 }

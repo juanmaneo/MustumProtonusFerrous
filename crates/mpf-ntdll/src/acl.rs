@@ -1,13 +1,59 @@
-//! Safe byte-slice model of `RtlFirstFreeAce` from Wine `dlls/ntdll/sec.c`.
+//! Safe byte-slice models of ACL helpers from Wine `dlls/ntdll/sec.c`.
 //!
-//! The implementation follows Wine's cursor checks without validating ACE
-//! types or sizes. If the input slice is too short for an ACL header or an ACE
-//! size field, it returns [`FirstFreeAceResult::Failed`] instead of reading
-//! outside the slice.
+//! The implementations preserve Wine's ACL header and cursor behavior while
+//! checking every slice access before reading or writing it.
 
-const ACL_HEADER_SIZE: usize = 8;
+use crate::ntstatus::{
+    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS,
+};
+
+const ACL_HEADER_SIZE: u16 = 8;
 const ACE_SIZE_OFFSET: usize = 2;
 const ACE_SIZE_FIELD_SIZE: usize = 2;
+const MIN_ACL_REVISION: u8 = 2;
+const MAX_ACL_REVISION: u8 = 4;
+
+/// Initializes an ACL header in `acl`, as Wine `RtlCreateAcl` does.
+///
+/// `revision` must be from 2 through 4. `size` is the declared ACL size and
+/// must be between the eight-byte header size and `u16::MAX`; the provided
+/// slice must contain at least `size` bytes. Only the header is initialized,
+/// and bytes after it remain unchanged.
+///
+/// # Status
+/// Returns `STATUS_INVALID_PARAMETER` for an unsupported revision or a size
+/// above `u16::MAX`, `STATUS_BUFFER_TOO_SMALL` when the declared size is shorter
+/// than the ACL header or the slice is shorter than the declared size, and
+/// `STATUS_SUCCESS` after initializing the header. Revision validation occurs
+/// before size validation, matching Wine.
+#[must_use]
+pub fn rtl_create_acl(acl: &mut [u8], size: u32, revision: u32) -> NtStatus {
+    let revision_byte = match u8::try_from(revision) {
+        Ok(revision_byte) => revision_byte,
+        Err(_) => return STATUS_INVALID_PARAMETER,
+    };
+    if !(MIN_ACL_REVISION..=MAX_ACL_REVISION).contains(&revision_byte) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if size < u32::from(ACL_HEADER_SIZE) {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    let acl_size = match u16::try_from(size) {
+        Ok(acl_size) => acl_size,
+        Err(_) => return STATUS_INVALID_PARAMETER,
+    };
+    let Some(header) = acl
+        .get_mut(..usize::from(acl_size))
+        .and_then(|buffer| buffer.get_mut(..usize::from(ACL_HEADER_SIZE)))
+    else {
+        return STATUS_BUFFER_TOO_SMALL;
+    };
+
+    header.fill(0);
+    header[0] = revision_byte;
+    header[2..4].copy_from_slice(&acl_size.to_le_bytes());
+    STATUS_SUCCESS
+}
 
 /// The result of `RtlFirstFreeAce`, including its optional output pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,12 +86,12 @@ pub enum FirstFreeAceResult {
 /// reads.
 #[must_use]
 pub fn rtl_first_free_ace(acl: &[u8]) -> FirstFreeAceResult {
-    let Some(header) = acl.get(..ACL_HEADER_SIZE) else {
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
         return FirstFreeAceResult::Failed;
     };
     let acl_size = usize::from(u16::from_le_bytes([header[2], header[3]]));
     let ace_count = u16::from_le_bytes([header[4], header[5]]);
-    let mut ace_offset = ACL_HEADER_SIZE;
+    let mut ace_offset = usize::from(ACL_HEADER_SIZE);
 
     for _ in 0..ace_count {
         if ace_offset >= acl_size {
