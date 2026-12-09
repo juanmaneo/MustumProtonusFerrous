@@ -41,8 +41,8 @@ use mpf_ntdll::rtlstr::{
     rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_a,
     rtl_ipv4_string_to_address_ex, rtl_ipv4_string_to_address_ex_a, rtl_ipv6_address_to_string_a,
     rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w,
-    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
-    rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_a, rtl_ipv6_string_to_address_ex,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
     rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
     Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
     RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
@@ -2773,6 +2773,29 @@ fn ours_ipv6_non_ex_parser_reports_failure_position() {
         rtl_ipv6_string_to_address(&utf16("12345")),
         Err(AddressParseError { position: 5 }),
         "the non-Ex IPv6 parser should report the end of an oversized standalone word"
+    );
+}
+
+#[test]
+fn test_rtl_ipv6_string_to_address_a_returns_byte_terminator() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_a(b"::1tail"),
+        Ok((Ipv6Addr::LOCALHOST, 3)),
+        "the ANSI IPv6 parser should return the address boundary before trailing text"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_a(b"::1\0ignored"),
+        Ok((Ipv6Addr::LOCALHOST, 3)),
+        "the ANSI IPv6 parser should stop at the first NUL"
+    );
+}
+
+#[test]
+fn ours_ipv6_ansi_parser_reports_byte_failure_position() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_a(b"not-an-ip"),
+        Err(AddressParseError { position: 0 }),
+        "ANSI IPv6 parse errors should report byte positions"
     );
 }
 

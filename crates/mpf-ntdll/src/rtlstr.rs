@@ -1715,6 +1715,19 @@ struct Ipv6Parse {
     terminator: usize,
 }
 
+const IPV6_ANSI_WCHAR_BUFFER_UNITS: usize = 128;
+
+/// Wine's IPv6 ANSI wrappers stage input in a 128-unit wide buffer. IPv6 syntax
+/// is ASCII, so direct byte widening preserves the grammar without code pages.
+fn ipv6_ansi_input(input: &[u8]) -> Vec<u16> {
+    input
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .take(IPV6_ANSI_WCHAR_BUFFER_UNITS - 1)
+        .map(|&byte| u16::from(byte))
+        .collect()
+}
+
 /// Parses an IPv6 address, as C `ipv6_string_to_address` does. `ex` allows
 /// brackets, a `%scope` and a `:port`, and requires the whole input to be
 /// consumed.
@@ -1894,6 +1907,20 @@ pub fn rtl_ipv6_string_to_address_ex(
 /// [`AddressParseError`] at the unit where parsing failed.
 pub fn rtl_ipv6_string_to_address(input: &[u16]) -> Result<(Ipv6Addr, usize), AddressParseError> {
     let parsed = ipv6_parse(input, false)?;
+    Ok((parsed.addr, parsed.terminator))
+}
+
+/// Parses an IPv6 address from an ANSI byte string, as
+/// `RtlIpv6StringToAddressA` does. Brackets, a scope and a port are not allowed;
+/// trailing text is allowed. Returns the address terminator's byte offset.
+/// ASCII syntax is widened directly without process-code-page conversion, and
+/// Wine's 128-unit staging buffer limits the parsed prefix to 127 bytes.
+///
+/// # Errors
+/// [`AddressParseError`] at the byte where parsing failed.
+pub fn rtl_ipv6_string_to_address_a(input: &[u8]) -> Result<(Ipv6Addr, usize), AddressParseError> {
+    let units = ipv6_ansi_input(input);
+    let parsed = ipv6_parse(&units, false)?;
     Ok((parsed.addr, parsed.terminator))
 }
 
