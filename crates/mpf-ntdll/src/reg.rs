@@ -55,13 +55,9 @@ use std::ops::BitOr;
 
 use crate::env::{EnvError, Environment};
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND,
-    STATUS_SUCCESS,
+    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN, STATUS_INVALID_PARAMETER,
+    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
 };
-
-/// `STATUS_DATA_OVERRUN` from `target/wine/include/ntstatus.h`. Not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_DATA_OVERRUN: NtStatus = 0xC000_003Cu32.cast_signed();
 
 /// Capacity of the scratch buffer that expands `REG_EXPAND_SZ`. It is larger
 /// than `UNICODE_STRING_MAX_CHARS`, so the environment reports the overflow.

@@ -35,8 +35,6 @@
 //!   The fake values are not reproduced.
 //! - A NULL brand-string buffer is reported as `AccessViolation`. C would crash
 //!   while copying.
-//! - The `STATUS_INFO_LENGTH_MISMATCH` and `STATUS_DATATYPE_MISALIGNMENT` codes
-//!   are not in `crate::ntstatus`, so they are defined privately here.
 //!
 //! # Out of scope
 //!
@@ -55,15 +53,10 @@
 
 use std::fmt;
 
-use crate::ntstatus::{NtStatus, STATUS_ACCESS_VIOLATION, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY};
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
-
-/// `STATUS_DATATYPE_MISALIGNMENT` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_DATATYPE_MISALIGNMENT: NtStatus = 0x8000_0002u32.cast_signed();
+use crate::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
+    STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+};
 
 /// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
 const TIME_OF_DAY_LEN: usize = 48;

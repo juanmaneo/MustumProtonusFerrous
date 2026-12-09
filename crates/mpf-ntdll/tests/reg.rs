@@ -40,17 +40,13 @@ use std::error::Error;
 
 use mpf_ntdll::env::Environment;
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND,
-    STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
+    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN, STATUS_INVALID_PARAMETER,
+    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::reg::{
     query_registry_values, DefaultValue, QueryEntry, QueryFlags, RegError, RegString, RegType,
     RegValue, RegistrySource, Target,
 };
-
-/// `STATUS_DATA_OVERRUN` from `include/ntstatus.h`. It is not in
-/// `mpf_ntdll::ntstatus`.
-const STATUS_DATA_OVERRUN: NtStatus = 0xC000_003Cu32.cast_signed();
 
 const WINETEST: &str = "\\WineTest";
 const EMPTY: &[u8] = &[];

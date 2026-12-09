@@ -42,7 +42,9 @@
 
 use std::fmt;
 
-use crate::ntstatus::{NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_PARAMETER};
+use crate::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BAD_FUNCTION_TABLE, STATUS_INVALID_PARAMETER,
+};
 
 /// `UNW_FLAG_NHANDLER` from `target/wine/include/winnt.h`: no exception handler.
 pub const UNW_FLAG_NHANDLER: u32 = 0;
@@ -52,10 +54,6 @@ pub const UNW_FLAG_EHANDLER: u32 = 1;
 pub const UNW_FLAG_UHANDLER: u32 = 2;
 /// `UNW_FLAG_CHAININFO` from `target/wine/include/winnt.h`: chained entry.
 pub const UNW_FLAG_CHAININFO: u32 = 4;
-
-/// `STATUS_BAD_FUNCTION_TABLE` from `target/wine/include/ntstatus.h`. The crate's
-/// `ntstatus` module does not define it yet.
-const STATUS_BAD_FUNCTION_TABLE: NtStatus = 0xC000_00FFu32.cast_signed();
 
 const RUNTIME_FUNCTION_SIZE: u64 = 12;
 const RSP: u8 = 4;

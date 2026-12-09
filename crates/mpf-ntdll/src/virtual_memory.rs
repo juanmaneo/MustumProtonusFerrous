@@ -17,8 +17,7 @@
 //!   the limit.
 //! - Protection words follow `get_vprot_flags`. The low byte selects the
 //!   access, and `PAGE_GUARD` is kept as a flag.
-//! - The NTSTATUS codes come from [`VmError::status`]. Nine of them are not in
-//!   `crate::ntstatus`, so they are defined privately in this module.
+//! - The NTSTATUS codes come from [`VmError::status`].
 //!
 //! # Deviations
 //!
@@ -58,29 +57,11 @@
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_INVALID_ADDRESS, STATUS_INVALID_PARAMETER, STATUS_NOT_SUPPORTED,
-    STATUS_NO_MEMORY,
+    NtStatus, STATUS_CONFLICTING_ADDRESSES, STATUS_FREE_VM_NOT_AT_BASE, STATUS_INVALID_ADDRESS,
+    STATUS_INVALID_PAGE_PROTECTION, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3,
+    STATUS_INVALID_PARAMETER_4, STATUS_MEMORY_NOT_ALLOCATED, STATUS_NOT_COMMITTED,
+    STATUS_NOT_MAPPED_VIEW, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY, STATUS_UNABLE_TO_FREE_VM,
 };
-
-/// `STATUS_CONFLICTING_ADDRESSES` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_CONFLICTING_ADDRESSES: NtStatus = 0xC000_0018u32.cast_signed();
-/// `STATUS_NOT_MAPPED_VIEW` from `include/ntstatus.h`.
-const STATUS_NOT_MAPPED_VIEW: NtStatus = 0xC000_0019u32.cast_signed();
-/// `STATUS_UNABLE_TO_FREE_VM` from `include/ntstatus.h`.
-const STATUS_UNABLE_TO_FREE_VM: NtStatus = 0xC000_001Au32.cast_signed();
-/// `STATUS_INVALID_PAGE_PROTECTION` from `include/ntstatus.h`.
-const STATUS_INVALID_PAGE_PROTECTION: NtStatus = 0xC000_0045u32.cast_signed();
-/// `STATUS_NOT_COMMITTED` from `include/ntstatus.h`.
-const STATUS_NOT_COMMITTED: NtStatus = 0xC000_002Du32.cast_signed();
-/// `STATUS_FREE_VM_NOT_AT_BASE` from `include/ntstatus.h`.
-const STATUS_FREE_VM_NOT_AT_BASE: NtStatus = 0xC000_009Fu32.cast_signed();
-/// `STATUS_MEMORY_NOT_ALLOCATED` from `include/ntstatus.h`.
-const STATUS_MEMORY_NOT_ALLOCATED: NtStatus = 0xC000_00A0u32.cast_signed();
-/// `STATUS_INVALID_PARAMETER_3` from `include/ntstatus.h`.
-const STATUS_INVALID_PARAMETER_3: NtStatus = 0xC000_00F1u32.cast_signed();
-/// `STATUS_INVALID_PARAMETER_4` from `include/ntstatus.h`.
-const STATUS_INVALID_PARAMETER_4: NtStatus = 0xC000_00F2u32.cast_signed();
 
 /// An address in the simulated user address space.
 pub type Address = u64;

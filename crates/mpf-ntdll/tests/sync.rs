@@ -8,17 +8,14 @@
 //! docs of `mpf_ntdll::sync` for the list.
 
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1, STATUS_OBJECT_TYPE_MISMATCH,
+    STATUS_ABANDONED_WAIT_0, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1,
+    STATUS_MUTANT_LIMIT_EXCEEDED, STATUS_MUTANT_NOT_OWNED, STATUS_OBJECT_TYPE_MISMATCH,
+    STATUS_SEMAPHORE_LIMIT_EXCEEDED,
 };
 use mpf_ntdll::sync::{
     wait_multiple, would_block_on_address, Event, EventKind, Mutex, ObjectType, Semaphore,
     SyncError, ThreadId, WaitOutcome, Waitable, MAXIMUM_WAIT_OBJECTS,
 };
-
-const STATUS_ABANDONED_WAIT_0: NtStatus = 0x0000_0080;
-const STATUS_MUTANT_NOT_OWNED: NtStatus = 0xC000_0046u32.cast_signed();
-const STATUS_SEMAPHORE_LIMIT_EXCEEDED: NtStatus = 0xC000_0047u32.cast_signed();
-const STATUS_MUTANT_LIMIT_EXCEEDED: NtStatus = 0xC000_0191u32.cast_signed();
 
 const OWNER: ThreadId = ThreadId(1);
 const OTHER: ThreadId = ThreadId(2);

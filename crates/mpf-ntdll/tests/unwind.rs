@@ -18,7 +18,9 @@
 //! - Every `broken_results_*` table: they record known Wine bugs.
 //! - Row 0x28 of the chained-function table case: Wine omits it.
 
-use mpf_ntdll::ntstatus::{STATUS_ACCESS_VIOLATION, STATUS_INVALID_PARAMETER};
+use mpf_ntdll::ntstatus::{
+    STATUS_ACCESS_VIOLATION, STATUS_BAD_FUNCTION_TABLE, STATUS_INVALID_PARAMETER,
+};
 use mpf_ntdll::unwind::{
     virtual_unwind, FunctionTable, Memory, RuntimeFunction, UnwindCode, UnwindError, UnwindInfo,
     UnwindOp, VirtualUnwind, UNW_FLAG_EHANDLER, UNW_FLAG_NHANDLER,
@@ -30,7 +32,6 @@ const IMAGE_SIZE: usize = 4096;
 const CODE_OFFSET: u32 = 1024;
 const UNWIND_OFFSET: u32 = 2048;
 const HANDLER_RVA: u32 = 0x200;
-const STATUS_BAD_FUNCTION_TABLE: i32 = 0xC000_00FFu32.cast_signed();
 
 const RBX: u8 = 3;
 const RSP: u8 = 4;

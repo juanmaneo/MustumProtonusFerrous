@@ -4,6 +4,7 @@
 //! `dlls/ntdll/tests/time.c`. The other tests cover the boundaries of the
 //! remaining modelled functions.
 
+use mpf_ntdll::ntstatus::{STATUS_INTEGER_OVERFLOW, STATUS_PRIVILEGE_NOT_HELD};
 use mpf_ntdll::time::{
     interrupt_time_from_halves, local_time_to_system_time, performance_frequency,
     seconds_since_1970_to_time, seconds_since_1980_to_time, set_time_zone_information,
@@ -18,8 +19,6 @@ const TICKS_1601_TO_1970: i64 = 116_444_736_000_000_000;
 const TICKS_1601_TO_1980: i64 = 119_600_064_000_000_000;
 /// 1889-12-31 23:59:59, the start value of Wine's test.
 const WINE_START: i64 = 0x0144_017a_f0b0_a980;
-const STATUS_INTEGER_OVERFLOW: i32 = 0xC000_0095u32 as i32;
-const STATUS_PRIVILEGE_NOT_HELD: i32 = 0xC000_0061u32 as i32;
 
 fn calendar(
     year: i16,

@@ -12,8 +12,7 @@
 //! - [`query_info_size`] is the size table of `NtQueryInformationFile`.
 //!   Rename, Names and Stream subtract the trailing `WCHAR` that their C
 //!   structs count, so the size is `sizeof - 2`.
-//! - The NTSTATUS codes come from [`FileError::status`]. Three codes are not
-//!   in `crate::ntstatus` and are defined privately in this module.
+//! - The NTSTATUS codes come from [`FileError::status`].
 //!
 //! # Deviations
 //!
@@ -51,16 +50,10 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_END_OF_FILE,
-    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_A_DIRECTORY,
+    STATUS_FILE_IS_A_DIRECTORY, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3, STATUS_NOT_A_DIRECTORY,
     STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
 };
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
-/// `STATUS_FILE_IS_A_DIRECTORY` from `include/ntstatus.h`.
-const STATUS_FILE_IS_A_DIRECTORY: NtStatus = 0xC000_00BAu32.cast_signed();
-/// `STATUS_INVALID_PARAMETER_3` from `include/ntstatus.h`.
-const STATUS_INVALID_PARAMETER_3: NtStatus = 0xC000_00F1u32.cast_signed();
 
 /// `DELETE` access right.
 pub const DELETE: u32 = 0x0001_0000;

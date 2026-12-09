@@ -9,9 +9,7 @@
 //!   `dlls/ntdll/unix/sync.c`.
 //! - A Wine object handle becomes an owned value or a `&mut` borrow. A wait
 //!   borrows each object once, so it cannot name the same object twice.
-//! - `WAIT_0`, `ABANDONED_WAIT_0` and the mutant and semaphore status codes
-//!   are not in [`crate::ntstatus`]. They are defined here with their
-//!   `include/ntstatus.h` values.
+
 //! - Mutant recursion overflow returns [`SyncError::MutantLimitExceeded`].
 //!   Wine wraps the count instead (FIXME in `server/mutex.c`).
 //! - A wait-all result reports index 0, as Wine does. An abandoned mutant in
@@ -41,22 +39,13 @@
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1, STATUS_OBJECT_TYPE_MISMATCH,
+    NtStatus, STATUS_ABANDONED_WAIT_0, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1,
+    STATUS_MUTANT_LIMIT_EXCEEDED, STATUS_MUTANT_NOT_OWNED, STATUS_OBJECT_TYPE_MISMATCH,
+    STATUS_SEMAPHORE_LIMIT_EXCEEDED, STATUS_WAIT_0,
 };
 
 /// Wine `MAXIMUM_WAIT_OBJECTS` (`include/winnt.h`).
 pub const MAXIMUM_WAIT_OBJECTS: usize = 64;
-
-/// `STATUS_WAIT_0` (`include/ntstatus.h`). The index of a satisfied object is added to it.
-const STATUS_WAIT_0: NtStatus = 0x0000_0000;
-/// `STATUS_ABANDONED_WAIT_0` (`include/ntstatus.h`). The index of an abandoned mutant is added to it.
-const STATUS_ABANDONED_WAIT_0: NtStatus = 0x0000_0080;
-/// `STATUS_MUTANT_NOT_OWNED` (`include/ntstatus.h`).
-const STATUS_MUTANT_NOT_OWNED: NtStatus = 0xC000_0046u32.cast_signed();
-/// `STATUS_SEMAPHORE_LIMIT_EXCEEDED` (`include/ntstatus.h`).
-const STATUS_SEMAPHORE_LIMIT_EXCEEDED: NtStatus = 0xC000_0047u32.cast_signed();
-/// `STATUS_MUTANT_LIMIT_EXCEEDED` (`include/ntstatus.h`).
-const STATUS_MUTANT_LIMIT_EXCEEDED: NtStatus = 0xC000_0191u32.cast_signed();
 
 /// Failure of a synchronization operation. Each variant maps to the NTSTATUS
 /// that Wine reports for it.

@@ -11,8 +11,7 @@
 //!   owns the element memory. The port stores the elements in an arena owned by
 //!   [`GenericTable`]. The splay steps follow the C code. An [`ElementId`]
 //!   names an element and is rejected once that element is deleted.
-//! - NTSTATUS results use [`crate::ntstatus::NtStatus`]. The two compression
-//!   codes missing from that module are private constants in this file.
+//! - NTSTATUS results use [`crate::ntstatus::NtStatus`].
 //! - `ULONG_PTR` is modelled as `u64`. The pointer encoding functions take the
 //!   pointer value and the process cookie as explicit parameters.
 //!
@@ -52,16 +51,9 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
+    STATUS_INVALID_PARAMETER, STATUS_UNSUPPORTED_COMPRESSION,
 };
-
-/// `STATUS_BAD_COMPRESSION_BUFFER` from `target/wine/include/ntstatus.h`.
-/// `crate::ntstatus` does not define it.
-const STATUS_BAD_COMPRESSION_BUFFER: NtStatus = 0xC000_0242u32.cast_signed();
-
-/// `STATUS_UNSUPPORTED_COMPRESSION` from `target/wine/include/ntstatus.h`.
-/// `crate::ntstatus` does not define it.
-const STATUS_UNSUPPORTED_COMPRESSION: NtStatus = 0xC000_025Fu32.cast_signed();
 
 const COMPRESSION_FORMAT_MASK: u16 = 0x00ff;
 const COMPRESSION_FORMAT_NONE: u16 = 0;

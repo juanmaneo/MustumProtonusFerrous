@@ -19,10 +19,9 @@ use mpf_ntdll::large_int::{
     rtl_large_integer_to_char, LargeIntError,
 };
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_PARAMETER, STATUS_SUCCESS,
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_PARAMETER,
+    STATUS_SUCCESS,
 };
-
-const STATUS_ACCESS_VIOLATION: NtStatus = 0xC000_0005u32.cast_signed();
 
 /// Size of the buffer that Wine's string tests compare against.
 const BUFFER_LEN: usize = 67;

@@ -41,17 +41,9 @@
 
 use mpf_ntdll::directory::{Case, DirCache, DirEntry, DirInfoClass, DirQuery, DirectoryError};
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER,
-    STATUS_NO_SUCH_FILE, STATUS_SUCCESS,
+    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_NO_MORE_FILES, STATUS_NO_SUCH_FILE, STATUS_SUCCESS,
 };
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
-/// `mpf_ntdll::ntstatus`.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
-
-/// `STATUS_NO_MORE_FILES` from `include/ntstatus.h`. It is not in
-/// `mpf_ntdll::ntstatus`.
-const STATUS_NO_MORE_FILES: NtStatus = 0x8000_0006u32.cast_signed();
 
 /// The names of the Wine test directory, in the order the port indexes them.
 /// Index 9 is `.` and index 10 is `..`. Both are listed by the model itself.

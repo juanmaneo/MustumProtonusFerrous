@@ -17,8 +17,7 @@
 //! - Names are compared and hashed with a case fold. The fold is Rust's simple
 //!   upper-case mapping, kept only when it round-trips to the input. This
 //!   approximates the Wine upcase table without the locale data.
-//! - The NTSTATUS codes come from [`AtomError::status`]. `STATUS_WAS_LOCKED` is
-//!   not in `crate::ntstatus`, so it is defined privately in this module.
+//! - The NTSTATUS codes come from [`AtomError::status`].
 //!
 //! # Deviations
 //!
@@ -63,12 +62,8 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
-    STATUS_NO_MEMORY, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND,
+    STATUS_NO_MEMORY, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_WAS_LOCKED,
 };
-
-/// `STATUS_WAS_LOCKED` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_WAS_LOCKED: NtStatus = 0x4000_0019;
 
 const MAX_ATOM_LEN: usize = 255;
 const MAX_ATOMS: u16 = 0x4000;

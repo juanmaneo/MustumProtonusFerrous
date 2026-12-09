@@ -11,13 +11,16 @@
 //! `RtlNtStatusToDosError` export, and the `strict` argv switch. They need the
 //! real ntdll, so the Rust function is called directly instead.
 //!
-//! The status values that are not in `mpf_ntdll::ntstatus` are private
-//! constants taken from `target/wine/include/ntstatus.h`. The Win32 codes are
-//! from `target/wine/include/winerror.h`.
+//! NTSTATUS values and Win32 codes are taken from `target/wine/include/ntstatus.h`
+//! and `target/wine/include/winerror.h`, respectively.
 
 use mpf_ntdll::error::rtl_nt_status_to_dos_error_no_teb;
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_OVERFLOW, STATUS_NO_SUCH_DEVICE,
+    STATUS_ACCESS_VIOLATION, STATUS_BREAKPOINT, STATUS_BUFFER_OVERFLOW,
+    STATUS_CTL_FILE_NOT_SUPPORTED, STATUS_DATATYPE_MISALIGNMENT,
+    STATUS_DATATYPE_MISALIGNMENT_ERROR, STATUS_EMULATION_BREAKPOINT, STATUS_LPC_REPLY_LOST,
+    STATUS_MESSAGE_NOT_FOUND, STATUS_MULTIPLE_FAULT_VIOLATION, STATUS_NO_SUCH_DEVICE,
+    STATUS_PORT_ALREADY_SET, STATUS_SMARTCARD_CERT_REVOKED, STATUS_STACK_OVERFLOW_READ,
     STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 
@@ -47,29 +50,6 @@ const ERROR_STACK_OVERFLOW_READ: u32 = 599;
 const ERROR_CONNECTION_ABORTED: u32 = 1236;
 /// `SEC_E_SMARTCARD_CERT_REVOKED` from `target/wine/include/winerror.h`.
 const SEC_E_SMARTCARD_CERT_REVOKED: u32 = 0x8009_0351;
-
-/// `STATUS_DATATYPE_MISALIGNMENT` from `target/wine/include/ntstatus.h`.
-const STATUS_DATATYPE_MISALIGNMENT: NtStatus = 0x8000_0002u32.cast_signed();
-/// `STATUS_BREAKPOINT` from `target/wine/include/ntstatus.h`.
-const STATUS_BREAKPOINT: NtStatus = 0x8000_0003u32.cast_signed();
-/// `STATUS_EMULATION_BREAKPOINT` from `target/wine/include/ntstatus.h`.
-const STATUS_EMULATION_BREAKPOINT: NtStatus = 0x4000_0038;
-/// `STATUS_MESSAGE_NOT_FOUND` from `target/wine/include/ntstatus.h`.
-const STATUS_MESSAGE_NOT_FOUND: NtStatus = 0xC000_0109u32.cast_signed();
-/// `STATUS_DATATYPE_MISALIGNMENT_ERROR` from `target/wine/include/ntstatus.h`.
-const STATUS_DATATYPE_MISALIGNMENT_ERROR: NtStatus = 0xC000_02C5u32.cast_signed();
-/// `STATUS_MULTIPLE_FAULT_VIOLATION` from `target/wine/include/ntstatus.h`.
-const STATUS_MULTIPLE_FAULT_VIOLATION: NtStatus = 0xC000_02E8u32.cast_signed();
-/// `STATUS_CTL_FILE_NOT_SUPPORTED` from `target/wine/include/ntstatus.h`.
-const STATUS_CTL_FILE_NOT_SUPPORTED: NtStatus = 0xC000_0057u32.cast_signed();
-/// `STATUS_PORT_ALREADY_SET` from `target/wine/include/ntstatus.h`.
-const STATUS_PORT_ALREADY_SET: NtStatus = 0xC000_0048u32.cast_signed();
-/// `STATUS_STACK_OVERFLOW_READ` from `target/wine/include/ntstatus.h`.
-const STATUS_STACK_OVERFLOW_READ: NtStatus = 0xC000_0228u32.cast_signed();
-/// `STATUS_LPC_REPLY_LOST` from `target/wine/include/ntstatus.h`.
-const STATUS_LPC_REPLY_LOST: NtStatus = 0xC000_0253u32.cast_signed();
-/// `STATUS_SMARTCARD_CERT_REVOKED` from `target/wine/include/ntstatus.h`.
-const STATUS_SMARTCARD_CERT_REVOKED: NtStatus = 0xC000_0389u32.cast_signed();
 
 /// Every `cmp*` call of Wine's `run_error_tests`: the Wine status macro, its
 /// bit pattern, the first expected Win32 symbol, and its value.

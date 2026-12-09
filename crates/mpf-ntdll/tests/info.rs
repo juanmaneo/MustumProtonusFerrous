@@ -41,15 +41,9 @@ use mpf_ntdll::info::{
     HandleEntry, InfoError, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+    STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
+    STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
 };
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. The crate keeps
-/// its copy private, so the test has its own.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
-/// `STATUS_DATATYPE_MISALIGNMENT` from `include/ntstatus.h`. The crate keeps
-/// its copy private, so the test has its own.
-const STATUS_DATATYPE_MISALIGNMENT: NtStatus = 0x8000_0002u32.cast_signed();
 
 const SAMPLE_TIME: TimeOfDay = TimeOfDay {
     boot_time: 0x0123_4567_89AB,

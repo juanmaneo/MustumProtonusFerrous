@@ -52,12 +52,9 @@ use std::fmt;
 use std::ops::BitOr;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_NOT_IMPLEMENTED,
 };
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`, so it is defined here.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
 
 /// `sizeof(BOOLEAN)`, the only buffer length `ThreadHideFromDebugger` accepts.
 const BOOLEAN_LEN: usize = 1;

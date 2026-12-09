@@ -30,7 +30,8 @@
 use std::error::Error;
 
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
+    STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_NOT_IMPLEMENTED,
 };
 use mpf_ntdll::thread::{Thread, ThreadCreateFlags, ThreadError};
 
@@ -40,10 +41,6 @@ const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
 /// `ThreadEnableAlignmentFaultFixup` from `include/winternl.h`.
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
-/// `mpf_ntdll::ntstatus`.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
 
 /// Queries `ThreadHideFromDebugger` through a one-byte buffer that starts at
 /// `0xcc`, as the Wine test does, and returns the byte the query wrote.

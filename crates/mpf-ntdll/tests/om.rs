@@ -16,20 +16,16 @@
 //! the checks that a name disappears after its handle closes.
 
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
+    STATUS_ACCESS_VIOLATION, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
     STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_EXISTS, STATUS_OBJECT_NAME_INVALID,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_TYPE_MISMATCH,
-    STATUS_SUCCESS,
+    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD,
+    STATUS_OBJECT_TYPE_MISMATCH, STATUS_SUCCESS,
 };
 use mpf_ntdll::om::{
     names_equal, validate_object_attributes, CreateOutcome, EntryKind, Namespace, ObjectAttributes,
     ObjectError, ObjectName, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
     OBJ_CASE_INSENSITIVE, OBJ_OPENIF,
 };
-
-/// `STATUS_OBJECT_PATH_SYNTAX_BAD` from `include/ntstatus.h:337`. The crate
-/// keeps it private in `om.rs`, so the value is pinned here.
-const STATUS_OBJECT_PATH_SYNTAX_BAD: NtStatus = 0xC000_003Bu32.cast_signed();
 
 const DIR: EntryKind = EntryKind::Directory;
 const MUTANT: EntryKind = EntryKind::Object(1);

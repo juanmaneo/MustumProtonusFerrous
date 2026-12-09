@@ -37,7 +37,8 @@ use std::collections::{BTreeSet, HashSet};
 use std::fmt::Debug;
 
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
+    STATUS_INVALID_PARAMETER, STATUS_UNSUPPORTED_COMPRESSION,
 };
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
@@ -47,14 +48,6 @@ use mpf_ntdll::rtl::{
     rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
     GenericTable, RandomState,
 };
-
-/// `STATUS_BAD_COMPRESSION_BUFFER` from `target/wine/include/ntstatus.h`. The
-/// crate's `ntstatus` module does not define it.
-const STATUS_BAD_COMPRESSION_BUFFER: NtStatus = 0xC000_0242u32.cast_signed();
-
-/// `STATUS_UNSUPPORTED_COMPRESSION` from `target/wine/include/ntstatus.h`. The
-/// crate's `ntstatus` module does not define it.
-const STATUS_UNSUPPORTED_COMPRESSION: NtStatus = 0xC000_025Fu32.cast_signed();
 
 const FORMAT_NONE: u16 = 0;
 const FORMAT_DEFAULT: u16 = 1;

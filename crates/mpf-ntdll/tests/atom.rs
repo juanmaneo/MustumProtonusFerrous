@@ -27,8 +27,8 @@
 
 use mpf_ntdll::atom::{AtomError, AtomInfo, AtomName, AtomTable, RtlAtom, MAXINTATOM};
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
-    STATUS_NO_MEMORY, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND,
+    STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER, STATUS_NO_MEMORY,
+    STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_WAS_LOCKED,
 };
 
 const TEST_ATOM_1: &str = "Hello World";
@@ -36,10 +36,6 @@ const TEST_ATOM_1_CAP: &str = "HELLO WORLD";
 const TEST_ATOM_1_LOW: &str = "hello world";
 const TEST_ATOM_2: &str = "Hello World2";
 const TEST_ATOM_3: &str = "Hello World3";
-
-/// `STATUS_WAS_LOCKED` from `include/ntstatus.h`. It is not in
-/// `mpf_ntdll::ntstatus`.
-const STATUS_WAS_LOCKED: NtStatus = 0x4000_0019;
 
 /// The UTF-16 units of `text`, without a NUL.
 fn wide(text: &str) -> Vec<u16> {

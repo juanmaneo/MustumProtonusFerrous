@@ -46,17 +46,9 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER,
-    STATUS_NO_SUCH_FILE, STATUS_SUCCESS,
+    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_NO_MORE_FILES, STATUS_NO_SUCH_FILE, STATUS_SUCCESS,
 };
-
-/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`.
-const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
-
-/// `STATUS_NO_MORE_FILES` from `include/ntstatus.h`. It is not in
-/// `crate::ntstatus`.
-const STATUS_NO_MORE_FILES: NtStatus = 0x8000_0006u32.cast_signed();
 
 /// Largest buffer that an allocation can hold. Each query checks the buffer
 /// length against it before any arithmetic on it.

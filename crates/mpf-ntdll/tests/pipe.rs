@@ -1,0 +1,455 @@
+//! Integration tests for `mpf_ntdll::pipe`.
+//!
+//! Tests named `test_nt_pipe_*` port cases from Wine's
+//! `dlls/ntdll/tests/pipe.c`. Tests named `ours_*` exercise model behaviour
+//! that Wine does not isolate as a pure operation.
+//!
+//! # Skipped Wine cases
+//!
+//! - `test_create` handle access checks and real client opens (lines 303-363).
+//!   The mode-compatibility matrix is represented by pure sharing checks.
+//! - `test_overlapped`, `test_alertable`, `test_nonalertable`, `test_cancelio`,
+//!   and `test_cancelsynchronousio` (lines 365-825): real asynchronous I/O,
+//!   APCs, events, threads, and cancellation.
+//! - `test_filepipeinfo`'s exact structure-length validation and handle-rights
+//!   checks (lines 844-1032). The safe model covers flag and disconnected-state
+//!   rules only.
+//! - `test_peek` and the peek subcases in `read_pipe_test` (lines 1042-1100,
+//!   1183-1232): FSCTL output layouts and pending I/O.
+//! - `test_transceive` (lines 1435-1464), `test_completion` (lines 1496-1768),
+//!   and `test_blocking` (lines 1770-1897): FSCTL, completion-port and wait
+//!   behavior.
+//! - `test_volume_info`, `test_file_info`, `test_security_info`, pipe-local
+//!   information and async-close cancellation (lines 1899-2671, 3031-3142):
+//!   filesystem, security, handle and cancellation behavior.
+//! - `test_empty_name` (lines 2759-2948): object-directory and wait operations.
+//! - `test_pipe_names`' Win32 path translation and real open checks (lines
+//!   2950-3029). Only the literal NT object-name prefix and remainder are
+//!   modelled here.
+//!
+//! # Deviations from Wine
+//!
+//! - Empty `\\Device\\NamedPipe` names are expected to return
+//!   `STATUS_OBJECT_NAME_INVALID` by the Windows test, but Wine marks these
+//!   cases `todo_wine` in `test_pipe_names` (lines 3005-3029).
+//! - Positive absolute timeout values are not reproduced; Wine has FIXME notes
+//!   about their handling in `unix/file.c`.
+//! - Client-open sharing failures use `STATUS_SHARING_VIOLATION` as a pure
+//!   compatibility assumption, not a status confirmed by the pipe-open path.
+
+use std::time::Duration;
+
+use mpf_ntdll::ntstatus::{
+    STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_ILLEGAL_FUNCTION,
+    STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_INVALID, STATUS_SUCCESS,
+};
+use mpf_ntdll::pipe::{
+    check_client_open, check_existing, relative_timeout, validate_pipe_name, ClientAccess,
+    CreateOptions, PipeConfiguration, PipeError, PipeInstance, PipeLimits, PipeState, PipeType,
+    Request, Sharing, Side,
+};
+
+fn options(
+    sharing: u32,
+    disposition: u32,
+    pipe_type: u32,
+    read_mode: u32,
+    completion: u32,
+) -> CreateOptions {
+    CreateOptions::new(
+        0x0012_0000,
+        sharing,
+        disposition,
+        pipe_type,
+        read_mode,
+        completion,
+        4,
+    )
+    .expect("valid pipe creation options")
+}
+
+fn connected_pipe(pipe_type: u32, read_mode: u32, completion: u32) -> PipeInstance {
+    let mut pipe = PipeInstance::new(&options(3, 3, pipe_type, read_mode, completion));
+    let listen_result = pipe.listen(Side::Server);
+    if completion == 0 {
+        assert_eq!(listen_result, Ok(Request::Pending));
+    } else {
+        assert_eq!(listen_result, Err(PipeError::PipeListening));
+    }
+    pipe.connect().expect("listening pipe connects");
+    pipe
+}
+
+#[test]
+fn test_nt_pipe_name_prefix_and_literal_remainder() {
+    assert_eq!(
+        validate_pipe_name("\\Device\\NamedPipe\\wine\\..\\test"),
+        Ok("wine\\..\\test")
+    );
+    assert_eq!(
+        validate_pipe_name("\\device\\namedpipe\\wine/test"),
+        Ok("wine/test")
+    );
+    assert_eq!(validate_pipe_name("\\Device\\NamedPipe\\\\"), Ok("\\"));
+}
+
+#[test]
+fn test_nt_pipe_name_empty_or_missing_prefix_is_invalid() {
+    assert_eq!(
+        validate_pipe_name("\\Device\\NamedPipe\\"),
+        Err(PipeError::InvalidName)
+    );
+    assert_eq!(
+        validate_pipe_name("\\Device\\NamedPipe"),
+        Err(PipeError::InvalidName)
+    );
+    assert_eq!(
+        validate_pipe_name("\\\\.\\pipe\\name"),
+        Err(PipeError::InvalidName)
+    );
+    assert_eq!(validate_pipe_name("é"), Err(PipeError::InvalidName));
+    assert_eq!(PipeError::InvalidName.status(), STATUS_OBJECT_NAME_INVALID);
+}
+
+#[test]
+fn test_nt_pipe_create_options_and_sharing_configuration() {
+    assert_eq!(
+        options(1, 1, 0, 0, 0).sharing().configuration(),
+        PipeConfiguration::Outbound
+    );
+    assert_eq!(
+        options(2, 1, 0, 0, 0).sharing().configuration(),
+        PipeConfiguration::Inbound
+    );
+    assert_eq!(
+        options(3, 1, 1, 1, 0).sharing().configuration(),
+        PipeConfiguration::FullDuplex
+    );
+    assert_eq!(options(3, 1, 1, 1, 0).pipe_type(), PipeType::Message);
+    assert_eq!(Sharing::try_from(1), Ok(Sharing::Read));
+    assert_eq!(Sharing::try_from(2), Ok(Sharing::Write));
+    assert_eq!(Sharing::try_from(3), Ok(Sharing::ReadWrite));
+}
+
+#[test]
+fn test_nt_pipe_create_invalid_arguments_status_and_check_order() {
+    assert_eq!(
+        CreateOptions::new(1, 0, 1, 0, 0, 0, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 4, 1, 0, 0, 0, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 1, 2, 0, 0, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 1, 0, 2, 0, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 1, 0, 0, 2, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 1, 0, 1, 0, 1),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        CreateOptions::new(0, 1, 1, 0, 0, 0, 1),
+        Err(PipeError::AccessDenied)
+    );
+    assert_eq!(
+        CreateOptions::new(0, 1, 0, 0, 0, 0, 1),
+        Err(PipeError::AccessDenied)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 0, 0, 0, 0, 1),
+        Err(PipeError::InvalidDisposition)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 4, 0, 0, 0, 1),
+        Err(PipeError::InvalidDisposition)
+    );
+    assert_eq!(
+        CreateOptions::new(1, 1, 5, 0, 0, 0, 1),
+        Err(PipeError::InvalidDisposition)
+    );
+    assert_eq!(PipeError::AccessDenied.status(), STATUS_ACCESS_DENIED);
+    assert_eq!(
+        PipeError::InvalidParameter.status(),
+        STATUS_INVALID_PARAMETER
+    );
+}
+
+#[test]
+fn test_nt_pipe_existing_instance_limit_and_create_collision() {
+    let requested = options(1, 1, 0, 0, 0);
+    let full = PipeLimits {
+        sharing: Sharing::Read,
+        max_instances: 2,
+        instances: 2,
+    };
+    assert_eq!(
+        check_existing(&full, &requested),
+        Err(PipeError::InstanceNotAvailable)
+    );
+    let mismatch = PipeLimits {
+        sharing: Sharing::Write,
+        max_instances: 3,
+        instances: 1,
+    };
+    assert_eq!(
+        check_existing(&mismatch, &requested),
+        Err(PipeError::ExistingPipeDenied)
+    );
+    let create = options(1, 2, 0, 0, 0);
+    let available = PipeLimits {
+        sharing: Sharing::Read,
+        max_instances: 3,
+        instances: 1,
+    };
+    assert_eq!(
+        check_existing(&available, &create),
+        Err(PipeError::ExistingPipeDenied)
+    );
+    assert_eq!(check_existing(&available, &requested), Ok(()));
+    assert_eq!(
+        PipeError::InstanceNotAvailable.status(),
+        i32::from_ne_bytes(0xC000_00AB_u32.to_ne_bytes())
+    );
+}
+
+#[test]
+fn test_nt_pipe_client_open_sharing_matrix() {
+    assert_eq!(check_client_open(Sharing::Read, ClientAccess::Read), Ok(()));
+    assert_eq!(check_client_open(Sharing::Read, ClientAccess::None), Ok(()));
+    assert_eq!(
+        check_client_open(Sharing::Read, ClientAccess::Write),
+        Err(PipeError::SharingViolation)
+    );
+    assert_eq!(
+        check_client_open(Sharing::Write, ClientAccess::Read),
+        Err(PipeError::SharingViolation)
+    );
+    assert_eq!(
+        check_client_open(Sharing::Write, ClientAccess::Write),
+        Ok(())
+    );
+    assert_eq!(
+        check_client_open(Sharing::ReadWrite, ClientAccess::ReadWrite),
+        Ok(())
+    );
+    assert_eq!(
+        PipeError::SharingViolation.status(),
+        i32::from_ne_bytes(0xC000_0043_u32.to_ne_bytes())
+    );
+}
+
+#[test]
+fn test_nt_pipe_listen_state_statuses() {
+    let mut pipe = PipeInstance::new(&options(3, 3, 0, 0, 0));
+    assert_eq!(pipe.listen(Side::Client), Err(PipeError::IllegalFunction));
+    assert_eq!(pipe.listen(Side::Server), Ok(Request::Pending));
+    assert_eq!(pipe.state(), PipeState::Listening);
+    assert_eq!(pipe.listen(Side::Server), Ok(Request::Pending));
+    assert_eq!(pipe.connect(), Ok(()));
+    assert_eq!(pipe.listen(Side::Server), Err(PipeError::PipeConnected));
+    assert_eq!(PipeError::IllegalFunction.status(), STATUS_ILLEGAL_FUNCTION);
+    assert_eq!(pipe.listen(Side::Server), Err(PipeError::PipeConnected));
+    let mut nonblocking = PipeInstance::new(&options(3, 3, 0, 0, 1));
+    assert_eq!(
+        nonblocking.listen(Side::Server),
+        Err(PipeError::PipeListening)
+    );
+    assert_eq!(nonblocking.state(), PipeState::Listening);
+    assert_eq!(nonblocking.connect(), Ok(()));
+    assert_eq!(
+        nonblocking.listen(Side::Server),
+        Err(PipeError::PipeConnected)
+    );
+    assert_eq!(nonblocking.close_client(), Ok(()));
+    assert_eq!(
+        nonblocking.listen(Side::Server),
+        Err(PipeError::PipeClosing)
+    );
+}
+
+#[test]
+fn test_nt_pipe_state_read_disconnect_flush() {
+    let mut pipe = PipeInstance::new(&options(3, 3, 0, 0, 0));
+    assert_eq!(pipe.connect(), Err(PipeError::InvalidPipeState));
+    assert_eq!(pipe.read(Side::Server, 1), Err(PipeError::PipeDisconnected));
+    assert_eq!(pipe.flush(Side::Client), Err(PipeError::PipeDisconnected));
+    assert_eq!(pipe.close_client(), Err(PipeError::PipeDisconnected));
+    assert_eq!(pipe.disconnect(), Err(PipeError::PipeDisconnected));
+    assert_eq!(pipe.listen(Side::Server), Ok(Request::Pending));
+    assert_eq!(pipe.read(Side::Server, 1), Err(PipeError::PipeListening));
+    assert_eq!(pipe.disconnect(), Err(PipeError::PipeListening));
+    pipe.connect().expect("connect listening instance");
+    assert_eq!(pipe.flush(Side::Client), Ok(()));
+    assert_eq!(pipe.disconnect(), Ok(()));
+    assert_eq!(pipe.state(), PipeState::Disconnected);
+    assert_eq!(pipe.flush(Side::Server), Ok(()));
+    assert_eq!(
+        PipeError::InvalidPipeState.status(),
+        i32::from_ne_bytes(0xC000_00AD_u32.to_ne_bytes())
+    );
+    assert_eq!(
+        PipeError::PipeDisconnected.status(),
+        i32::from_ne_bytes(0xC000_00B0_u32.to_ne_bytes())
+    );
+    assert_eq!(
+        PipeError::PipeListening.status(),
+        i32::from_ne_bytes(0xC000_00B3_u32.to_ne_bytes())
+    );
+}
+
+#[test]
+fn test_nt_pipe_message_read_partial_message_overflow() {
+    let mut pipe = connected_pipe(1, 1, 0);
+    pipe.write(Side::Client, &[0x41, 0x42])
+        .expect("write a two-byte message");
+    let first = pipe.read(Side::Server, 1).expect("read a message prefix");
+    let Request::Complete(first_read) = first else {
+        panic!("queued data completes the read")
+    };
+    assert_eq!(first_read.data(), &[0x41]);
+    assert!(first_read.overflowed());
+    assert_eq!(first_read.status(), STATUS_BUFFER_OVERFLOW);
+    let second = pipe
+        .read(Side::Server, 1)
+        .expect("read the remaining message byte");
+    let Request::Complete(second_read) = second else {
+        panic!("remaining data completes the read")
+    };
+    assert_eq!(second_read.data(), &[0x42]);
+    assert!(!second_read.overflowed());
+    assert_eq!(second_read.status(), STATUS_SUCCESS);
+}
+
+#[test]
+fn test_nt_pipe_byte_read_combines_messages() {
+    let mut pipe = connected_pipe(1, 0, 0);
+    pipe.write(Side::Client, &[1, 2])
+        .expect("write first message");
+    pipe.write(Side::Client, &[3, 4])
+        .expect("write second message");
+    let result = pipe
+        .read(Side::Server, 3)
+        .expect("read across message boundary");
+    let Request::Complete(outcome) = result else {
+        panic!("queued bytes complete the read")
+    };
+    assert_eq!(outcome.data(), &[1, 2, 3]);
+    assert_eq!(outcome.status(), STATUS_SUCCESS);
+}
+
+#[test]
+fn test_nt_pipe_read_pending_nonblocking_empty_and_closing() {
+    let mut blocking = connected_pipe(0, 0, 0);
+    assert_eq!(blocking.read(Side::Server, 5), Ok(Request::Pending));
+    let mut nonblocking = connected_pipe(0, 0, 1);
+    assert_eq!(nonblocking.read(Side::Server, 5), Err(PipeError::PipeEmpty));
+    assert_eq!(
+        PipeError::PipeEmpty.status(),
+        i32::from_ne_bytes(0xC000_00D9_u32.to_ne_bytes())
+    );
+    nonblocking
+        .write(Side::Client, &[7])
+        .expect("queue data before close");
+    nonblocking.close_client().expect("close connected client");
+    let queued = nonblocking
+        .read(Side::Server, 1)
+        .expect("read queued data while closing");
+    assert!(matches!(queued, Request::Complete(_)));
+    assert_eq!(
+        nonblocking.read(Side::Server, 1),
+        Err(PipeError::PipeBroken)
+    );
+    assert_eq!(
+        PipeError::PipeBroken.status(),
+        i32::from_ne_bytes(0xC000_014B_u32.to_ne_bytes())
+    );
+}
+
+#[test]
+fn test_nt_pipe_write_state_statuses() {
+    let mut pipe = PipeInstance::new(&options(3, 3, 0, 0, 0));
+    assert_eq!(
+        pipe.write(Side::Server, &[1]),
+        Err(PipeError::PipeDisconnected)
+    );
+    pipe.listen(Side::Server).expect("listen before write");
+    assert_eq!(
+        pipe.write(Side::Server, &[1]),
+        Err(PipeError::PipeListening)
+    );
+    pipe.connect().expect("connect before closing");
+    pipe.close_client().expect("close client before write");
+    assert_eq!(pipe.write(Side::Server, &[1]), Err(PipeError::PipeClosing));
+    assert_eq!(
+        PipeError::PipeClosing.status(),
+        i32::from_ne_bytes(0xC000_00B1_u32.to_ne_bytes())
+    );
+}
+
+#[test]
+fn test_nt_pipe_set_information_flags_and_byte_type() {
+    let mut message = connected_pipe(1, 0, 0);
+    assert_eq!(message.set_information(Side::Client, 1, 1), Ok(()));
+    let mut byte = connected_pipe(0, 0, 0);
+    assert_eq!(
+        byte.set_information(Side::Server, 1, 0),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        byte.set_information(Side::Server, 2, 0),
+        Err(PipeError::InvalidParameter)
+    );
+    assert_eq!(
+        byte.set_information(Side::Server, 0, 2),
+        Err(PipeError::InvalidParameter)
+    );
+    let mut disconnected = PipeInstance::new(&options(3, 3, 1, 0, 0));
+    assert_eq!(
+        disconnected.set_information(Side::Client, 0, 0),
+        Err(PipeError::PipeDisconnected)
+    );
+    assert_eq!(disconnected.set_information(Side::Server, 0, 1), Ok(()));
+    assert_eq!(
+        PipeError::InvalidParameter.status(),
+        STATUS_INVALID_PARAMETER
+    );
+}
+
+#[test]
+fn test_nt_pipe_relative_timeout_units() {
+    assert_eq!(relative_timeout(0), Ok(Duration::ZERO));
+    assert_eq!(relative_timeout(-1), Ok(Duration::from_nanos(100)));
+    assert_eq!(relative_timeout(-100_000_000), Ok(Duration::from_secs(10)));
+    assert_eq!(relative_timeout(1), Err(PipeError::AbsoluteTimeout));
+    assert_eq!(relative_timeout(i64::MIN), Err(PipeError::TimeoutOverflow));
+    assert_eq!(
+        PipeError::AbsoluteTimeout.status(),
+        STATUS_INVALID_PARAMETER
+    );
+    assert_eq!(
+        PipeError::TimeoutOverflow.status(),
+        STATUS_INVALID_PARAMETER
+    );
+}
+
+#[test]
+fn ours_byte_empty_write_does_not_create_readable_data() {
+    let mut pipe = connected_pipe(0, 0, 1);
+    assert_eq!(pipe.write(Side::Client, &[]), Ok(()));
+    assert_eq!(pipe.read(Side::Server, 1), Err(PipeError::PipeEmpty));
+}
+
+#[test]
+fn ours_instance_creation_preserves_maximum() {
+    assert_eq!(options(3, 3, 0, 0, 0).max_instances(), 4);
+}
