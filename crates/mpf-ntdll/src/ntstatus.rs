@@ -71,6 +71,8 @@ pub const STATUS_CTL_FILE_NOT_SUPPORTED: NtStatus = 0xC000_0057u32.cast_signed()
 pub const STATUS_PRIVILEGE_NOT_HELD: NtStatus = 0xC000_0061u32.cast_signed();
 pub const STATUS_PROCEDURE_NOT_FOUND: NtStatus = 0xC000_007Au32.cast_signed();
 pub const STATUS_INTEGER_OVERFLOW: NtStatus = 0xC000_0095u32.cast_signed();
+/// No free space remains for the requested ACL entries.
+pub const STATUS_ALLOTTED_SPACE_EXCEEDED: NtStatus = 0xC000_0099u32.cast_signed();
 pub const STATUS_INSUFFICIENT_RESOURCES: NtStatus = 0xC000_009Au32.cast_signed();
 /// The freed region must start at the allocation base.
 pub const STATUS_FREE_VM_NOT_AT_BASE: NtStatus = 0xC000_009Fu32.cast_signed();

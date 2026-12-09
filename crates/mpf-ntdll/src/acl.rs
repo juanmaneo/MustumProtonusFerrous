@@ -4,7 +4,8 @@
 //! checking every slice access before reading or writing it.
 
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS,
+    NtStatus, STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_SUCCESS,
 };
 
 const ACL_HEADER_SIZE: u16 = 8;
@@ -301,4 +302,98 @@ pub fn rtl_first_free_ace(acl: &[u8]) -> FirstFreeAceResult {
 
     let offset = (ace_offset <= acl_size && ace_offset <= acl.len()).then_some(ace_offset);
     FirstFreeAceResult::Succeeded { offset }
+}
+
+/// Appends an ACE byte stream, as Wine `RtlAddAce` does.
+///
+/// Wine validates the destination ACL, locates its first free ACE, counts the
+/// input ACEs by advancing through their `AceSize` fields, checks the requested
+/// byte length against `AclSize`, then copies exactly that many bytes. The
+/// `_ace_count_hint` argument is ignored. If `revision` exceeds the current ACL
+/// revision, its low byte is stored, matching Wine's `DWORD`-to-byte assignment.
+///
+/// # Status
+/// Returns `STATUS_INVALID_PARAMETER` for an invalid ACL, insufficient ACL
+/// capacity, or input bytes that cannot be safely read. A zero-sized source ACE
+/// is rejected with `STATUS_INVALID_PARAMETER` rather than allowing Wine's
+/// cursor loop to make no progress. Returns `STATUS_ALLOTTED_SPACE_EXCEEDED` if
+/// Wine's first-free-ACE result has a null pointer, and `STATUS_SUCCESS` after
+/// copying the bytes and updating the ACL header.
+#[must_use]
+pub fn rtl_add_ace(
+    acl: &mut [u8],
+    revision: u32,
+    _ace_count_hint: u32,
+    aces: &[u8],
+    byte_length: u32,
+) -> NtStatus {
+    if !rtl_valid_acl(acl) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    let target_offset = match rtl_first_free_ace(acl) {
+        FirstFreeAceResult::Failed => return STATUS_INVALID_PARAMETER,
+        FirstFreeAceResult::Succeeded {
+            offset: Some(offset),
+        } => offset,
+        FirstFreeAceResult::Succeeded { offset: None } => {
+            return STATUS_ALLOTTED_SPACE_EXCEEDED;
+        }
+    };
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let acl_size = usize::from(u16::from_le_bytes([header[2], header[3]]));
+    let ace_count = u16::from_le_bytes([header[4], header[5]]);
+    let byte_length = match usize::try_from(byte_length) {
+        Ok(byte_length) => byte_length,
+        Err(_) => return STATUS_INVALID_PARAMETER,
+    };
+
+    let mut source_offset = 0_usize;
+    let mut added_ace_count = 0_u32;
+    while source_offset < byte_length {
+        let Some(size_start) = source_offset.checked_add(ACE_SIZE_OFFSET) else {
+            return STATUS_INVALID_PARAMETER;
+        };
+        let Some(size_end) = size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+            return STATUS_INVALID_PARAMETER;
+        };
+        let Some(&[size_low, size_high]) = aces.get(size_start..size_end) else {
+            return STATUS_INVALID_PARAMETER;
+        };
+        let ace_size = usize::from(u16::from_le_bytes([size_low, size_high]));
+        if ace_size == 0 {
+            return STATUS_INVALID_PARAMETER;
+        }
+        let Some(next_source_offset) = source_offset.checked_add(ace_size) else {
+            return STATUS_INVALID_PARAMETER;
+        };
+        let Some(next_ace_count) = added_ace_count.checked_add(1) else {
+            return STATUS_INVALID_PARAMETER;
+        };
+        source_offset = next_source_offset;
+        added_ace_count = next_ace_count;
+    }
+
+    let Some(destination_end) = target_offset.checked_add(byte_length) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    if destination_end > acl_size {
+        return STATUS_INVALID_PARAMETER;
+    }
+    let Some(source) = aces.get(..byte_length) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(destination) = acl.get_mut(target_offset..destination_end) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    destination.copy_from_slice(source);
+
+    let new_ace_count = u32::from(ace_count).wrapping_add(added_ace_count);
+    let count_bytes = new_ace_count.to_le_bytes();
+    acl[4..6].copy_from_slice(&count_bytes[..2]);
+    if revision > u32::from(acl[0]) {
+        acl[0] = revision.to_le_bytes()[0];
+    }
+    STATUS_SUCCESS
 }

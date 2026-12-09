@@ -1,7 +1,7 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::acl::{
-    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
+    rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
     DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
@@ -655,5 +655,190 @@ fn rtl_delete_ace_rejects_a_target_offset_outside_the_slice_without_mutation() {
     assert_eq!(
         acl, original_acl,
         "an out-of-slice target must not mutate the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_ace_copies_the_source_and_counts_aces_instead_of_using_the_hint() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let aces = [0xA1, 0xA2, 4, 0, 0xB1, 0xB2, 4, 0];
+    assert_eq!(
+        rtl_add_ace(&mut acl, 3, 0, &aces, 8),
+        STATUS_SUCCESS,
+        "a valid ACE stream that fits the ACL should be appended"
+    );
+    assert_eq!(
+        &acl[8..16],
+        &aces,
+        "RtlAddAce should copy exactly the requested ACE bytes"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[2, 0],
+        "AceCount should be computed from the source ACE sizes, not the count hint"
+    );
+    assert_eq!(
+        acl[0], 3,
+        "a greater ACE revision should replace the ACL revision"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_an_invalid_acl_without_mutating_it() {
+    let mut acl = acl_bytes(16, 16, 0);
+    acl[0] = 1;
+    let original_acl = acl.clone();
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 4),
+        STATUS_INVALID_PARAMETER,
+        "an invalid destination ACL should return STATUS_INVALID_PARAMETER"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an invalid destination ACL must remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_a_first_free_ace_failure() {
+    let mut acl = acl_bytes(12, 8, 1);
+    set_ace_size(&mut acl, 8, 0);
+    let original_acl = acl.clone();
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 4),
+        STATUS_INVALID_PARAMETER,
+        "a valid ACL whose first-free search fails should map to STATUS_INVALID_PARAMETER"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a failed first-free search must not modify the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_input_that_exceeds_acl_capacity() {
+    let mut acl = acl_bytes(16, 16, 1);
+    set_ace_size(&mut acl, 8, 8);
+    let original_acl = acl.clone();
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 4),
+        STATUS_INVALID_PARAMETER,
+        "the requested ACE bytes must fit after the first free ACE"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an ACL-capacity failure must not modify the destination"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_zero_sized_source_aces_without_hanging() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let original_acl = acl.clone();
+    let aces = [0, 0, 0, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 4),
+        STATUS_INVALID_PARAMETER,
+        "a zero AceSize must be rejected instead of making Wine's loop stall"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a zero-sized source ACE must not modify the destination"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_truncated_source_ace_sizes() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let original_acl = acl.clone();
+    let aces = [0, 0, 4];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 3),
+        STATUS_INVALID_PARAMETER,
+        "an unreadable source AceSize must be rejected safely"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a truncated source ACE must not modify the destination"
+    );
+}
+
+#[test]
+fn rtl_add_ace_rejects_source_shorter_than_the_requested_copy_length() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let original_acl = acl.clone();
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 1, &aces, 8),
+        STATUS_INVALID_PARAMETER,
+        "the source slice must contain all requested copy bytes"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a short source slice must not partially update the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_ace_counts_a_partial_final_ace_by_its_size_header() {
+    let mut acl = acl_bytes(16, 16, 0);
+    let aces = [0xA1, 0xA2, 8, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 0, &aces, 3),
+        STATUS_SUCCESS,
+        "Wine counts an ACE whose AceSize advances beyond acelen and copies acelen bytes"
+    );
+    assert_eq!(
+        &acl[8..11],
+        &aces[..3],
+        "RtlAddAce should copy the requested partial final ACE bytes"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[1, 0],
+        "the partial final ACE should count as one ACE"
+    );
+}
+
+#[test]
+fn rtl_add_ace_stores_only_the_low_revision_byte() {
+    let mut acl = acl_bytes(12, 12, 0);
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 0x101, 1, &aces, 4),
+        STATUS_SUCCESS,
+        "Wine does not validate the DWORD revision before storing it as a byte"
+    );
+    assert_eq!(
+        acl[0], 1,
+        "the ACL revision assignment should retain the low byte"
+    );
+}
+
+#[test]
+fn rtl_add_ace_wraps_ace_count_to_the_acl_header_width() {
+    let mut acl = acl_bytes(usize::from(u16::MAX), u16::MAX, u16::MAX);
+    let aces = [0, 0, 4, 0];
+
+    assert_eq!(
+        rtl_add_ace(&mut acl, 2, 0, &aces, 4),
+        STATUS_SUCCESS,
+        "a fitting ACE should be added even when the existing count is u16::MAX"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[0, 0],
+        "the DWORD addition should wrap when stored back into the 16-bit AceCount field"
     );
 }
