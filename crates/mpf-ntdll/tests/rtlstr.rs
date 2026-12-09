@@ -11,7 +11,8 @@
 //! - The upcase column of `RtlCompareUnicodeString`: same reason.
 //! - `RtlUnicodeStringToAnsiString`: needs the OS codepage tables.
 //! - `RtlHashUnicodeString`: its case folding uses the OS locale tables.
-//! - `RtlUnicodeToUTF8N`, `RtlUTF8ToUnicodeN`: need the OS UTF-8 converter.
+//! - NULL source/result pointers, invalid addresses, and odd UTF-16 source
+//!   byte counts for `Rtl*UTF8*N` cannot be represented with safe slices.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
 //! - `IsTextUnicode` `false_positive` case and its 0x70 flags check: Wine marks
 //!   both `todo_wine`.

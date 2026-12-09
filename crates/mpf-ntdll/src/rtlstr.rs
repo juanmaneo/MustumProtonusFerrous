@@ -1,6 +1,6 @@
 //! Safe model of `dlls/ntdll/rtlstr.c`: RTL routines over counted ANSI and
-//! Unicode strings, ASCII case conversion, comparison, integer and string
-//! conversion, GUID text, `RtlIsTextUnicode`, and IPv4/IPv6 address text.
+//! Unicode strings, UTF-8 conversion, ASCII case conversion, comparison,
+//! integer and string conversion, GUID text, `RtlIsTextUnicode`, and IP text.
 //!
 //! Port notes:
 //! - `ANSI_STRING` and `UNICODE_STRING` become [`AnsiString`] and
@@ -43,6 +43,9 @@
 //!   `AccessViolation`.
 //! - Byte comparisons use signed-char arithmetic, as C `char` does.
 //!   `rtl_char_to_integer` treats bytes of 0x80 and above as whitespace.
+//! - UTF-8 APIs use typed slices. A missing destination means a size query;
+//!   NULL source/result pointers, invalid addresses, and odd UTF-16 source byte
+//!   lengths have no safe-slice representation.
 //! - `rtl_guid_from_string` reads the counted units, not NUL-terminated
 //!   memory. It writes no partial output on failure.
 //! - Base arguments are `u32`. Negative bases in C become huge values here
@@ -68,7 +71,7 @@
 //! - `RtlCreateUnicodeString*` and `RtlFreeUnicodeString*`. These allocate
 //!   from the process heap.
 //! - `RtlHashUnicodeString`. Its hash depends on the locale-folded text.
-//! - UTF-8 conversions. They depend on the OS UTF-8 handling.
+
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - Pointer-returning address formatters (`RtlIpv4AddressToStringW/A`,
 //!   `RtlIpv6AddressToStringA/W`) and the ANSI IP wrappers (`*A`). They are
@@ -82,7 +85,8 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL,
-    STATUS_INVALID_PARAMETER, STATUS_NAME_TOO_LONG, STATUS_NOT_FOUND,
+    STATUS_INVALID_PARAMETER, STATUS_NAME_TOO_LONG, STATUS_NOT_FOUND, STATUS_SOME_NOT_MAPPED,
+    STATUS_SUCCESS,
 };
 
 /// Failure of an RTL string routine. Each variant maps to one NTSTATUS code.
@@ -133,6 +137,41 @@ impl std::error::Error for RtlStrError {}
 
 /// Result of an RTL string routine.
 pub type RtlResult<T> = Result<T, RtlStrError>;
+
+/// Status returned by `RtlUnicodeToUTF8N` and `RtlUTF8ToUnicodeN`.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RtlUtf8Status {
+    /// `STATUS_SUCCESS`.
+    Success,
+    /// `STATUS_SOME_NOT_MAPPED`: malformed input was replaced with U+FFFD.
+    SomeNotMapped,
+    /// `STATUS_BUFFER_TOO_SMALL`: the output buffer accepted only a prefix.
+    BufferTooSmall,
+}
+
+impl RtlUtf8Status {
+    /// Returns the NTSTATUS code corresponding to this conversion status.
+    #[must_use]
+    pub const fn status(self) -> NtStatus {
+        match self {
+            Self::Success => STATUS_SUCCESS,
+            Self::SomeNotMapped => STATUS_SOME_NOT_MAPPED,
+            Self::BufferTooSmall => STATUS_BUFFER_TOO_SMALL,
+        }
+    }
+}
+
+/// Byte count and status produced by a counted UTF-8 conversion.
+#[must_use = "inspect the conversion status and output byte count"]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RtlUtf8Conversion {
+    /// Bytes written, or the required byte count when the destination is absent.
+    /// UTF-16 output counts two bytes per code unit.
+    pub bytes_out: usize,
+    /// NTSTATUS result, including warning and partial-buffer outcomes.
+    pub status: RtlUtf8Status,
+}
 
 /// An address text failed to parse. `position` is the unit index where
 /// parsing stopped, which is the value C stores in `*terminator`.
@@ -534,6 +573,89 @@ fn hex_nibble(text: &[u16], at: usize) -> RtlResult<u8> {
 /// Returns the byte formed by the two hex digits at `at` and `at + 1`.
 fn hex_byte(text: &[u16], at: usize) -> RtlResult<u8> {
     Ok((hex_nibble(text, at)? << 4) | hex_nibble(text, at + 1)?)
+}
+
+struct DecodedUtf8 {
+    character: char,
+    bytes_consumed: usize,
+    mapped: bool,
+}
+
+fn unmapped_utf8(bytes_consumed: usize) -> DecodedUtf8 {
+    DecodedUtf8 {
+        character: '\u{FFFD}',
+        bytes_consumed,
+        mapped: false,
+    }
+}
+
+fn decode_utf8_character(source: &[u8]) -> DecodedUtf8 {
+    let first = source[0];
+    if first < 0x80 {
+        return DecodedUtf8 {
+            character: char::from(first),
+            bytes_consumed: 1,
+            mapped: true,
+        };
+    }
+
+    let (following_bytes, mut scalar) = match first {
+        0xC2..=0xDF => (1, u32::from(first & 0x1F)),
+        0xE0..=0xEF => (2, u32::from(first & 0x0F)),
+        0xF0..=0xF4 => (3, u32::from(first & 0x07)),
+        _ => return unmapped_utf8(1),
+    };
+    if source.len() < following_bytes + 1 {
+        // Wine treats a truncated sequence and all remaining bytes as one replacement.
+        return unmapped_utf8(source.len());
+    }
+
+    let mut bytes_consumed = 1;
+    if following_bytes == 3 {
+        let next = source[bytes_consumed];
+        if !(0x80..=0xBF).contains(&next) {
+            return unmapped_utf8(bytes_consumed);
+        }
+        scalar = (scalar << 6) | u32::from(next & 0x3F);
+        bytes_consumed += 1;
+        if scalar < 0x10 {
+            return unmapped_utf8(bytes_consumed);
+        }
+    }
+    if following_bytes >= 2 {
+        let next = source[bytes_consumed];
+        if !(0x80..=0xBF).contains(&next) {
+            return unmapped_utf8(bytes_consumed);
+        }
+        scalar = (scalar << 6) | u32::from(next & 0x3F);
+        if following_bytes == 3 && scalar >= (0x11_0000 >> 6) {
+            return unmapped_utf8(bytes_consumed);
+        }
+        bytes_consumed += 1;
+        if scalar < 0x20 || (0x360..=0x37F).contains(&scalar) {
+            return unmapped_utf8(bytes_consumed);
+        }
+    }
+    if following_bytes >= 1 {
+        let next = source[bytes_consumed];
+        if !(0x80..=0xBF).contains(&next) {
+            return unmapped_utf8(bytes_consumed);
+        }
+        scalar = (scalar << 6) | u32::from(next & 0x3F);
+        bytes_consumed += 1;
+        if scalar < 0x80 {
+            return unmapped_utf8(bytes_consumed);
+        }
+    }
+
+    match char::from_u32(scalar) {
+        Some(character) => DecodedUtf8 {
+            character,
+            bytes_consumed,
+            mapped: true,
+        },
+        None => unmapped_utf8(bytes_consumed),
+    }
 }
 
 /// Copies `source` into `dst`, clamped to the capacity of `dst`. `None`
@@ -939,6 +1061,101 @@ pub fn rtl_is_text_unicode(buf: &[u8], flags: Option<&mut i32>) -> bool {
         return true;
     }
     (out & IS_TEXT_UNICODE_UNICODE_MASK) != 0
+}
+
+/// Converts counted UTF-16 units to UTF-8, as `RtlUnicodeToUTF8N` does.
+/// Embedded NULs are converted; no terminator is added. `None` requests the
+/// output size without writing. A present destination is filled with the
+/// longest complete UTF-8 prefix that fits.
+///
+/// Unpaired surrogates become U+FFFD and return `SomeNotMapped`. A short
+/// destination returns `BufferTooSmall`, which takes precedence if the input
+/// also contains an unpaired surrogate.
+pub fn rtl_unicode_to_utf8_n(
+    source: &[u16],
+    mut destination: Option<&mut [u8]>,
+) -> RtlUtf8Conversion {
+    let mut bytes_out = 0usize;
+    let mut status = RtlUtf8Status::Success;
+    for decoded in std::char::decode_utf16(source.iter().copied()) {
+        let character = match decoded {
+            Ok(character) => character,
+            Err(_) => {
+                status = RtlUtf8Status::SomeNotMapped;
+                '\u{FFFD}'
+            }
+        };
+        let mut encoded = [0_u8; 4];
+        let utf8 = character.encode_utf8(&mut encoded).as_bytes();
+        if let Some(output) = destination.as_deref_mut() {
+            let available = output.len() - bytes_out;
+            if utf8.len() > available {
+                status = RtlUtf8Status::BufferTooSmall;
+                break;
+            }
+            let end = bytes_out + utf8.len();
+            output[bytes_out..end].copy_from_slice(utf8);
+        }
+        bytes_out += utf8.len();
+    }
+
+    RtlUtf8Conversion { bytes_out, status }
+}
+
+/// Converts counted UTF-8 bytes to UTF-16 units, as `RtlUTF8ToUnicodeN` does.
+/// Embedded NULs are converted; no terminator is added. `None` requests the
+/// output size without writing. Destination capacity is counted in UTF-16
+/// units, matching the whole-unit capacity of the C routine.
+///
+/// Malformed UTF-8 becomes U+FFFD and returns `SomeNotMapped`. If the output
+/// fills first, `BufferTooSmall` takes precedence. If only one UTF-16 unit
+/// remains for a supplementary character, its high surrogate is written.
+pub fn rtl_utf8_to_unicode_n(
+    source: &[u8],
+    mut destination: Option<&mut [u16]>,
+) -> RtlUtf8Conversion {
+    let mut source_offset = 0usize;
+    let mut units_out = 0usize;
+    let mut status = RtlUtf8Status::Success;
+
+    while source_offset < source.len() {
+        if destination
+            .as_deref()
+            .is_some_and(|output| units_out == output.len())
+        {
+            status = RtlUtf8Status::BufferTooSmall;
+            break;
+        }
+
+        let decoded = decode_utf8_character(&source[source_offset..]);
+        source_offset += decoded.bytes_consumed;
+        if !decoded.mapped {
+            status = RtlUtf8Status::SomeNotMapped;
+        }
+
+        let mut encoded = [0_u16; 2];
+        let utf16 = decoded.character.encode_utf16(&mut encoded);
+        if let Some(output) = destination.as_deref_mut() {
+            let available = output.len() - units_out;
+            if utf16.len() > available {
+                if available == 1 && utf16.len() == 2 {
+                    // Wine writes the high surrogate even when the low one does not fit.
+                    output[units_out] = utf16[0];
+                    units_out += 1;
+                }
+                status = RtlUtf8Status::BufferTooSmall;
+                break;
+            }
+            let end = units_out + utf16.len();
+            output[units_out..end].copy_from_slice(utf16);
+        }
+        units_out += utf16.len();
+    }
+
+    RtlUtf8Conversion {
+        bytes_out: units_out * 2,
+        status,
+    }
 }
 
 /// Parses a C string as an integer, as `RtlCharToInteger` does. Parsing

@@ -7,6 +7,8 @@ pub const STATUS_SUCCESS: NtStatus = 0x0000_0000;
 pub const STATUS_WAIT_0: NtStatus = 0x0000_0000;
 /// The wait was satisfied by an abandoned mutant at index 0.
 pub const STATUS_ABANDONED_WAIT_0: NtStatus = 0x0000_0080;
+/// Some input characters were replaced during conversion.
+pub const STATUS_SOME_NOT_MAPPED: NtStatus = 0x0000_0107;
 pub const STATUS_BUFFER_ALL_ZEROS: NtStatus = 0x0000_0117;
 pub const STATUS_OBJECT_NAME_EXISTS: NtStatus = 0x4000_0000;
 /// The object was already locked.
