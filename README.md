@@ -6,6 +6,8 @@ The full name is a joke. **Mustum** is Latin for young wine (must), so the proje
 
 A Rust port of Wine (Proton flavour), built incrementally, one component at a time.
 
+The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's caller-positioned `RtlRbInsertNodeEx` and `RtlRbRemoveNode` operations. It preserves node handles while replacing intrusive raw-pointer links with tree-bound IDs.
+
 - [ROADMAP.md](ROADMAP.md): phases and current progress
 - [ARCHITECTURE.md](ARCHITECTURE.md): mapping from Wine/Proton components to MPF crates
 - [COMPARE.md](COMPARE.md): comparing the port against reference sources

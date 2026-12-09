@@ -24,6 +24,7 @@ pub mod om;
 pub mod path;
 pub mod pipe;
 pub mod port;
+pub mod rbtree;
 pub mod reg;
 pub mod rtl;
 pub mod rtlstr;

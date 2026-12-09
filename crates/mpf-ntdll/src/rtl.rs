@@ -1,7 +1,8 @@
 //! Safe model of the pure-logic parts of `dlls/ntdll/rtl.c`: CRC-32, byte
 //! swapping, the linear congruential generators `RtlUniform` and `RtlRandom`,
 //! pointer encoding, the LZNT1 codec, the device family helpers, and a generic
-//! splay-tree table.
+//! splay-tree table. The caller-positioned red-black tree lives in
+//! [`crate::rbtree`].
 //!
 //! Port notes:
 //! - `RtlRandom` keeps its 128-entry history table in a static. The port moves
@@ -11,6 +12,9 @@
 //!   owns the element memory. The port stores the elements in an arena owned by
 //!   [`GenericTable`]. The splay steps follow the C code. An [`ElementId`]
 //!   names an element and is rejected once that element is deleted.
+//! - `RtlRbInsertNodeEx` and `RtlRbRemoveNode` are implemented by the safe,
+//!   arena-backed [`crate::rbtree::RbTree`] API, which replaces embedded raw
+//!   pointer links with tree-bound handles.
 //! - NTSTATUS results use [`crate::ntstatus::NtStatus`].
 //! - `ULONG_PTR` is modelled as `u64`. The pointer encoding functions take the
 //!   pointer value and the process cookie as explicit parameters.
@@ -41,7 +45,6 @@
 //! - `RtlSplay`, `RtlDelete`, `RtlDeleteNoSplay`, `RtlSubtree*`, `RtlReal*`,
 //!   `RtlInsertAs*`: raw splay primitives over intrusive caller-owned links.
 //!   The arena table replaces them.
-//! - `RtlRbInsertNodeEx`, `RtlRbRemoveNode`: intrusive red-black tree.
 //! - AVL routines: Wine stubs them out with FIXMEs.
 //! - The 32-bit `ULONG_PTR` model: the port uses `u64` only.
 //! - `RtlCompareMemory*`, `RtlFillMemory*`, `RtlMoveMemory`, `RtlZeroMemory`:

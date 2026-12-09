@@ -11,7 +11,6 @@
 //!   `test_RtlSubtreePredecessor`, `test_RtlSubtreeSuccessor`,
 //!   `test_RtlRealPredecessor`, `test_RtlRealSuccessor`, `test_RtlSplay`,
 //!   `test_RtlDeleteNoSplay`, `test_RtlDelete`.
-//! - Intrusive red-black tree: `test_rb_tree`.
 //! - Cases that need the OS: `test_HandleTables`, `test_RtlThreadErrorMode`,
 //!   `test_RtlDeleteTimer`, `test_LdrAddRefDll`, `test_LdrLockLoaderLock`,
 //!   `test_LdrEnumerateLoadedModules`, `test_LdrRegisterDllNotification`,
