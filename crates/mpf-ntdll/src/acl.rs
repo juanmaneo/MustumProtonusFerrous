@@ -597,6 +597,27 @@ pub fn rtl_add_access_denied_ace(
     rtl_add_access_denied_ace_ex(acl, ace_revision, 0, access_mask, sid)
 }
 
+/// Returns Wine's `RtlAddAccessDeniedObjectAce` stub behavior.
+///
+/// Wine declares this export but ignores all inputs and leaves the ACL
+/// unchanged. Optional GUIDs use the same 16-byte Windows memory layout as
+/// [`rtl_add_access_allowed_object_ace`].
+///
+/// # Status
+/// Always returns `STATUS_NOT_IMPLEMENTED`.
+#[must_use]
+pub fn rtl_add_access_denied_object_ace(
+    _acl: &mut [u8],
+    _ace_revision: u32,
+    _ace_flags: u32,
+    _access_mask: u32,
+    _object_type_guid: Option<&[u8; 16]>,
+    _inherited_object_type_guid: Option<&[u8; 16]>,
+    _sid: &[u8],
+) -> NtStatus {
+    STATUS_NOT_IMPLEMENTED
+}
+
 /// Adds an audit ACE, applying Wine's successful/failed access flag bits.
 ///
 /// `audit_success` adds `SUCCESSFUL_ACCESS_ACE_FLAG` (`0x40`) and

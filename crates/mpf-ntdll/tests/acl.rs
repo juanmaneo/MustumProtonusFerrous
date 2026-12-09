@@ -2,9 +2,10 @@
 
 use mpf_ntdll::acl::{
     rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_allowed_object_ace,
-    rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_add_audit_access_ace,
-    rtl_add_audit_access_ace_ex, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace,
-    rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_access_denied_object_ace,
+    rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex, rtl_create_acl,
+    rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, DeleteAceResult,
+    FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1209,6 +1210,46 @@ fn rtl_add_access_allowed_object_ace_matches_wine_not_implemented_stub() {
     let original_invalid_acl = invalid_acl.clone();
     assert_eq!(
         rtl_add_access_allowed_object_ace(&mut invalid_acl, 5, 0, 0, None, None, &[],),
+        STATUS_NOT_IMPLEMENTED,
+        "Wine's stub does not validate the ACL, GUIDs, SID, or revision"
+    );
+    assert_eq!(
+        invalid_acl, original_invalid_acl,
+        "the stub should not mutate an invalid ACL either"
+    );
+}
+
+#[test]
+fn rtl_add_access_denied_object_ace_matches_wine_not_implemented_stub() {
+    let sid = valid_sid(&[0x1020_3040]);
+    let object_type_guid = [0xA5; 16];
+    let inherited_object_type_guid = [0x5A; 16];
+    let mut valid_acl = acl_bytes(32, 32, 0);
+    let original_valid_acl = valid_acl.clone();
+
+    assert_eq!(
+        rtl_add_access_denied_object_ace(
+            &mut valid_acl,
+            3,
+            0x40,
+            0xAABB_CCDD,
+            Some(&object_type_guid),
+            Some(&inherited_object_type_guid),
+            &sid,
+        ),
+        STATUS_NOT_IMPLEMENTED,
+        "Wine's denied object-ACE export remains an unconditional not-implemented stub"
+    );
+    assert_eq!(
+        valid_acl, original_valid_acl,
+        "the stub should leave even a valid ACL unchanged"
+    );
+
+    let mut invalid_acl = acl_bytes(8, 8, 0);
+    invalid_acl[0] = 1;
+    let original_invalid_acl = invalid_acl.clone();
+    assert_eq!(
+        rtl_add_access_denied_object_ace(&mut invalid_acl, 5, 0, 0, None, None, &[],),
         STATUS_NOT_IMPLEMENTED,
         "Wine's stub does not validate the ACL, GUIDs, SID, or revision"
     );
