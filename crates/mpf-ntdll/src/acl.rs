@@ -149,6 +149,99 @@ pub fn rtl_get_ace(acl: &[u8], index: u32) -> GetAceResult {
     GetAceResult::Succeeded { offset }
 }
 
+/// The result of `RtlDeleteAce`, including safe-slice failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DeleteAceResult {
+    /// The index was at least `AceCount`; Wine returns `STATUS_INVALID_PARAMETER`.
+    InvalidIndex,
+    /// Wine returned `STATUS_SUCCESS` after shifting the remaining ACE bytes.
+    Deleted,
+    /// Required bytes were missing from the slice; the ACL was not modified.
+    TruncatedInput,
+}
+
+/// Deletes ACE `index`, as Wine `RtlDeleteAce` does.
+///
+/// The routine uses `AceCount` and each `AceSize` to find and move the ACEs
+/// after the target. It does not validate `AclRevision`, `AclSize`, or ACE
+/// structure. Missing bytes that Wine would read or move return
+/// [`DeleteAceResult::TruncatedInput`] before any mutation.
+#[must_use]
+pub fn rtl_delete_ace(acl: &mut [u8], index: u32) -> DeleteAceResult {
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return DeleteAceResult::TruncatedInput;
+    };
+    let ace_count = u16::from_le_bytes([header[4], header[5]]);
+    let target_offset = match rtl_get_ace(acl, index) {
+        GetAceResult::InvalidIndex => return DeleteAceResult::InvalidIndex,
+        GetAceResult::Succeeded {
+            offset: Some(offset),
+        } => offset,
+        GetAceResult::Succeeded { offset: None } | GetAceResult::TruncatedInput => {
+            return DeleteAceResult::TruncatedInput;
+        }
+    };
+
+    let Some(target_size_start) = target_offset.checked_add(ACE_SIZE_OFFSET) else {
+        return DeleteAceResult::TruncatedInput;
+    };
+    let Some(target_size_end) = target_size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+        return DeleteAceResult::TruncatedInput;
+    };
+    let Some(&[target_size_low, target_size_high]) = acl.get(target_size_start..target_size_end)
+    else {
+        return DeleteAceResult::TruncatedInput;
+    };
+    let target_size = usize::from(u16::from_le_bytes([target_size_low, target_size_high]));
+    let Some(source_start) = target_offset.checked_add(target_size) else {
+        return DeleteAceResult::TruncatedInput;
+    };
+
+    let remaining_ace_count = u32::from(ace_count) - index - 1;
+    let mut following_offset = source_start;
+    let mut copy_len = 0_usize;
+    for _ in 0..remaining_ace_count {
+        let Some(size_start) = following_offset.checked_add(ACE_SIZE_OFFSET) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        let Some(size_end) = size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        let Some(&[size_low, size_high]) = acl.get(size_start..size_end) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        let following_size = usize::from(u16::from_le_bytes([size_low, size_high]));
+        let Some(next_copy_len) = copy_len.checked_add(following_size) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        let Some(next_following_offset) = following_offset.checked_add(following_size) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        copy_len = next_copy_len;
+        following_offset = next_following_offset;
+    }
+
+    if copy_len != 0 {
+        let Some(source_end) = source_start.checked_add(copy_len) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        let Some(destination_end) = target_offset.checked_add(copy_len) else {
+            return DeleteAceResult::TruncatedInput;
+        };
+        if acl.get(source_start..source_end).is_none()
+            || acl.get(target_offset..destination_end).is_none()
+        {
+            return DeleteAceResult::TruncatedInput;
+        }
+        acl.copy_within(source_start..source_end, target_offset);
+    }
+
+    let new_ace_count = ace_count - 1;
+    acl[4..6].copy_from_slice(&new_ace_count.to_le_bytes());
+    DeleteAceResult::Deleted
+}
+
 /// The result of `RtlFirstFreeAce`, including its optional output pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

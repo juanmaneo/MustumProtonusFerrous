@@ -1,8 +1,8 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::acl::{
-    rtl_create_acl, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, FirstFreeAceResult,
-    GetAceResult,
+    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
+    DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
 
@@ -456,5 +456,204 @@ fn rtl_get_ace_rejects_a_truncated_preceding_ace_size_safely() {
         rtl_get_ace(&acl, 1),
         GetAceResult::TruncatedInput,
         "a short AceSize field must not be read past the input slice"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_shifts_following_aces_and_decrements_count() {
+    let mut acl = acl_bytes(24, 24, 3);
+    acl[8..16].fill(0xA1);
+    set_ace_size(&mut acl, 8, 8);
+    acl[16..20].fill(0xB2);
+    set_ace_size(&mut acl, 16, 4);
+    acl[20..24].fill(0xC3);
+    set_ace_size(&mut acl, 20, 4);
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 1),
+        DeleteAceResult::Deleted,
+        "deleting a valid middle ACE should succeed"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[2, 0],
+        "deleting one ACE should decrement AceCount"
+    );
+    assert_eq!(
+        &acl[2..4],
+        &[24, 0],
+        "deleting an ACE should leave AclSize unchanged"
+    );
+    assert_eq!(
+        &acl[16..20],
+        &[0xC3, 0xC3, 4, 0],
+        "the remaining ACE bytes should move backward over the deleted ACE"
+    );
+    assert_eq!(
+        &acl[20..24],
+        &[0xC3, 0xC3, 4, 0],
+        "Wine does not clear the bytes left after the shifted ACE data"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_deletes_the_last_ace_without_clearing_its_bytes() {
+    let mut acl = acl_bytes(20, 20, 2);
+    set_ace_size(&mut acl, 8, 8);
+    set_ace_size(&mut acl, 16, 4);
+    let last_ace = acl[16..20].to_vec();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 1),
+        DeleteAceResult::Deleted,
+        "deleting the last ACE should succeed without moving a tail"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[1, 0],
+        "deleting the last ACE should decrement AceCount"
+    );
+    assert_eq!(
+        &acl[16..20],
+        last_ace,
+        "bytes belonging to the deleted last ACE should remain untouched"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_preserves_zero_sized_ace_behavior() {
+    let mut acl = acl_bytes(12, 12, 2);
+    let original_ace_bytes = acl[8..].to_vec();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::Deleted,
+        "Wine deletes a zero-sized ACE without rejecting its size"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[1, 0],
+        "a zero-sized ACE still decrements AceCount"
+    );
+    assert_eq!(
+        &acl[8..],
+        original_ace_bytes,
+        "a zero-sized ACE moves no bytes"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_an_invalid_index_without_mutating_acl() {
+    let mut acl = acl_bytes(8, 8, 1);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 1),
+        DeleteAceResult::InvalidIndex,
+        "an index at AceCount should map to STATUS_INVALID_PARAMETER"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an invalid ACE index must not modify the ACL"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_does_not_validate_acl_size() {
+    let mut acl = acl_bytes(12, 8, 1);
+    set_ace_size(&mut acl, 8, 4);
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::Deleted,
+        "Wine deletes by AceCount and AceSize without checking AclSize"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[0, 0],
+        "the ACE count should still be decremented"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_a_truncated_acl_header() {
+    let mut acl = [0xAA; ACL_HEADER_SIZE - 1];
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::TruncatedInput,
+        "a truncated ACL header must not be read past the slice"
+    );
+    assert_eq!(
+        acl,
+        [0xAA; ACL_HEADER_SIZE - 1],
+        "a truncated ACL header must remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_a_truncated_target_size_without_mutation() {
+    let mut acl = acl_bytes(11, 11, 1);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::TruncatedInput,
+        "a truncated target AceSize field must be rejected safely"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a truncated target header must not partially mutate the ACL"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_a_truncated_following_size_without_mutation() {
+    let mut acl = acl_bytes(14, 14, 2);
+    set_ace_size(&mut acl, 8, 6);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::TruncatedInput,
+        "a truncated following AceSize field must be rejected safely"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a truncated following ACE must not partially move bytes"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_a_tail_copy_outside_the_slice_without_mutation() {
+    let mut acl = acl_bytes(16, 16, 2);
+    set_ace_size(&mut acl, 8, 4);
+    set_ace_size(&mut acl, 12, 8);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 0),
+        DeleteAceResult::TruncatedInput,
+        "a tail copy that extends past the input slice must be rejected"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an out-of-slice tail must not partially move bytes"
+    );
+}
+
+#[test]
+fn rtl_delete_ace_rejects_a_target_offset_outside_the_slice_without_mutation() {
+    let mut acl = acl_bytes(12, 12, 2);
+    set_ace_size(&mut acl, 8, u16::MAX);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_delete_ace(&mut acl, 1),
+        DeleteAceResult::TruncatedInput,
+        "a target offset outside the slice must be rejected safely"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an out-of-slice target must not mutate the ACL"
     );
 }
