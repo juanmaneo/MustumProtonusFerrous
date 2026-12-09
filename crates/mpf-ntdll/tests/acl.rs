@@ -4,8 +4,9 @@ use mpf_ntdll::acl::{
     rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_allowed_object_ace,
     rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_access_denied_object_ace,
     rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex,
-    rtl_add_audit_access_object_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace,
-    rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_create_acl, rtl_delete_ace,
+    rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult,
+    GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1299,4 +1300,72 @@ fn rtl_add_audit_access_object_ace_matches_wine_not_implemented_stub() {
         invalid_acl, original_invalid_acl,
         "the stub should not mutate an invalid ACL either"
     );
+}
+
+#[test]
+fn rtl_add_mandatory_ace_writes_each_supported_mandatory_flag_value() {
+    let sid = valid_sid(&[0x1234_5678]);
+
+    for mandatory_flags in 0..=7_u32 {
+        let mut acl = acl_bytes(32, 32, 0);
+        assert_eq!(
+            rtl_add_mandatory_ace(&mut acl, 3, 0x181, mandatory_flags, 0x11, &sid),
+            STATUS_SUCCESS,
+            "mandatory mask {mandatory_flags:#x} uses only valid label bits"
+        );
+        assert_eq!(acl[0], 3, "the ACL revision should rise to three");
+        assert_eq!(acl[4..6], [1, 0], "one mandatory ACE should be counted");
+        assert_eq!(
+            acl[8], 0x11,
+            "the ACE type should be system mandatory label"
+        );
+        assert_eq!(acl[9], 0x81, "the low ACE-flags byte should be preserved");
+        assert_eq!(acl[10..12], [20, 0], "the ACE size should include its SID");
+        assert_eq!(
+            &acl[12..16],
+            &mandatory_flags.to_le_bytes(),
+            "mandatory flags should be stored in the access-mask field"
+        );
+        assert_eq!(
+            &acl[16..28],
+            sid.as_slice(),
+            "the SID should follow the access-mask field"
+        );
+    }
+}
+
+#[test]
+fn rtl_add_mandatory_ace_rejects_an_unsupported_type_without_mutation() {
+    let mut acl = acl_bytes(32, 32, 0);
+    let original_acl = acl.clone();
+    let sid = valid_sid(&[1]);
+
+    assert_eq!(
+        rtl_add_mandatory_ace(&mut acl, 3, 0, 0x1, 0x10, &sid),
+        STATUS_INVALID_PARAMETER,
+        "only SYSTEM_MANDATORY_LABEL_ACE_TYPE should be accepted"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "an unsupported ACE type must not mutate the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_mandatory_ace_rejects_unsupported_flag_bits_without_mutation() {
+    let sid = valid_sid(&[1]);
+
+    for mandatory_flags in [0x8, u32::MAX] {
+        let mut acl = acl_bytes(32, 32, 0);
+        let original_acl = acl.clone();
+        assert_eq!(
+            rtl_add_mandatory_ace(&mut acl, 3, 0, mandatory_flags, 0x11, &sid),
+            STATUS_INVALID_PARAMETER,
+            "mandatory mask {mandatory_flags:#x} contains bits outside the valid mask"
+        );
+        assert_eq!(
+            acl, original_acl,
+            "invalid mandatory flags must not mutate the ACL"
+        );
+    }
 }

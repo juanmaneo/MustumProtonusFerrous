@@ -19,6 +19,8 @@ const ACCESS_ACE_FIXED_SIZE: usize = ACE_HEADER_SIZE + ACCESS_MASK_SIZE;
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 const SYSTEM_AUDIT_ACE_TYPE: u8 = 2;
+const SYSTEM_MANDATORY_LABEL_ACE_TYPE: u8 = 0x11;
+const SYSTEM_MANDATORY_LABEL_VALID_MASK: u32 = 0x7;
 const SUCCESSFUL_ACCESS_ACE_FLAG: u32 = 0x40;
 const FAILED_ACCESS_ACE_FLAG: u32 = 0x80;
 const MIN_ACL_REVISION: u8 = 2;
@@ -703,4 +705,40 @@ pub fn rtl_add_audit_access_object_ace(
     _audit_failure: bool,
 ) -> NtStatus {
     STATUS_NOT_IMPLEMENTED
+}
+
+/// Adds a mandatory-label ACE, as Wine `RtlAddMandatoryAce` does.
+///
+/// `ace_type` must be `SYSTEM_MANDATORY_LABEL_ACE_TYPE` (`0x11`), and
+/// `mandatory_flags` may contain only the low three bits (`0x7`). The flags are
+/// stored in the ACE's access-mask field; SID, ACL, revision, and capacity
+/// handling use the shared access-ACE builder.
+///
+/// # Status
+/// Returns `STATUS_INVALID_PARAMETER` for an unsupported ACE type or mandatory
+/// flag bit. Otherwise it returns the statuses of
+/// [`rtl_add_access_allowed_ace_ex`].
+#[must_use]
+pub fn rtl_add_mandatory_ace(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    mandatory_flags: u32,
+    ace_type: u32,
+    sid: &[u8],
+) -> NtStatus {
+    if ace_type != u32::from(SYSTEM_MANDATORY_LABEL_ACE_TYPE) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if mandatory_flags & !SYSTEM_MANDATORY_LABEL_VALID_MASK != 0 {
+        return STATUS_INVALID_PARAMETER;
+    }
+    add_access_ace(
+        acl,
+        ace_revision,
+        ace_flags,
+        mandatory_flags,
+        sid,
+        SYSTEM_MANDATORY_LABEL_ACE_TYPE,
+    )
 }
