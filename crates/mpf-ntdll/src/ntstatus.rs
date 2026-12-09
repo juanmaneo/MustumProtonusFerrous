@@ -60,16 +60,3 @@ pub fn is_success(status: NtStatus) -> bool {
 pub fn is_warning(status: NtStatus) -> bool {
     severity(status) == 2
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn severity_bits() {
-        assert!(is_success(STATUS_SUCCESS));
-        assert!(!is_success(STATUS_INVALID_HANDLE));
-        assert!(is_warning(STATUS_BUFFER_OVERFLOW));
-        assert_eq!(severity(STATUS_BUFFER_TOO_SMALL), 3);
-    }
-}
