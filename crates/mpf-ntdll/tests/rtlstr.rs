@@ -37,13 +37,14 @@ use mpf_ntdll::rtlstr::{
     rtl_erase_unicode_string, rtl_find_char_in_unicode_string, rtl_guid_from_string,
     rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
-    rtl_ipv4_address_to_string_ex, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex,
-    rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex,
-    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
-    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
-    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
-    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
-    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_string_to_address,
+    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address,
+    rtl_ipv6_string_to_address_ex, rtl_is_text_unicode, rtl_prefix_string,
+    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
+    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
+    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
+    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
+    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1615,6 +1616,106 @@ fn ours_ipv4_ex_port() {
     assert_eq!(
         rtl_ipv4_string_to_address_ex(&utf16("1.2.3.4:80"), false),
         Ok((Ipv4Addr::new(1, 2, 3, 4), 80))
+    );
+}
+
+#[test]
+fn test_rtl_ipv4_address_to_string_ex_a() {
+    for (port, expected) in [(80, "1.2.3.4:80"), (0, "1.2.3.4")] {
+        let required_size = expected.len() + 1;
+        let mut buffer = [b'#'; 30];
+        let mut buffer_size = buffer.len();
+        assert_eq!(
+            rtl_ipv4_address_to_string_ex_a(
+                Ipv4Addr::new(1, 2, 3, 4),
+                port,
+                &mut buffer,
+                &mut buffer_size,
+            ),
+            Ok(()),
+            "a buffer larger than the required output should succeed"
+        );
+        assert_eq!(
+            buffer_size, required_size,
+            "success should report the required byte count including NUL"
+        );
+        assert_eq!(
+            &buffer[..expected.len()],
+            expected.as_bytes(),
+            "the formatter should emit the expected ASCII address"
+        );
+        assert_eq!(
+            buffer[expected.len()],
+            0,
+            "the formatter should NUL-terminate the ASCII address"
+        );
+
+        let mut exact_buffer = [b'#'; 30];
+        let mut exact_size = required_size;
+        assert_eq!(
+            rtl_ipv4_address_to_string_ex_a(
+                Ipv4Addr::new(1, 2, 3, 4),
+                port,
+                &mut exact_buffer,
+                &mut exact_size,
+            ),
+            Ok(()),
+            "a buffer exactly large enough for text and NUL should succeed"
+        );
+        assert_eq!(
+            exact_size, required_size,
+            "exact-fit success should report the required byte count"
+        );
+    }
+}
+
+#[test]
+fn ours_ipv4_address_to_string_ex_a_reports_required_size_without_writing() {
+    let mut buffer = [b'#'; 30];
+    let original = buffer;
+    let mut buffer_size = "1.2.3.4:80".len();
+
+    assert_eq!(
+        rtl_ipv4_address_to_string_ex_a(
+            Ipv4Addr::new(1, 2, 3, 4),
+            80,
+            &mut buffer,
+            &mut buffer_size,
+        ),
+        Err(RtlStrError::InvalidParameter),
+        "a buffer without space for NUL should return invalid parameter"
+    );
+    assert_eq!(
+        buffer_size,
+        "1.2.3.4:80".len() + 1,
+        "a short caller capacity should be updated to the required size"
+    );
+    assert_eq!(
+        buffer, original,
+        "a short caller capacity should leave destination bytes unchanged"
+    );
+
+    let mut short_slice = [b'#'; 4];
+    let original_slice = short_slice;
+    let mut slice_capacity = 30;
+    assert_eq!(
+        rtl_ipv4_address_to_string_ex_a(
+            Ipv4Addr::new(1, 2, 3, 4),
+            80,
+            &mut short_slice,
+            &mut slice_capacity,
+        ),
+        Err(RtlStrError::InvalidParameter),
+        "an undersized Rust slice should return invalid parameter safely"
+    );
+    assert_eq!(
+        slice_capacity,
+        "1.2.3.4:80".len() + 1,
+        "an undersized Rust slice should report the required byte count"
+    );
+    assert_eq!(
+        short_slice, original_slice,
+        "an undersized Rust slice should remain unchanged"
     );
 }
 

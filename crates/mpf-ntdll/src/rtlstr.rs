@@ -77,9 +77,9 @@
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - Pointer-returning address formatters (`RtlIpv4AddressToStringW/A`,
-//!   `RtlIpv6AddressToStringA/W`) and the ANSI IP wrappers (`*A`). They are
-//!   thin wrappers over the functions here or need allocation. Only the
-//!   `*Ex` buffer forms are modelled.
+//!   `RtlIpv6AddressToStringA/W`) and the remaining ANSI IP wrappers (`*A`).
+//!   `RtlIpv4AddressToStringExA` is modeled; the other wrappers remain out of
+//!   scope.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -1545,6 +1545,14 @@ pub fn rtl_ipv4_string_to_address(
     Ok((parsed.addr, parsed.terminator))
 }
 
+fn format_ipv4_address(addr: Ipv4Addr, port_host_order: u16) -> String {
+    if port_host_order == 0 {
+        addr.to_string()
+    } else {
+        format!("{addr}:{port_host_order}")
+    }
+}
+
 /// Formats an IPv4 address and optional port as UTF-16 into `dst`, as
 /// `RtlIpv4AddressToStringExW` does. `port` is host order. A port of 0 is
 /// omitted. `dst` needs room for the text and a NUL.
@@ -1552,12 +1560,41 @@ pub fn rtl_ipv4_string_to_address(
 /// # Errors
 /// `InvalidParameter` if `dst` is too short.
 pub fn rtl_ipv4_address_to_string_ex(addr: Ipv4Addr, port: u16, dst: &mut [u16]) -> RtlResult<()> {
-    let text = if port == 0 {
-        addr.to_string()
-    } else {
-        format!("{addr}:{port}")
-    };
+    let text = format_ipv4_address(addr, port);
     write_ascii(&text, dst)
+}
+
+/// Formats an IPv4 address and optional host-order port as ASCII into `dst`.
+/// A port of 0 is omitted. `buffer_size` is the caller's byte capacity and is
+/// updated to the required size, including the terminating NUL, on both success
+/// and failure.
+///
+/// # Errors
+/// Returns `InvalidParameter` if `buffer_size` or the actual `dst` slice is too
+/// small. On failure, `dst` is unchanged and `buffer_size` reports the required
+/// byte count.
+pub fn rtl_ipv4_address_to_string_ex_a(
+    addr: Ipv4Addr,
+    port_host_order: u16,
+    dst: &mut [u8],
+    buffer_size: &mut usize,
+) -> RtlResult<()> {
+    let text = format_ipv4_address(addr, port_host_order);
+    let required_size = text.len() + 1;
+    if *buffer_size < required_size {
+        *buffer_size = required_size;
+        return Err(RtlStrError::InvalidParameter);
+    }
+
+    let Some(output) = dst.get_mut(..required_size) else {
+        *buffer_size = required_size;
+        return Err(RtlStrError::InvalidParameter);
+    };
+    let (text_output, terminator) = output.split_at_mut(text.len());
+    text_output.copy_from_slice(text.as_bytes());
+    terminator[0] = 0;
+    *buffer_size = required_size;
+    Ok(())
 }
 
 /// Parses one IPv6 field at `pos` in `base`, as `parse_ipv6_component` does.
