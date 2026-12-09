@@ -76,9 +76,9 @@
 //!   from the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
-//! - `RtlIpv4AddressToStringW`, `RtlIpv6AddressToStringA/W`, and remaining
-//!   ANSI IP wrappers (`*A`). Safe buffer models for
-//!   `RtlIpv4AddressToStringA` and the IPv4/IPv6 `ExA` formatters are provided.
+//! - `RtlIpv6AddressToStringA/W` and remaining ANSI IP wrappers (`*A`). Safe
+//!   buffer models for `RtlIpv4AddressToStringW/A` and the IPv4/IPv6 `ExA`
+//!   formatters are provided.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -1614,6 +1614,19 @@ pub fn rtl_ipv4_address_to_string_a(addr: Ipv4Addr, dst: &mut [u8]) -> RtlResult
     let mut buffer_size = 16;
     rtl_ipv4_address_to_string_ex_a(addr, 0, dst, &mut buffer_size)?;
     Ok(buffer_size - 1)
+}
+
+/// Formats an IPv4 address as NUL-terminated UTF-16 and returns the NUL
+/// terminator's UTF-16 code-unit offset in `dst`, corresponding to the pointer
+/// returned by `RtlIpv4AddressToStringW`.
+///
+/// # Errors
+/// Returns `InvalidParameter` if `dst` cannot hold the address and NUL. The C
+/// function returns a pointer for this case; the safe API reports an error.
+pub fn rtl_ipv4_address_to_string_w(addr: Ipv4Addr, dst: &mut [u16]) -> RtlResult<usize> {
+    let text = format_ipv4_address(addr, 0);
+    write_ascii(&text, dst)?;
+    Ok(text.len())
 }
 
 /// Parses one IPv6 field at `pos` in `base`, as `parse_ipv6_component` does.
