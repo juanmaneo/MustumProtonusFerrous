@@ -5,7 +5,8 @@
 
 use crate::ntstatus::{
     NtStatus, STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
-    STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_REVISION_MISMATCH, STATUS_SUCCESS,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_NOT_IMPLEMENTED, STATUS_REVISION_MISMATCH,
+    STATUS_SUCCESS,
 };
 use crate::sid::{rtl_length_sid, rtl_valid_sid};
 
@@ -530,6 +531,28 @@ pub fn rtl_add_access_allowed_ace(
     sid: &[u8],
 ) -> NtStatus {
     rtl_add_access_allowed_ace_ex(acl, ace_revision, 0, access_mask, sid)
+}
+
+/// Returns the result of Wine's `RtlAddAccessAllowedObjectAce` stub.
+///
+/// Wine declares this export but does not implement it: all inputs are ignored
+/// and the ACL is left unchanged. Optional GUIDs use their 16-byte Windows
+/// memory layout, with `Data1`, `Data2`, and `Data3` stored little-endian before
+/// `Data4`.
+///
+/// # Status
+/// Always returns `STATUS_NOT_IMPLEMENTED`.
+#[must_use]
+pub fn rtl_add_access_allowed_object_ace(
+    _acl: &mut [u8],
+    _ace_revision: u32,
+    _ace_flags: u32,
+    _access_mask: u32,
+    _object_type_guid: Option<&[u8; 16]>,
+    _inherited_object_type_guid: Option<&[u8; 16]>,
+    _sid: &[u8],
+) -> NtStatus {
+    STATUS_NOT_IMPLEMENTED
 }
 
 /// Adds an access-denied ACE to `acl`, as Wine `RtlAddAccessDeniedAceEx` does.
