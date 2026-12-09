@@ -39,13 +39,13 @@ use mpf_ntdll::rtlstr::{
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
     rtl_ipv4_address_to_string_a, rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a,
     rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex,
-    rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a, rtl_ipv6_string_to_address,
-    rtl_ipv6_string_to_address_ex, rtl_is_text_unicode, rtl_prefix_string,
-    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
-    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
-    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
-    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
-    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w,
+    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
+    rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
+    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
+    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
+    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1870,6 +1870,37 @@ fn ours_ipv6_address_to_string_ex_a_reports_required_size_without_writing() {
     assert_eq!(
         buffer, original,
         "an undersized capacity should leave the destination unchanged"
+    );
+}
+
+#[test]
+fn test_rtl_ipv6_address_to_string_w_returns_terminator_offset() {
+    let mut buffer = [0x23; 47];
+    let terminator_offset = rtl_ipv6_address_to_string_w(&Ipv6Addr::LOCALHOST, &mut buffer)
+        .expect("the IPv6 address buffer should satisfy Wine's 46-unit contract");
+    let expected = utf16("::1\0");
+
+    assert_eq!(terminator_offset, 3);
+    assert_eq!(&buffer[..=terminator_offset], expected.as_slice());
+    assert_eq!(buffer[45], 0, "Wine clears the final address-buffer unit");
+    assert_eq!(
+        buffer[46], 0x23,
+        "the unit after Wine's buffer remains untouched"
+    );
+}
+
+#[test]
+fn ours_ipv6_address_to_string_w_rejects_short_buffer() {
+    let mut buffer = [0x23; 45];
+    let original = buffer;
+    assert_eq!(
+        rtl_ipv6_address_to_string_w(&Ipv6Addr::LOCALHOST, &mut buffer),
+        Err(RtlStrError::InvalidParameter),
+        "the safe wrapper requires space for Wine's index-45 NUL write"
+    );
+    assert_eq!(
+        buffer, original,
+        "a short destination should remain unchanged"
     );
 }
 

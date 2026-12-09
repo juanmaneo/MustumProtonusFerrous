@@ -76,9 +76,9 @@
 //!   from the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
-//! - `RtlIpv6AddressToStringA/W` and remaining ANSI IP wrappers (`*A`). Safe
-//!   buffer models for `RtlIpv4AddressToStringW/A` and the IPv4/IPv6 `ExA`
-//!   formatters are provided.
+//! - `RtlIpv6AddressToStringA` and remaining ANSI IP wrappers (`*A`). Safe
+//!   buffer models for `RtlIpv4AddressToStringW/A`, `RtlIpv6AddressToStringW`,
+//!   and the IPv4/IPv6 `ExA` formatters are provided.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -1871,6 +1871,8 @@ fn is_ipv4_in_ipv6(seg: [u16; 8]) -> bool {
     seg[6] != 0
 }
 
+const IPV6_ADDRESS_STRING_CAPACITY: usize = 46;
+
 /// Formats an IPv6 address in the compressed form that C
 /// `RtlIpv6AddressToStringExA` uses. The longest run of zero words becomes
 /// `::`, and the last 32 bits are shown as dotted IPv4 when the address is
@@ -1964,4 +1966,23 @@ pub fn rtl_ipv6_address_to_string_ex_a(
     buffer_size: &mut usize,
 ) -> RtlResult<()> {
     write_ascii_with_size(&format_ipv6(addr, scope, port_host_order), dst, buffer_size)
+}
+
+/// Formats an IPv6 address as NUL-terminated UTF-16 and returns the NUL
+/// terminator's code-unit offset in `dst`, corresponding to the pointer returned
+/// by `RtlIpv6AddressToStringW`. Like Wine, this also clears `dst[45]`, so the
+/// buffer must contain at least 46 units even when the formatted text is shorter.
+///
+/// # Errors
+/// Returns `InvalidParameter` if `dst` has fewer than 46 units. On this error,
+/// the destination is unchanged.
+pub fn rtl_ipv6_address_to_string_w(addr: &Ipv6Addr, dst: &mut [u16]) -> RtlResult<usize> {
+    if dst.len() < IPV6_ADDRESS_STRING_CAPACITY {
+        return Err(RtlStrError::InvalidParameter);
+    }
+
+    let text = format_ipv6(addr, 0, 0);
+    dst[IPV6_ADDRESS_STRING_CAPACITY - 1] = 0;
+    write_ascii(&text, dst)?;
+    Ok(text.len())
 }
