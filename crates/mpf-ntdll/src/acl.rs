@@ -610,3 +610,27 @@ pub fn rtl_add_audit_access_ace_ex(
         SYSTEM_AUDIT_ACE_TYPE,
     )
 }
+
+/// Adds an audit ACE with no initial flags, as Wine `RtlAddAuditAccessAce` does.
+///
+/// This is the non-extended form of [`rtl_add_audit_access_ace_ex`]. The
+/// successful and failed access booleans are passed through unchanged.
+#[must_use]
+pub fn rtl_add_audit_access_ace(
+    acl: &mut [u8],
+    ace_revision: u32,
+    access_mask: u32,
+    sid: &[u8],
+    audit_success: bool,
+    audit_failure: bool,
+) -> NtStatus {
+    rtl_add_audit_access_ace_ex(
+        acl,
+        ace_revision,
+        0,
+        access_mask,
+        sid,
+        audit_success,
+        audit_failure,
+    )
+}

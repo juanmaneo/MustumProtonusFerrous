@@ -2,9 +2,9 @@
 
 use mpf_ntdll::acl::{
     rtl_add_access_allowed_ace, rtl_add_access_allowed_ace_ex, rtl_add_access_denied_ace,
-    rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_add_audit_access_ace_ex, rtl_create_acl,
-    rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl, DeleteAceResult,
-    FirstFreeAceResult, GetAceResult,
+    rtl_add_access_denied_ace_ex, rtl_add_ace, rtl_add_audit_access_ace,
+    rtl_add_audit_access_ace_ex, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace,
+    rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1148,4 +1148,31 @@ fn rtl_add_audit_access_ace_ex_combines_success_and_failure_flags() {
             "the access mask should remain unchanged"
         );
     }
+}
+
+#[test]
+fn rtl_add_audit_access_ace_matches_the_zero_flag_ex_form_with_both_audit_bits() {
+    let sid = valid_sid(&[0x1020_3040]);
+    let mut acl = acl_bytes(32, 32, 0);
+    let mut ex_acl = acl_bytes(32, 32, 0);
+
+    assert_eq!(
+        rtl_add_audit_access_ace(&mut acl, 3, 0xAABB_CCDD, &sid, true, true),
+        STATUS_SUCCESS,
+        "the non-extended API should append an audit ACE"
+    );
+    assert_eq!(
+        rtl_add_audit_access_ace_ex(&mut ex_acl, 3, 0, 0xAABB_CCDD, &sid, true, true,),
+        STATUS_SUCCESS,
+        "the Ex API with zero initial flags should have the same result"
+    );
+    assert_eq!(
+        acl, ex_acl,
+        "the base API should delegate to the Ex form with zero initial flags"
+    );
+    assert_eq!(acl[8], 2, "the ACE type should be system-audit");
+    assert_eq!(
+        acl[9], 0xC0,
+        "both audit booleans should set their successful and failed access bits"
+    );
 }
