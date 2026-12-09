@@ -42,11 +42,12 @@ use mpf_ntdll::rtlstr::{
     rtl_ipv4_string_to_address_ex, rtl_ipv4_string_to_address_ex_a, rtl_ipv6_address_to_string_a,
     rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w,
     rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_a, rtl_ipv6_string_to_address_ex,
-    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
-    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
-    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
-    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
-    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_ipv6_string_to_address_ex_a, rtl_is_text_unicode, rtl_prefix_string,
+    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
+    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
+    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
+    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
+    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -2796,6 +2797,25 @@ fn ours_ipv6_ansi_parser_reports_byte_failure_position() {
         rtl_ipv6_string_to_address_a(b"not-an-ip"),
         Err(AddressParseError { position: 0 }),
         "ANSI IPv6 parse errors should report byte positions"
+    );
+}
+
+#[test]
+fn test_rtl_ipv6_string_to_address_ex_a_parses_scope_and_port() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex_a(b"[::1%2]:0x80"),
+        Ok((Ipv6Addr::LOCALHOST, 2, 128)),
+        "the ANSI Ex parser should return a decimal scope and host-order hex port"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex_a(b"[::1]\0ignored"),
+        Ok((Ipv6Addr::LOCALHOST, 0, 0)),
+        "the ANSI Ex parser should stop at the first NUL"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex_a(b"[::1]tail"),
+        Err(AddressParseError { position: 5 }),
+        "the Ex parser should reject trailing bytes"
     );
 }
 

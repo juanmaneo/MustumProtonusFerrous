@@ -76,8 +76,8 @@
 //!   from the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
-//! - Remaining ANSI IP wrappers (`*A`), especially IPv6 string parsers. Safe
-//!   models cover all IPv4/IPv6 address formatters and IPv4 address parsers.
+//! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
+//!   conversion remains out of scope.
 //! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
@@ -1922,6 +1922,23 @@ pub fn rtl_ipv6_string_to_address_a(input: &[u8]) -> Result<(Ipv6Addr, usize), A
     let units = ipv6_ansi_input(input);
     let parsed = ipv6_parse(&units, false)?;
     Ok((parsed.addr, parsed.terminator))
+}
+
+/// Parses an IPv6 address from an ANSI byte string, as
+/// `RtlIpv6StringToAddressExA` does. Brackets, a `%scope` and a `:port` are
+/// supported, and the entire input must be consumed. The port is host order.
+///
+/// ASCII syntax is widened directly without process-code-page conversion, and
+/// Wine's 128-unit staging buffer limits the parsed prefix to 127 bytes.
+///
+/// # Errors
+/// [`AddressParseError`] at the byte where parsing failed.
+pub fn rtl_ipv6_string_to_address_ex_a(
+    input: &[u8],
+) -> Result<(Ipv6Addr, u32, u16), AddressParseError> {
+    let units = ipv6_ansi_input(input);
+    let parsed = ipv6_parse(&units, true)?;
+    Ok((parsed.addr, parsed.scope, parsed.port))
 }
 
 /// Returns whether the words are an IPv4-mapped or IPv4-compatible address,
