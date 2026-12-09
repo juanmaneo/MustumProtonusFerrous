@@ -16,6 +16,7 @@ const ACE_SIZE_FIELD_SIZE: usize = 2;
 const ACCESS_MASK_SIZE: usize = 4;
 const ACCESS_ACE_FIXED_SIZE: usize = ACE_HEADER_SIZE + ACCESS_MASK_SIZE;
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 const MIN_ACL_REVISION: u8 = 2;
 const MAX_ACL_REVISION: u8 = 4;
 
@@ -526,4 +527,31 @@ pub fn rtl_add_access_allowed_ace(
     sid: &[u8],
 ) -> NtStatus {
     rtl_add_access_allowed_ace_ex(acl, ace_revision, 0, access_mask, sid)
+}
+
+/// Adds an access-denied ACE to `acl`, as Wine `RtlAddAccessDeniedAceEx` does.
+///
+/// The ACE layout and status ordering are shared with the access-allowed form;
+/// its ACE type is `ACCESS_DENIED_ACE_TYPE`.
+///
+/// # Status
+/// Returns the same statuses as [`rtl_add_access_allowed_ace_ex`]:
+/// `STATUS_INVALID_SID`, `STATUS_REVISION_MISMATCH`, `STATUS_INVALID_ACL`,
+/// `STATUS_ALLOTTED_SPACE_EXCEEDED`, or `STATUS_SUCCESS`.
+#[must_use]
+pub fn rtl_add_access_denied_ace_ex(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    access_mask: u32,
+    sid: &[u8],
+) -> NtStatus {
+    add_access_ace(
+        acl,
+        ace_revision,
+        ace_flags,
+        access_mask,
+        sid,
+        ACCESS_DENIED_ACE_TYPE,
+    )
 }
