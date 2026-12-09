@@ -61,9 +61,9 @@
 //!   parse errors instead, which C never reaches.
 //! - Early IP `too_big` errors report the scan position. C leaves
 //!   `*terminator` untouched there.
-//! - Case-insensitive `rtl_hash_unicode_string` and
-//!   `rtl_prefix_unicode_string` use `rtl_upcase_unicode_char`, whose mapping
-//!   covers ASCII and a Latin-1 subset rather than Wine's full locale tables.
+//! - Case-insensitive Unicode comparison, hashing and prefix checks use
+//!   `rtl_upcase_unicode_char`, whose mapping covers ASCII and a Latin-1 subset
+//!   rather than Wine's full locale tables.
 //!
 //! # Out of scope
 //! - ANSI, OEM and Unicode codepage conversions, and the `*Size` helpers
@@ -78,7 +78,8 @@
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
 //!   conversion remains out of scope.
-//! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
+//! - Full locale-aware case folding for `RtlCompareUnicodeStrings`. The
+//!   case-sensitive path and an ASCII/Latin-1 upcase subset are modeled.
 
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -88,6 +89,7 @@ use crate::ntstatus::{
     STATUS_INVALID_PARAMETER, STATUS_NAME_TOO_LONG, STATUS_NOT_FOUND, STATUS_SOME_NOT_MAPPED,
     STATUS_SUCCESS,
 };
+use crate::unicode::rtl_upcase_unicode_char;
 
 /// Failure of an RTL string routine. Each variant maps to one NTSTATUS code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -464,15 +466,12 @@ fn fold_byte(byte: u8, ignore_case: bool) -> u8 {
     }
 }
 
-/// Folds a unit to uppercase when `ignore_case` is set. Only units below 256
-/// are folded, and only ASCII letters within them.
+/// Applies the crate's ASCII/Latin-1 upcase subset when `ignore_case` is set.
 fn fold_unit(unit: u16, ignore_case: bool) -> u16 {
-    if !ignore_case {
-        return unit;
-    }
-    match u8::try_from(unit) {
-        Ok(byte) => u16::from(byte.to_ascii_uppercase()),
-        Err(_) => unit,
+    if ignore_case {
+        rtl_upcase_unicode_char(unit)
+    } else {
+        unit
     }
 }
 
@@ -891,9 +890,9 @@ pub fn rtl_compare_string(s1: &AnsiString, s2: &AnsiString, ignore_case: bool) -
         .unwrap_or_else(|| i32::from(s1.length) - i32::from(s2.length))
 }
 
-/// Compares two `UnicodeString`s unit by unit, folding ASCII case when
-/// `ignore_case` is set. Returns the first nonzero difference, or the
-/// difference in unit lengths if one is a prefix of the other.
+/// Compares two `UnicodeString`s unit by unit, applying the ASCII/Latin-1
+/// upcase subset when `ignore_case` is set. Returns the first nonzero
+/// difference, or the difference in unit lengths if one is a prefix.
 pub fn rtl_compare_unicode_string(
     s1: &UnicodeString,
     s2: &UnicodeString,
@@ -905,6 +904,32 @@ pub fn rtl_compare_unicode_string(
         .map(|(&a, &b)| i32::from(fold_unit(a, ignore_case)) - i32::from(fold_unit(b, ignore_case)))
         .find(|&d| d != 0)
         .unwrap_or_else(|| i32::from(s1.length / 2) - i32::from(s2.length / 2))
+}
+
+/// Compares the full UTF-16 slices, including embedded NULs, as
+/// `RtlCompareUnicodeStrings` does. Returns the first unit difference, or the
+/// `LONG`-sized length difference when one slice is a prefix of the other.
+/// Case-insensitive comparison uses the crate's ASCII/Latin-1 upcase subset;
+/// Wine uses locale tables that are not available here.
+pub fn rtl_compare_unicode_strings(s1: &[u16], s2: &[u16], case_insensitive: bool) -> i32 {
+    for (&left, &right) in s1.iter().zip(s2) {
+        let left = if case_insensitive {
+            rtl_upcase_unicode_char(left)
+        } else {
+            left
+        };
+        let right = if case_insensitive {
+            rtl_upcase_unicode_char(right)
+        } else {
+            right
+        };
+        let difference = i32::from(left) - i32::from(right);
+        if difference != 0 {
+            return difference;
+        }
+    }
+
+    s1.len().wrapping_sub(s2.len()) as i32
 }
 
 /// Returns whether two `AnsiString`s have the same length and compare equal.

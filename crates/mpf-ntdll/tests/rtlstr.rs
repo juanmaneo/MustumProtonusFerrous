@@ -32,22 +32,22 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use mpf_ntdll::rtlstr::{
     rtl_append_asciiz_to_string, rtl_append_string_to_string, rtl_append_unicode_string_to_string,
     rtl_append_unicode_to_string, rtl_char_to_integer, rtl_compare_string,
-    rtl_compare_unicode_string, rtl_copy_string, rtl_copy_unicode_string,
-    rtl_duplicate_unicode_string, rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string,
-    rtl_erase_unicode_string, rtl_find_char_in_unicode_string, rtl_guid_from_string,
-    rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
-    rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
-    rtl_ipv4_address_to_string_a, rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a,
-    rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_a,
-    rtl_ipv4_string_to_address_ex, rtl_ipv4_string_to_address_ex_a, rtl_ipv6_address_to_string_a,
-    rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w,
-    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_a, rtl_ipv6_string_to_address_ex,
-    rtl_ipv6_string_to_address_ex_a, rtl_is_text_unicode, rtl_prefix_string,
-    rtl_prefix_unicode_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
-    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
-    RtlHashCaseSensitivity, RtlResult, RtlStrError, RtlUnicodeCaseSensitivity, UnicodeString,
-    IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
-    IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_compare_unicode_string, rtl_compare_unicode_strings, rtl_copy_string,
+    rtl_copy_unicode_string, rtl_duplicate_unicode_string, rtl_equal_computer_name,
+    rtl_equal_domain_name, rtl_equal_string, rtl_erase_unicode_string,
+    rtl_find_char_in_unicode_string, rtl_guid_from_string, rtl_hash_unicode_string,
+    rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
+    rtl_integer_to_char, rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_a,
+    rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_address_to_string_w,
+    rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_a, rtl_ipv4_string_to_address_ex,
+    rtl_ipv4_string_to_address_ex_a, rtl_ipv6_address_to_string_a, rtl_ipv6_address_to_string_ex,
+    rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w, rtl_ipv6_string_to_address,
+    rtl_ipv6_string_to_address_a, rtl_ipv6_string_to_address_ex, rtl_ipv6_string_to_address_ex_a,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
+    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
+    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
+    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1338,6 +1338,50 @@ fn test_rtl_compare_unicode_string() {
 }
 
 #[test]
+fn test_rtl_compare_unicode_strings() {
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x41], &[0x61], false),
+        -32,
+        "case-sensitive comparison should return the first UTF-16 unit difference"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x41], &[0x61], true),
+        0,
+        "case-insensitive comparison should fold ASCII case"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x41], &[0x5B], true),
+        -26,
+        "case-insensitive ordering should compare upcased units"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0xE9], &[0xC9], true),
+        0,
+        "the supported Latin-1 upcase subset should compare equal"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x0101], &[0x0100], true),
+        1,
+        "units outside the case-map subset should remain unchanged"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x61, 0, 0x62], &[0x61, 0, 0x63], false),
+        -1,
+        "embedded NULs should be compared as counted UTF-16 units"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[1, 2], &[1], false),
+        1,
+        "a longer prefix should return the length difference"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[1], &[1, 2], false),
+        -1,
+        "a shorter prefix should return the negative length difference"
+    );
+}
+
+#[test]
 fn test_rtl_guid_from_string() {
     assert_eq!(rtl_guid_from_string(&ustr_of(SZ_GUID)), Ok(GUID_VALUE));
     assert_eq!(
@@ -2049,6 +2093,20 @@ fn ours_append_empty_unicode_source_accepts_null_destination_buffer() {
     assert_eq!(
         destination.length, 0,
         "appending an empty Unicode source should preserve the destination length"
+    );
+}
+
+#[test]
+fn ours_unicode_compare_folds_supported_latin1_units() {
+    assert_eq!(
+        rtl_compare_unicode_string(&ustr(&[0x00E9]), &ustr(&[0x00C9]), true),
+        0,
+        "case-insensitive descriptor comparison should fold Latin-1 accents"
+    );
+    assert_eq!(
+        rtl_compare_unicode_strings(&[0x00E9], &[0x00C9], true),
+        0,
+        "case-insensitive slice comparison should use the same upcase subset"
     );
 }
 

@@ -70,30 +70,17 @@ impl WideString {
         }
     }
 
-    /// Mirrors `RtlCompareUnicodeString`: compares the common prefix, then
-    /// falls back to length comparison. Returns <0, 0, >0.
+    /// Performs a case-sensitive RTL UTF-16 comparison, returning the first
+    /// unit difference or the length difference when one string is a prefix.
     pub fn compare(&self, other: &Self) -> i32 {
-        let n = self.inner.len().min(other.inner.len());
-        for i in 0..n {
-            let (a, b) = (self.inner[i], other.inner[i]);
-            if a != b {
-                return a as i32 - b as i32;
-            }
-        }
-        self.inner.len() as i32 - other.inner.len() as i32
+        crate::rtlstr::rtl_compare_unicode_strings(&self.inner, &other.inner, false)
     }
 
     /// Case-insensitive equality (ASCII + Latin-1 fold), like
     /// `RtlEqualUnicodeString` with `IgnoreCase = TRUE` for the BMP subset
     /// we currently support.
     pub fn equals_ignore_case(&self, other: &Self) -> bool {
-        if self.inner.len() != other.inner.len() {
-            return false;
-        }
-        self.inner
-            .iter()
-            .zip(other.inner.iter())
-            .all(|(a, b)| fold(*a) == fold(*b))
+        crate::rtlstr::rtl_compare_unicode_strings(&self.inner, &other.inner, true) == 0
     }
 
     pub fn to_string_lossy(&self) -> String {
