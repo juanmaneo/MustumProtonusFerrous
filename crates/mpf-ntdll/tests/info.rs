@@ -1,0 +1,734 @@
+//! Integration tests for `mpf_ntdll::info`.
+//!
+//! Tests named `test_nt_info_*` port one case from Wine's
+//! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
+//! `dlls/ntdll/unix/system.c` that the Wine test does not reach.
+//!
+//! # Skipped Wine cases
+//!
+//! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
+//!   host page size, CPU count and memory limits.
+//! - The host CPU identification in `test_query_cpu` (lines 330-401 and
+//!   468-470). The feature, bitmap and brand-string cases in lines 402-467 are
+//!   ported.
+//! - `test_query_performance` (lines 471-497). The counters are host values.
+//! - `test_query_process_info` (lines 544-754). It lists live process and
+//!   thread records.
+//! - `test_query_module` (lines 822-882). It lists the loaded modules.
+//! - `test_query_interrupt` (lines 1100-1124). The counts are random host
+//!   data.
+//! - The logical processor, CPU set, firmware, battery and processor power
+//!   queries (lines 1237-1763). They describe host topology and power state.
+//! - Lines 1765-4761. The process, thread, debug and VM tests use live kernel
+//!   or server state. This includes `NumaProcessorMap` at line 3777.
+//!
+//! # Deviations from Wine
+//!
+//! - A NULL buffer gives `InfoError::AccessViolation` with no return length.
+//!   Wine also writes `*ReturnLength`, and the tests check only the error.
+//! - `processor_performance` takes the per-CPU records as input. Wine's fake
+//!   values for a host without CPU data are not reproduced.
+//! - `time_of_day` writes the `TimeZoneId` it is given. Wine never sets that
+//!   field, so the tests pass a sample value.
+//! - The registry quota tests check the three values Wine fakes. They do not
+//!   check the host.
+
+use mpf_ntdll::info::{
+    extended_handle_information, file_cache_information, handle_information,
+    kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
+    processor_brand_string, processor_features, processor_features_bitmap, processor_performance,
+    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
+    HandleEntry, InfoError, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+};
+use mpf_ntdll::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+};
+
+/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. The crate keeps
+/// its copy private, so the test has its own.
+const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
+/// `STATUS_DATATYPE_MISALIGNMENT` from `include/ntstatus.h`. The crate keeps
+/// its copy private, so the test has its own.
+const STATUS_DATATYPE_MISALIGNMENT: NtStatus = 0x8000_0002u32.cast_signed();
+
+const SAMPLE_TIME: TimeOfDay = TimeOfDay {
+    boot_time: 0x0123_4567_89AB,
+    system_time: 0x0FED_CBA9_8765,
+    time_zone_bias: -36_000_000_000,
+    time_zone_id: 0xdead_beef,
+};
+
+const CPUS: [ProcessorPerformance; 2] = [
+    ProcessorPerformance {
+        idle_time: 0x10,
+        kernel_time: 0x20,
+        user_time: 0x30,
+    },
+    ProcessorPerformance {
+        idle_time: 0x40,
+        kernel_time: 0x50,
+        user_time: 0x60,
+    },
+];
+
+const FEATURES: u64 = 0x0123_4567_89AB_CDEF;
+const BITMAP: [u64; 2] = [0x5, 0x8000_0000_0000_0000];
+
+const HANDLES: [HandleEntry; 2] = [
+    HandleEntry {
+        owner_pid: 0x1111_1111,
+        object_type: 0x22,
+        handle_flags: 0x33,
+        handle_value: 0x4444,
+        access_mask: 0x5555_5555,
+    },
+    HandleEntry {
+        owner_pid: 0x6666_6666,
+        object_type: 0x77,
+        handle_flags: 0x88,
+        handle_value: 0x9999,
+        access_mask: 0xAAAA_AAAA,
+    },
+];
+
+const EXTENDED: [ExtendedHandleEntry; 2] = [
+    ExtendedHandleEntry {
+        unique_process_id: 0x1122,
+        handle_value: 0x3344,
+        granted_access: 0x0012_3456,
+        object_type_index: 0x99,
+        handle_attributes: 0x0000_0002,
+    },
+    ExtendedHandleEntry {
+        unique_process_id: 0x7788,
+        handle_value: 0x99AA,
+        granted_access: 0x00BC_DEF0,
+        object_type_index: 0x0BB,
+        handle_attributes: 0x0000_0040,
+    },
+];
+
+/// Wraps `store` as a caller buffer.
+fn buf(store: &mut [u8]) -> QueryBuffer<'_> {
+    QueryBuffer::Bytes(store)
+}
+
+/// A NULL buffer with `size`.
+fn null(size: usize) -> QueryBuffer<'static> {
+    QueryBuffer::Null { size }
+}
+
+/// The `InfoLengthMismatch` result with `return_length`.
+fn mismatch(return_length: usize) -> Result<usize, InfoError> {
+    Err(InfoError::InfoLengthMismatch { return_length })
+}
+
+/// A buffer of `len` bytes, all set to `fill`.
+fn filled(len: usize, fill: u8) -> Vec<u8> {
+    vec![fill; len]
+}
+
+/// The `N` bytes at `at`, for reading little-endian fields.
+fn bytes_at<const N: usize>(store: &[u8], at: usize) -> [u8; N] {
+    store[at..at + N].try_into().expect("the slice has N bytes")
+}
+
+/// The number of bytes to skip so that `store[n..]` starts on a 4-byte boundary.
+fn align_offset(store: &[u8]) -> usize {
+    (4 - store.as_ptr().addr() % 4) % 4
+}
+
+/// A `cpu_name` buffer holding `text` and a NUL terminator.
+fn cpu_name(text: &str) -> [u8; CPU_NAME_LEN] {
+    let mut name = [0u8; CPU_NAME_LEN];
+    name[..text.len()].copy_from_slice(text.as_bytes());
+    name
+}
+
+/// Checks the `SYSTEM_HANDLE_ENTRY` fields of `entry` at offset `at`.
+fn assert_handle_at(store: &[u8], at: usize, entry: HandleEntry) {
+    assert_eq!(u32::from_le_bytes(bytes_at(store, at)), entry.owner_pid);
+    assert_eq!(store[at + 4], entry.object_type);
+    assert_eq!(store[at + 5], entry.handle_flags);
+    assert_eq!(
+        u16::from_le_bytes(bytes_at(store, at + 6)),
+        entry.handle_value
+    );
+    assert_eq!(&store[at + 8..at + 16], &[0u8; 8]);
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(store, at + 16)),
+        entry.access_mask
+    );
+    assert_eq!(&store[at + 20..at + 24], &[0u8; 4]);
+}
+
+/// Checks the `SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX` fields of `entry` at `at`.
+fn assert_extended_at(store: &[u8], at: usize, entry: ExtendedHandleEntry) {
+    assert_eq!(&store[at..at + 8], &[0u8; 8]);
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(store, at + 8)),
+        entry.unique_process_id
+    );
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(store, at + 16)),
+        entry.handle_value
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(store, at + 24)),
+        entry.granted_access
+    );
+    assert_eq!(&store[at + 28..at + 30], &[0u8; 2]);
+    assert_eq!(
+        u16::from_le_bytes(bytes_at(store, at + 30)),
+        entry.object_type_index
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(store, at + 32)),
+        entry.handle_attributes
+    );
+    assert_eq!(&store[at + 36..at + 40], &[0u8; 4]);
+}
+
+/// Port of Wine's time of day query, lines 499-542. A 49-byte request is a
+/// mismatch with return length 0. Wine accepts 0 or `sizeof` (Vista) there, and
+/// the model returns 0.
+#[test]
+fn test_nt_info_time_of_day() {
+    assert_eq!(time_of_day(buf(&mut []), SAMPLE_TIME), Ok(0));
+
+    let mut store = filled(49, 0xAA);
+    assert_eq!(time_of_day(buf(&mut store[..24]), SAMPLE_TIME), Ok(24));
+    assert_eq!(&store[24..28], &[0xAA; 4]);
+
+    assert_eq!(time_of_day(buf(&mut store[..32]), SAMPLE_TIME), Ok(32));
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 24)),
+        SAMPLE_TIME.time_zone_id
+    );
+
+    assert_eq!(time_of_day(buf(&mut store), SAMPLE_TIME), mismatch(0));
+    assert_eq!(time_of_day(buf(&mut store[..48]), SAMPLE_TIME), Ok(48));
+}
+
+/// Port of Wine's processor performance query, lines 755-820.
+#[test]
+fn test_nt_info_processor_performance() {
+    let mut store = filled(98, 0xAA);
+    assert_eq!(processor_performance(buf(&mut []), &CPUS), mismatch(0));
+
+    assert_eq!(processor_performance(buf(&mut store[..48]), &CPUS), Ok(48));
+    assert_eq!(i64::from_le_bytes(bytes_at(&store, 0)), CPUS[0].idle_time);
+    assert_eq!(&store[48..], &[0xAA; 50]);
+
+    assert_eq!(processor_performance(buf(&mut store[..96]), &CPUS), Ok(96));
+    assert_eq!(i64::from_le_bytes(bytes_at(&store, 48)), CPUS[1].idle_time);
+
+    assert_eq!(processor_performance(buf(&mut store), &CPUS), Ok(96));
+    assert_eq!(&store[96..], &[0xAA; 2]);
+}
+
+/// Port of Wine's kernel debugger query, lines 1176-1217.
+#[test]
+fn test_nt_info_kernel_debugger() {
+    let mut store = filled(4, 0xAA);
+    assert_eq!(kernel_debugger_information(buf(&mut [])), mismatch(2));
+
+    assert_eq!(kernel_debugger_information(buf(&mut store[..2])), Ok(2));
+    assert_eq!(&store[..2], &[0, 1]);
+
+    assert_eq!(kernel_debugger_information(buf(&mut store)), Ok(2));
+    assert_eq!(&store[2..], &[0xAA; 2]);
+}
+
+/// Port of Wine's kernel debugger Ex query, lines 1176-1217.
+#[test]
+fn test_nt_info_kernel_debugger_ex() {
+    let mut store = filled(5, 0xAA);
+    assert_eq!(kernel_debugger_information_ex(buf(&mut [])), mismatch(3));
+
+    assert_eq!(kernel_debugger_information_ex(buf(&mut store[..3])), Ok(3));
+    assert_eq!(&store[..3], &[0, 0, 0]);
+
+    assert_eq!(kernel_debugger_information_ex(buf(&mut store)), Ok(3));
+    assert_eq!(&store[3..], &[0xAA; 2]);
+}
+
+/// Port of Wine's time adjustment query, lines 1126-1147. Wine accepts either
+/// value for the enabled flag. The model returns `TRUE`.
+#[test]
+fn test_nt_info_time_adjustment() {
+    let mut store = filled(13, 0xAA);
+    assert_eq!(time_adjustment_query(buf(&mut store[..11])), mismatch(12));
+
+    assert_eq!(time_adjustment_query(buf(&mut store[..12])), Ok(12));
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 0)), 156_250);
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 4)), 156_250);
+    assert_eq!(store[8], 1);
+    assert_eq!(&store[12..], &[0xAA]);
+
+    assert_eq!(time_adjustment_query(buf(&mut store)), mismatch(12));
+}
+
+/// Port of Wine's leap second query, lines 1160-1172.
+#[test]
+fn test_nt_info_leap_second() {
+    let mut store = filled(8, 0xAA);
+    assert_eq!(leap_second_information(buf(&mut store)), Ok(8));
+    assert_eq!(store, [1, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+/// Port of Wine's registry quota query, lines 1219-1234. The values are the
+/// fake ones Wine returns, and the 16-byte record is `size >= 16`.
+#[test]
+fn test_nt_info_registry_quota() {
+    let mut store = filled(18, 0xAA);
+    assert_eq!(registry_quota_information(buf(&mut [])), mismatch(16));
+
+    assert_eq!(registry_quota_information(buf(&mut store[..16])), Ok(16));
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 0)), 0x0200_0000);
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 4)), 0x0020_0000);
+    assert_eq!(u64::from_le_bytes(bytes_at(&store, 8)), 0x0020_0000);
+
+    assert_eq!(registry_quota_information(buf(&mut store)), Ok(16));
+    assert_eq!(&store[16..], &[0xAA; 2]);
+}
+
+/// Port of Wine's processor features query, lines 402-412.
+#[test]
+fn test_nt_info_processor_features() {
+    let mut store = filled(33, 0xAA);
+    assert_eq!(processor_features(buf(&mut store[..32]), FEATURES), Ok(32));
+    assert_eq!(u64::from_le_bytes(bytes_at(&store, 0)), FEATURES);
+    assert_eq!(&store[8..32], &[0u8; 24]);
+    assert_eq!(&store[32..], &[0xAA]);
+}
+
+/// Port of Wine's processor feature bitmap query, lines 416-441.
+#[test]
+fn test_nt_info_processor_features_bitmap() {
+    let mut store = filled(17, 0xAA);
+    assert_eq!(
+        processor_features_bitmap(buf(&mut []), BITMAP),
+        mismatch(16)
+    );
+    assert_eq!(
+        processor_features_bitmap(buf(&mut store[..15]), BITMAP),
+        mismatch(16)
+    );
+
+    assert_eq!(
+        processor_features_bitmap(buf(&mut store[..16]), BITMAP),
+        Ok(16)
+    );
+    assert_eq!(&store[..8], &BITMAP[0].to_le_bytes());
+    assert_eq!(&store[8..16], &BITMAP[1].to_le_bytes());
+
+    assert_eq!(
+        processor_features_bitmap(buf(&mut store), BITMAP),
+        mismatch(16)
+    );
+    assert_eq!(&store[16..], &[0xAA]);
+}
+
+/// Port of Wine's processor brand string query, lines 446-467. The buffer
+/// must be 4-byte aligned. The test builds an aligned and a misaligned slice
+/// from one allocation.
+#[test]
+fn test_nt_info_processor_brand_string() {
+    let name = cpu_name("Test CPU");
+    let mut store = filled(64, 0xAA);
+    let off = align_offset(&store);
+    let mis = off + 1;
+    assert_eq!(store[off..].as_ptr().addr() % 4, 0);
+    assert_ne!(store[mis..].as_ptr().addr() % 4, 0);
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store[off..off + 48]), &name),
+        mismatch(49)
+    );
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store[off..off + 49]), &name),
+        Ok(49)
+    );
+    assert_eq!(&store[off..off + 49], &name);
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store[mis..mis + 49]), &name),
+        Err(InfoError::DatatypeMisalignment)
+    );
+}
+
+/// Port of Wine's file cache query, lines 1050-1088.
+#[test]
+fn test_nt_info_file_cache() {
+    let mut store = filled(128, 0xAA);
+    assert_eq!(file_cache_information(buf(&mut store[..63])), mismatch(64));
+
+    assert_eq!(file_cache_information(buf(&mut store[..64])), Ok(64));
+    assert_eq!(&store[..64], &[0u8; 64]);
+
+    assert_eq!(file_cache_information(buf(&mut store)), Ok(64));
+    assert_eq!(&store[64..], &[0xAA; 64]);
+}
+
+/// Port of Wine's handle table query, lines 884-970.
+#[test]
+fn test_nt_info_handle_information() {
+    let mut store = filled(56, 0xAA);
+    assert_eq!(
+        handle_information(buf(&mut store[..31]), &HANDLES),
+        mismatch(0)
+    );
+    assert_eq!(
+        handle_information(buf(&mut store[..32]), &HANDLES),
+        mismatch(56)
+    );
+
+    assert_eq!(handle_information(buf(&mut store), &HANDLES), Ok(56));
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 0)), 2);
+
+    assert_eq!(
+        handle_information(null(56), &HANDLES),
+        Err(InfoError::AccessViolation)
+    );
+}
+
+/// Port of Wine's extended handle table query, lines 972-1048.
+#[test]
+fn test_nt_info_extended_handle_information() {
+    let mut store = filled(96, 0xAA);
+    assert_eq!(
+        extended_handle_information(buf(&mut store[..55]), &EXTENDED),
+        mismatch(0)
+    );
+    assert_eq!(
+        extended_handle_information(buf(&mut store[..56]), &EXTENDED),
+        mismatch(96)
+    );
+
+    assert_eq!(
+        extended_handle_information(buf(&mut store), &EXTENDED),
+        Ok(96)
+    );
+    assert_eq!(u64::from_le_bytes(bytes_at(&store, 0)), 2);
+
+    assert_eq!(
+        extended_handle_information(null(56), &EXTENDED),
+        Err(InfoError::AccessViolation)
+    );
+}
+
+#[test]
+fn ours_query_buffer_size() {
+    assert_eq!(null(7).size(), 7);
+    let mut store = filled(5, 0);
+    assert_eq!(buf(&mut store).size(), 5);
+}
+
+#[test]
+fn ours_info_error_status() {
+    assert_eq!(
+        InfoError::InfoLengthMismatch { return_length: 0 }.status(),
+        STATUS_INFO_LENGTH_MISMATCH
+    );
+    assert_eq!(InfoError::AccessViolation.status(), STATUS_ACCESS_VIOLATION);
+    assert_eq!(
+        InfoError::DatatypeMisalignment.status(),
+        STATUS_DATATYPE_MISALIGNMENT
+    );
+    assert_eq!(InfoError::NotSupported.status(), STATUS_NOT_SUPPORTED);
+    assert_eq!(InfoError::TooManyEntries.status(), STATUS_NO_MEMORY);
+}
+
+#[test]
+fn ours_info_error_display() {
+    assert_eq!(
+        InfoError::InfoLengthMismatch { return_length: 16 }.to_string(),
+        "information length mismatch, return length 16"
+    );
+    assert_eq!(
+        InfoError::AccessViolation.to_string(),
+        "information buffer is NULL"
+    );
+    assert_eq!(
+        InfoError::DatatypeMisalignment.to_string(),
+        "information buffer is not 4-byte aligned"
+    );
+    assert_eq!(
+        InfoError::NotSupported.to_string(),
+        "information class is not supported"
+    );
+    assert_eq!(
+        InfoError::TooManyEntries.to_string(),
+        "too many entries for the count field"
+    );
+
+    let err: &dyn std::error::Error = &InfoError::NotSupported;
+    assert_eq!(err.to_string(), "information class is not supported");
+}
+
+/// A NULL buffer with a valid size gives `AccessViolation` in every fixed-size
+/// class. A NULL buffer with a bad size gives the mismatch, because the size is
+/// checked first.
+#[test]
+fn ours_null_buffer_access_violation() {
+    let name = cpu_name("Test CPU");
+    assert_eq!(
+        kernel_debugger_information(null(2)),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        kernel_debugger_information_ex(null(3)),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        time_adjustment_query(null(12)),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        leap_second_information(null(8)),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        registry_quota_information(null(16)),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        processor_features(null(32), FEATURES),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        processor_features_bitmap(null(16), BITMAP),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        processor_brand_string(null(49), &name),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        file_cache_information(null(64)),
+        Err(InfoError::AccessViolation)
+    );
+
+    assert_eq!(kernel_debugger_information(null(0)), mismatch(2));
+    assert_eq!(time_adjustment_query(null(11)), mismatch(12));
+    assert_eq!(processor_features_bitmap(null(15), BITMAP), mismatch(16));
+}
+
+#[test]
+fn ours_time_of_day_layout() {
+    let mut store = filled(48, 0xAA);
+    assert_eq!(time_of_day(buf(&mut store), SAMPLE_TIME), Ok(48));
+    assert_eq!(
+        i64::from_le_bytes(bytes_at(&store, 0)),
+        SAMPLE_TIME.boot_time
+    );
+    assert_eq!(
+        i64::from_le_bytes(bytes_at(&store, 8)),
+        SAMPLE_TIME.system_time
+    );
+    assert_eq!(
+        i64::from_le_bytes(bytes_at(&store, 16)),
+        SAMPLE_TIME.time_zone_bias
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 24)),
+        SAMPLE_TIME.time_zone_id
+    );
+    assert_eq!(&store[28..], &[0u8; 20]);
+}
+
+#[test]
+fn ours_time_of_day_null() {
+    assert_eq!(
+        time_of_day(null(24), SAMPLE_TIME),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(time_of_day(null(49), SAMPLE_TIME), mismatch(0));
+}
+
+#[test]
+fn ours_processor_performance_layout() {
+    let mut store = filled(48, 0xAA);
+    assert_eq!(processor_performance(buf(&mut store), &CPUS[..1]), Ok(48));
+    assert_eq!(i64::from_le_bytes(bytes_at(&store, 0)), CPUS[0].idle_time);
+    assert_eq!(i64::from_le_bytes(bytes_at(&store, 8)), CPUS[0].kernel_time);
+    assert_eq!(i64::from_le_bytes(bytes_at(&store, 16)), CPUS[0].user_time);
+    assert_eq!(&store[24..], &[0u8; 24]);
+}
+
+/// The result is capped by the host CPU count. The extra slots stay untouched.
+#[test]
+fn ours_processor_performance_caps_at_host_cpus() {
+    let mut store = filled(240, 0xAA);
+    assert_eq!(processor_performance(buf(&mut store), &CPUS), Ok(96));
+    assert_eq!(&store[96..], &[0xAA; 144]);
+}
+
+#[test]
+fn ours_processor_performance_no_cpus() {
+    let mut store = filled(48, 0xAA);
+    assert_eq!(processor_performance(buf(&mut store), &[]), Ok(0));
+    assert_eq!(&store, &[0xAA; 48]);
+}
+
+#[test]
+fn ours_processor_performance_null() {
+    assert_eq!(processor_performance(null(0), &CPUS), mismatch(0));
+    assert_eq!(
+        processor_performance(null(48), &CPUS),
+        Err(InfoError::AccessViolation)
+    );
+}
+
+#[test]
+fn ours_leap_second_size() {
+    let mut store = filled(16, 0xAA);
+    assert_eq!(leap_second_information(buf(&mut store[..7])), mismatch(8));
+    assert_eq!(leap_second_information(buf(&mut store)), Ok(8));
+    assert_eq!(&store[8..], &[0xAA; 8]);
+}
+
+#[test]
+fn ours_processor_features_short() {
+    let mut store = filled(31, 0xAA);
+    assert_eq!(processor_features(buf(&mut store), FEATURES), mismatch(32));
+    assert_eq!(&store, &[0xAA; 31]);
+}
+
+/// Feature `i` is bit `i % 64` of word `i / 64`, stored little-endian. Word 0
+/// holds bit 3, and word 1 holds bit 63.
+#[test]
+fn ours_processor_features_bitmap_layout() {
+    let mut store = filled(16, 0xAA);
+    assert_eq!(
+        processor_features_bitmap(buf(&mut store), [1 << 3, 1 << 63]),
+        Ok(16)
+    );
+    assert_eq!(store[0], 0x08);
+    assert_eq!(store[15], 0x80);
+    assert_eq!(&store[1..15], &[0u8; 14]);
+}
+
+/// The brand is checked before the alignment, and the alignment before the
+/// size, as in the C code.
+#[test]
+fn ours_processor_brand_string_order() {
+    let empty = cpu_name("");
+    let name = cpu_name("Test CPU");
+    let mut store = filled(64, 0xAA);
+    let off = align_offset(&store);
+    let mis = off + 1;
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store[mis..mis + 49]), &empty),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(buf(&mut store[off..off + 48]), &empty),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(buf(&mut store[mis..mis + 48]), &name),
+        Err(InfoError::DatatypeMisalignment)
+    );
+    assert_eq!(
+        processor_brand_string(null(49), &empty),
+        Err(InfoError::NotSupported)
+    );
+}
+
+#[test]
+fn ours_processor_brand_string_null() {
+    let name = cpu_name("Test CPU");
+    assert_eq!(
+        processor_brand_string(null(49), &name),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(processor_brand_string(null(48), &name), mismatch(49));
+}
+
+#[test]
+fn ours_handle_information_layout() {
+    let mut store = filled(96, 0xAA);
+    assert_eq!(handle_information(buf(&mut store), &HANDLES), Ok(56));
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 0)), 2);
+    assert_eq!(&store[4..8], &[0u8; 4]);
+    assert_handle_at(&store, 8, HANDLES[0]);
+    assert_handle_at(&store, 32, HANDLES[1]);
+    assert_eq!(&store[56..], &[0xAA; 40]);
+}
+
+#[test]
+fn ours_handle_information_capacity() {
+    let mut store = filled(32, 0xAA);
+    assert_eq!(handle_information(buf(&mut store), &HANDLES), mismatch(56));
+    assert_eq!(&store, &[0xAA; 32]);
+
+    assert_eq!(handle_information(buf(&mut store), &[]), Ok(8));
+    assert_eq!(&store[..8], &[0u8; 8]);
+    assert_eq!(&store[8..], &[0xAA; 24]);
+
+    assert_eq!(handle_information(buf(&mut store), &HANDLES[..1]), Ok(32));
+}
+
+/// The size is checked first, then NULL, then the entry count. A size of 32 is
+/// enough for the header and one entry, so a NULL buffer of that size reports
+/// `AccessViolation` rather than a mismatch.
+#[test]
+fn ours_handle_information_null_checks_size_first() {
+    assert_eq!(handle_information(null(31), &HANDLES), mismatch(0));
+    assert_eq!(
+        handle_information(null(32), &HANDLES),
+        Err(InfoError::AccessViolation)
+    );
+}
+
+#[test]
+fn ours_extended_handle_information_layout() {
+    let mut store = filled(96, 0xAA);
+    assert_eq!(
+        extended_handle_information(buf(&mut store), &EXTENDED),
+        Ok(96)
+    );
+    assert_eq!(u64::from_le_bytes(bytes_at(&store, 0)), 2);
+    assert_eq!(&store[8..16], &[0u8; 8]);
+    assert_extended_at(&store, 16, EXTENDED[0]);
+    assert_extended_at(&store, 56, EXTENDED[1]);
+}
+
+#[test]
+fn ours_extended_handle_information_capacity() {
+    let mut store = filled(56, 0xAA);
+    assert_eq!(
+        extended_handle_information(buf(&mut store), &EXTENDED),
+        mismatch(96)
+    );
+    assert_eq!(&store, &[0xAA; 56]);
+
+    assert_eq!(
+        extended_handle_information(buf(&mut store), &EXTENDED[..1]),
+        Ok(56)
+    );
+    assert_extended_at(&store, 16, EXTENDED[0]);
+
+    assert_eq!(extended_handle_information(buf(&mut store), &[]), Ok(16));
+    assert_eq!(&store[..16], &[0u8; 16]);
+    assert_extended_at(&store, 16, EXTENDED[0]);
+}
+
+/// The size is checked first, then NULL, then the entry count. Here 56 bytes
+/// is enough for the header and one entry, so a NULL buffer of that size gives
+/// `AccessViolation`.
+#[test]
+fn ours_extended_handle_information_null_checks_size_first() {
+    assert_eq!(
+        extended_handle_information(null(55), &EXTENDED),
+        mismatch(0)
+    );
+    assert_eq!(
+        extended_handle_information(null(56), &EXTENDED),
+        Err(InfoError::AccessViolation)
+    );
+}

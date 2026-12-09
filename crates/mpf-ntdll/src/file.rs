@@ -1,0 +1,709 @@
+//! Safe model of the pure parts of Wine `dlls/ntdll/unix/file.c` and of the
+//! file rules that the wineserver applies in `server/fd.c`.
+//!
+//! Port notes:
+//! - An open file is a [`FileState`] (end of file and file pointer) and a
+//!   file is an [`Object`]. Each call takes the state it works on and returns
+//!   the new one. No handle table or global state is involved.
+//! - [`check_create_request`] runs before the disposition checks, as
+//!   `NtCreateFile` does. Both report `STATUS_INVALID_PARAMETER`.
+//! - Explicit-offset I/O leaves the file pointer at `start + transferred`. The
+//!   file-pointer form starts from the pointer and uses the same arithmetic.
+//! - [`query_info_size`] is the size table of `NtQueryInformationFile`.
+//!   Rename, Names and Stream subtract the trailing `WCHAR` that their C
+//!   structs count, so the size is `sizeof - 2`.
+//! - The NTSTATUS codes come from [`FileError::status`]. Three codes are not
+//!   in `crate::ntstatus` and are defined privately in this module.
+//!
+//! # Deviations
+//!
+//! - Offsets are an `i64`, with `-2` for the file-pointer form (C's NULL
+//!   pointer) and `-1` for "write to end". The caller maps the NULL pointer.
+//! - Lengths and sizes are `u64` or `usize`, not `LARGE_INTEGER`. A negative
+//!   length cannot be expressed.
+//! - [`NameInformation::file_name`] holds whole UTF-16 units. C copies bytes,
+//!   so a copy that stops in the middle of a unit writes a partial unit. The
+//!   model drops it, but still counts its bytes in
+//!   [`NameInformation::information`].
+//! - Replacing an existing directory with `Supersede`, `Overwrite` or
+//!   `OverwriteIf` gives `STATUS_OBJECT_NAME_COLLISION`, as `server/fd.c`
+//!   does after the directory is opened.
+//!
+//! # Out of scope
+//!
+//! - The real file system, handles, and the wineserver. Opening a name and
+//!   the server's reply are replaced by the rules in this module.
+//! - Path resolution: trailing separators, invalid characters, device names,
+//!   `FILE_OPEN_BY_FILE_ID`. `crate::path` converts DOS names, but file-name
+//!   resolution is not reproduced here.
+//! - Sharing modes (`check_sharing`), reparse points, extended attributes,
+//!   streams, `alloc_size`, and directory enumeration.
+//! - Read and write access checks other than the append-only rule.
+//! - `FileAccessInformation`, `FileModeInformation` queries, and the query of
+//!   class 13 without `DELETE`. The server answers these.
+//! - I/O completion, APC, event and overlapped I/O, `FileCompletionInformation`,
+//!   `FileValidDataLengthInformation`, `FileIoCompletionNotificationInformation`,
+//!   `FileLinkInformation`, `FileRenameInformation`, and the alignment classes.
+//! - Mailslots, pipes, WOW64, locale, and `STATUS_INVALID_USER_BUFFER`.
+//! - Win32 wrappers and their last-error handling.
+
+use std::fmt;
+
+use crate::ntstatus::{
+    NtStatus, STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_END_OF_FILE,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_A_DIRECTORY,
+    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
+};
+
+/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`.
+const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
+/// `STATUS_FILE_IS_A_DIRECTORY` from `include/ntstatus.h`.
+const STATUS_FILE_IS_A_DIRECTORY: NtStatus = 0xC000_00BAu32.cast_signed();
+/// `STATUS_INVALID_PARAMETER_3` from `include/ntstatus.h`.
+const STATUS_INVALID_PARAMETER_3: NtStatus = 0xC000_00F1u32.cast_signed();
+
+/// `DELETE` access right.
+pub const DELETE: u32 = 0x0001_0000;
+/// `SYNCHRONIZE` access right. Synchronous I/O needs it as a literal bit.
+pub const SYNCHRONIZE: u32 = 0x0010_0000;
+/// `MAXIMUM_ALLOWED`. It is not a literal access bit, so it does not satisfy
+/// the `SYNCHRONIZE` check.
+pub const MAXIMUM_ALLOWED: u32 = 0x0200_0000;
+/// `GENERIC_ALL`. It includes `DELETE`.
+pub const GENERIC_ALL: u32 = 0x1000_0000;
+/// `FILE_READ_DATA` access right.
+pub const FILE_READ_DATA: u32 = 0x1;
+/// `FILE_WRITE_DATA` access right.
+pub const FILE_WRITE_DATA: u32 = 0x2;
+/// `FILE_APPEND_DATA` access right.
+pub const FILE_APPEND_DATA: u32 = 0x4;
+
+/// `FILE_DIRECTORY_FILE` create option.
+pub const FILE_DIRECTORY_FILE: u32 = 0x1;
+/// `FILE_WRITE_THROUGH` create option.
+pub const FILE_WRITE_THROUGH: u32 = 0x2;
+/// `FILE_SEQUENTIAL_ONLY` create option.
+pub const FILE_SEQUENTIAL_ONLY: u32 = 0x4;
+/// `FILE_NO_INTERMEDIATE_BUFFERING` create option.
+pub const FILE_NO_INTERMEDIATE_BUFFERING: u32 = 0x8;
+/// `FILE_SYNCHRONOUS_IO_ALERT` create option.
+pub const FILE_SYNCHRONOUS_IO_ALERT: u32 = 0x10;
+/// `FILE_SYNCHRONOUS_IO_NONALERT` create option.
+pub const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x20;
+/// `FILE_NON_DIRECTORY_FILE` create option.
+pub const FILE_NON_DIRECTORY_FILE: u32 = 0x40;
+/// `FILE_RANDOM_ACCESS` create option.
+pub const FILE_RANDOM_ACCESS: u32 = 0x800;
+/// `FILE_DELETE_ON_CLOSE` create option.
+pub const FILE_DELETE_ON_CLOSE: u32 = 0x1000;
+/// `FILE_NO_COMPRESSION` create option.
+pub const FILE_NO_COMPRESSION: u32 = 0x8000;
+
+/// `FILE_ATTRIBUTE_READONLY`.
+pub const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
+/// `FILE_ATTRIBUTE_ARCHIVE`.
+pub const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
+/// `FILE_ATTRIBUTE_VALID_SET_FLAGS`. Only these bits of a requested attribute
+/// set are kept when a file is created or replaced.
+pub const FILE_ATTRIBUTE_VALID_SET_FLAGS: u32 = 0x31a7;
+
+/// Create options that set the file mode, as `FileModeInformation` reports
+/// them (`server/fd.c` 2597-2602).
+const MODE_MASK: u32 = FILE_WRITE_THROUGH
+    | FILE_SEQUENTIAL_ONLY
+    | FILE_NO_INTERMEDIATE_BUFFERING
+    | FILE_SYNCHRONOUS_IO_ALERT
+    | FILE_SYNCHRONOUS_IO_NONALERT;
+
+/// `FILE_MAXIMUM_INFORMATION`: the first class number past the table.
+const FILE_MAXIMUM_INFORMATION: usize = 77;
+/// `FileNameInformation`.
+const FILE_NAME_INFORMATION: usize = 9;
+/// `FileAllInformation`.
+const FILE_ALL_INFORMATION: usize = 18;
+/// Size of `FILE_NAME_INFORMATION`'s `FileNameLength` field.
+const NAME_HEADER: usize = 4;
+/// Size of the fixed part of `FILE_ALL_INFORMATION` before its name: Basic 40,
+/// Standard 24, Internal 8, Ea 4, Access 4, Position 8, Mode 4, Alignment 4.
+const ALL_INFO_FIXED: usize = 96;
+
+/// Failure of a file operation. [`FileError::status`] gives the NTSTATUS that
+/// ntdll returns.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileError {
+    /// An argument is invalid.
+    InvalidParameter,
+    /// A set call gave a buffer shorter than its class needs.
+    InvalidParameter3,
+    /// A query gave a buffer shorter than its class needs.
+    InfoLengthMismatch,
+    /// The information class is not supported.
+    InvalidInfoClass,
+    /// The object exists and the disposition does not allow it.
+    ObjectNameCollision,
+    /// The object does not exist and the disposition needs it.
+    ObjectNameNotFound,
+    /// The handle lacks the right the operation needs.
+    AccessDenied,
+    /// A directory was requested, but the object is not a directory.
+    NotADirectory,
+    /// A non-directory was requested, but the object is a directory.
+    FileIsADirectory,
+}
+
+impl FileError {
+    /// The NTSTATUS that ntdll returns for this error.
+    #[must_use]
+    pub fn status(self) -> NtStatus {
+        match self {
+            Self::InvalidParameter => STATUS_INVALID_PARAMETER,
+            Self::InvalidParameter3 => STATUS_INVALID_PARAMETER_3,
+            Self::InfoLengthMismatch => STATUS_INFO_LENGTH_MISMATCH,
+            Self::InvalidInfoClass => STATUS_INVALID_INFO_CLASS,
+            Self::ObjectNameCollision => STATUS_OBJECT_NAME_COLLISION,
+            Self::ObjectNameNotFound => STATUS_OBJECT_NAME_NOT_FOUND,
+            Self::AccessDenied => STATUS_ACCESS_DENIED,
+            Self::NotADirectory => STATUS_NOT_A_DIRECTORY,
+            Self::FileIsADirectory => STATUS_FILE_IS_A_DIRECTORY,
+        }
+    }
+}
+
+impl fmt::Display for FileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidParameter => write!(f, "invalid parameter"),
+            Self::InvalidParameter3 => write!(f, "set buffer shorter than its class"),
+            Self::InfoLengthMismatch => write!(f, "query buffer shorter than its class"),
+            Self::InvalidInfoClass => write!(f, "information class is not supported"),
+            Self::ObjectNameCollision => write!(f, "object name already exists"),
+            Self::ObjectNameNotFound => write!(f, "object name not found"),
+            Self::AccessDenied => write!(f, "access denied"),
+            Self::NotADirectory => write!(f, "object is not a directory"),
+            Self::FileIsADirectory => write!(f, "object is a directory"),
+        }
+    }
+}
+
+impl std::error::Error for FileError {}
+
+/// The `FILE_*` disposition of `NtCreateFile`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateDisposition {
+    /// `FILE_SUPERSEDE` (0): replace the object, or create it.
+    Supersede,
+    /// `FILE_OPEN` (1): open an existing object.
+    Open,
+    /// `FILE_CREATE` (2): create a new object.
+    Create,
+    /// `FILE_OPEN_IF` (3): open an existing object, or create it.
+    OpenIf,
+    /// `FILE_OVERWRITE` (4): truncate an existing object.
+    Overwrite,
+    /// `FILE_OVERWRITE_IF` (5): truncate an existing object, or create it.
+    OverwriteIf,
+}
+
+impl TryFrom<u32> for CreateDisposition {
+    type Error = FileError;
+
+    /// # Errors
+    ///
+    /// Gives [`FileError::InvalidParameter`] for a value above 5.
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Supersede),
+            1 => Ok(Self::Open),
+            2 => Ok(Self::Create),
+            3 => Ok(Self::OpenIf),
+            4 => Ok(Self::Overwrite),
+            5 => Ok(Self::OverwriteIf),
+            _ => Err(FileError::InvalidParameter),
+        }
+    }
+}
+
+impl CreateDisposition {
+    /// Whether the disposition replaces an existing object.
+    fn replaces_existing(self) -> bool {
+        matches!(self, Self::Supersede | Self::Overwrite | Self::OverwriteIf)
+    }
+}
+
+/// What `NtCreateFile` reports in `IoStatus.Information`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateInformation {
+    /// `FILE_SUPERSEDED` (0).
+    Superseded,
+    /// `FILE_OPENED` (1).
+    Opened,
+    /// `FILE_CREATED` (2).
+    Created,
+    /// `FILE_OVERWRITTEN` (3).
+    Overwritten,
+}
+
+impl CreateInformation {
+    /// The value that `IoStatus.Information` holds.
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        match self {
+            Self::Superseded => 0,
+            Self::Opened => 1,
+            Self::Created => 2,
+            Self::Overwritten => 3,
+        }
+    }
+}
+
+/// An object that a name can refer to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Object {
+    /// No object has this name.
+    Missing,
+    /// A regular file with its attribute bits.
+    File {
+        /// The `FILE_ATTRIBUTE_*` bits of the file.
+        attributes: u32,
+    },
+    /// A directory. Directories carry no attribute state in this model.
+    Directory,
+}
+
+/// Checks the access and option combinations that `NtCreateFile` rejects
+/// before it looks at the object.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidParameter`] when a synchronous option is set
+/// without the literal `SYNCHRONIZE` bit, or when `FILE_DELETE_ON_CLOSE` is
+/// set without `DELETE` (or `GENERIC_ALL`).
+pub fn check_create_request(access: u32, options: u32) -> Result<(), FileError> {
+    let synchronous = FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT;
+    if options & synchronous != 0 && access & SYNCHRONIZE == 0 {
+        return Err(FileError::InvalidParameter);
+    }
+    if options & FILE_DELETE_ON_CLOSE != 0 && !has_delete(access) {
+        return Err(FileError::InvalidParameter);
+    }
+    Ok(())
+}
+
+/// Whether `access` allows deleting or changing the disposition.
+fn has_delete(access: u32) -> bool {
+    access & (DELETE | GENERIC_ALL) != 0
+}
+
+/// Applies the disposition rules of `NtCreateFile` to the object at a name.
+/// It returns what the call reports and the object as it is afterwards.
+///
+/// `attributes` are the requested `FILE_ATTRIBUTE_*` bits. `current` is the
+/// object at the name before the call.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidParameter`] for a directory with a replacing
+/// disposition. Gives [`FileError::ObjectNameNotFound`] and
+/// [`FileError::ObjectNameCollision`] where the disposition needs the object
+/// to be missing or present. Gives [`FileError::AccessDenied`] for an
+/// overwrite of a read-only file. Gives [`FileError::NotADirectory`] or
+/// [`FileError::FileIsADirectory`] when `options` names the other kind.
+/// Gives [`FileError::ObjectNameCollision`] when a replacing disposition
+/// meets an existing directory.
+pub fn open_object(
+    disposition: CreateDisposition,
+    options: u32,
+    attributes: u32,
+    current: Object,
+) -> Result<(CreateInformation, Object), FileError> {
+    let (information, object) = if options & FILE_DIRECTORY_FILE != 0 {
+        open_directory(disposition, current)?
+    } else {
+        open_non_directory(disposition, attributes, current)?
+    };
+    check_kind(options, object)?;
+    if disposition.replaces_existing() && current == Object::Directory {
+        return Err(FileError::ObjectNameCollision);
+    }
+    Ok((information, object))
+}
+
+/// The disposition rules for a directory create option.
+fn open_directory(
+    disposition: CreateDisposition,
+    current: Object,
+) -> Result<(CreateInformation, Object), FileError> {
+    use CreateDisposition::*;
+    match (disposition, current) {
+        (Supersede | Overwrite | OverwriteIf, _) => Err(FileError::InvalidParameter),
+        (Create | OpenIf, Object::Missing) => Ok((CreateInformation::Created, Object::Directory)),
+        (Create, _) => Err(FileError::ObjectNameCollision),
+        (Open, Object::Missing) => Err(FileError::ObjectNameNotFound),
+        (Open | OpenIf, existing) => Ok((CreateInformation::Opened, existing)),
+    }
+}
+
+/// The disposition rules for an object that is not created as a directory.
+fn open_non_directory(
+    disposition: CreateDisposition,
+    attributes: u32,
+    current: Object,
+) -> Result<(CreateInformation, Object), FileError> {
+    use CreateDisposition::*;
+    match (disposition, current) {
+        (Open | Overwrite, Object::Missing) => Err(FileError::ObjectNameNotFound),
+        (Supersede | Create | OpenIf | OverwriteIf, Object::Missing) => {
+            Ok((CreateInformation::Created, new_file(attributes)))
+        }
+        (Create, _) => Err(FileError::ObjectNameCollision),
+        (Open | OpenIf, existing) => Ok((CreateInformation::Opened, existing)),
+        (Supersede, Object::Directory) => Ok((CreateInformation::Superseded, Object::Directory)),
+        (Supersede, Object::File { .. }) => {
+            Ok((CreateInformation::Superseded, new_file(attributes)))
+        }
+        (Overwrite | OverwriteIf, Object::Directory) => {
+            Ok((CreateInformation::Overwritten, Object::Directory))
+        }
+        (
+            Overwrite | OverwriteIf,
+            Object::File {
+                attributes: existing,
+            },
+        ) if existing & FILE_ATTRIBUTE_READONLY != 0 => Err(FileError::AccessDenied),
+        (Overwrite | OverwriteIf, Object::File { .. }) => {
+            Ok((CreateInformation::Overwritten, new_file(attributes)))
+        }
+    }
+}
+
+/// A file that a create or replace leaves behind. Only the settable bits of
+/// the request are kept, and `ARCHIVE` is always set.
+fn new_file(attributes: u32) -> Object {
+    Object::File {
+        attributes: (attributes & FILE_ATTRIBUTE_VALID_SET_FLAGS) | FILE_ATTRIBUTE_ARCHIVE,
+    }
+}
+
+/// Rejects an object of the wrong kind for the create options.
+fn check_kind(options: u32, object: Object) -> Result<(), FileError> {
+    let is_directory = object == Object::Directory;
+    if options & FILE_DIRECTORY_FILE != 0 && !is_directory {
+        Err(FileError::NotADirectory)
+    } else if options & FILE_NON_DIRECTORY_FILE != 0 && is_directory {
+        Err(FileError::FileIsADirectory)
+    } else {
+        Ok(())
+    }
+}
+
+/// The value that `FileModeInformation` reports for create `options`.
+#[must_use]
+pub fn file_mode(options: u32) -> u32 {
+    options & MODE_MASK
+}
+
+/// The fixed size of a `NtQueryInformationFile` class, from the table in
+/// `unix/file.c`. `None` means the class is forwarded to the server, and the
+/// model does not know its size.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidInfoClass`] for class 0 and for classes at or
+/// above `FileMaximumInformation`.
+pub fn query_info_size(class: usize) -> Result<Option<usize>, FileError> {
+    if class == 0 || class >= FILE_MAXIMUM_INFORMATION {
+        return Err(FileError::InvalidInfoClass);
+    }
+    Ok(match class {
+        1 | 2 => Some(72),
+        3 => Some(96),
+        4 => Some(40),
+        5 => Some(24),
+        6 => Some(8),
+        7 => Some(4),
+        9 => Some(8),
+        // Rename, Names and Stream: `sizeof` less the trailing `WCHAR`.
+        10 => Some(22),
+        12 => Some(14),
+        13 => Some(1),
+        14 => Some(8),
+        15 => Some(12),
+        17 => Some(4),
+        18 => Some(104),
+        19 | 20 => Some(8),
+        22 => Some(30),
+        23 => Some(8),
+        24 => Some(40),
+        26 => Some(24),
+        34 => Some(56),
+        35 => Some(8),
+        59 => Some(24),
+        68 => Some(72),
+        _ => None,
+    })
+}
+
+/// Checks the buffer length of a `NtQueryInformationFile` call.
+///
+/// # Errors
+///
+/// Gives the errors of [`query_info_size`]. Gives
+/// [`FileError::InfoLengthMismatch`] when `len` is below the class size.
+pub fn check_query_length(class: usize, len: usize) -> Result<(), FileError> {
+    match query_info_size(class)? {
+        Some(size) if len < size => Err(FileError::InfoLengthMismatch),
+        _ => Ok(()),
+    }
+}
+
+/// The classes of `NtSetInformationFile` that the model covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetInfoClass {
+    /// `FileBasicInformation`.
+    Basic,
+    /// `FilePositionInformation`.
+    Position,
+    /// `FileDispositionInformation`.
+    Disposition,
+    /// `FileDispositionInformationEx`.
+    DispositionEx,
+    /// `FileIoPriorityHintInformation`.
+    IoPriorityHint,
+    /// `FileAllInformation`. It cannot be set.
+    All,
+}
+
+/// Checks the buffer length of a `NtSetInformationFile` call.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidInfoClass`] for [`SetInfoClass::All`]. Gives
+/// [`FileError::InvalidParameter3`] for a short buffer, except for
+/// `IoPriorityHint`, which gives [`FileError::InfoLengthMismatch`].
+pub fn check_set_info_length(class: SetInfoClass, len: usize) -> Result<(), FileError> {
+    let (min_len, error) = match class {
+        SetInfoClass::Basic => (40, FileError::InvalidParameter3),
+        SetInfoClass::Position => (8, FileError::InvalidParameter3),
+        SetInfoClass::Disposition => (1, FileError::InvalidParameter3),
+        SetInfoClass::DispositionEx => (4, FileError::InvalidParameter3),
+        SetInfoClass::IoPriorityHint => (4, FileError::InfoLengthMismatch),
+        SetInfoClass::All => return Err(FileError::InvalidInfoClass),
+    };
+    if len < min_len {
+        Err(error)
+    } else {
+        Ok(())
+    }
+}
+
+/// Checks that `access` allows a disposition change.
+///
+/// # Errors
+///
+/// Gives [`FileError::AccessDenied`] when `access` has neither `DELETE` nor
+/// `GENERIC_ALL`.
+pub fn check_disposition_access(access: u32) -> Result<(), FileError> {
+    if has_delete(access) {
+        Ok(())
+    } else {
+        Err(FileError::AccessDenied)
+    }
+}
+
+/// The `IO_PRIORITY_HINT` values that `FileIoPriorityHintInformation` accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PriorityHint {
+    /// `IoPriorityHintVeryLow` (0).
+    VeryLow,
+    /// `IoPriorityHintLow` (1).
+    Low,
+    /// `IoPriorityHintNormal` (2).
+    Normal,
+}
+
+impl TryFrom<u32> for PriorityHint {
+    type Error = FileError;
+
+    /// # Errors
+    ///
+    /// Gives [`FileError::InvalidParameter`] for a value of 3 or more.
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::VeryLow),
+            1 => Ok(Self::Low),
+            2 => Ok(Self::Normal),
+            _ => Err(FileError::InvalidParameter),
+        }
+    }
+}
+
+/// The result of a name query. `file_name` holds the units that fit the
+/// buffer, and `status` is `STATUS_BUFFER_OVERFLOW` when the name was cut.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameInformation {
+    /// `FileNameLength` in bytes: the full name, cut or not.
+    pub file_name_length: usize,
+    /// The name units that were copied into the buffer.
+    pub file_name: Vec<u16>,
+    /// The number of bytes that `IoStatus.Information` reports.
+    pub information: usize,
+    /// `STATUS_SUCCESS`, or `STATUS_BUFFER_OVERFLOW` when the name was cut.
+    pub status: NtStatus,
+}
+
+/// Fits `name` into a buffer of `len` bytes whose name starts at `offset`.
+/// The caller has checked that `len` is at least `offset`.
+fn fit_name(name: &[u16], offset: usize, len: usize) -> NameInformation {
+    let full = size_of_val(name);
+    let avail = len.saturating_sub(offset);
+    let copied = full.min(avail);
+    let status = if avail < full {
+        STATUS_BUFFER_OVERFLOW
+    } else {
+        STATUS_SUCCESS
+    };
+    NameInformation {
+        file_name_length: full,
+        file_name: name.iter().take(copied / 2).copied().collect(),
+        information: offset + copied,
+        status,
+    }
+}
+
+/// Models `FileNameInformation` for a buffer of `len` bytes.
+///
+/// # Errors
+///
+/// Gives [`FileError::InfoLengthMismatch`] when `len` is below the header
+/// size.
+pub fn query_name_information(name: &[u16], len: usize) -> Result<NameInformation, FileError> {
+    check_query_length(FILE_NAME_INFORMATION, len)?;
+    Ok(fit_name(name, NAME_HEADER, len))
+}
+
+/// Models the name part of `FileAllInformation` for a buffer of `len` bytes.
+/// Only the name tail of the structure is modelled, not the fixed fields.
+///
+/// # Errors
+///
+/// Gives [`FileError::InfoLengthMismatch`] when `len` is below the fixed part
+/// and the name header.
+pub fn query_all_information(name: &[u16], len: usize) -> Result<NameInformation, FileError> {
+    check_query_length(FILE_ALL_INFORMATION, len)?;
+    Ok(fit_name(name, ALL_INFO_FIXED + NAME_HEADER, len))
+}
+
+/// Where a read or write starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offset {
+    /// Use and advance the file pointer (`-2`, or a NULL offset in C).
+    FilePointer,
+    /// The end of the file (`-1`). Only writes accept it.
+    ToEnd,
+    /// An explicit byte offset.
+    At(u64),
+}
+
+impl TryFrom<i64> for Offset {
+    type Error = FileError;
+
+    /// # Errors
+    ///
+    /// Gives [`FileError::InvalidParameter`] for a negative value other than
+    /// `-1` or `-2`.
+    fn try_from(value: i64) -> Result<Self, Self::Error> {
+        match value {
+            -2 => Ok(Self::FilePointer),
+            -1 => Ok(Self::ToEnd),
+            v if v < 0 => Err(FileError::InvalidParameter),
+            v => Ok(Self::At(v.cast_unsigned())),
+        }
+    }
+}
+
+/// The part of an open file that reads and writes change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileState {
+    /// The file size in bytes.
+    pub end_of_file: u64,
+    /// The file pointer.
+    pub position: u64,
+}
+
+/// The outcome of a read or write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transfer {
+    /// The NTSTATUS of the call.
+    pub status: NtStatus,
+    /// The bytes transferred.
+    pub information: u64,
+    /// The file after the call.
+    pub state: FileState,
+}
+
+/// Writes `len` bytes at `offset`. A handle with `FILE_APPEND_DATA` and
+/// without `FILE_WRITE_DATA` always writes at the end of the file.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidParameter`] when the write would end past
+/// `u64::MAX`.
+pub fn write(
+    state: FileState,
+    access: u32,
+    offset: Offset,
+    len: u64,
+) -> Result<Transfer, FileError> {
+    let append_only = access & FILE_APPEND_DATA != 0 && access & FILE_WRITE_DATA == 0;
+    let start = if append_only {
+        state.end_of_file
+    } else {
+        match offset {
+            Offset::FilePointer => state.position,
+            Offset::ToEnd => state.end_of_file,
+            Offset::At(at) => at,
+        }
+    };
+    let end = start.checked_add(len).ok_or(FileError::InvalidParameter)?;
+    Ok(Transfer {
+        status: STATUS_SUCCESS,
+        information: len,
+        state: FileState {
+            end_of_file: state.end_of_file.max(end),
+            position: end,
+        },
+    })
+}
+
+/// Reads up to `len` bytes at `offset`. A read that starts at or past the
+/// end of the file transfers nothing.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidParameter`] for [`Offset::ToEnd`].
+pub fn read(state: FileState, offset: Offset, len: u64) -> Result<Transfer, FileError> {
+    let start = match offset {
+        Offset::ToEnd => return Err(FileError::InvalidParameter),
+        Offset::FilePointer => state.position,
+        Offset::At(at) => at,
+    };
+    let available = state.end_of_file.saturating_sub(start);
+    let total = len.min(available);
+    // `total` is at most `end_of_file - start`, so this sum stays within
+    // `end_of_file`, and it cannot overflow.
+    let position = start + total;
+    let status = if total > 0 || len == 0 {
+        STATUS_SUCCESS
+    } else {
+        STATUS_END_OF_FILE
+    };
+    Ok(Transfer {
+        status,
+        information: total,
+        state: FileState {
+            end_of_file: state.end_of_file,
+            position,
+        },
+    })
+}

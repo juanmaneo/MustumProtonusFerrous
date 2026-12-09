@@ -1,0 +1,584 @@
+//! Safe model of the pure parts of Wine `dlls/ntdll/unix/system.c`:
+//! `NtQuerySystemInformation` for the information classes whose answer
+//! depends only on the buffer size and on values the host passes in.
+//!
+//! Port notes:
+//! - The C call takes a raw `info` pointer and a `ULONG size`. Here that pair
+//!   is [`QueryBuffer`]: a NULL pointer with a size, or a caller slice.
+//! - The returned length is the `Ok` value, or the `return_length` of
+//!   [`InfoError::InfoLengthMismatch`]. C writes `*ret_size` on every path that
+//!   sets `len`, and skips it on the early returns.
+//! - Records are little-endian bytes with the x64 layout. Pointer-sized fields
+//!   take 8 bytes, so the basic handle header is 8 bytes and the extended one
+//!   is 16. Reserved and unfilled fields are zero, as the C structs are after
+//!   `memset` or `= { 0 }`.
+//! - Host values are parameters: the clock, the per-CPU counters, the CPU brand,
+//!   the feature bits and the handle lists. Nothing is read from the kernel or
+//!   the wineserver.
+//! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
+//!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
+//!   handle tables fit as many entries as the buffer holds.
+//! - [`time_of_day`] leaves `TimeZoneId` to the caller. Wine never sets it, so a
+//!   caller that mirrors Wine passes `0`.
+//!
+//! # Deviations
+//!
+//! - [`InfoError::AccessViolation`] has no return length. C sets `len` before
+//!   its NULL check, so it writes `*ret_size`. The model reports the NULL case
+//!   as a bare error.
+//! - [`InfoError::TooManyEntries`] is not in Wine. The C `Count` fields are
+//!   `ULONG` (basic) or `ULONG_PTR` (extended), and a list longer than that
+//!   cannot be described. It maps to `STATUS_NO_MEMORY`, the status Wine returns
+//!   when its handle table cannot be allocated.
+//! - Processor performance takes one record per CPU from the host. C reads
+//!   `/proc/stat` and, with no CPU data, fakes values that change on every call.
+//!   The fake values are not reproduced.
+//! - A NULL brand-string buffer is reported as `AccessViolation`. C would crash
+//!   while copying.
+//! - The `STATUS_INFO_LENGTH_MISMATCH` and `STATUS_DATATYPE_MISALIGNMENT` codes
+//!   are not in `crate::ntstatus`, so they are defined privately here.
+//!
+//! # Out of scope
+//!
+//! - Live host state: process and thread lists, the handle table contents,
+//!   module lists, CPUID data, the time zone, the server start time, the CPU
+//!   count, interrupt counts, firmware tables, logical processor topology, CPU
+//!   sets, NUMA maps and battery data.
+//! - Classes whose record Wine fills from the host: `SystemBasicInformation`,
+//!   `SystemCpuInformation`, `SystemPerformanceInformation`,
+//!   `SystemModuleInformation(Ex)`, `SystemInterruptInformation` and the
+//!   logical-processor and CPU-set classes.
+//! - `NtSetSystemInformation`, `NtQueryInformationProcess`,
+//!   `NtQueryInformationThread`, `NtPowerInformation` and the
+//!   `NtQuerySystemInformationEx` variants.
+//! - Locks, threads and debug objects.
+
+use std::fmt;
+
+use crate::ntstatus::{NtStatus, STATUS_ACCESS_VIOLATION, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY};
+
+/// `STATUS_INFO_LENGTH_MISMATCH` from `include/ntstatus.h`. It is not in
+/// `crate::ntstatus`, so it is defined here.
+const STATUS_INFO_LENGTH_MISMATCH: NtStatus = 0xC000_0004u32.cast_signed();
+
+/// `STATUS_DATATYPE_MISALIGNMENT` from `include/ntstatus.h`. It is not in
+/// `crate::ntstatus`, so it is defined here.
+const STATUS_DATATYPE_MISALIGNMENT: NtStatus = 0x8000_0002u32.cast_signed();
+
+/// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
+const TIME_OF_DAY_LEN: usize = 48;
+/// `sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)`.
+const PROCESSOR_PERFORMANCE_LEN: usize = 48;
+/// `sizeof(SYSTEM_PROCESSOR_FEATURES_INFORMATION)`.
+const PROCESSOR_FEATURES_LEN: usize = 32;
+/// `sizeof(SYSTEM_TIME_ADJUSTMENT_QUERY)`.
+const TIME_ADJUSTMENT_LEN: usize = 12;
+/// `sizeof(SYSTEM_CACHE_INFORMATION)`.
+const FILE_CACHE_LEN: usize = 64;
+/// `FIELD_OFFSET(SYSTEM_HANDLE_INFORMATION, Handle)`.
+const HANDLE_HEADER_LEN: usize = 8;
+/// `sizeof(SYSTEM_HANDLE_ENTRY)`.
+const HANDLE_ENTRY_LEN: usize = 24;
+/// `FIELD_OFFSET(SYSTEM_HANDLE_INFORMATION_EX, Handles)`.
+const EXTENDED_HANDLE_HEADER_LEN: usize = 16;
+/// `sizeof(SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX)`.
+const EXTENDED_HANDLE_ENTRY_LEN: usize = 40;
+
+/// `RegistryQuotaAllowed` as Wine reports it, 32 MB.
+const REGISTRY_QUOTA_ALLOWED: u32 = 0x200_0000;
+/// `RegistryQuotaUsed` as Wine reports it, 2 MB.
+const REGISTRY_QUOTA_USED: u32 = 0x20_0000;
+/// `TimeAdjustment` and `TimeIncrement` as Wine reports them, in 100 ns units.
+const TIME_ADJUSTMENT: u32 = 156_250;
+
+/// The length of the CPU brand string buffer, `char cpu_name[49]` in C.
+pub const CPU_NAME_LEN: usize = 49;
+
+/// The `info` and `size` pair of a query.
+///
+/// `Null` is a NULL `info` pointer with the `size` the caller passed. `Bytes` is
+/// a caller buffer, and its length is the `size`.
+#[derive(Debug)]
+pub enum QueryBuffer<'a> {
+    /// A NULL `info` pointer.
+    Null {
+        /// The `size` argument of the query.
+        size: usize,
+    },
+    /// A caller buffer. Its length is the `size` argument.
+    Bytes(&'a mut [u8]),
+}
+
+impl QueryBuffer<'_> {
+    /// Returns the `size` argument of the query.
+    pub fn size(&self) -> usize {
+        match self {
+            Self::Null { size } => *size,
+            Self::Bytes(bytes) => bytes.len(),
+        }
+    }
+
+    /// Returns the address of the buffer, or `0` for a NULL pointer.
+    fn address(&self) -> usize {
+        match self {
+            Self::Null { .. } => 0,
+            Self::Bytes(bytes) => bytes.as_ptr().addr(),
+        }
+    }
+}
+
+/// Failure of a system information query. [`InfoError::status`] gives the
+/// NTSTATUS that Wine returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoError {
+    /// `STATUS_INFO_LENGTH_MISMATCH`: the buffer is too small. `return_length`
+    /// is the length the caller needs, or `0` when Wine reports none.
+    InfoLengthMismatch {
+        /// The length the caller needs, or `0`.
+        return_length: usize,
+    },
+    /// `STATUS_ACCESS_VIOLATION`: the buffer is NULL and the size is valid.
+    AccessViolation,
+    /// `STATUS_DATATYPE_MISALIGNMENT`: the buffer address is not 4-byte aligned.
+    DatatypeMisalignment,
+    /// `STATUS_NOT_SUPPORTED`: the host has no value for this class.
+    NotSupported,
+    /// The entry count does not fit the `Count` field of the C struct. Not a
+    /// Wine status. See the deviations in the module doc.
+    TooManyEntries,
+}
+
+impl InfoError {
+    /// Returns the NTSTATUS code for this error.
+    pub fn status(self) -> NtStatus {
+        match self {
+            Self::InfoLengthMismatch { .. } => STATUS_INFO_LENGTH_MISMATCH,
+            Self::AccessViolation => STATUS_ACCESS_VIOLATION,
+            Self::DatatypeMisalignment => STATUS_DATATYPE_MISALIGNMENT,
+            Self::NotSupported => STATUS_NOT_SUPPORTED,
+            Self::TooManyEntries => STATUS_NO_MEMORY,
+        }
+    }
+}
+
+impl fmt::Display for InfoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InfoLengthMismatch { return_length } => {
+                write!(
+                    f,
+                    "information length mismatch, return length {return_length}"
+                )
+            }
+            Self::AccessViolation => f.write_str("information buffer is NULL"),
+            Self::DatatypeMisalignment => f.write_str("information buffer is not 4-byte aligned"),
+            Self::NotSupported => f.write_str("information class is not supported"),
+            Self::TooManyEntries => f.write_str("too many entries for the count field"),
+        }
+    }
+}
+
+impl std::error::Error for InfoError {}
+
+/// The `SYSTEM_TIMEOFDAY_INFORMATION` fields that Wine sets. Times are in
+/// 100-nanosecond units, as `LARGE_INTEGER` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeOfDay {
+    /// `BootTime`.
+    pub boot_time: i64,
+    /// `SystemTime`.
+    pub system_time: i64,
+    /// `TimeZoneBias`.
+    pub time_zone_bias: i64,
+    /// `TimeZoneId`.
+    pub time_zone_id: u32,
+}
+
+/// The `SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION` fields for one CPU. Times are
+/// in 100-nanosecond units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessorPerformance {
+    /// `IdleTime`.
+    pub idle_time: i64,
+    /// `KernelTime`.
+    pub kernel_time: i64,
+    /// `UserTime`.
+    pub user_time: i64,
+}
+
+/// One `SYSTEM_HANDLE_ENTRY`, the basic handle table record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandleEntry {
+    /// `OwnerPid`.
+    pub owner_pid: u32,
+    /// `ObjectType`.
+    pub object_type: u8,
+    /// `HandleFlags`, the object attributes.
+    pub handle_flags: u8,
+    /// `HandleValue`, truncated to 16 bits as in the C struct.
+    pub handle_value: u16,
+    /// `AccessMask`.
+    pub access_mask: u32,
+}
+
+/// One `SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX`, the extended handle table record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtendedHandleEntry {
+    /// `UniqueProcessId`.
+    pub unique_process_id: u64,
+    /// `HandleValue`.
+    pub handle_value: u64,
+    /// `GrantedAccess`.
+    pub granted_access: u32,
+    /// `ObjectTypeIndex`.
+    pub object_type_index: u16,
+    /// `HandleAttributes`.
+    pub handle_attributes: u32,
+}
+
+/// Size rule of a fixed-size record.
+enum SizeRule {
+    /// `size == sizeof`.
+    Exact,
+    /// `size >= sizeof`.
+    AtLeast,
+}
+
+/// Returns the buffer for writing, or `AccessViolation` for a NULL pointer.
+fn dest(buf: QueryBuffer<'_>) -> Result<&mut [u8], InfoError> {
+    match buf {
+        QueryBuffer::Null { .. } => Err(InfoError::AccessViolation),
+        QueryBuffer::Bytes(bytes) => Ok(bytes),
+    }
+}
+
+/// Copies `record` to the front of `dst`. Stops at the shorter of the two, so
+/// a short buffer gets a prefix of the record.
+fn copy_into(dst: &mut [u8], record: &[u8]) {
+    for (d, s) in dst.iter_mut().zip(record) {
+        *d = *s;
+    }
+}
+
+fn copy_out(buf: QueryBuffer<'_>, record: &[u8]) -> Result<(), InfoError> {
+    copy_into(dest(buf)?, record);
+    Ok(())
+}
+
+/// The rule shared by the fixed-size classes: check the size, then copy the
+/// record. A size mismatch wins over a NULL pointer, as in the C code.
+fn fixed(buf: QueryBuffer<'_>, rule: SizeRule, record: &[u8]) -> Result<usize, InfoError> {
+    let len = record.len();
+    let fits = match rule {
+        SizeRule::Exact => buf.size() == len,
+        SizeRule::AtLeast => buf.size() >= len,
+    };
+    if !fits {
+        return Err(InfoError::InfoLengthMismatch { return_length: len });
+    }
+    copy_out(buf, record)?;
+    Ok(len)
+}
+
+/// The rule shared by the handle table classes. `header` and `entry` are the
+/// C header and entry sizes. The buffer must hold one entry past the header,
+/// which is `sizeof` of the C struct. A list that does not fit reports the
+/// length the whole list needs.
+fn table<T>(
+    buf: QueryBuffer<'_>,
+    header: usize,
+    entry: usize,
+    entries: &[T],
+    encode: fn(&[T]) -> Result<Vec<u8>, InfoError>,
+) -> Result<usize, InfoError> {
+    let size = buf.size();
+    if size < header + entry {
+        return Err(InfoError::InfoLengthMismatch { return_length: 0 });
+    }
+    let dst = dest(buf)?;
+    let len = header + entry * entries.len();
+    let capacity = (size - header) / entry;
+    if entries.len() > capacity {
+        return Err(InfoError::InfoLengthMismatch { return_length: len });
+    }
+    copy_into(dst, &encode(entries)?);
+    Ok(len)
+}
+
+/// Encodes `SYSTEM_TIMEOFDAY_INFORMATION`.
+fn encode_time_of_day(time: TimeOfDay) -> Vec<u8> {
+    let mut out = Vec::with_capacity(TIME_OF_DAY_LEN);
+    out.extend_from_slice(&time.boot_time.to_le_bytes());
+    out.extend_from_slice(&time.system_time.to_le_bytes());
+    out.extend_from_slice(&time.time_zone_bias.to_le_bytes());
+    out.extend_from_slice(&time.time_zone_id.to_le_bytes());
+    out.resize(TIME_OF_DAY_LEN, 0);
+    out
+}
+
+/// Encodes one `SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION`.
+fn encode_processor_performance(cpu: ProcessorPerformance) -> Vec<u8> {
+    let mut out = Vec::with_capacity(PROCESSOR_PERFORMANCE_LEN);
+    out.extend_from_slice(&cpu.idle_time.to_le_bytes());
+    out.extend_from_slice(&cpu.kernel_time.to_le_bytes());
+    out.extend_from_slice(&cpu.user_time.to_le_bytes());
+    out.resize(PROCESSOR_PERFORMANCE_LEN, 0);
+    out
+}
+
+/// Encodes `SYSTEM_HANDLE_INFORMATION`: the `Count` field, then the entries.
+fn encode_handle_information(handles: &[HandleEntry]) -> Result<Vec<u8>, InfoError> {
+    let count = u32::try_from(handles.len()).map_err(|_| InfoError::TooManyEntries)?;
+    let mut out = count.to_le_bytes().to_vec();
+    out.resize(HANDLE_HEADER_LEN, 0);
+    for handle in handles {
+        out.extend_from_slice(&handle.owner_pid.to_le_bytes());
+        out.push(handle.object_type);
+        out.push(handle.handle_flags);
+        out.extend_from_slice(&handle.handle_value.to_le_bytes());
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&handle.access_mask.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+    }
+    Ok(out)
+}
+
+/// Encodes `SYSTEM_HANDLE_INFORMATION_EX`: `NumberOfHandles`, `Reserved`, then
+/// the entries.
+fn encode_extended_handle_information(
+    handles: &[ExtendedHandleEntry],
+) -> Result<Vec<u8>, InfoError> {
+    let count = u64::try_from(handles.len()).map_err(|_| InfoError::TooManyEntries)?;
+    let mut out = count.to_le_bytes().to_vec();
+    out.extend_from_slice(&[0; 8]);
+    for handle in handles {
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&handle.unique_process_id.to_le_bytes());
+        out.extend_from_slice(&handle.handle_value.to_le_bytes());
+        out.extend_from_slice(&handle.granted_access.to_le_bytes());
+        out.extend_from_slice(&[0; 2]);
+        out.extend_from_slice(&handle.object_type_index.to_le_bytes());
+        out.extend_from_slice(&handle.handle_attributes.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+    }
+    Ok(out)
+}
+
+/// `SystemTimeOfDayInformation` (class 3). The record is 48 bytes. A buffer
+/// smaller than that gets a prefix of the record, and the length is the buffer
+/// size. A larger buffer is a mismatch with no return length.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 0 when the
+/// size is over 48, and [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn time_of_day(buf: QueryBuffer<'_>, time: TimeOfDay) -> Result<usize, InfoError> {
+    let size = buf.size();
+    if size > TIME_OF_DAY_LEN {
+        return Err(InfoError::InfoLengthMismatch { return_length: 0 });
+    }
+    copy_out(buf, &encode_time_of_day(time))?;
+    Ok(size)
+}
+
+/// `SystemProcessorPerformanceInformation` (class 8). The buffer holds
+/// `size / 48` CPU records. The result is the first `min(size / 48, cpus)`
+/// records.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 0 when the
+/// buffer holds no record, and [`InfoError::AccessViolation`] for a NULL buffer
+/// that holds at least one record.
+pub fn processor_performance(
+    buf: QueryBuffer<'_>,
+    cpus: &[ProcessorPerformance],
+) -> Result<usize, InfoError> {
+    let out_cpus = buf.size() / PROCESSOR_PERFORMANCE_LEN;
+    if out_cpus == 0 {
+        return Err(InfoError::InfoLengthMismatch { return_length: 0 });
+    }
+    let count = out_cpus.min(cpus.len());
+    let len = count * PROCESSOR_PERFORMANCE_LEN;
+    let mut bytes = Vec::with_capacity(len);
+    for cpu in cpus.iter().take(count) {
+        bytes.extend(encode_processor_performance(*cpu));
+    }
+    copy_out(buf, &bytes)?;
+    Ok(len)
+}
+
+/// `SystemKernelDebuggerInformation` (class 35). The record is 2 bytes:
+/// `DebuggerEnabled` is `FALSE` and `DebuggerNotPresent` is `TRUE`.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 2, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn kernel_debugger_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &[0, 1])
+}
+
+/// `SystemKernelDebuggerInformationEx` (class 149). The record is 3 bytes, all
+/// `FALSE`.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 3, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn kernel_debugger_information_ex(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &[0, 0, 0])
+}
+
+/// `SystemTimeAdjustmentInformation` (class 28). The record is 12 bytes:
+/// `TimeAdjustment` and `TimeIncrement` are 156250, and the adjustment is
+/// enabled.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] unless the size is exactly 12, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn time_adjustment_query(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    let mut record = Vec::with_capacity(TIME_ADJUSTMENT_LEN);
+    record.extend_from_slice(&TIME_ADJUSTMENT.to_le_bytes());
+    record.extend_from_slice(&TIME_ADJUSTMENT.to_le_bytes());
+    record.push(1);
+    record.resize(TIME_ADJUSTMENT_LEN, 0);
+    fixed(buf, SizeRule::Exact, &record)
+}
+
+/// `SystemLeapSecondInformation` (class 206). The record is 8 bytes:
+/// `Enabled` is `TRUE` at offset 0, and `Flags` is `0` at offset 4.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 8, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn leap_second_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &[1, 0, 0, 0, 0, 0, 0, 0])
+}
+
+/// `SystemRegistryQuotaInformation` (class 37). The record is 16 bytes: the
+/// allowed and used quota as 32-bit values, then a 64-bit `Reserved1` field.
+/// Wine fakes these values.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 16, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn registry_quota_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    let mut record = Vec::with_capacity(16);
+    record.extend_from_slice(&REGISTRY_QUOTA_ALLOWED.to_le_bytes());
+    record.extend_from_slice(&REGISTRY_QUOTA_USED.to_le_bytes());
+    record.extend_from_slice(&0x20_0000_u64.to_le_bytes());
+    fixed(buf, SizeRule::AtLeast, &record)
+}
+
+/// `SystemProcessorFeaturesInformation` (class 154). The record is 32 bytes:
+/// `ProcessorFeatureBits`, then three reserved words that are zero.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 32, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn processor_features(buf: QueryBuffer<'_>, feature_bits: u64) -> Result<usize, InfoError> {
+    let mut record = feature_bits.to_le_bytes().to_vec();
+    record.resize(PROCESSOR_FEATURES_LEN, 0);
+    fixed(buf, SizeRule::AtLeast, &record)
+}
+
+/// `SystemProcessorFeaturesBitMapInformation` (class 250). The record is two
+/// 64-bit words, and feature `i` is bit `i % 64` of word `i / 64`.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] unless the size is exactly 16, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn processor_features_bitmap(buf: QueryBuffer<'_>, bits: [u64; 2]) -> Result<usize, InfoError> {
+    let record: Vec<u8> = bits.iter().flat_map(|word| word.to_le_bytes()).collect();
+    fixed(buf, SizeRule::Exact, &record)
+}
+
+/// `SystemProcessorBrandString` (class 105). `cpu_name` is the NUL-terminated
+/// brand string, as Wine's 49-byte buffer holds it.
+///
+/// Checks run in the order of the C code: an empty brand, then the 4-byte
+/// alignment of the buffer, then the size.
+///
+/// # Errors
+///
+/// Returns [`InfoError::NotSupported`] when `cpu_name` is empty,
+/// [`InfoError::DatatypeMisalignment`] when the buffer address is not 4-byte
+/// aligned, [`InfoError::InfoLengthMismatch`] when the size is under 49, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn processor_brand_string(
+    buf: QueryBuffer<'_>,
+    cpu_name: &[u8; CPU_NAME_LEN],
+) -> Result<usize, InfoError> {
+    if cpu_name[0] == 0 {
+        return Err(InfoError::NotSupported);
+    }
+    if buf.address() & 3 != 0 {
+        return Err(InfoError::DatatypeMisalignment);
+    }
+    fixed(buf, SizeRule::AtLeast, cpu_name)
+}
+
+/// `SystemFileCacheInformation` (class 21). Wine returns an all-zero
+/// `SYSTEM_CACHE_INFORMATION`, which is 64 bytes.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 64, and
+/// [`InfoError::AccessViolation`] for a NULL buffer.
+pub fn file_cache_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &[0; FILE_CACHE_LEN])
+}
+
+/// `SystemHandleInformation` (class 16). The header is `Count`, followed by
+/// 24-byte entries. The buffer must hold at least one entry past the header,
+/// which is `sizeof(SYSTEM_HANDLE_INFORMATION)` and 32 bytes. A list that does
+/// not fit reports the length the whole list needs.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 32, or when
+/// the list does not fit. [`InfoError::AccessViolation`] is returned for a NULL
+/// buffer, and [`InfoError::TooManyEntries`] when the list is too long for the
+/// `Count` field.
+pub fn handle_information(
+    buf: QueryBuffer<'_>,
+    handles: &[HandleEntry],
+) -> Result<usize, InfoError> {
+    table(
+        buf,
+        HANDLE_HEADER_LEN,
+        HANDLE_ENTRY_LEN,
+        handles,
+        encode_handle_information,
+    )
+}
+
+/// `SystemExtendedHandleInformation` (class 64). The header is
+/// `NumberOfHandles` and `Reserved`, followed by 40-byte entries. The buffer
+/// must hold at least one entry past the header, which is 56 bytes. A list
+/// that does not fit reports the length the whole list needs.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 56, or when
+/// the list does not fit. [`InfoError::AccessViolation`] is returned for a NULL
+/// buffer, and [`InfoError::TooManyEntries`] when the list is too long for the
+/// count field.
+pub fn extended_handle_information(
+    buf: QueryBuffer<'_>,
+    handles: &[ExtendedHandleEntry],
+) -> Result<usize, InfoError> {
+    table(
+        buf,
+        EXTENDED_HANDLE_HEADER_LEN,
+        EXTENDED_HANDLE_ENTRY_LEN,
+        handles,
+        encode_extended_handle_information,
+    )
+}
