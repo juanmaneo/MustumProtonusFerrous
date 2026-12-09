@@ -55,6 +55,49 @@ pub fn rtl_create_acl(acl: &mut [u8], size: u32, revision: u32) -> NtStatus {
     STATUS_SUCCESS
 }
 
+/// Returns whether the ACL is valid according to Wine `RtlValidAcl`.
+///
+/// The revision must be from 2 through 4, and the declared ACL size must fit
+/// inside `acl`. ACE sizes are consumed as little-endian 16-bit values without
+/// additional structural validation. Wine accepts a cursor exactly at
+/// `AclSize`; a missing ACL header or unreadable ACE size returns `false` here
+/// instead of reading outside the slice.
+#[must_use]
+pub fn rtl_valid_acl(acl: &[u8]) -> bool {
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return false;
+    };
+    if !(MIN_ACL_REVISION..=MAX_ACL_REVISION).contains(&header[0]) {
+        return false;
+    }
+
+    let acl_size = usize::from(u16::from_le_bytes([header[2], header[3]]));
+    if acl_size > acl.len() {
+        return false;
+    }
+    let ace_count = u16::from_le_bytes([header[4], header[5]]);
+    let mut ace_offset = usize::from(ACL_HEADER_SIZE);
+
+    for _ in 0..ace_count {
+        if ace_offset > acl_size {
+            return false;
+        }
+        let Some(size_start) = ace_offset.checked_add(ACE_SIZE_OFFSET) else {
+            return false;
+        };
+        let Some(size_end) = size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+            return false;
+        };
+        let Some(&[size_low, size_high]) = acl.get(size_start..size_end) else {
+            return false;
+        };
+        let ace_size = usize::from(u16::from_le_bytes([size_low, size_high]));
+        ace_offset = ace_offset.saturating_add(ace_size);
+    }
+
+    ace_offset <= acl_size
+}
+
 /// The result of `RtlFirstFreeAce`, including its optional output pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

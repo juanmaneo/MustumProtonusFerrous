@@ -1,6 +1,6 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::acl::{rtl_create_acl, rtl_first_free_ace, FirstFreeAceResult};
+use mpf_ntdll::acl::{rtl_create_acl, rtl_first_free_ace, rtl_valid_acl, FirstFreeAceResult};
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
 
 const ACL_HEADER_SIZE: usize = 8;
@@ -11,6 +11,7 @@ fn acl_bytes(storage_size: usize, declared_size: u16, ace_count: u16) -> Vec<u8>
         "test ACL storage must contain the fixed header"
     );
     let mut bytes = vec![0; storage_size];
+    bytes[0] = 2;
     bytes[2..4].copy_from_slice(&declared_size.to_le_bytes());
     bytes[4..6].copy_from_slice(&ace_count.to_le_bytes());
     bytes
@@ -261,5 +262,111 @@ fn rtl_create_acl_accepts_the_maximum_declared_size() {
         &acl[2..4],
         &u16::MAX.to_le_bytes(),
         "the maximum declared size should be stored without truncation"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_accepts_an_empty_acl_at_the_header_boundary() {
+    let acl = acl_bytes(8, 8, 0);
+    assert!(
+        rtl_valid_acl(&acl),
+        "an empty ACL whose declared size is exactly its header should be valid"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_rejects_unsupported_revisions() {
+    for revision in [1, 5] {
+        let mut acl = acl_bytes(8, 8, 0);
+        acl[0] = revision;
+        assert!(
+            !rtl_valid_acl(&acl),
+            "revision {revision} is outside Wine's supported ACL range"
+        );
+    }
+}
+
+#[test]
+fn rtl_valid_acl_rejects_declared_sizes_smaller_than_the_header() {
+    let acl = acl_bytes(8, 7, 0);
+    assert!(
+        !rtl_valid_acl(&acl),
+        "the ACL cursor starts beyond a declared size smaller than its header"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_rejects_declared_sizes_larger_than_the_slice() {
+    let acl = acl_bytes(8, 16, 0);
+    assert!(
+        !rtl_valid_acl(&acl),
+        "a declared ACL size must fit in the supplied slice"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_accepts_an_ace_cursor_exactly_at_acl_end() {
+    let mut acl = acl_bytes(16, 16, 1);
+    set_ace_size(&mut acl, 8, 8);
+    assert!(
+        rtl_valid_acl(&acl),
+        "Wine accepts a final ACE cursor exactly at AclSize"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_accepts_a_zero_sized_ace() {
+    let acl = acl_bytes(16, 16, 1);
+    assert!(
+        rtl_valid_acl(&acl),
+        "Wine does not validate AceSize as nonzero"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_checks_cursor_greater_than_end_not_greater_or_equal() {
+    let mut acl = acl_bytes(12, 8, 1);
+    set_ace_size(&mut acl, 8, 0);
+    assert!(
+        rtl_valid_acl(&acl),
+        "Wine permits an ACE cursor equal to AclSize before reading AceSize"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_rejects_a_cursor_past_acl_end() {
+    let mut acl = acl_bytes(20, 16, 1);
+    set_ace_size(&mut acl, 8, 9);
+    assert!(
+        !rtl_valid_acl(&acl),
+        "an ACE cursor past AclSize must invalidate the ACL"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_rejects_a_truncated_acl_header() {
+    let acl = [0; ACL_HEADER_SIZE - 1];
+    assert!(
+        !rtl_valid_acl(&acl),
+        "a truncated ACL header must not be read past the slice"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_rejects_an_unreadable_ace_size_field() {
+    let acl = acl_bytes(11, 11, 1);
+    assert!(
+        !rtl_valid_acl(&acl),
+        "a truncated AceSize field must not be read past the slice"
+    );
+}
+
+#[test]
+fn rtl_valid_acl_accepts_counted_zero_sized_ace_at_acl_end() {
+    let mut acl = acl_bytes(20, 16, 2);
+    set_ace_size(&mut acl, 8, 8);
+    assert!(
+        rtl_valid_acl(&acl),
+        "Wine accepts a counted ACE cursor at AclSize when the trailing AceSize is readable"
     );
 }
