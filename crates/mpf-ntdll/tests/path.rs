@@ -655,6 +655,58 @@ fn rtl_get_current_directory_u() {
 }
 
 #[test]
+fn path_errors_have_descriptive_messages() {
+    let cases = [
+        (PathError::EmptyName, "path name is empty"),
+        (
+            PathError::NameTooLong,
+            "path name does not fit the 16-bit length",
+        ),
+        (
+            PathError::BufferTooSmall { required: 8 },
+            "buffer too small: 8 units required",
+        ),
+    ];
+    for (error, expected) in cases {
+        assert_eq!(
+            error.to_string(),
+            expected,
+            "the error should explain its cause"
+        );
+    }
+}
+
+#[test]
+fn rtl_is_name_legal_dos_8_dot_3_rejects_forbidden_characters() {
+    assert_eq!(
+        rtl_is_name_legal_dos_8_dot_3(&wide("bad/name")),
+        None,
+        "a slash should make an 8.3 name illegal"
+    );
+}
+
+#[test]
+fn rtl_get_full_path_name_u_rejects_path_collapsed_to_empty() {
+    let current_directory = CurrentDirectory::default();
+    assert_eq!(
+        rtl_get_full_path_name(&wide("."), MAX_PATH, &current_directory),
+        Err(PathError::EmptyName),
+        "a dot path with no current-directory prefix should not resolve to an empty path"
+    );
+}
+
+#[test]
+fn rtl_get_full_path_name_u_relative_name_without_separator_has_no_file_part() {
+    let full = rtl_get_full_path_name(&wide("foo"), MAX_PATH, &CurrentDirectory::default())
+        .expect("a relative name resolves against an empty current directory");
+    assert_eq!(text(full.path.as_slice()), "foo");
+    assert_eq!(
+        full.file_part, None,
+        "a path without a separator should have no file part"
+    );
+}
+
+#[test]
 fn rtl_get_longest_nt_path_length_value() {
     assert_eq!(rtl_get_longest_nt_path_length(), 277);
 }

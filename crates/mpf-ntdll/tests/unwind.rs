@@ -23,7 +23,8 @@ use mpf_ntdll::ntstatus::{
 };
 use mpf_ntdll::unwind::{
     virtual_unwind, FunctionTable, Memory, RuntimeFunction, UnwindCode, UnwindError, UnwindInfo,
-    UnwindOp, VirtualUnwind, UNW_FLAG_EHANDLER, UNW_FLAG_NHANDLER,
+    UnwindOp, VirtualUnwind, UNW_FLAG_CHAININFO, UNW_FLAG_EHANDLER, UNW_FLAG_NHANDLER,
+    UNW_FLAG_UHANDLER,
 };
 
 const IMAGE_BASE: u64 = 0x1_4000_0000;
@@ -562,6 +563,18 @@ fn table_for(image: &[u8], functions: Vec<RuntimeFunction>) -> FunctionTable<'_>
         .expect("table bounds fit in 64 bits")
 }
 
+fn virtual_unwind_in_image(
+    image: &[u8],
+    kind: u32,
+    function: Option<RuntimeFunction>,
+    pc: u64,
+    gpr: [u64; 16],
+    stack: &Memory<'_>,
+) -> Result<VirtualUnwind, UnwindError> {
+    let table = table_for(image, Vec::new());
+    virtual_unwind(kind, &table, function, pc, gpr, stack)
+}
+
 fn initial_gpr(rbp_offset: u64) -> [u64; 16] {
     let mut gpr = [0x5555_5555_5555_5555; 16];
     gpr[usize::from(RSP)] = at(0);
@@ -695,6 +708,48 @@ fn function_2_push_machframe_error_code() {
 }
 
 #[test]
+fn chained_machine_frame_opcode_is_ignored() {
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let version_flags = u8::try_from(1 | (UNW_FLAG_CHAININFO << 3))
+        .expect("version and chain flag fit in the header byte");
+    let chain_info = [version_flags, 0x00, 0x01, 0x00, 0x00, 0x0a, 0x00, 0x00];
+    let next_function = rf_bytes(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET + 0x40));
+    let final_info = [0x01, 0x00, 0x00, 0x00];
+    let image = image_bytes(&[
+        (CODE_OFFSET, &code_bytes),
+        (UNWIND_OFFSET, &chain_info),
+        (UNWIND_OFFSET + 8, next_function.as_slice()),
+        (UNWIND_OFFSET + 0x40, &final_info),
+    ]);
+    let table = table_for(&image, Vec::new());
+    let stack_data = stack_with_first_word(0x1234);
+    let stack = Memory::new(STACK_BASE, &stack_data);
+    let result = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &table,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET + 1),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect("chained unwind succeeds");
+
+    assert_eq!(
+        result.rip, 0x1234,
+        "the regular stack return address is used"
+    );
+    assert_eq!(
+        result.gpr[usize::from(RSP)],
+        at(8),
+        "rsp advances past the return address"
+    );
+    assert!(
+        !result.machine_frame,
+        "a chained machine-frame opcode is ignored"
+    );
+}
+
+#[test]
 fn function_4_no_opcodes_handler() {
     let image = image_bytes(&[(CODE_OFFSET, FUNCTION_4), (UNWIND_OFFSET, UNWIND_INFO_4)]);
     let table = table_for(&image, Vec::new());
@@ -714,6 +769,50 @@ fn function_4_no_opcodes_handler() {
     .expect("unwind succeeds without a handler");
     assert_eq!(result.handler, None);
     assert_eq!(result.handler_data, None);
+}
+
+#[test]
+fn termination_handler_is_returned_when_requested() {
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let version_flags = u8::try_from(1 | (UNW_FLAG_UHANDLER << 3))
+        .expect("version and termination-handler flag fit in the header byte");
+    let handler_info = [
+        version_flags,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x02,
+        0x00,
+        0x00,
+        0x05,
+        0x06,
+        0x07,
+        0x08,
+    ];
+    let image = image_bytes(&[(CODE_OFFSET, &code_bytes), (UNWIND_OFFSET, &handler_info)]);
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+    let result = virtual_unwind_in_image(
+        &image,
+        UNW_FLAG_UHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET + 1),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect("termination handler is returned");
+
+    assert_eq!(
+        result.handler,
+        Some(IMAGE_BASE + u64::from(HANDLER_RVA)),
+        "the requested termination handler is reported"
+    );
+    assert_eq!(
+        result.handler_data,
+        Some(IMAGE_BASE + u64::from(UNWIND_OFFSET + 8)),
+        "handler data follows the handler RVA"
+    );
 }
 
 #[test]
@@ -790,6 +889,198 @@ fn add_function_table_jump_into_chained_function() {
 }
 
 #[test]
+fn chained_jump_into_parent_function_uses_unwind_codes() {
+    let image = image_bytes(&[(CODE_OFFSET, FUNCTION_7), (UNWIND_OFFSET, UNWIND_INFO_7)]);
+    let table = table_for(&image, vec![rf(1024, 1050, 0)]);
+    let jump_row = [row(
+        0x28,
+        false,
+        0x068,
+        0x000,
+        &[(RSP, 0x070), (RBX, 0x010), (RBP, 0x030)],
+    )];
+    check_rows(&table, Some(rf(1050, 1085, 2048)), 0x30, &jump_row);
+}
+
+#[test]
+fn epilog_jumps_propagate_truncated_table_chain_errors() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let bad_chain_rva = image_end | 1;
+    let target_rva = CODE_OFFSET + 0x20;
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x00, 0x07];
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+
+    let near_jump = [0xe9, 0x1b, 0x00, 0x00, 0x00];
+    let near_image = image_bytes(&[(CODE_OFFSET, &near_jump), (UNWIND_OFFSET, &unwind_info)]);
+    let near_table = table_for(
+        &near_image,
+        vec![rf(target_rva, target_rva + 4, bad_chain_rva)],
+    );
+    let near_error = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &near_table,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 5, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("near epilog jump propagates malformed table chain");
+    assert_eq!(
+        near_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "near jump target chain read is bounds-checked"
+    );
+
+    let short_jump = [0xeb, 0x1e];
+    let short_image = image_bytes(&[(CODE_OFFSET, &short_jump), (UNWIND_OFFSET, &unwind_info)]);
+    let short_table = table_for(
+        &short_image,
+        vec![rf(target_rva, target_rva + 4, bad_chain_rva)],
+    );
+    let short_error = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &short_table,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 2, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("short epilog jump propagates malformed table chain");
+    assert_eq!(
+        short_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "short jump target chain read is bounds-checked"
+    );
+}
+
+#[test]
+fn epilog_jump_propagates_main_function_resolution_errors() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let target_rva = CODE_OFFSET + 0x20;
+    let near_jump = [0xe9, 0x1b, 0x00, 0x00, 0x00];
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x00, 0x07];
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+
+    let plain_image = image_bytes(&[(CODE_OFFSET, &near_jump), (UNWIND_OFFSET, &unwind_info)]);
+    let plain_table = table_for(
+        &plain_image,
+        vec![rf(target_rva, target_rva + 4, image_end)],
+    );
+    let plain_error = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &plain_table,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 5, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("unreadable main-function unwind info is rejected");
+    assert_eq!(
+        plain_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "main-function header read is bounds-checked"
+    );
+
+    let chained_info_offset = image_end - 8;
+    let chained_info = [0x21, 0x00, 0x01, 0x00, 0x00, 0x07, 0x00, 0x00];
+    let chained_image = image_bytes(&[
+        (CODE_OFFSET, &near_jump),
+        (chained_info_offset, &chained_info),
+    ]);
+    let chained_table = table_for(&chained_image, vec![rf(target_rva, target_rva + 4, 0)]);
+    let chained_error = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &chained_table,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 5, chained_info_offset)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("unreadable chained runtime function is rejected");
+    assert_eq!(
+        chained_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "main-function chain read is bounds-checked"
+    );
+}
+
+#[test]
+fn epilog_jump_reports_a_cycle_in_the_main_function_chain() {
+    let chain_info = [0x21, 0x00, 0x01, 0x00, 0x00, 0x07, 0x00, 0x00];
+    let chained_function = rf_bytes(rf(0x40, 0x45, 0x10));
+    let near_jump = [0xe9, 0x1b, 0x00, 0x00, 0x00];
+    let mut image = vec![0_u8; 0x80];
+    image
+        .get_mut(0x10..0x18)
+        .expect("chain info fits in the image")
+        .copy_from_slice(&chain_info);
+    image
+        .get_mut(0x18..0x24)
+        .expect("chained runtime function fits in the image")
+        .copy_from_slice(chained_function.as_slice());
+    image
+        .get_mut(0x40..0x45)
+        .expect("near jump fits in the image")
+        .copy_from_slice(&near_jump);
+    let table = table_for(&image, vec![rf(0x60, 0x68, 0)]);
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+    let error = virtual_unwind(
+        UNW_FLAG_EHANDLER,
+        &table,
+        Some(rf(0x40, 0x45, 0x10)),
+        IMAGE_BASE + 0x40,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("cyclic main-function chain is rejected while classifying the jump");
+
+    assert_eq!(error, UnwindError::ChainTooLong);
+}
+
+#[test]
+fn virtual_unwind_rejects_a_cycle_in_chained_unwind_info() {
+    let chain_info = [0x21, 0x00, 0x00, 0x00];
+    let chained_function = rf_bytes(rf(0x20, 0x30, 0x10));
+    let mut image = vec![0_u8; 64];
+    image
+        .get_mut(0x10..0x14)
+        .expect("chain header fits in the image")
+        .copy_from_slice(&chain_info);
+    image
+        .get_mut(0x14..0x20)
+        .expect("chained runtime function fits in the image")
+        .copy_from_slice(chained_function.as_slice());
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+    let error = virtual_unwind_in_image(
+        &image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(0x20, 0x30, 0x10)),
+        IMAGE_BASE + 0x20,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("cyclic chained unwind info is rejected");
+
+    assert_eq!(error, UnwindError::ChainTooLong);
+}
+
+#[test]
 fn leaf_function_reads_return_address_from_stack() {
     let image = image_bytes(&[]);
     let table = table_for(&image, Vec::new());
@@ -841,6 +1132,413 @@ fn unsupported_version_is_rejected() {
     .expect_err("version 3 is not supported");
     assert_eq!(err, UnwindError::UnsupportedVersion(3));
     assert_eq!(err.status(), STATUS_BAD_FUNCTION_TABLE);
+}
+
+#[test]
+fn virtual_unwind_reports_missing_return_words_for_leaf_and_body_frames() {
+    let no_code_info = [0x01, 0x00, 0x00, 0x00];
+    let image = image_bytes(&[(UNWIND_OFFSET, &no_code_info)]);
+    let empty_stack_data: [u8; 0] = [];
+    let empty_stack = Memory::new(STACK_BASE, &empty_stack_data);
+
+    let leaf_error = virtual_unwind_in_image(
+        &image,
+        UNW_FLAG_EHANDLER,
+        None,
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("leaf unwind requires a return word on the stack");
+    assert_eq!(
+        leaf_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "leaf unwind reports the missing return word"
+    );
+
+    let body_error = virtual_unwind_in_image(
+        &image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET + 1),
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("body unwind requires a return word after its codes");
+    assert_eq!(
+        body_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "body unwind reports the missing return word"
+    );
+}
+
+#[test]
+fn virtual_unwind_reports_stack_bounds_for_restore_opcodes() {
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let empty_stack_data: [u8; 0] = [];
+    let empty_stack = Memory::new(STACK_BASE, &empty_stack_data);
+    let restore_infos: [(&[u8], usize, &str); 3] = [
+        (&[0x01, 0x00, 0x01, 0x00, 0x01, 0x50], 8, "UWOP_PUSH_NONVOL"),
+        (
+            &[0x01, 0x00, 0x02, 0x00, 0x01, 0x34, 0x00, 0x00],
+            8,
+            "UWOP_SAVE_NONVOL",
+        ),
+        (
+            &[0x01, 0x00, 0x02, 0x00, 0x01, 0x68, 0x00, 0x00],
+            16,
+            "UWOP_SAVE_XMM128",
+        ),
+    ];
+
+    for (info_bytes, expected_len, opcode_name) in restore_infos {
+        let image = image_bytes(&[(CODE_OFFSET, &code_bytes), (UNWIND_OFFSET, info_bytes)]);
+        let error = virtual_unwind_in_image(
+            &image,
+            UNW_FLAG_EHANDLER,
+            Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+            IMAGE_BASE + u64::from(CODE_OFFSET + 1),
+            initial_gpr(0x50),
+            &empty_stack,
+        )
+        .expect_err("restore opcode must report a missing stack read");
+        assert_eq!(
+            error,
+            UnwindError::OutOfBounds {
+                address: STACK_BASE,
+                len: expected_len,
+            },
+            "{opcode_name} reports its required stack read"
+        );
+    }
+}
+
+#[test]
+fn virtual_unwind_reports_machine_frame_stack_bounds() {
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let machine_frame_info = [0x01, 0x00, 0x01, 0x00, 0x01, 0x0a];
+    let error_code_info = [0x01, 0x00, 0x01, 0x00, 0x01, 0x1a];
+    let machine_function = rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET);
+    let pc = IMAGE_BASE + u64::from(CODE_OFFSET + 1);
+    let machine_image = image_bytes(&[
+        (CODE_OFFSET, &code_bytes),
+        (UNWIND_OFFSET, &machine_frame_info),
+    ]);
+    let empty_stack_data: [u8; 0] = [];
+    let empty_stack = Memory::new(STACK_BASE, &empty_stack_data);
+    let first_read_error = virtual_unwind_in_image(
+        &machine_image,
+        UNW_FLAG_EHANDLER,
+        Some(machine_function),
+        pc,
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("machine frame requires its instruction pointer on the stack");
+    assert_eq!(
+        first_read_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "machine-frame instruction-pointer read is bounds-checked"
+    );
+
+    let first_word_data = [0_u8; 8];
+    let first_word_stack = Memory::new(STACK_BASE, &first_word_data);
+    let second_read_error = virtual_unwind_in_image(
+        &machine_image,
+        UNW_FLAG_EHANDLER,
+        Some(machine_function),
+        pc,
+        initial_gpr(0x50),
+        &first_word_stack,
+    )
+    .expect_err("machine frame requires the saved stack pointer");
+    assert_eq!(
+        second_read_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE + 24,
+            len: 8,
+        },
+        "machine-frame stack-pointer read is bounds-checked"
+    );
+
+    let error_image = image_bytes(&[
+        (CODE_OFFSET, &code_bytes),
+        (UNWIND_OFFSET, &error_code_info),
+    ]);
+    let error_code_read = virtual_unwind_in_image(
+        &error_image,
+        UNW_FLAG_EHANDLER,
+        Some(machine_function),
+        pc,
+        initial_gpr(0x50),
+        &first_word_stack,
+    )
+    .expect_err("error-code machine frame advances rsp before reading");
+    assert_eq!(
+        error_code_read,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE + 8,
+            len: 8,
+        },
+        "error-code machine frame skips the error-code word"
+    );
+}
+
+#[test]
+fn virtual_unwind_reports_truncated_unwind_metadata() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let pc = IMAGE_BASE + u64::from(CODE_OFFSET + 1);
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+
+    let header_image = image_bytes(&[(CODE_OFFSET, &code_bytes)]);
+    let header_error = virtual_unwind_in_image(
+        &header_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, image_end)),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("unwind-info header outside the image is rejected");
+    assert_eq!(
+        header_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "missing unwind-info header bytes are reported"
+    );
+
+    let slot_offset = image_end - 4;
+    let slot_header = [0x01, 0x00, 0x01, 0x00];
+    let slot_image = image_bytes(&[(CODE_OFFSET, &code_bytes), (slot_offset, &slot_header)]);
+    let slot_error = virtual_unwind_in_image(
+        &slot_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, slot_offset)),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("unwind-code slot outside the image is rejected");
+    assert_eq!(
+        slot_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 2,
+        },
+        "missing unwind-code slot bytes are reported"
+    );
+
+    let operand_offset = image_end - 6;
+    let truncated_large_allocation = [0x01, 0x00, 0x02, 0x00, 0x01, 0x01];
+    let operand_image = image_bytes(&[
+        (CODE_OFFSET, &code_bytes),
+        (operand_offset, &truncated_large_allocation),
+    ]);
+    let operand_error = virtual_unwind_in_image(
+        &operand_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, operand_offset)),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("large-allocation operand outside the image is rejected");
+    assert_eq!(
+        operand_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 2,
+        },
+        "missing large-allocation operand bytes are reported"
+    );
+}
+
+#[test]
+fn virtual_unwind_reports_truncated_epilog_reads() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let last_byte_rva = image_end - 1;
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x01, 0x50];
+    let function = rf(last_byte_rva, image_end, UNWIND_OFFSET);
+    let pc = IMAGE_BASE + u64::from(last_byte_rva);
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+
+    let rex_prefix = [0x48];
+    let prefix_image = image_bytes(&[(last_byte_rva, &rex_prefix), (UNWIND_OFFSET, &unwind_info)]);
+    let prefix_error = virtual_unwind_in_image(
+        &prefix_image,
+        UNW_FLAG_EHANDLER,
+        Some(function),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("epilog prefix without an opcode is rejected");
+    assert_eq!(
+        prefix_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 1,
+        },
+        "truncated epilog prefix reports the missing opcode"
+    );
+
+    let ret_imm = [0xc2];
+    let ret_imm_image = image_bytes(&[(last_byte_rva, &ret_imm), (UNWIND_OFFSET, &unwind_info)]);
+    let ret_imm_error = virtual_unwind_in_image(
+        &ret_imm_image,
+        UNW_FLAG_EHANDLER,
+        Some(function),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("ret-imm epilog without its immediate is rejected");
+    assert_eq!(
+        ret_imm_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 2,
+        },
+        "truncated ret-imm operand is reported"
+    );
+}
+
+#[test]
+fn virtual_unwind_reports_epilog_return_stack_bounds() {
+    let code_bytes = [0x90, 0xc3];
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x01, 0x50];
+    let image = image_bytes(&[(CODE_OFFSET, &code_bytes), (UNWIND_OFFSET, &unwind_info)]);
+    let empty_stack_data: [u8; 0] = [];
+    let empty_stack = Memory::new(STACK_BASE, &empty_stack_data);
+    let error = virtual_unwind_in_image(
+        &image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 2, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET + 1),
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("epilog return needs a stack return word");
+    assert_eq!(
+        error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "epilog return reports the missing stack word"
+    );
+}
+
+#[test]
+fn epilog_pop_and_ret_imm_report_stack_bounds() {
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x01, 0x50];
+    let empty_stack_data: [u8; 0] = [];
+    let empty_stack = Memory::new(STACK_BASE, &empty_stack_data);
+
+    let pop_code = [0x5d, 0xc3];
+    let pop_image = image_bytes(&[(CODE_OFFSET, &pop_code), (UNWIND_OFFSET, &unwind_info)]);
+    let pop_error = virtual_unwind_in_image(
+        &pop_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 2, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("epilog pop requires a saved nonvolatile register");
+    assert_eq!(
+        pop_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "epilog pop reports the missing saved register"
+    );
+
+    let ret_imm_code = [0xc2, 0x08, 0x00];
+    let ret_imm_image = image_bytes(&[(CODE_OFFSET, &ret_imm_code), (UNWIND_OFFSET, &unwind_info)]);
+    let ret_imm_error = virtual_unwind_in_image(
+        &ret_imm_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(CODE_OFFSET),
+        initial_gpr(0x50),
+        &empty_stack,
+    )
+    .expect_err("ret-imm epilog requires a return word");
+    assert_eq!(
+        ret_imm_error,
+        UnwindError::OutOfBounds {
+            address: STACK_BASE,
+            len: 8,
+        },
+        "ret-imm reports the missing return word"
+    );
+}
+
+#[test]
+fn virtual_unwind_reports_truncated_handler_and_chain_records() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let info_offset = image_end - 4;
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let pc = IMAGE_BASE + u64::from(CODE_OFFSET + 1);
+    let function = rf(CODE_OFFSET, CODE_OFFSET + 3, info_offset);
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+
+    let handler_info = [0x09, 0x00, 0x00, 0x00];
+    let handler_image = image_bytes(&[(CODE_OFFSET, &code_bytes), (info_offset, &handler_info)]);
+    let handler_error = virtual_unwind_in_image(
+        &handler_image,
+        UNW_FLAG_EHANDLER,
+        Some(function),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("handler RVA outside the image is rejected");
+    assert_eq!(
+        handler_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "missing handler RVA bytes are reported"
+    );
+
+    let chain_info = [0x21, 0x00, 0x00, 0x00];
+    let chain_image = image_bytes(&[(CODE_OFFSET, &code_bytes), (info_offset, &chain_info)]);
+    let chain_error = virtual_unwind_in_image(
+        &chain_image,
+        UNW_FLAG_EHANDLER,
+        Some(function),
+        pc,
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("chained runtime function outside the image is rejected");
+    assert_eq!(
+        chain_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 4,
+        },
+        "missing chained runtime-function bytes are reported"
+    );
 }
 
 #[test]
@@ -975,6 +1673,167 @@ fn epilog_rejections_fall_back_to_unwind_codes() {
 }
 
 #[test]
+fn epilog_scanner_reports_truncated_instruction_reads() {
+    let image_end = u32::try_from(IMAGE_SIZE).expect("test image size fits in an RVA");
+    let last_byte_rva = image_end - 1;
+    let unwind_info = [0x01, 0x00, 0x01, 0x00, 0x00, 0x07];
+    let stack_data = stack_bytes();
+    let stack = Memory::new(STACK_BASE, &stack_data);
+    let outside_image = image_bytes(&[(UNWIND_OFFSET, &unwind_info)]);
+    let outside_error = virtual_unwind_in_image(
+        &outside_image,
+        UNW_FLAG_EHANDLER,
+        Some(rf(CODE_OFFSET, CODE_OFFSET + 3, UNWIND_OFFSET)),
+        IMAGE_BASE + u64::from(image_end),
+        initial_gpr(0x50),
+        &stack,
+    )
+    .expect_err("epilog start outside the image is rejected");
+    assert_eq!(
+        outside_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + u64::from(image_end),
+            len: 1,
+        },
+        "epilog scanner reports a missing first byte"
+    );
+
+    let adjust_offset = image_end - 2;
+    let adjustments: [(&[u8], &str); 3] = [
+        (&[0x48, 0x81], "add imm32"),
+        (&[0x48, 0x83], "add imm8"),
+        (&[0x48, 0x8d], "lea into rsp"),
+    ];
+    for (bytes, instruction) in adjustments {
+        let image = image_bytes(&[(adjust_offset, bytes), (UNWIND_OFFSET, &unwind_info)]);
+        let error = virtual_unwind_in_image(
+            &image,
+            UNW_FLAG_EHANDLER,
+            Some(rf(adjust_offset, image_end, UNWIND_OFFSET)),
+            IMAGE_BASE + u64::from(adjust_offset),
+            initial_gpr(0x50),
+            &stack,
+        )
+        .expect_err("truncated stack-adjustment epilog is rejected");
+        assert_eq!(
+            error,
+            UnwindError::OutOfBounds {
+                address: IMAGE_BASE + u64::from(image_end),
+                len: 1,
+            },
+            "{instruction} reports its missing ModRM byte"
+        );
+    }
+
+    let tail_cases: [(&[u8], usize, &str); 6] = [
+        (&[0x58], 1, "pop without a terminator"),
+        (&[0x40], 1, "REX prefix without an opcode"),
+        (&[0xe9], 4, "near jump without a displacement"),
+        (&[0xeb], 1, "short jump without a displacement"),
+        (&[0xf3], 1, "rep without ret"),
+        (&[0xff], 1, "indirect jump without ModRM"),
+    ];
+    for (bytes, expected_len, instruction) in tail_cases {
+        let image = image_bytes(&[(last_byte_rva, bytes), (UNWIND_OFFSET, &unwind_info)]);
+        let error = virtual_unwind_in_image(
+            &image,
+            UNW_FLAG_EHANDLER,
+            Some(rf(last_byte_rva, image_end, UNWIND_OFFSET)),
+            IMAGE_BASE + u64::from(last_byte_rva),
+            initial_gpr(0x50),
+            &stack,
+        )
+        .expect_err("truncated epilog instruction is rejected");
+        assert_eq!(
+            error,
+            UnwindError::OutOfBounds {
+                address: IMAGE_BASE + u64::from(image_end),
+                len: expected_len,
+            },
+            "{instruction} reports its missing bytes"
+        );
+    }
+}
+
+#[test]
+fn epilog_and_unknown_unwind_opcodes_leave_the_frame_unchanged() {
+    let code_bytes = [0x90, 0x90, 0xc3];
+    let info_blobs: [&[u8]; 2] = [
+        &[0x02, 0x00, 0x02, 0x00, 0x01, 0x06, 0x00, 0x00],
+        &[0x01, 0x00, 0x01, 0x00, 0x01, 0x07],
+    ];
+
+    for info_bytes in info_blobs {
+        let result = unwind_custom(&code_bytes, info_bytes, 1);
+        assert_eq!(result.rip, 0x40, "the stack return address is preserved");
+        assert_eq!(
+            result.frame,
+            at(0x40),
+            "the original frame address is preserved"
+        );
+        assert_eq!(
+            result.gpr[usize::from(RSP)],
+            at(0x48),
+            "only the return address is popped"
+        );
+        assert_eq!(
+            result.gpr[usize::from(RBX)],
+            0x5555_5555_5555_5555,
+            "the no-op unwind opcode does not change rbx"
+        );
+        assert_eq!(
+            result.integer_saved[usize::from(RBX)],
+            None,
+            "the no-op unwind opcode does not report rbx as restored"
+        );
+        assert!(!result.machine_frame, "the frame is not a machine frame");
+    }
+}
+
+#[test]
+fn large_allocation_and_far_saves_are_applied_during_unwind() {
+    let code_bytes = [0x90; 11];
+    let info_bytes = [
+        0x01, 0x0a, 0x09, 0x00, // version 1, ten-byte prolog, nine code slots
+        0x0a, 0x11, 0x80, 0x00, 0x00, 0x00, // ALLOC_LARGE info 1, size 0x80
+        0x09, 0x35, 0x20, 0x00, 0x00, 0x00, // SAVE_NONVOL_FAR rbx, offset 0x20
+        0x08, 0x69, 0x80, 0x00, 0x00, 0x00, // SAVE_XMM128_FAR xmm6, offset 0x80
+    ];
+    let result = unwind_custom(&code_bytes, &info_bytes, 10);
+
+    assert_eq!(
+        result.rip, 0xc0,
+        "return address follows the large allocation"
+    );
+    assert_eq!(
+        result.gpr[usize::from(RSP)],
+        at(0xc8),
+        "large allocation and return pop advance rsp"
+    );
+    assert_eq!(
+        result.frame,
+        at(0x40),
+        "frame remains the entry stack pointer"
+    );
+    assert_eq!(
+        result.gpr[usize::from(RBX)],
+        0x60,
+        "rbx is restored from its far save"
+    );
+    assert_eq!(
+        result.integer_saved[usize::from(RBX)],
+        Some(at(0x60)),
+        "rbx save address uses the far displacement"
+    );
+    assert_eq!(
+        result.float_saved[6],
+        Some(at(0xc0)),
+        "xmm6 save address uses the far displacement"
+    );
+    assert!(!result.machine_frame, "the frame is not a machine frame");
+}
+
+#[test]
 fn save_xmm128_records_the_save_address() {
     let code = [0x55, 0x0f, 0x29, 0x74, 0x24, 0x10, 0x90, 0x5d, 0xc3];
     let result = unwind_custom(&code, SAVE_XMM6_INFO, 6);
@@ -1043,6 +1902,19 @@ fn memory_window_accessors() {
 }
 
 #[test]
+fn memory_bytes_rejects_range_end_overflow() {
+    let empty: [u8; 0] = [];
+    let memory = Memory::new(0, &empty);
+    let address = u64::MAX;
+
+    assert_eq!(
+        memory.bytes(address, 1),
+        Err(UnwindError::OutOfBounds { address, len: 1 }),
+        "memory range end must not wrap"
+    );
+}
+
+#[test]
 fn function_table_end_overflow_is_rejected() {
     let image = image_bytes(&[]);
     let memory = Memory::new(u64::MAX - 10, &image);
@@ -1082,6 +1954,26 @@ fn lookup_follows_chained_entry() {
     let image = image_bytes(&[(0x800, chained.as_slice())]);
     let table = table_for(&image, vec![rf(0x10, 0x30, 0x801)]);
     assert_eq!(table.lookup(IMAGE_BASE + 0x10), Ok(Some(rf(0x40, 0x50, 0))));
+}
+
+#[test]
+fn lookup_reports_a_truncated_chained_runtime_function() {
+    let empty: [u8; 0] = [];
+    let memory = Memory::new(IMAGE_BASE, &empty);
+    let table = FunctionTable::new(memory, vec![rf(0x10, 0x20, 0x801)])
+        .expect("function table end fits in the image address space");
+    let error = table
+        .lookup(IMAGE_BASE + 0x10)
+        .expect_err("chained entry outside the image is rejected");
+
+    assert_eq!(
+        error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + 0x800,
+            len: 4,
+        },
+        "chain resolution reports the missing runtime-function entry"
+    );
 }
 
 #[test]
@@ -1187,6 +2079,67 @@ fn codes_decode_every_operation() {
 }
 
 #[test]
+fn unwind_code_decoding_reports_truncated_slots_and_operands() {
+    let header_only = [0x01, 0x00, 0x01, 0x00];
+    let header_memory = Memory::new(IMAGE_BASE, &header_only);
+    let info = UnwindInfo::read(&header_memory, IMAGE_BASE).expect("header is present");
+    let code_error = info
+        .code(&header_memory, 0)
+        .expect_err("code slot after the header is missing");
+    let codes_error = info
+        .codes(&header_memory)
+        .expect_err("codes iteration reaches the missing slot");
+    assert_eq!(
+        code_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + 4,
+            len: 2,
+        },
+        "single-code decoding reports a truncated slot"
+    );
+    assert_eq!(
+        codes_error, code_error,
+        "bulk code decoding propagates the truncated slot"
+    );
+
+    let operand_cases: [(&[u8], usize, &str); 5] = [
+        (
+            &[0x01, 0x00, 0x03, 0x00, 0x00, 0x11],
+            4,
+            "UWOP_ALLOC_LARGE info 1",
+        ),
+        (&[0x01, 0x00, 0x02, 0x00, 0x00, 0x34], 2, "UWOP_SAVE_NONVOL"),
+        (
+            &[0x01, 0x00, 0x03, 0x00, 0x00, 0x35],
+            4,
+            "UWOP_SAVE_NONVOL_FAR",
+        ),
+        (&[0x01, 0x00, 0x02, 0x00, 0x00, 0x68], 2, "UWOP_SAVE_XMM128"),
+        (
+            &[0x01, 0x00, 0x03, 0x00, 0x00, 0x69],
+            4,
+            "UWOP_SAVE_XMM128_FAR",
+        ),
+    ];
+
+    for (bytes, expected_len, opcode_name) in operand_cases {
+        let memory = Memory::new(IMAGE_BASE, bytes);
+        let code_info = UnwindInfo::read(&memory, IMAGE_BASE).expect("header is present");
+        let error = code_info
+            .code(&memory, 0)
+            .expect_err("the encoded operation's operand is missing");
+        assert_eq!(
+            error,
+            UnwindError::OutOfBounds {
+                address: IMAGE_BASE + 6,
+                len: expected_len,
+            },
+            "{opcode_name} reports its truncated operand"
+        );
+    }
+}
+
+#[test]
 fn read_table_round_trip_and_bounds() {
     let entries = [rf(0x10, 0x20, 0x30), rf(0x40, 0x50, 0x60)];
     let bytes: Vec<u8> = entries.iter().flat_map(|entry| rf_bytes(*entry)).collect();
@@ -1201,6 +2154,35 @@ fn read_table_round_trip_and_bounds() {
             address: IMAGE_BASE + 24,
             len: 4,
         })
+    );
+}
+
+#[test]
+fn runtime_function_read_reports_truncated_fields() {
+    let begin_only = [0x10, 0x00, 0x00, 0x00];
+    let end_memory = Memory::new(IMAGE_BASE, &begin_only);
+    let end_error = RuntimeFunction::read(&end_memory, IMAGE_BASE)
+        .expect_err("runtime-function end field is missing");
+    assert_eq!(
+        end_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + 4,
+            len: 4,
+        },
+        "missing end RVA is reported"
+    );
+
+    let begin_and_end = [0x10, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00];
+    let unwind_memory = Memory::new(IMAGE_BASE, &begin_and_end);
+    let unwind_error = RuntimeFunction::read(&unwind_memory, IMAGE_BASE)
+        .expect_err("runtime-function unwind-data field is missing");
+    assert_eq!(
+        unwind_error,
+        UnwindError::OutOfBounds {
+            address: IMAGE_BASE + 8,
+            len: 4,
+        },
+        "missing unwind-data RVA is reported"
     );
 }
 

@@ -453,6 +453,52 @@ fn test_nt_atom_ref_count_three_adds_pin_thrice() {
 }
 
 #[test]
+fn ours_lookup_propagates_invalid_name_errors() {
+    let table = AtomTable::new(37);
+    assert_eq!(
+        table.lookup(AtomName::Str(&[])),
+        Err(AtomError::ObjectNameInvalid),
+        "an empty string lookup should be rejected before searching the table"
+    );
+    assert_eq!(
+        table.lookup(AtomName::Integer(0)),
+        Err(AtomError::InvalidParameter),
+        "integer atom zero should be rejected during name classification"
+    );
+    let overlong_name = wide(&"x".repeat(256));
+    assert_eq!(
+        table.lookup(AtomName::Str(&overlong_name)),
+        Err(AtomError::InvalidParameter),
+        "a string lookup longer than 255 UTF-16 units should be rejected"
+    );
+}
+
+#[test]
+fn ours_delete_from_shared_bucket_keeps_the_other_name() {
+    let mut table = AtomTable::new(4);
+    // With four buckets, the one-unit names `a` and `e` share a bucket.
+    let atom_a = table.add(AtomName::Str(&wide("a"))).expect("add a");
+    let atom_e = table.add(AtomName::Str(&wide("e"))).expect("add e");
+
+    assert_eq!(
+        table.lookup(AtomName::Str(&wide("a"))),
+        Ok(atom_a),
+        "a lookup should find the older entry in the shared bucket"
+    );
+    assert_eq!(table.delete(atom_e), Ok(()), "deleting e should succeed");
+    assert_eq!(
+        table.lookup(AtomName::Str(&wide("a"))),
+        Ok(atom_a),
+        "removing e should preserve the other entry in its bucket"
+    );
+    assert_eq!(
+        table.lookup(AtomName::Str(&wide("e"))),
+        Err(AtomError::ObjectNameNotFound),
+        "the deleted name should no longer be found in the shared bucket"
+    );
+}
+
+#[test]
 fn ours_delete_decrements_refcount_before_release() {
     let mut table = AtomTable::new(37);
     let atom = table
@@ -690,5 +736,38 @@ fn ours_error_status_values() {
     ];
     for error in errors {
         assert!(!error.to_string().is_empty());
+    }
+}
+
+#[test]
+fn ours_fold_preserves_unpaired_surrogates() {
+    let mut table = AtomTable::new(37);
+    let unpaired = [0xd800];
+    let surrogate_atom = table
+        .add(AtomName::Str(&unpaired))
+        .expect("an unpaired UTF-16 surrogate remains a valid atom name");
+    assert_eq!(
+        table.lookup(AtomName::Str(&unpaired)),
+        Ok(surrogate_atom),
+        "the same unpaired surrogate resolves to its atom"
+    );
+}
+
+#[test]
+fn ours_fold_handles_all_special_titlecase_mappings() {
+    let mut table = AtomTable::new(37);
+    for (lower, upper) in [
+        ('\u{1fb3}', '\u{1fbc}'),
+        ('\u{1fc3}', '\u{1fcc}'),
+        ('\u{1ff3}', '\u{1ffc}'),
+    ] {
+        let atom = table
+            .add(AtomName::Str(&wide(&lower.to_string())))
+            .expect("a title-case Greek name is added");
+        assert_eq!(
+            table.lookup(AtomName::Str(&wide(&upper.to_string()))),
+            Ok(atom),
+            "title-case {lower} folds to {upper}"
+        );
     }
 }

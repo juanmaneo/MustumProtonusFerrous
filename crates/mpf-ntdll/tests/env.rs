@@ -358,6 +358,104 @@ fn test_expand() {
     }
 }
 
+#[test]
+fn expansion_leaves_a_terminator_when_a_variable_value_does_not_fit() {
+    let mut environment = Environment::new();
+    let variable_name = wide("TOKEN");
+    let variable_value = wide("abc");
+    environment
+        .set_variable(&variable_name, Some(&variable_value))
+        .expect("TOKEN should be stored in the environment");
+
+    let source_units = wide("%TOKEN%");
+    let mut output_units = [SENTINEL; 2];
+    assert_eq!(
+        environment.expand_strings(&source_units, &mut output_units),
+        Err(EnvError::BufferTooSmall { required: 4 }),
+        "the truncated expansion should report the value and final NUL length"
+    );
+    assert_eq!(
+        output_units,
+        [0, SENTINEL],
+        "a too-small output should retain a NUL at its first available unit"
+    );
+}
+
+#[test]
+fn expansion_of_empty_source_writes_only_the_terminator_when_possible() {
+    let environment = Environment::new();
+    let mut output_units = [SENTINEL; 2];
+    assert_eq!(
+        environment.expand_strings(&[], &mut output_units),
+        Ok(1),
+        "an empty source expands to its terminating NUL"
+    );
+    assert_eq!(
+        output_units,
+        [0, SENTINEL],
+        "the terminator should be written without changing later buffer units"
+    );
+    assert_eq!(
+        environment.expand_strings(&[], &mut []),
+        Err(EnvError::BufferTooSmall { required: 1 }),
+        "an empty destination cannot hold the required terminator"
+    );
+}
+
+#[test]
+fn expansion_of_empty_variable_preserves_following_literal_text() {
+    let mut environment = Environment::new();
+    let variable_name = wide("EMPTY");
+    let empty_value: [u16; 0] = [];
+    environment
+        .set_variable(&variable_name, Some(&empty_value))
+        .expect("an empty variable value should be stored");
+
+    let source_units = wide("%EMPTY%tail");
+    let mut output_units = [SENTINEL; 5];
+    assert_eq!(
+        environment.expand_strings(&source_units, &mut output_units),
+        Ok(5),
+        "an empty variable contributes no text but still allows the literal suffix"
+    );
+    let expected_output = wide("tail\0");
+    assert_eq!(
+        output_units.as_slice(),
+        expected_output.as_slice(),
+        "the expanded suffix should be followed by exactly one NUL"
+    );
+}
+
+#[test]
+fn unicode_expansion_rejects_total_length_above_its_limit() {
+    let environment = Environment::new();
+    let within_limit_source = vec![u16::from(b'x'); 32_766];
+    let mut within_limit_output = vec![SENTINEL; 32_767];
+    assert_eq!(
+        environment.expand_strings_unicode(&within_limit_source, &mut within_limit_output),
+        Ok(32_767),
+        "a total length equal to the Unicode string limit should succeed"
+    );
+
+    let over_limit_source = vec![u16::from(b'x'); 32_767];
+    let mut over_limit_output = vec![SENTINEL; 32_768];
+    assert_eq!(
+        environment.expand_strings_unicode(&over_limit_source, &mut over_limit_output),
+        Err(EnvError::BufferTooSmall { required: 32_768 }),
+        "the Unicode form should reject a total length above its string limit"
+    );
+    assert_eq!(
+        over_limit_output.last(),
+        Some(&0),
+        "the output should still include its terminator when it fits"
+    );
+    assert_eq!(
+        environment.expand_strings(&over_limit_source, &mut over_limit_output),
+        Ok(32_768),
+        "the non-Unicode form should accept the same fully fitting output"
+    );
+}
+
 /// Rows of Wine's `test_RtlExpandEnvironmentStrings` table: input, expected
 /// buffer contents, buffer size, and expected total length. `TVAR` is `WINE`
 /// and `TVAR2` is undefined.
@@ -501,6 +599,45 @@ fn set_variable_empty_value_stores_name_equals() {
 }
 
 #[test]
+fn set_variable_insert_replace_and_remove_keeps_block_well_formed() {
+    let mut environment = Environment::new();
+    let first_name = wide("FIRST");
+    let initial_value = wide("one");
+    environment
+        .set_variable(&first_name, Some(&initial_value))
+        .expect("a new variable should be appended");
+    assert_eq!(
+        environment.as_units(),
+        block_from(&["FIRST=one"]).as_slice(),
+        "inserting into an empty environment should keep its final terminator"
+    );
+
+    let replacement_value = wide("updated");
+    environment
+        .set_variable(&first_name, Some(&replacement_value))
+        .expect("an existing variable should be replaceable");
+    let second_name = wide("SECOND");
+    let second_value = wide("two");
+    environment
+        .set_variable(&second_name, Some(&second_value))
+        .expect("another new variable should be appended after the replacement");
+    assert_eq!(
+        environment.as_units(),
+        block_from(&["FIRST=updated", "SECOND=two"]).as_slice(),
+        "replacement should keep its position and insertion should preserve order"
+    );
+
+    environment
+        .set_variable(&first_name, None)
+        .expect("an existing variable should be removable");
+    assert_eq!(
+        environment.as_units(),
+        block_from(&["SECOND=two"]).as_slice(),
+        "removing the first variable should leave a valid block with the second"
+    );
+}
+
+#[test]
 fn set_variable_rejects_empty_name() {
     let mut env = Environment::new();
     let result = set_env_var(&mut env, "", Some("x"));
@@ -564,6 +701,44 @@ fn block_length_counts_terminator() {
     assert_eq!(block_length(&block_from(&["a=b"])), Ok(5));
     assert_eq!(block_length(&[0]), Ok(1));
     assert_eq!(block_length(&[]), Err(EnvError::MalformedBlock));
+}
+
+#[test]
+fn default_environment_is_empty() {
+    assert_eq!(
+        Environment::default(),
+        Environment::new(),
+        "the default environment should contain only its terminator"
+    );
+}
+
+#[test]
+fn environment_errors_have_descriptive_messages() {
+    let cases = [
+        (EnvError::EmptyName, "variable name is empty"),
+        (
+            EnvError::InvalidName,
+            "variable name has '=' after its first character or contains NUL",
+        ),
+        (EnvError::InvalidValue, "variable value contains NUL"),
+        (EnvError::VariableNotFound, "variable not found"),
+        (
+            EnvError::BufferTooSmall { required: 4 },
+            "buffer too small: 4 units required",
+        ),
+        (EnvError::NoMemory, "out of memory"),
+        (
+            EnvError::MalformedBlock,
+            "environment block is not terminated",
+        ),
+    ];
+    for (error, expected) in cases {
+        assert_eq!(
+            error.to_string(),
+            expected,
+            "the error should explain its cause"
+        );
+    }
 }
 
 #[test]

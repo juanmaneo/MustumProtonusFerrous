@@ -1317,3 +1317,1610 @@ fn sscanf_reads_several_sizes_and_reports_mismatches() {
         Err(StringError::MissingArgument)
     );
 }
+
+#[test]
+fn string_error_display_names_every_variant() {
+    assert_eq!(
+        StringError::InvalidParameter.to_string(),
+        "invalid parameter",
+        "invalid-parameter errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::Range.to_string(),
+        "destination buffer too small",
+        "range errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::Truncated.to_string(),
+        "output truncated",
+        "truncation errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::OutOfBounds.to_string(),
+        "access past the end of the buffer",
+        "bounds errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::MissingArgument.to_string(),
+        "missing conversion argument",
+        "missing-argument errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::ArgumentMismatch.to_string(),
+        "argument type does not match conversion",
+        "type-mismatch errors should have their documented display text"
+    );
+    assert_eq!(
+        StringError::TooLarge.to_string(),
+        "count does not fit in the result",
+        "oversized-count errors should have their documented display text"
+    );
+}
+
+#[test]
+fn memmove_s_accepts_zero_and_reports_missing_slices() {
+    assert_eq!(
+        memmove_s(None, None, 0),
+        Ok(()),
+        "zero-byte moves should not require source or destination slices"
+    );
+    assert_eq!(
+        memmove_s(None, Some(b"x"), 1),
+        Err(StringError::InvalidParameter),
+        "a nonempty move without a destination should be rejected"
+    );
+    let mut dst = [9_u8; 1];
+    assert_eq!(
+        memmove_s(Some(&mut dst), None, 1),
+        Err(StringError::InvalidParameter),
+        "a nonempty move without a source should be rejected"
+    );
+}
+
+#[test]
+fn memmove_s_propagates_a_short_source_error() {
+    let mut dst = [9_u8; 3];
+    assert_eq!(
+        memmove_s(Some(&mut dst), Some(b"x"), 2),
+        Err(StringError::OutOfBounds),
+        "a source shorter than the requested move should be rejected"
+    );
+}
+
+#[test]
+fn memcpy_s_accepts_zero_and_propagates_a_short_source_error() {
+    assert_eq!(
+        memcpy_s(None, None, 0),
+        Ok(()),
+        "zero-byte copies should not require source or destination slices"
+    );
+    let mut dst = [9_u8; 3];
+    assert_eq!(
+        memcpy_s(Some(&mut dst), Some(b"x"), 2),
+        Err(StringError::OutOfBounds),
+        "a source shorter than the requested copy should be rejected"
+    );
+}
+
+#[test]
+fn rtl_copy_memory_copies_and_rejects_short_slices() {
+    let mut dst = [0_u8; 3];
+    mpf_ntdll::string::rtl_copy_memory(&mut dst, b"abc", 3)
+        .expect("the requested bytes should be copied");
+    assert_eq!(
+        dst, *b"abc",
+        "the RTL copy should copy exactly the requested bytes"
+    );
+    assert_eq!(
+        mpf_ntdll::string::rtl_copy_memory(&mut dst, b"x", 2),
+        Err(StringError::OutOfBounds),
+        "an RTL copy from a short source should fail with a bounds error"
+    );
+}
+
+#[test]
+fn rtl_memory_helpers_report_bounds_errors() {
+    assert_eq!(
+        rtl_compare_memory(b"a", b"a", 2),
+        Err(StringError::OutOfBounds),
+        "matching slices shorter than the requested comparison should be rejected"
+    );
+    assert_eq!(
+        rtl_compare_memory_ulong(&[5], 8, 5),
+        Err(StringError::OutOfBounds),
+        "matching words shorter than the requested comparison should be rejected"
+    );
+}
+
+#[test]
+fn memccpy_rejects_short_buffers() {
+    let mut enough_dst = [0_u8; 2];
+    assert_eq!(
+        memccpy(&mut enough_dst, b"x", i32::from(b'b'), 2),
+        Err(StringError::OutOfBounds),
+        "memccpy should reject a source shorter than its count"
+    );
+    let mut short_dst = [0_u8; 1];
+    assert_eq!(
+        memccpy(&mut short_dst, b"ab", i32::from(b'b'), 2),
+        Err(StringError::OutOfBounds),
+        "memccpy should reject a destination shorter than its count"
+    );
+}
+
+#[test]
+fn memicmp_rejects_short_matching_slices() {
+    assert_eq!(
+        memicmp(b"a", b"A", 2),
+        Err(StringError::OutOfBounds),
+        "matching case-insensitive slices shorter than len should be rejected"
+    );
+}
+
+#[test]
+fn strcat_s_reports_range_when_result_does_not_fit() {
+    let mut dst = [b'a', b'b', 0, 0];
+    assert_eq!(
+        strcat_s(Some(&mut dst), Some(b"cde\0")),
+        Err(StringError::Range),
+        "an append that overflows the destination should report a range error"
+    );
+    assert_eq!(dst[0], 0, "the destination should be cleared on overflow");
+}
+
+#[test]
+fn strrchr_finds_the_terminator() {
+    assert_eq!(
+        strrchr(b"hello", 0),
+        Some(5),
+        "searching for NUL should return the terminator index"
+    );
+}
+
+#[test]
+fn strcpy_s_rejects_missing_destination_and_source() {
+    assert_eq!(
+        strcpy_s(None, Some(b"a\0")),
+        Err(StringError::InvalidParameter),
+        "a NULL destination should be rejected"
+    );
+    let mut empty: [u8; 0] = [];
+    assert_eq!(
+        strcpy_s(Some(&mut empty), Some(b"a\0")),
+        Err(StringError::InvalidParameter),
+        "an empty destination should be rejected"
+    );
+    let mut dst = [b'x'; 3];
+    assert_eq!(
+        strcpy_s(Some(&mut dst), None),
+        Err(StringError::InvalidParameter),
+        "a NULL source should be rejected"
+    );
+    assert_eq!(
+        dst[0], 0,
+        "the destination should be cleared on a NULL source"
+    );
+}
+
+#[test]
+fn strncat_s_rejects_missing_arguments_and_overflow() {
+    assert_eq!(
+        strncat_s(None, Some(b"a\0"), 1),
+        Err(StringError::InvalidParameter),
+        "a NULL destination should be rejected"
+    );
+    let mut dst = [b'a', 0, 0, 0];
+    assert_eq!(
+        strncat_s(Some(&mut dst), None, 1),
+        Err(StringError::InvalidParameter),
+        "a NULL source should be rejected"
+    );
+    assert_eq!(
+        dst[0], 0,
+        "the destination should be cleared on a NULL source"
+    );
+    let mut small = [b'a', b'b', 0, 0];
+    assert_eq!(
+        strncat_s(Some(&mut small), Some(b"cdef\0"), 5),
+        Err(StringError::Range),
+        "an append that overflows the destination should report a range error"
+    );
+    assert_eq!(small[0], 0, "the destination should be cleared on overflow");
+}
+
+#[test]
+fn strupr_s_and_strlwr_s_convert_and_reject_bad_buffers() {
+    let mut upper = *b"aBc\0";
+    strupr_s(Some(&mut upper)).expect("a terminated string should convert");
+    assert_eq!(&upper, b"ABC\0", "strupr_s should uppercase the string");
+    let mut lower = *b"aBc\0";
+    strlwr_s(Some(&mut lower)).expect("a terminated string should convert");
+    assert_eq!(&lower, b"abc\0", "strlwr_s should lowercase the string");
+
+    assert_eq!(
+        strupr_s(None),
+        Err(StringError::InvalidParameter),
+        "strupr_s should reject a NULL buffer"
+    );
+    assert_eq!(
+        strlwr_s(None),
+        Err(StringError::InvalidParameter),
+        "strlwr_s should reject a NULL buffer"
+    );
+    let mut unterminated_upper = *b"abc";
+    assert_eq!(
+        strupr_s(Some(&mut unterminated_upper)),
+        Err(StringError::InvalidParameter),
+        "strupr_s should reject a buffer without NUL"
+    );
+    assert_eq!(unterminated_upper[0], 0, "strupr_s should clear the buffer");
+    let mut unterminated_lower = *b"ABC";
+    assert_eq!(
+        strlwr_s(Some(&mut unterminated_lower)),
+        Err(StringError::InvalidParameter),
+        "strlwr_s should reject a buffer without NUL"
+    );
+    assert_eq!(unterminated_lower[0], 0, "strlwr_s should clear the buffer");
+}
+
+#[test]
+fn strncpy_s_handles_zero_count_missing_arguments_and_short_source() {
+    let mut dst = [b'x'; 4];
+    assert_eq!(
+        strncpy_s(Some(&mut dst), Some(b"abc\0"), 0),
+        Ok(()),
+        "a zero count should succeed"
+    );
+    assert_eq!(dst[0], 0, "a zero count should clear the destination");
+    assert_eq!(
+        strncpy_s(None, Some(b"abc\0"), 2),
+        Err(StringError::InvalidParameter),
+        "a NULL destination should be rejected"
+    );
+    let mut filled = [b'x'; 4];
+    assert_eq!(
+        strncpy_s(Some(&mut filled), None, 2),
+        Err(StringError::InvalidParameter),
+        "a NULL source should be rejected"
+    );
+    assert_eq!(
+        filled[0], 0,
+        "the destination should be cleared on a NULL source"
+    );
+    let mut roomy = [b'x'; 4];
+    assert_eq!(
+        strncpy_s(Some(&mut roomy), Some(b"a\0"), 3),
+        Ok(()),
+        "a source shorter than the count should copy fully"
+    );
+    assert_eq!(
+        &roomy[..2],
+        b"a\0",
+        "the short source should be NUL terminated"
+    );
+}
+
+#[test]
+fn toupper_keeps_non_ascii_low_bytes() {
+    assert_eq!(
+        toupper(0xe9),
+        0xe9,
+        "a codepage byte should be returned unchanged"
+    );
+}
+
+#[test]
+fn strtok_s_scans_multi_byte_tokens() {
+    let mut buf = *b"abc,def\0";
+    let mut ctx = Some(0);
+    assert_eq!(
+        strtok_s(&mut buf, Some(b",\0"), &mut ctx),
+        Some(0),
+        "the first token should start at 0"
+    );
+    assert_eq!(
+        strtok_s(&mut buf, Some(b",\0"), &mut ctx),
+        Some(4),
+        "the second token should start after the separator"
+    );
+}
+
+#[test]
+fn strtol_and_strtoul_skip_space_and_clamp() {
+    assert_eq!(
+        strtol(b"  12", 10),
+        (12, 4),
+        "leading space should be skipped"
+    );
+    assert_eq!(
+        strtol(b"-99999999999", 10),
+        (i32::MIN, 12),
+        "a too-small value should clamp to the minimum"
+    );
+    assert_eq!(
+        strtol(b"99999999999", 10),
+        (i32::MAX, 11),
+        "a too-large value should clamp to the maximum"
+    );
+    assert_eq!(
+        strtoul(b"99999999999", 10),
+        (u32::MAX, 11),
+        "a too-large unsigned value should clamp to the maximum"
+    );
+}
+
+#[test]
+fn memcpy_reports_short_sources_and_accepts_zero_count() {
+    let mut dst = [0x55_u8; 3];
+    assert_eq!(
+        memcpy(&mut dst, b"ab", 3),
+        Err(StringError::OutOfBounds),
+        "a source shorter than the copy count should be rejected"
+    );
+    assert_eq!(
+        dst, [0x55; 3],
+        "a failed copy should not partially modify the destination"
+    );
+
+    let mut empty_dst: [u8; 0] = [];
+    assert_eq!(
+        memcpy(&mut empty_dst, b"", 0),
+        Ok(()),
+        "a zero-byte copy should accept empty slices"
+    );
+    assert_eq!(
+        mpf_ntdll::string::rtl_copy_memory(&mut empty_dst, b"x", 0),
+        Ok(()),
+        "a zero-byte RTL copy should not inspect the source"
+    );
+
+    let mut short_dst = [0_u8; 1];
+    assert_eq!(
+        mpf_ntdll::string::rtl_copy_memory(&mut short_dst, b"ab", 2),
+        Err(StringError::OutOfBounds),
+        "an RTL destination shorter than the copy count should be rejected"
+    );
+
+    let mut untouched = [1_u8, 2, 3];
+    assert_eq!(
+        memccpy(&mut untouched, b"abc", i32::from(b'z'), 0),
+        Ok(None),
+        "a zero-byte memccpy should not find or copy a character"
+    );
+    assert_eq!(
+        untouched,
+        [1, 2, 3],
+        "a zero-byte memccpy should leave its destination unchanged"
+    );
+}
+
+#[test]
+fn memmove_rejects_each_invalid_range_and_checked_add_overflow() {
+    let mut buf = [1_u8, 2];
+    assert_eq!(
+        memmove(&mut buf, 0, 1, 2),
+        Err(StringError::OutOfBounds),
+        "a source range past the buffer should be rejected"
+    );
+    assert_eq!(
+        memmove(&mut buf, 1, 0, 2),
+        Err(StringError::OutOfBounds),
+        "a destination range past the buffer should be rejected"
+    );
+    assert_eq!(
+        memmove(&mut buf, 0, usize::MAX, 1),
+        Err(StringError::OutOfBounds),
+        "overflow while calculating the source end should be rejected"
+    );
+    assert_eq!(
+        memmove(&mut buf, usize::MAX, 0, 1),
+        Err(StringError::OutOfBounds),
+        "overflow while calculating the destination end should be rejected"
+    );
+
+    assert_eq!(
+        memmove(&mut buf, 0, 0, 0),
+        Ok(()),
+        "a zero-byte move within the buffer should succeed"
+    );
+}
+
+#[test]
+fn string_search_and_span_handle_empty_and_unterminated_slices() {
+    assert_eq!(
+        strlen(b"abc"),
+        3,
+        "an unterminated slice ends at its length"
+    );
+    assert_eq!(strnlen(b"abc", 0), 0, "a zero strnlen limit returns zero");
+    assert_eq!(
+        strnlen(b"abc", usize::MAX),
+        3,
+        "strnlen should not read past an unterminated slice"
+    );
+    assert_eq!(
+        strchr(b"abc", 0x161),
+        Some(0),
+        "strchr should compare the low byte of its character argument"
+    );
+    assert_eq!(
+        strrchr(b"abc", i32::from(b'z')),
+        None,
+        "an absent byte has no last index"
+    );
+    assert_eq!(
+        strchr(b"", 0),
+        Some(0),
+        "the empty string has a NUL terminator at index zero"
+    );
+    assert_eq!(
+        strstr(b"", b""),
+        None,
+        "an empty haystack does not match even an empty needle"
+    );
+    assert_eq!(
+        strstr(b"", b"x"),
+        None,
+        "a nonempty needle is absent from an empty string"
+    );
+    assert_eq!(
+        strcspn(b"abc", b"xyz"),
+        3,
+        "strcspn should return the full unterminated slice when no byte is rejected"
+    );
+    assert_eq!(
+        strspn(b"abc", b"abc"),
+        3,
+        "strspn should accept the full matching prefix"
+    );
+    assert_eq!(
+        strspn(b"abc", b"x"),
+        0,
+        "strspn should allow an empty matching prefix"
+    );
+    assert_eq!(
+        strpbrk(b"", b"abc"),
+        None,
+        "strpbrk should not find a byte in an empty string"
+    );
+}
+
+#[test]
+fn strncat_requires_room_for_a_terminator_and_strncpy_zero_is_a_noop() {
+    let mut unterminated = *b"abc";
+    assert_eq!(
+        strncat(&mut unterminated, b"", 0),
+        Err(StringError::OutOfBounds),
+        "strncat should reject a destination with no room for its terminator"
+    );
+    assert_eq!(
+        unterminated, *b"abc",
+        "a failed zero-count append should not change the destination"
+    );
+
+    let mut unchanged = [1_u8, 2, 3];
+    strncpy(&mut unchanged, b"x", 0).expect("a zero-byte strncpy should fit");
+    assert_eq!(
+        unchanged,
+        [1, 2, 3],
+        "a zero-byte strncpy should leave its destination unchanged"
+    );
+}
+
+#[test]
+fn checked_string_apis_reject_empty_destinations() {
+    let mut empty: [u8; 0] = [];
+    assert_eq!(
+        strcat_s(Some(&mut empty), Some(b"x")),
+        Err(StringError::InvalidParameter),
+        "strcat_s should reject an empty destination"
+    );
+    assert_eq!(
+        strcpy_s(Some(&mut empty), Some(b"x")),
+        Err(StringError::InvalidParameter),
+        "strcpy_s should reject an empty destination"
+    );
+    assert_eq!(
+        strncat_s(Some(&mut empty), Some(b"x"), 1),
+        Err(StringError::InvalidParameter),
+        "strncat_s should reject an empty destination"
+    );
+    assert_eq!(
+        strncpy_s(Some(&mut empty), Some(b"x"), 0),
+        Ok(()),
+        "a zero-count strncpy_s should succeed even with an empty destination"
+    );
+    assert_eq!(
+        strncpy_s(Some(&mut empty), Some(b"x"), 1),
+        Err(StringError::InvalidParameter),
+        "a nonzero-count strncpy_s should reject an empty destination"
+    );
+    assert_eq!(
+        strupr_s(Some(&mut empty)),
+        Err(StringError::InvalidParameter),
+        "strupr_s should reject an empty destination"
+    );
+    assert_eq!(
+        strlwr_s(Some(&mut empty)),
+        Err(StringError::InvalidParameter),
+        "strlwr_s should reject an empty destination"
+    );
+    assert_eq!(
+        ultoa_s(1, Some(&mut empty), 10),
+        Err(StringError::InvalidParameter),
+        "ultoa_s should reject an empty destination"
+    );
+    assert_eq!(
+        splitpath_s(b"x", Some(&mut empty), None, None, None),
+        Err(StringError::InvalidParameter),
+        "splitpath_s should reject an empty provided output"
+    );
+    assert_eq!(
+        makepath_s(Some(&mut empty), None, None, None, None),
+        Err(StringError::InvalidParameter),
+        "makepath_s should reject an empty path buffer"
+    );
+}
+
+#[test]
+fn strtok_s_handles_missing_state_and_empty_delimiters() {
+    let mut missing_delimiter_buf = *b"a,b\0";
+    let original_missing_delimiter_buf = missing_delimiter_buf;
+    let mut missing_delimiter_ctx = Some(0);
+    assert_eq!(
+        strtok_s(&mut missing_delimiter_buf, None, &mut missing_delimiter_ctx),
+        None,
+        "strtok_s should return no token when the delimiter slice is absent"
+    );
+    assert_eq!(
+        missing_delimiter_buf, original_missing_delimiter_buf,
+        "a missing delimiter should leave the input untouched"
+    );
+    assert_eq!(
+        missing_delimiter_ctx,
+        Some(0),
+        "a missing delimiter should leave the scan position untouched"
+    );
+
+    let mut no_context_buf = *b"a,b\0";
+    let mut no_context: Option<usize> = None;
+    assert_eq!(
+        strtok_s(&mut no_context_buf, Some(b","), &mut no_context),
+        None,
+        "strtok_s should return no token when the context is absent"
+    );
+
+    let mut empty_delimiter_buf = *b"abc";
+    let mut empty_delimiter_ctx = Some(0);
+    assert_eq!(
+        strtok_s(
+            &mut empty_delimiter_buf,
+            Some(b""),
+            &mut empty_delimiter_ctx
+        ),
+        Some(0),
+        "an empty delimiter set should return the whole remaining slice as a token"
+    );
+    assert_eq!(
+        empty_delimiter_ctx,
+        Some(3),
+        "the context should advance to the end of an unterminated token"
+    );
+    assert_eq!(
+        strtok_s(
+            &mut empty_delimiter_buf,
+            Some(b""),
+            &mut empty_delimiter_ctx
+        ),
+        None,
+        "the end of an unterminated slice should end tokenization"
+    );
+
+    let mut out_of_range_buf = *b"x\0";
+    let mut out_of_range_ctx = Some(usize::MAX);
+    assert_eq!(
+        strtok_s(&mut out_of_range_buf, Some(b","), &mut out_of_range_ctx),
+        None,
+        "an out-of-range context should behave like the end of the input"
+    );
+}
+
+#[test]
+fn strtol_and_strtoul_cover_prefix_sign_and_no_digit_edges() {
+    assert_eq!(
+        strtol(b"\t+0X2a!", 0),
+        (42, 6),
+        "strtol should parse an uppercase hexadecimal prefix after whitespace and a plus sign"
+    );
+    assert_eq!(
+        strtol(b"0x10", 16),
+        (16, 4),
+        "an explicit hexadecimal base should accept the 0x prefix"
+    );
+    assert_eq!(
+        strtol(b"08", 0),
+        (0, 1),
+        "base zero should stop before a digit that is invalid in its octal prefix"
+    );
+    assert_eq!(
+        strtol(b"-0x", 0),
+        (0, 0),
+        "a sign and hexadecimal prefix without digits should report no conversion"
+    );
+    assert_eq!(
+        strtol(b"z", 36),
+        (35, 1),
+        "base 36 should accept lowercase alphabetic digits"
+    );
+    assert_eq!(
+        strtol(b"5", 37),
+        (0, 0),
+        "a base above 36 should be rejected"
+    );
+
+    assert_eq!(
+        strtoul(b" +0x10!", 0),
+        (16, 6),
+        "strtoul should skip whitespace and parse a positive hexadecimal prefix"
+    );
+    assert_eq!(
+        strtoul(b"-2", 10),
+        (u32::MAX - 1, 2),
+        "a negative strtoul result should wrap at 32 bits"
+    );
+    assert_eq!(
+        strtoul(b"4294967296", 10),
+        (u32::MAX, 10),
+        "an overflowing strtoul value should clamp to the unsigned maximum"
+    );
+    assert_eq!(
+        strtoul(b"Z", 36),
+        (35, 1),
+        "strtoul should accept uppercase alphabetic digits"
+    );
+}
+
+#[test]
+fn number_formatters_report_empty_and_short_outputs() {
+    let mut empty: [u8; 0] = [];
+    assert_eq!(
+        ultoa_s(1, Some(&mut empty), 10),
+        Err(StringError::InvalidParameter),
+        "an empty checked-format destination should be invalid"
+    );
+
+    let mut short = [0x55_u8; 2];
+    assert_eq!(
+        ultoa(12, &mut short, 10),
+        Err(StringError::OutOfBounds),
+        "the non-checked formatter should reject a buffer without room for its NUL"
+    );
+    assert_eq!(
+        short, [0x55; 2],
+        "a failed non-checked format should not partially write output"
+    );
+
+    let mut base36 = [0_u8; 2];
+    ultoa(35, &mut base36, 36).expect("the one-digit base-36 result should fit");
+    assert_eq!(
+        base36, *b"z\0",
+        "base 36 should use lowercase alphabetic digits"
+    );
+}
+
+#[test]
+fn sscanf_handles_empty_input_literals_and_suppressed_conversions() {
+    assert_eq!(
+        sscanf(b"abc", b"", &mut []),
+        Ok(0),
+        "an empty format should perform no conversions"
+    );
+    assert_eq!(
+        sscanf(b"", b"%d", &mut []),
+        Ok(-1),
+        "empty input should return EOF before requiring a conversion argument"
+    );
+    assert_eq!(
+        sscanf(b"abc", b"abx", &mut []),
+        Ok(0),
+        "a mismatched literal should stop the scan without a conversion"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%", &mut []),
+        Ok(0),
+        "a trailing percent should stop without matching a conversion"
+    );
+
+    let mut parsed_after_suppression = 0_i32;
+    let conversions = sscanf(
+        b" 12 34",
+        b"%*d %d",
+        &mut [ScanArg::Int(&mut parsed_after_suppression)],
+    )
+    .expect("the unsuppressed integer should be stored");
+    assert_eq!(
+        conversions, 1,
+        "a suppressed integer should not increase the conversion count"
+    );
+    assert_eq!(
+        parsed_after_suppression, 34,
+        "the conversion after a suppressed integer should receive the next value"
+    );
+    assert_eq!(
+        sscanf(b"word", b"%*s", &mut []),
+        Ok(0),
+        "a suppressed string should be scanned without an output argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%*c", &mut []),
+        Ok(0),
+        "a suppressed character should be scanned without an output argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%*n", &mut []),
+        Ok(0),
+        "a suppressed percent-n conversion should not require an argument or count"
+    );
+}
+
+#[test]
+fn sscanf_parses_integer_bases_modifiers_and_field_widths() {
+    let mut signed = 0_i32;
+    let mut octal = 0_i32;
+    let mut hexadecimal = 0_i32;
+    let mut unsigned = 0_i32;
+    let mut inferred_octal = 0_i32;
+    let mut long_int = 0_i32;
+    let mut double_short = 0_i32;
+    let mut inferred_decimal = 0_i32;
+    let conversions = sscanf(
+        b"-42 17 0Xff 99 012 7 8 11",
+        b"%d %o %X %u %i %ld %hhd %i",
+        &mut [
+            ScanArg::Int(&mut signed),
+            ScanArg::Int(&mut octal),
+            ScanArg::Int(&mut hexadecimal),
+            ScanArg::Int(&mut unsigned),
+            ScanArg::Int(&mut inferred_octal),
+            ScanArg::Int(&mut long_int),
+            ScanArg::Int(&mut double_short),
+            ScanArg::Int(&mut inferred_decimal),
+        ],
+    )
+    .expect("the integer conversions should match their destinations");
+    assert_eq!(
+        conversions, 8,
+        "each stored integer should count as a conversion"
+    );
+    assert_eq!(signed, -42, "%d should parse a signed decimal value");
+    assert_eq!(octal, 15, "%o should parse a base-eight value");
+    assert_eq!(
+        hexadecimal, 255,
+        "%X should accept an uppercase hexadecimal prefix"
+    );
+    assert_eq!(unsigned, 99, "%u should parse an unsigned decimal value");
+    assert_eq!(
+        inferred_octal, 10,
+        "%i should infer octal from a leading zero"
+    );
+    assert_eq!(long_int, 7, "%ld should store in the int destination");
+    assert_eq!(double_short, 8, "%hhd should use the int-sized destination");
+    assert_eq!(
+        inferred_decimal, 11,
+        "%i should infer decimal without a leading zero"
+    );
+
+    let mut width_limited = 0_i32;
+    let mut pointer = 0_i64;
+    let mut int64 = 0_i64;
+    let width_conversions = sscanf(
+        b"12 2a 900",
+        b"%2d %p %I64d",
+        &mut [
+            ScanArg::Int(&mut width_limited),
+            ScanArg::LongLong(&mut pointer),
+            ScanArg::LongLong(&mut int64),
+        ],
+    )
+    .expect("the width-limited, pointer, and 64-bit conversions should match");
+    assert_eq!(
+        width_conversions, 3,
+        "each stored conversion should be counted"
+    );
+    assert_eq!(
+        width_limited, 12,
+        "a numeric width should limit the consumed digits"
+    );
+    assert_eq!(
+        pointer, 42,
+        "%p should parse hexadecimal into a 64-bit destination"
+    );
+    assert_eq!(int64, 900, "%I64d should parse into a 64-bit destination");
+
+    let mut unmatched_number = 0_i32;
+    assert_eq!(
+        sscanf(b"x", b"%d", &mut [ScanArg::Int(&mut unmatched_number)]),
+        Ok(0),
+        "an integer conversion with no initial digit should stop without a match"
+    );
+}
+
+#[test]
+fn sscanf_writes_wide_words_and_characters() {
+    let mut wide_word = [0_u16; 4];
+    let mut wide_char = [0_u16; 1];
+    let conversions = sscanf(
+        b"abc Z",
+        b"%ws %C",
+        &mut [
+            ScanArg::WideChars(&mut wide_word),
+            ScanArg::WideChars(&mut wide_char),
+        ],
+    )
+    .expect("wide string and character outputs should be accepted");
+    assert_eq!(conversions, 2, "both wide conversions should be counted");
+    assert_eq!(
+        wide_word,
+        [u16::from(b'a'), u16::from(b'b'), u16::from(b'c'), 0],
+        "%ws should widen bytes and append a UTF-16 NUL"
+    );
+    assert_eq!(
+        wide_char,
+        [u16::from(b'Z')],
+        "%C should widen one character without appending a terminator"
+    );
+    assert_eq!(
+        sscanf(b"wide", b"%*ws", &mut []),
+        Ok(0),
+        "a suppressed wide string should not require a wide output buffer"
+    );
+}
+
+#[test]
+fn sscanf_scans_bracketed_inverted_and_descending_sets() {
+    let mut leading_bracket = [0_u8; 8];
+    let bracket_conversions = sscanf(
+        b"]abc!",
+        b"%[]a-z]",
+        &mut [ScanArg::Chars(&mut leading_bracket)],
+    )
+    .expect("a closing bracket at the start of a set should be treated literally");
+    assert_eq!(
+        bracket_conversions, 1,
+        "the bracketed set should match one conversion"
+    );
+    assert_eq!(
+        &leading_bracket[..5],
+        b"]abc\0",
+        "the leading closing bracket and ascending range should be copied"
+    );
+
+    let mut inverted = [0_u8; 8];
+    sscanf(b"abc,def", b"%[^,]", &mut [ScanArg::Chars(&mut inverted)])
+        .expect("an inverted scanset should stop at the excluded comma");
+    assert_eq!(
+        &inverted[..4],
+        b"abc\0",
+        "an inverted scanset should copy bytes not in its set"
+    );
+
+    let mut descending = [0_u8; 4];
+    sscanf(b"m", b"%[z-a]", &mut [ScanArg::Chars(&mut descending)])
+        .expect("a descending scanset range should be handled");
+    assert_eq!(
+        &descending[..2],
+        b"m\0",
+        "a descending scanset range should include its interior bytes"
+    );
+
+    let mut after_suppressed_set = [0_u8; 1];
+    let suppressed_conversions = sscanf(
+        b"abc!",
+        b"%*[^!]%c",
+        &mut [ScanArg::Chars(&mut after_suppressed_set)],
+    )
+    .expect("a suppressed scanset should leave the following character available");
+    assert_eq!(
+        suppressed_conversions, 1,
+        "a suppressed scanset should not increase the conversion count"
+    );
+    assert_eq!(
+        after_suppressed_set,
+        [b'!'],
+        "the character after a suppressed scanset should be stored"
+    );
+
+    let mut no_match = [9_u8; 4];
+    assert_eq!(
+        sscanf(b"1", b"%[a-z]", &mut [ScanArg::Chars(&mut no_match)]),
+        Ok(0),
+        "a scanset that matches no input should stop without a conversion"
+    );
+    assert_eq!(
+        no_match,
+        [0, 9, 9, 9],
+        "a nonmatching scanset should only write its empty-string terminator"
+    );
+}
+
+#[test]
+fn sscanf_reports_conversion_mismatches_and_short_outputs() {
+    let mut word_without_terminator_room = [9_u8; 2];
+    assert_eq!(
+        sscanf(
+            b"ab",
+            b"%s",
+            &mut [ScanArg::Chars(&mut word_without_terminator_room)]
+        ),
+        Err(StringError::OutOfBounds),
+        "a string output must have room for its NUL terminator"
+    );
+    assert_eq!(
+        word_without_terminator_room, *b"ab",
+        "characters copied before a missing string terminator slot should remain visible"
+    );
+
+    let mut integer_for_word = 0_i32;
+    assert_eq!(
+        sscanf(b"x", b"%s", &mut [ScanArg::Int(&mut integer_for_word)]),
+        Err(StringError::ArgumentMismatch),
+        "a string conversion should reject an integer destination"
+    );
+
+    let mut narrow_for_wide = [0_u8; 2];
+    assert_eq!(
+        sscanf(b"x", b"%ws", &mut [ScanArg::Chars(&mut narrow_for_wide)]),
+        Err(StringError::ArgumentMismatch),
+        "a wide string conversion should reject a narrow destination"
+    );
+
+    let mut wide_without_terminator_room = [9_u16; 2];
+    assert_eq!(
+        sscanf(
+            b"ab",
+            b"%ws",
+            &mut [ScanArg::WideChars(&mut wide_without_terminator_room)]
+        ),
+        Err(StringError::OutOfBounds),
+        "a wide string output must have room for its UTF-16 NUL terminator"
+    );
+
+    let mut short_chars = [0_u8; 1];
+    assert_eq!(
+        sscanf(b"xy", b"%2c", &mut [ScanArg::Chars(&mut short_chars)]),
+        Err(StringError::OutOfBounds),
+        "a character conversion should reject a buffer shorter than its width"
+    );
+
+    let mut short_for_percent_n = 0_i16;
+    assert_eq!(
+        sscanf(b"x", b"%n", &mut [ScanArg::Short(&mut short_for_percent_n)]),
+        Err(StringError::ArgumentMismatch),
+        "%n should reject a non-int destination"
+    );
+
+    let mut unused_word = [9_u8; 2];
+    assert_eq!(
+        sscanf(b"a", b"a%s", &mut [ScanArg::Chars(&mut unused_word)]),
+        Ok(0),
+        "a string conversion after the input ends should not match"
+    );
+    assert_eq!(
+        unused_word,
+        [9, 9],
+        "a string conversion with no input should leave its destination untouched"
+    );
+    let mut unused_char = [9_u8; 1];
+    assert_eq!(
+        sscanf(b"a", b"a%c", &mut [ScanArg::Chars(&mut unused_char)]),
+        Ok(0),
+        "a character conversion after the input ends should not match"
+    );
+}
+
+#[test]
+fn splitpath_s_handles_relative_paths_optional_outputs_and_late_errors() {
+    let mut drive = [9_u8; 4];
+    let mut dir = [9_u8; 16];
+    let mut fname = [9_u8; 16];
+    let mut ext = [9_u8; 16];
+    splitpath_s(
+        b"folder/name",
+        Some(&mut drive),
+        Some(&mut dir),
+        Some(&mut fname),
+        Some(&mut ext),
+    )
+    .expect("a relative path without an extension should split");
+    assert_eq!(
+        drive[0], 0,
+        "a path without a drive should produce an empty drive"
+    );
+    assert_eq!(
+        &dir[..8],
+        b"folder/\0",
+        "the directory should include its final separator"
+    );
+    assert_eq!(
+        &fname[..5],
+        b"name\0",
+        "the final path component should be the file name"
+    );
+    assert_eq!(
+        ext[0], 0,
+        "a path without an extension should produce an empty extension"
+    );
+    assert_eq!(
+        splitpath_s(b"folder/name", None, None, None, None),
+        Ok(()),
+        "splitpath_s should succeed when every optional output is omitted"
+    );
+
+    let mut drive_before_late_error = [9_u8; 4];
+    let mut small_dir = [9_u8; 2];
+    let mut fname_after_late_error = [9_u8; 16];
+    let mut ext_after_late_error = [9_u8; 16];
+    assert_eq!(
+        splitpath_s(
+            b"C:\\dir\\file.txt",
+            Some(&mut drive_before_late_error),
+            Some(&mut small_dir),
+            Some(&mut fname_after_late_error),
+            Some(&mut ext_after_late_error),
+        ),
+        Err(StringError::Range),
+        "a directory that does not fit should report a range error"
+    );
+    assert_eq!(
+        drive_before_late_error[0], 0,
+        "a later output error should clear an earlier successful drive output"
+    );
+    assert_eq!(
+        small_dir[0], 0,
+        "a failing directory output should be cleared"
+    );
+    assert_eq!(
+        fname_after_late_error[0], 0,
+        "a later output error should clear the file-name output"
+    );
+    assert_eq!(
+        ext_after_late_error[0], 0,
+        "a later output error should clear the extension output"
+    );
+}
+
+#[test]
+fn splitpath_s_handles_a_filename_without_a_directory() {
+    let mut drive = [9_u8; 4];
+    let mut dir = [9_u8; 8];
+    let mut fname = [9_u8; 8];
+    let mut ext = [9_u8; 8];
+    splitpath_s(
+        b"readme.txt",
+        Some(&mut drive),
+        Some(&mut dir),
+        Some(&mut fname),
+        Some(&mut ext),
+    )
+    .expect("a filename without a directory should split");
+    assert_eq!(
+        drive[0], 0,
+        "a filename-only path should have an empty drive"
+    );
+    assert_eq!(
+        dir[0], 0,
+        "a filename-only path should have an empty directory"
+    );
+    assert_eq!(
+        &fname[..7],
+        b"readme\0",
+        "the filename should be separated from its extension"
+    );
+    assert_eq!(
+        &ext[..5],
+        b".txt\0",
+        "the filename extension should include its leading dot"
+    );
+}
+
+#[test]
+fn splitpath_uses_legacy_fixed_output_sizes() {
+    let mut fixed_drive = [0x55_u8; 4];
+    let mut fixed_dir = [0_u8; 256];
+    let mut fixed_fname = [0_u8; 256];
+    let mut fixed_ext = [0_u8; 256];
+    mpf_ntdll::string::splitpath(
+        b"D:/folder/file.ext",
+        Some(&mut fixed_drive),
+        Some(&mut fixed_dir),
+        Some(&mut fixed_fname),
+        Some(&mut fixed_ext),
+    )
+    .expect("the legacy fixed-size outputs should accept a short path");
+    assert_eq!(
+        &fixed_drive[..3],
+        b"D:\0",
+        "the drive output should use three bytes"
+    );
+    assert_eq!(
+        fixed_drive[3], 0x55,
+        "the legacy drive output should not write beyond its fixed three-byte size"
+    );
+    assert_eq!(
+        &fixed_dir[..9],
+        b"/folder/\0",
+        "the directory should preserve its slash"
+    );
+    assert_eq!(
+        &fixed_fname[..5],
+        b"file\0",
+        "the fixed output should contain the file name"
+    );
+    assert_eq!(
+        &fixed_ext[..5],
+        b".ext\0",
+        "the fixed output should contain the extension"
+    );
+
+    let mut too_short_drive = [9_u8; 2];
+    assert_eq!(
+        mpf_ntdll::string::splitpath(b"x", Some(&mut too_short_drive), None, None, None),
+        Err(StringError::OutOfBounds),
+        "the legacy split should reject a drive buffer shorter than three bytes"
+    );
+
+    let mut drive_for_short_dir = [0_u8; 3];
+    let mut too_short_dir = [9_u8; 255];
+    assert_eq!(
+        mpf_ntdll::string::splitpath(
+            b"x",
+            Some(&mut drive_for_short_dir),
+            Some(&mut too_short_dir),
+            None,
+            None,
+        ),
+        Err(StringError::OutOfBounds),
+        "the legacy split should reject a directory buffer shorter than 256 bytes"
+    );
+
+    let mut drive_for_short_name = [0_u8; 3];
+    let mut dir_for_short_name = [0_u8; 256];
+    let mut too_short_name = [9_u8; 255];
+    assert_eq!(
+        mpf_ntdll::string::splitpath(
+            b"x",
+            Some(&mut drive_for_short_name),
+            Some(&mut dir_for_short_name),
+            Some(&mut too_short_name),
+            None,
+        ),
+        Err(StringError::OutOfBounds),
+        "the legacy split should reject a file-name buffer shorter than 256 bytes"
+    );
+
+    let mut drive_for_short_ext = [0_u8; 3];
+    let mut dir_for_short_ext = [0_u8; 256];
+    let mut name_for_short_ext = [0_u8; 256];
+    let mut too_short_ext = [9_u8; 255];
+    assert_eq!(
+        mpf_ntdll::string::splitpath(
+            b"x",
+            Some(&mut drive_for_short_ext),
+            Some(&mut dir_for_short_ext),
+            Some(&mut name_for_short_ext),
+            Some(&mut too_short_ext),
+        ),
+        Err(StringError::OutOfBounds),
+        "the legacy split should reject an extension buffer shorter than 256 bytes"
+    );
+}
+
+#[test]
+fn makepath_s_handles_optional_parts_and_separator_variants() {
+    let mut inserted_separator = [0_u8; 32];
+    makepath_s(
+        Some(&mut inserted_separator),
+        None,
+        Some(b"folder"),
+        Some(b"file"),
+        Some(b".txt"),
+    )
+    .expect("a missing directory separator should be inserted");
+    assert_eq!(
+        &inserted_separator[..16],
+        b"folder\\file.txt\0",
+        "makepath_s should insert a backslash and avoid duplicating an extension dot"
+    );
+
+    let mut forward_separator = [0_u8; 32];
+    makepath_s(
+        Some(&mut forward_separator),
+        Some(b""),
+        Some(b"folder/"),
+        Some(b"file"),
+        Some(b"txt"),
+    )
+    .expect("a directory ending in a forward slash should be preserved");
+    assert_eq!(
+        &forward_separator[..16],
+        b"folder/file.txt\0",
+        "makepath_s should preserve a forward slash and add a missing extension dot"
+    );
+
+    let mut empty_parts = [9_u8; 1];
+    makepath_s(Some(&mut empty_parts), None, None, None, None)
+        .expect("all absent path parts should produce an empty string");
+    assert_eq!(
+        empty_parts,
+        [0],
+        "all absent path parts should write an empty NUL-terminated path"
+    );
+    assert_eq!(
+        makepath_s(None, None, None, None, None),
+        Err(StringError::InvalidParameter),
+        "makepath_s should reject a missing output buffer"
+    );
+}
+
+#[test]
+fn comparison_helpers_stop_at_differences_before_short_slice_errors() {
+    assert_eq!(
+        memcmp(b"a", b"b", 2),
+        Ok(-1),
+        "memcmp should return a known first difference even when the requested tail is short"
+    );
+    assert_eq!(
+        memcmp(b"b", b"a", 2),
+        Ok(1),
+        "memcmp should preserve the sign of the first differing byte"
+    );
+    assert_eq!(
+        memcmp(b"", b"", 0),
+        Ok(0),
+        "a zero-length memcmp should succeed on empty slices"
+    );
+    assert_eq!(
+        memicmp(b"a", b"B", 2),
+        Ok(-1),
+        "memicmp should return an available case-folded difference before a bounds error"
+    );
+    assert_eq!(
+        mpf_ntdll::string::rtl_compare_memory(b"a", b"b", 2),
+        Ok(0),
+        "RTL comparison should report the matching prefix before a short-slice boundary"
+    );
+    assert_eq!(
+        mpf_ntdll::string::rtl_compare_memory(b"ab", b"ac", 3),
+        Ok(1),
+        "RTL comparison should return the matching prefix when a short slice differs"
+    );
+}
+
+#[test]
+fn string_count_limits_cover_zero_and_counts_past_the_source() {
+    assert_eq!(
+        strncmp(b"a", b"b", 0),
+        0,
+        "a zero-length strncmp should not inspect either string"
+    );
+    assert_eq!(
+        strnicmp(b"A", b"b", 0),
+        0,
+        "a zero-length strnicmp should not inspect either string"
+    );
+
+    let mut appended = *b"a\0\0\0";
+    strncat(&mut appended, b"bc", usize::MAX)
+        .expect("a count beyond the source should append the full source");
+    assert_eq!(
+        appended, *b"abc\0",
+        "strncat should append the full source when its count exceeds the source length"
+    );
+
+    let mut zero_count_dst = *b"a\0\0";
+    assert_eq!(
+        strncat_s(Some(&mut zero_count_dst), None, 0),
+        Ok(()),
+        "a zero-count strncat_s should succeed before checking its source"
+    );
+    assert_eq!(
+        zero_count_dst, *b"a\0\0",
+        "a zero-count strncat_s should leave the destination unchanged"
+    );
+    assert_eq!(
+        strncpy_s(None, None, 0),
+        Ok(()),
+        "a zero-count strncpy_s should succeed without either buffer"
+    );
+}
+
+#[test]
+fn identifier_and_ascii_helpers_enforce_range_boundaries() {
+    assert_eq!(
+        iscsym(127),
+        0,
+        "DEL should not be allowed in a C identifier"
+    );
+    assert_eq!(
+        iscsym(128),
+        0,
+        "non-ASCII bytes should not be allowed in a C identifier"
+    );
+    assert_eq!(iscsymf(127), 0, "DEL should not start a C identifier");
+    assert_eq!(
+        iscsymf(-1),
+        0,
+        "negative character values should not start a C identifier"
+    );
+    assert_eq!(
+        isascii(-1),
+        0,
+        "negative values are outside the ASCII range"
+    );
+    assert_eq!(toascii(-1), 127, "toascii should retain the low seven bits");
+}
+
+#[test]
+fn strtok_s_skips_leading_and_repeated_separators() {
+    let mut buf = *b",,,a,,b,\0";
+    let mut ctx = Some(0);
+    assert_eq!(
+        strtok_s(&mut buf, Some(b","), &mut ctx),
+        Some(3),
+        "leading separators should be skipped before the first token"
+    );
+    assert_eq!(
+        strtok_s(&mut buf, Some(b","), &mut ctx),
+        Some(6),
+        "repeated separators should be skipped before the next token"
+    );
+    assert_eq!(
+        strtok_s(&mut buf, Some(b","), &mut ctx),
+        None,
+        "a trailing separator should not create an empty token"
+    );
+    assert_eq!(
+        ctx,
+        Some(8),
+        "the context should stop at the input terminator"
+    );
+}
+
+#[test]
+fn sscanf_handles_auto_hex_zeroes_and_width_limited_strings() {
+    let mut inferred_hex = 0_i32;
+    let mut zero_padded = 0_i32;
+    let mut signed_with_width = 0_i32;
+    let conversions = sscanf(
+        b"0x2a 0007 -1",
+        b"%i %d %2d",
+        &mut [
+            ScanArg::Int(&mut inferred_hex),
+            ScanArg::Int(&mut zero_padded),
+            ScanArg::Int(&mut signed_with_width),
+        ],
+    )
+    .expect("automatic-base and width-limited integer conversions should succeed");
+    assert_eq!(conversions, 3, "each integer conversion should be counted");
+    assert_eq!(
+        inferred_hex, 42,
+        "%i should infer hexadecimal after a 0x prefix"
+    );
+    assert_eq!(zero_padded, 7, "%d should skip repeated leading zeroes");
+    assert_eq!(
+        signed_with_width, -1,
+        "the numeric width should include the sign"
+    );
+
+    let mut word = [0_u8; 4];
+    sscanf(b"hello", b"%3s", &mut [ScanArg::Chars(&mut word)])
+        .expect("a width-limited word should fit with its terminator");
+    assert_eq!(&word, b"hel\0", "%3s should copy only three input bytes");
+
+    let mut set = [0_u8; 3];
+    sscanf(b"abc", b"%2[a-z]", &mut [ScanArg::Chars(&mut set)])
+        .expect("a width-limited scanset should fit with its terminator");
+    assert_eq!(
+        &set, b"ab\0",
+        "a scanset width should limit copied characters"
+    );
+}
+
+#[test]
+fn sscanf_handles_additional_wide_modifiers_and_literal_matches() {
+    let mut uppercase_wide_word = [0_u16; 2];
+    let mut long_wide_word = [0_u16; 2];
+    let mut prefixed_wide_char = [0_u16; 1];
+    let mut int_without_i64_prefix = 0_i32;
+    let conversions = sscanf(
+        b"a b C 7",
+        b"%S %ls %wc %Id",
+        &mut [
+            ScanArg::WideChars(&mut uppercase_wide_word),
+            ScanArg::WideChars(&mut long_wide_word),
+            ScanArg::WideChars(&mut prefixed_wide_char),
+            ScanArg::Int(&mut int_without_i64_prefix),
+        ],
+    )
+    .expect("the alternate wide and I modifiers should accept matching destinations");
+    assert_eq!(
+        conversions, 4,
+        "each unsuppressed conversion should be counted"
+    );
+    assert_eq!(
+        uppercase_wide_word,
+        [u16::from(b'a'), 0],
+        "%S should select a wide string destination"
+    );
+    assert_eq!(
+        long_wide_word,
+        [u16::from(b'b'), 0],
+        "%ls should select a wide string destination"
+    );
+    assert_eq!(
+        prefixed_wide_char,
+        [u16::from(b'C')],
+        "%wc should select a wide character destination"
+    );
+    assert_eq!(
+        int_without_i64_prefix, 7,
+        "an I modifier without 64 should retain the int-sized conversion"
+    );
+    assert_eq!(
+        sscanf(b"?", b"%?", &mut []),
+        Ok(0),
+        "an unknown conversion matching its literal input should consume no argument"
+    );
+}
+
+#[test]
+fn strtol_base_zero_defaults_to_decimal_and_strtoul_reports_no_digits() {
+    assert_eq!(
+        strtol(b"42", 0),
+        (42, 2),
+        "base zero should select decimal when the input has no radix prefix"
+    );
+    assert_eq!(
+        strtoul(b"+x", 10),
+        (0, 0),
+        "strtoul should report no conversion when the input has no valid digit"
+    );
+}
+
+#[test]
+fn non_checked_formatters_reject_invalid_radices_and_i64_s_formats() {
+    let mut out = [0x55_u8; 8];
+    assert_eq!(
+        ltoa(1, &mut out, 1),
+        Err(StringError::InvalidParameter),
+        "ltoa should reject a radix below two"
+    );
+    assert_eq!(
+        ui64toa(1, &mut out, 1),
+        Err(StringError::InvalidParameter),
+        "ui64toa should reject a radix below two"
+    );
+    assert_eq!(
+        i64toa(1, &mut out, 1),
+        Err(StringError::InvalidParameter),
+        "i64toa should reject a radix below two"
+    );
+    assert_eq!(
+        out, [0x55; 8],
+        "invalid-radix errors should leave the output unchanged"
+    );
+
+    let mut signed64 = [0_u8; 8];
+    i64toa_s(-42, Some(&mut signed64), 10)
+        .expect("a signed 64-bit decimal value should fit in the checked output");
+    assert_eq!(
+        &signed64[..4],
+        b"-42\0",
+        "i64toa_s should format a negative decimal value with its sign"
+    );
+}
+
+#[test]
+fn sscanf_reports_missing_arguments_for_each_conversion_kind() {
+    assert_eq!(
+        sscanf(b"1", b"%p", &mut []),
+        Err(StringError::MissingArgument),
+        "%p should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"1", b"%x", &mut []),
+        Err(StringError::MissingArgument),
+        "%x should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"1", b"%o", &mut []),
+        Err(StringError::MissingArgument),
+        "%o should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"1", b"%i", &mut []),
+        Err(StringError::MissingArgument),
+        "%i should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%s", &mut []),
+        Err(StringError::MissingArgument),
+        "%s should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%c", &mut []),
+        Err(StringError::MissingArgument),
+        "%c should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%[a-z]", &mut []),
+        Err(StringError::MissingArgument),
+        "%[ should require a destination argument"
+    );
+    assert_eq!(
+        sscanf(b"x", b"%n", &mut []),
+        Err(StringError::MissingArgument),
+        "%n should require an int destination when it is not suppressed"
+    );
+}
+
+#[test]
+fn sscanf_scanset_reports_data_and_terminator_bounds_errors() {
+    let mut no_data_slot: [u8; 0] = [];
+    assert_eq!(
+        sscanf(b"a", b"%[a-z]", &mut [ScanArg::Chars(&mut no_data_slot)]),
+        Err(StringError::OutOfBounds),
+        "a matching scanset byte should fail when the destination has no data slot"
+    );
+
+    let mut no_terminator_slot = [0_u8; 1];
+    assert_eq!(
+        sscanf(
+            b"a!",
+            b"%[a-z]",
+            &mut [ScanArg::Chars(&mut no_terminator_slot)]
+        ),
+        Err(StringError::OutOfBounds),
+        "a scanset result should fail when its NUL terminator has no destination slot"
+    );
+    assert_eq!(
+        no_terminator_slot,
+        [b'a'],
+        "a matching byte should remain written when only the terminator does not fit"
+    );
+}
+
+#[test]
+fn splitpath_s_clears_outputs_when_the_file_name_does_not_fit() {
+    let mut drive = [9_u8; 4];
+    let mut dir = [9_u8; 8];
+    let mut fname = [9_u8; 4];
+    let mut ext = [9_u8; 8];
+    assert_eq!(
+        splitpath_s(
+            b"C:\\dir\\file.txt",
+            Some(&mut drive),
+            Some(&mut dir),
+            Some(&mut fname),
+            Some(&mut ext),
+        ),
+        Err(StringError::Range),
+        "splitpath_s should reject a filename with no room for its terminator"
+    );
+    assert_eq!(
+        drive[0], 0,
+        "a filename range error should clear the drive output"
+    );
+    assert_eq!(
+        dir[0], 0,
+        "a filename range error should clear the directory output"
+    );
+    assert_eq!(
+        fname[0], 0,
+        "a filename range error should clear the failing output"
+    );
+    assert_eq!(
+        ext[0], 0,
+        "a filename range error should clear the extension output"
+    );
+}

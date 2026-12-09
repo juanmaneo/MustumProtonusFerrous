@@ -900,3 +900,107 @@ fn test_rtl_generic_table_matches_btreeset() {
     let expected: Vec<u32> = model.iter().copied().collect();
     assert_eq!(collect_without_splaying(&table), expected);
 }
+
+#[test]
+fn ours_generic_table_exercises_small_splay_and_delete_shapes() {
+    for first_value in 1_u32..=4 {
+        for second_value in 1_u32..=4 {
+            if first_value == second_value {
+                continue;
+            }
+            for third_value in 1_u32..=4 {
+                if third_value == first_value || third_value == second_value {
+                    continue;
+                }
+                let fourth_value = 10 - first_value - second_value - third_value;
+                let insertion_order = [first_value, second_value, third_value, fourth_value];
+                let mut table = bytes_table();
+                for &inserted_value in &insertion_order {
+                    let (_, was_inserted) = table.insert_element(&key(inserted_value));
+                    assert!(
+                        was_inserted,
+                        "{inserted_value} is new in this insertion order"
+                    );
+                }
+                assert_eq!(
+                    collect_without_splaying(&table),
+                    [1, 2, 3, 4],
+                    "every insertion order must preserve sorted enumeration"
+                );
+
+                for &lookup_value in insertion_order.iter().rev() {
+                    let found = table.lookup_element(&key(lookup_value));
+                    assert_eq!(
+                        found.map(|id| value_at(&table, id)),
+                        Some(lookup_value),
+                        "splaying {lookup_value} must leave the value findable"
+                    );
+                }
+                for &delete_value in &insertion_order {
+                    assert!(
+                        table.delete_element(&key(delete_value)),
+                        "{delete_value} must be deleted"
+                    );
+                }
+                assert!(
+                    table.is_empty(),
+                    "deleting every inserted value empties the table"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn ours_generic_table_enumerates_through_a_right_subtree() {
+    let mut table = bytes_table();
+    let (one_id, one_inserted) = table.insert_element(&key(1));
+    let (three_id, three_inserted) = table.insert_element(&key(3));
+    let (two_id, two_inserted) = table.insert_element(&key(2));
+
+    assert!(
+        one_inserted && two_inserted && three_inserted,
+        "all keys are new"
+    );
+    assert_eq!(
+        table.enumerate_without_splaying(None),
+        Some(one_id),
+        "enumeration without a previous id starts at the smallest key"
+    );
+    assert_eq!(
+        table.enumerate_without_splaying(Some(one_id)),
+        Some(two_id),
+        "the successor of the smallest key is its in-order parent"
+    );
+    assert_eq!(
+        table.enumerate_without_splaying(Some(two_id)),
+        Some(three_id),
+        "the successor follows the leftmost node in the key's right subtree"
+    );
+    assert_eq!(
+        table.enumerate_without_splaying(Some(three_id)),
+        None,
+        "enumeration ends after the largest key"
+    );
+}
+
+#[test]
+fn ours_generic_table_reinitializes_reused_slots() {
+    let mut table = bytes_table();
+    let (stale_id, was_inserted) = table.insert_element(&key(8));
+    assert!(was_inserted, "the first key is inserted into a new slot");
+    assert!(
+        table.delete_element(&key(8)),
+        "the inserted key can be deleted"
+    );
+    assert_eq!(table.element(stale_id), None, "deletion invalidates its id");
+
+    let (reused_id, was_reinserted) = table.insert_element(&key(13));
+    assert!(was_reinserted, "a new key can reuse the released slot");
+    assert_ne!(
+        stale_id, reused_id,
+        "reusing a slot advances its generation so old ids stay stale"
+    );
+    assert_eq!(value_at(&table, reused_id), 13);
+    assert_eq!(table.element(stale_id), None, "the old id remains invalid");
+}

@@ -38,7 +38,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use mpf_ntdll::env::Environment;
+use mpf_ntdll::env::{EnvError, Environment};
 use mpf_ntdll::ntstatus::{
     NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN, STATUS_INVALID_PARAMETER,
     STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
@@ -1487,6 +1487,144 @@ fn ours_reg_typed_qword_26_is_written() {
     let expected = [dword(26), dword(11), wide_nul("Some default")].concat();
     let target = table[0].target().expect("the entry should keep its target");
     assert_binary_prefix(target, &expected);
+}
+
+#[test]
+fn ours_reg_query_entry_debug_shows_public_fields() {
+    let entry = QueryEntry::new(Some("Color"));
+    let debug = format!("{entry:?}");
+    for field in ["QueryEntry", "name", "Color", "flags", "target", "default"] {
+        assert!(debug.contains(field), "debug output should include {field}");
+    }
+}
+
+#[test]
+fn ours_reg_errors_have_descriptive_messages() {
+    let cases = [
+        (
+            RegError::InvalidParameter,
+            "query entry flags, target or routine conflict",
+        ),
+        (
+            RegError::ObjectNameNotFound,
+            "registry key or required value not found",
+        ),
+        (
+            RegError::DataOverrun,
+            "default data is missing or not terminated",
+        ),
+        (RegError::BufferTooSmall, "destination buffer too small"),
+        (
+            RegError::Environment(EnvError::VariableNotFound),
+            "environment expansion failed: variable not found",
+        ),
+        (
+            RegError::Routine(STATUS_UNSUCCESSFUL),
+            "query routine returned 0xc0000001",
+        ),
+    ];
+    for (error, expected) in cases {
+        assert_eq!(
+            error.to_string(),
+            expected,
+            "the error should explain its cause"
+        );
+    }
+}
+
+#[test]
+fn ours_reg_empty_root_joins_subkey_without_root_prefix() {
+    let mut registry = FakeRegistry::winetest();
+    registry.keys.insert(String::new(), Vec::new());
+    registry.keys.insert("child".to_owned(), Vec::new());
+    let mut table = [QueryEntry::new(Some("child")).with_flags(QueryFlags::SUBKEY)];
+    assert_eq!(
+        walk(&mut registry, "", &mut table),
+        Ok(()),
+        "a subkey of an empty root should be queried without a separator"
+    );
+}
+
+#[test]
+fn ours_reg_novalue_successful_routine_receives_empty_value() {
+    let mut registry = FakeRegistry::winetest();
+    let calls = RefCell::new(Vec::new());
+    let result = {
+        let mut routine = recorder(&calls, STATUS_SUCCESS);
+        let mut table = [QueryEntry::new(None)
+            .with_flags(QueryFlags::NOVALUE)
+            .with_routine(&mut routine)];
+        walk(&mut registry, WINETEST, &mut table)
+    };
+    assert_eq!(
+        result,
+        Ok(()),
+        "a successful NOVALUE routine should complete"
+    );
+    assert_eq!(
+        calls.borrow().as_slice(),
+        &[call(None, RegType::NONE, Vec::new())],
+        "the routine should receive a valueless notification"
+    );
+}
+
+#[test]
+fn ours_reg_novalue_subkey_without_routine_is_ok() {
+    let mut registry = FakeRegistry::winetest();
+    let mut table =
+        [QueryEntry::new(Some("subkey")).with_flags(QueryFlags::SUBKEY | QueryFlags::NOVALUE)];
+    assert_eq!(
+        walk(&mut registry, WINETEST, &mut table),
+        Ok(()),
+        "a NOVALUE subkey without a routine should be entered and skipped"
+    );
+}
+
+#[test]
+fn ours_reg_buffer_too_small_direct_target_continues_to_next_entry() {
+    let mut registry = FakeRegistry::winetest();
+    let calls = RefCell::new(Vec::new());
+    let result = {
+        let mut routine = recorder(&calls, STATUS_SUCCESS);
+        let mut table = [
+            QueryEntry::new(Some("MeaningOfLife32"))
+                .with_flags(QueryFlags::DIRECT)
+                .with_target(Target::Binary(vec![0; 2])),
+            QueryEntry::new(Some("WindowsDrive")).with_routine(&mut routine),
+        ];
+        walk(&mut registry, WINETEST, &mut table)
+    };
+    assert_eq!(
+        result,
+        Ok(()),
+        "a too-small direct target should not stop subsequent registry queries"
+    );
+    assert_eq!(
+        calls.borrow().as_slice(),
+        &[call(Some("WindowsDrive"), RegType::SZ, wide_nul("C:"))],
+        "the following entry should still be reported"
+    );
+}
+
+#[test]
+fn ours_reg_buffer_too_small_multisz_continues_each_piece() {
+    let mut registry = FakeRegistry::winetest();
+    let calls = RefCell::new(Vec::new());
+    let result = {
+        let mut routine = recorder(&calls, STATUS_BUFFER_TOO_SMALL);
+        let mut table = [QueryEntry::new(Some("CapitalsOfEurope")).with_routine(&mut routine)];
+        walk(&mut registry, WINETEST, &mut table)
+    };
+    assert_eq!(
+        result,
+        Ok(()),
+        "a too-small routine result should be tolerated for split MULTI_SZ values"
+    );
+    assert_eq!(
+        calls.borrow().len(),
+        3,
+        "all three MULTI_SZ pieces should be offered to the routine"
+    );
 }
 
 #[test]

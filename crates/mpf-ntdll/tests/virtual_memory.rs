@@ -52,7 +52,8 @@ use mpf_ntdll::virtual_memory::{
     AddressSpace, MemoryBasicInfo, MemoryRegionInfo, MemoryState, ProtectOutcome, VmError, VmRange,
     ALLOCATION_GRANULARITY, MEM_COALESCE_PLACEHOLDERS, MEM_COMMIT, MEM_DECOMMIT, MEM_LARGE_PAGES,
     MEM_PHYSICAL, MEM_PRIVATE, MEM_RELEASE, MEM_RESERVE, MEM_RESET, MEM_TOP_DOWN, MEM_WRITE_WATCH,
-    PAGE_GUARD, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_SIZE, USER_SPACE_LIMIT,
+    PAGE_EXECUTE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_GUARD, PAGE_NOACCESS,
+    PAGE_READONLY, PAGE_READWRITE, PAGE_SIZE, USER_SPACE_LIMIT,
 };
 
 const PAGE_WRITECOPY: u32 = 0x08;
@@ -410,6 +411,75 @@ fn test_nt_virtual_free_after_partial_release() {
 }
 
 #[test]
+fn ours_partial_release_at_view_end_keeps_the_prefix() {
+    let mut space = AddressSpace::default();
+    let allocation = reserve_commit(&mut space, ALLOCATION_GRANULARITY);
+    let released_range = VmRange {
+        base: allocation.end() - PAGE_SIZE,
+        size: PAGE_SIZE,
+    };
+    assert_eq!(
+        space.free(released_range.base, released_range.size, MEM_RELEASE),
+        Ok(released_range),
+        "releasing the final page should release exactly that page"
+    );
+
+    let retained_prefix = basic(&space, allocation.base);
+    assert_eq!(
+        retained_prefix.state,
+        MemoryState::Committed,
+        "the pages before the released suffix should remain committed"
+    );
+    assert_eq!(
+        retained_prefix.allocation_base, allocation.base,
+        "the retained prefix should keep the original allocation base"
+    );
+    assert_eq!(
+        retained_prefix.region_size,
+        allocation.size - PAGE_SIZE,
+        "the retained prefix should cover every page before the released suffix"
+    );
+    assert_eq!(
+        basic(&space, released_range.base).state,
+        MemoryState::Free,
+        "the released suffix should be reported as free"
+    );
+}
+
+#[test]
+fn ours_restoring_protection_merges_adjacent_equal_runs() {
+    let mut space = AddressSpace::default();
+    let allocation = reserve_commit(&mut space, 3 * PAGE_SIZE);
+    let middle_page = allocation.base + PAGE_SIZE;
+
+    space
+        .protect(middle_page, PAGE_SIZE, PAGE_READONLY)
+        .expect("the middle page should accept a distinct protection");
+    assert_eq!(
+        basic(&space, allocation.base).region_size,
+        PAGE_SIZE,
+        "a changed middle page should split the original run"
+    );
+
+    let restored = space
+        .protect(middle_page, PAGE_SIZE, PAGE_READWRITE)
+        .expect("the middle page should accept its original protection again");
+    assert_eq!(
+        restored.old_protect, PAGE_READONLY,
+        "the second protection change should report the prior read-only state"
+    );
+    let merged = basic(&space, allocation.base);
+    assert_eq!(
+        merged.region_size, allocation.size,
+        "adjacent pages with equal protection should merge into one region"
+    );
+    assert_eq!(
+        merged.protect, PAGE_READWRITE,
+        "the merged run should retain the common read-write protection"
+    );
+}
+
+#[test]
 fn test_nt_virtual_protect_changes_range_and_reports_old() {
     let mut space = AddressSpace::default();
     let base = reserve_commit(&mut space, ALLOCATION_GRANULARITY).base;
@@ -439,6 +509,39 @@ fn test_nt_virtual_protect_changes_range_and_reports_old() {
     let second_half = basic(&space, base + 8 * PAGE_SIZE);
     assert_eq!(second_half.protect, PAGE_READONLY);
     assert_eq!(second_half.region_size, 8 * PAGE_SIZE);
+}
+
+#[test]
+fn ours_executable_protections_round_trip_through_queries() {
+    for protection in [PAGE_EXECUTE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE] {
+        let mut space = AddressSpace::default();
+        let range = space
+            .allocate(0, 0, PAGE_SIZE, MEM_RESERVE | MEM_COMMIT, protection)
+            .expect("an executable protection should be accepted for allocation");
+
+        let initial_info = basic(&space, range.base);
+        assert_eq!(
+            initial_info.protect, protection,
+            "the committed query should report protection {protection:#x}"
+        );
+        assert_eq!(
+            initial_info.allocation_protect, protection,
+            "the allocation query should retain protection {protection:#x}"
+        );
+
+        let changed = space
+            .protect(range.base, PAGE_SIZE, PAGE_NOACCESS)
+            .expect("an executable page should accept a new protection");
+        assert_eq!(
+            changed.old_protect, protection,
+            "protection should report the prior executable value {protection:#x}"
+        );
+        assert_eq!(
+            basic(&space, range.base).protect,
+            PAGE_NOACCESS,
+            "the query should report the replacement no-access protection"
+        );
+    }
 }
 
 #[test]
@@ -1024,6 +1127,31 @@ fn ours_free_coalesce_alone_fails() {
         Err(VmError::InvalidParameter4)
     );
     check_region_size(&space, base, ALLOCATION_GRANULARITY);
+}
+
+#[test]
+fn ours_free_coalescing_overrun_is_not_supported_without_mutating_the_view() {
+    let mut space = AddressSpace::default();
+    let allocation = reserve_commit(&mut space, ALLOCATION_GRANULARITY);
+    assert_eq!(
+        space.free(
+            allocation.base,
+            allocation.size + PAGE_SIZE,
+            MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS,
+        ),
+        Err(VmError::NotSupported),
+        "placeholder coalescing should be reported as unsupported even for an overrun"
+    );
+    let retained = basic(&space, allocation.base);
+    assert_eq!(
+        retained.state,
+        MemoryState::Committed,
+        "a rejected coalescing release should leave the view committed"
+    );
+    assert_eq!(
+        retained.region_size, allocation.size,
+        "a rejected coalescing release should leave the view size unchanged"
+    );
 }
 
 #[test]

@@ -287,6 +287,56 @@ fn wait_multiple_all_requires_all_signaled() {
 }
 
 #[test]
+fn wait_multiple_all_consumes_semaphore_only_after_every_object_is_signaled() {
+    let mut semaphore = Semaphore::new(1, 1).expect("one available unit is valid");
+    let mut event = Event::new(EventKind::Notification, false);
+    let blocked = wait_multiple(
+        &mut [
+            Waitable::Semaphore(&mut semaphore),
+            Waitable::Event(&mut event),
+        ],
+        true,
+        OWNER,
+    );
+    assert_eq!(
+        blocked,
+        Ok(None),
+        "wait-all should remain blocked while the event is clear"
+    );
+    assert_eq!(
+        semaphore.current_count(),
+        1,
+        "a blocked wait-all should not consume the available semaphore unit"
+    );
+
+    assert!(!event.set(), "the notification event should start clear");
+    let satisfied = wait_multiple(
+        &mut [
+            Waitable::Semaphore(&mut semaphore),
+            Waitable::Event(&mut event),
+        ],
+        true,
+        OWNER,
+    )
+    .expect("the ready wait-all should succeed")
+    .expect("both objects are signaled");
+    assert_eq!(
+        satisfied,
+        WaitOutcome::Signaled(0),
+        "wait-all reports the first object index"
+    );
+    assert_eq!(
+        semaphore.current_count(),
+        0,
+        "a satisfied wait-all should consume one semaphore unit"
+    );
+    assert!(
+        event.is_signaled(),
+        "a notification event remains signaled after satisfying a wait"
+    );
+}
+
+#[test]
 fn wait_multiple_all_reports_abandoned() {
     let mut mutex = Mutex::new(Some(OWNER));
     assert!(mutex.abandon(OWNER));

@@ -933,6 +933,48 @@ fn ours_short_name_listed_by_tilde_mask() {
     assert_eq!(names, vec![wide("longfilename.tmp")]);
 }
 
+#[test]
+fn ours_extensionless_long_name_is_listed_by_its_short_name() {
+    let source_names = vec![wide("longfilename"), wide("short")];
+    let mut cache = DirCache::new(Case::Insensitive);
+    let names = read_directory(
+        &mut cache,
+        &source_names,
+        Some(&wide("*~*")),
+        DirInfoClass::Both,
+        606,
+        false,
+        true,
+    )
+    .expect("the generated short name should match the tilde mask");
+    assert_eq!(
+        names,
+        vec![wide("longfilename")],
+        "the long extensionless name should match while the legal short name does not"
+    );
+}
+
+#[test]
+fn ours_all_dot_name_is_listed_by_its_generated_short_name() {
+    let source_names = vec![wide("..."), wide("normal")];
+    let mut cache = DirCache::new(Case::Insensitive);
+    let names = read_directory(
+        &mut cache,
+        &source_names,
+        Some(&wide("*~*")),
+        DirInfoClass::Both,
+        606,
+        false,
+        true,
+    )
+    .expect("the all-dot name should match its generated short name");
+    assert_eq!(
+        names,
+        vec![wide("...")],
+        "an all-dot long name should still be discoverable by its short name"
+    );
+}
+
 /// The short names are `LONG~TIZ.TMP` for `longfilename.tmp` and `EATM~4FH.TMP`
 /// for `ea.tmp.tmp`: four characters from before the last dot, `~`, a hash,
 /// then the first three characters of the extension. They were computed from

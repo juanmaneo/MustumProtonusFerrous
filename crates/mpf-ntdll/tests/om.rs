@@ -509,6 +509,16 @@ fn test_model_open_missing_name_is_name_not_found() {
 }
 
 #[test]
+fn test_model_root_directory_handle_can_create_child() {
+    let mut ns = Namespace::new();
+    assert_eq!(
+        create_at(&mut ns, Some(r"\"), "child", EVENT, 0),
+        Ok(CreateOutcome::Created(utf16(r"\child"))),
+        "the root directory handle should allow creating a child"
+    );
+}
+
+#[test]
 fn test_model_root_always_exists() {
     let ns = Namespace::new();
     assert_eq!(open_at(&ns, None, r"\", DIR, 0), Ok(utf16(r"\")));

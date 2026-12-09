@@ -453,3 +453,82 @@ fn ours_byte_empty_write_does_not_create_readable_data() {
 fn ours_instance_creation_preserves_maximum() {
     assert_eq!(options(3, 3, 0, 0, 0).max_instances(), 4);
 }
+
+#[test]
+fn ours_pipe_error_display_and_remaining_statuses() {
+    assert_eq!(
+        PipeError::InvalidDisposition.status(),
+        STATUS_INVALID_PARAMETER,
+        "invalid dispositions use STATUS_INVALID_PARAMETER"
+    );
+    assert_eq!(
+        PipeError::ExistingPipeDenied.status(),
+        STATUS_ACCESS_DENIED,
+        "an existing pipe denied by its configuration uses STATUS_ACCESS_DENIED"
+    );
+    assert_eq!(
+        PipeError::PipeConnected.status(),
+        i32::from_ne_bytes(0xC000_00B2_u32.to_ne_bytes()),
+        "a connected pipe uses STATUS_PIPE_CONNECTED"
+    );
+}
+
+#[test]
+fn ours_pipe_error_display_names_the_failed_operation() {
+    assert_eq!(
+        PipeError::InvalidName.to_string(),
+        "named pipe operation failed: InvalidName",
+        "pipe errors describe the failed operation"
+    );
+}
+
+#[test]
+fn ours_pipe_wrong_long_prefix_is_invalid() {
+    assert_eq!(
+        validate_pipe_name("\\Device\\WrongPipe\\name"),
+        Err(PipeError::InvalidName),
+        "a sufficiently long non-NT prefix is rejected"
+    );
+}
+
+#[test]
+fn ours_byte_read_stops_when_queue_runs_out() {
+    let mut pipe = connected_pipe(0, 0, 0);
+    pipe.write(Side::Client, &[1])
+        .expect("the client writes one byte to the server");
+    let outcome = pipe
+        .read(Side::Server, 2)
+        .expect("the server reads queued data");
+    let Request::Complete(result) = outcome else {
+        panic!("queued bytes complete the read");
+    };
+    assert_eq!(result.data(), &[1], "the read returns all queued bytes");
+}
+
+#[test]
+fn ours_server_write_is_read_by_client() {
+    let mut pipe = connected_pipe(0, 0, 0);
+    pipe.write(Side::Server, &[3, 4])
+        .expect("the server writes bytes to the client");
+    let outcome = pipe
+        .read(Side::Client, 2)
+        .expect("the client reads the bytes");
+    let Request::Complete(result) = outcome else {
+        panic!("queued bytes complete the client read");
+    };
+    assert_eq!(
+        result.data(),
+        &[3, 4],
+        "the client receives the server bytes"
+    );
+}
+
+#[test]
+fn ours_set_information_selects_blocking_completion() {
+    let mut pipe = connected_pipe(0, 0, 0);
+    assert_eq!(
+        pipe.set_information(Side::Server, 0, 0),
+        Ok(()),
+        "zero completion mode selects blocking reads"
+    );
+}

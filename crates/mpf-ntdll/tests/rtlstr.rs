@@ -28,14 +28,16 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use mpf_ntdll::rtlstr::{
     rtl_append_asciiz_to_string, rtl_append_string_to_string, rtl_append_unicode_string_to_string,
-    rtl_append_unicode_to_string, rtl_char_to_integer, rtl_compare_unicode_string, rtl_copy_string,
-    rtl_copy_unicode_string, rtl_duplicate_unicode_string, rtl_equal_computer_name,
-    rtl_equal_string, rtl_erase_unicode_string, rtl_find_char_in_unicode_string,
-    rtl_guid_from_string, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
+    rtl_append_unicode_to_string, rtl_char_to_integer, rtl_compare_string,
+    rtl_compare_unicode_string, rtl_copy_string, rtl_copy_unicode_string,
+    rtl_duplicate_unicode_string, rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string,
+    rtl_erase_unicode_string, rtl_find_char_in_unicode_string, rtl_guid_from_string,
+    rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
     rtl_integer_to_char, rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_ex,
-    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address_ex,
-    rtl_is_text_unicode, rtl_prefix_string, rtl_string_from_guid, rtl_unicode_string_to_integer,
-    rtl_upper_char, rtl_upper_string, AnsiString, Guid, RtlResult, RtlStrError, UnicodeString,
+    rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex,
+    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
+    rtl_prefix_string, rtl_string_from_guid, rtl_unicode_string_to_integer, rtl_upper_char,
+    rtl_upper_string, AddressParseError, AnsiString, Guid, RtlResult, RtlStrError, UnicodeString,
     IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS,
     IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
@@ -1269,6 +1271,22 @@ fn ours_upper_char_leaves_non_ascii() {
     assert_eq!(rtl_upper_char(0xFF), 0xFF);
 }
 
+#[test]
+fn ours_upper_string_reports_missing_destination_storage() {
+    let source = ansi_of("text");
+    let mut destination = AnsiString {
+        length: 0,
+        maximum_length: 4,
+        buffer: None,
+    };
+
+    assert_eq!(
+        rtl_upper_string(&mut destination, &source),
+        Err(RtlStrError::AccessViolation),
+        "uppercasing nonempty ANSI text without destination storage should report access violation"
+    );
+}
+
 /// Not from Wine.
 #[test]
 fn ours_erase_unicode_string() {
@@ -1298,6 +1316,15 @@ fn ours_ipv6_ex_mapped_ipv4() {
 }
 
 /// Not from Wine.
+#[test]
+fn ours_ipv6_ex_parser_rejects_nonnumeric_scope() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("fe80::1%x")),
+        Err(AddressParseError { position: 8 }),
+        "an IPv6 scope identifier must be a numeric component"
+    );
+}
+
 #[test]
 fn ours_ipv6_ex_scope() {
     assert_eq!(
@@ -1346,5 +1373,1115 @@ fn ours_ipv6_address_to_string() {
     assert_eq!(
         rtl_ipv6_address_to_string_ex(&Ipv6Addr::LOCALHOST, 0, 80, &mut small),
         Err(RtlStrError::InvalidParameter)
+    );
+}
+
+#[test]
+fn ours_error_status_maps_each_variant_to_ntstatus() {
+    use mpf_ntdll::ntstatus::{
+        STATUS_ACCESS_VIOLATION, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL,
+        STATUS_INVALID_PARAMETER, STATUS_NAME_TOO_LONG, STATUS_NOT_FOUND,
+    };
+
+    let rows = [
+        (RtlStrError::InvalidParameter, STATUS_INVALID_PARAMETER),
+        (RtlStrError::NameTooLong, STATUS_NAME_TOO_LONG),
+        (RtlStrError::BufferOverflow, STATUS_BUFFER_OVERFLOW),
+        (RtlStrError::BufferTooSmall, STATUS_BUFFER_TOO_SMALL),
+        (RtlStrError::NotFound, STATUS_NOT_FOUND),
+        (RtlStrError::AccessViolation, STATUS_ACCESS_VIOLATION),
+    ];
+    for (error, status) in rows {
+        assert_eq!(
+            error.status(),
+            status,
+            "each RTL error should map to its NTSTATUS"
+        );
+    }
+}
+
+#[test]
+fn ours_error_display_formats_each_variant() {
+    let rows = [
+        (RtlStrError::InvalidParameter, "invalid parameter"),
+        (RtlStrError::NameTooLong, "name too long"),
+        (RtlStrError::BufferOverflow, "buffer overflow"),
+        (RtlStrError::BufferTooSmall, "buffer too small"),
+        (RtlStrError::NotFound, "not found"),
+        (RtlStrError::AccessViolation, "access violation"),
+    ];
+    for (error, display) in rows {
+        assert_eq!(
+            error.to_string(),
+            display,
+            "each RTL error should have its documented display"
+        );
+    }
+}
+
+#[test]
+fn ours_address_parse_error_has_position_display() {
+    assert_eq!(
+        AddressParseError { position: 7 }.to_string(),
+        "invalid address at unit 7",
+        "an address parse error should display its failing unit"
+    );
+}
+
+#[test]
+fn ours_compare_string_handles_null_buffer_as_empty_bytes() {
+    let empty_buffer = AnsiString {
+        length: 2,
+        maximum_length: 2,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_compare_string(&empty_buffer, &ansi_of("abc"), false),
+        -1,
+        "a NULL ANSI buffer should compare as empty bytes and then by declared length"
+    );
+}
+
+#[test]
+fn ours_append_empty_source_accepts_null_destination_buffer() {
+    let mut destination = AnsiString {
+        length: 0,
+        maximum_length: 0,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_append_asciiz_to_string(&mut destination, Some(b"")),
+        Ok(()),
+        "appending an empty source should not require destination storage"
+    );
+}
+
+#[test]
+fn ours_append_empty_unicode_source_accepts_null_destination_buffer() {
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 0,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_append_unicode_to_string(&mut destination, Some(&[])),
+        Ok(()),
+        "appending an empty Unicode source should not require destination storage"
+    );
+    assert_eq!(
+        destination.length, 0,
+        "appending an empty Unicode source should preserve the destination length"
+    );
+}
+
+#[test]
+fn ours_unicode_compare_does_not_fold_non_latin1_units() {
+    assert_eq!(
+        rtl_compare_unicode_string(&ustr(&[0x0161]), &ustr(&[0x0160]), true),
+        1,
+        "case-insensitive comparison should leave non-Latin-1 units unchanged"
+    );
+}
+
+#[test]
+fn ours_copy_string_none_clears_length() {
+    let mut destination = ansi_of("text");
+    assert_eq!(
+        rtl_copy_string(&mut destination, None),
+        Ok(()),
+        "a missing ANSI source should copy successfully"
+    );
+    assert_eq!(
+        destination.length, 0,
+        "copying a missing ANSI source should clear destination length"
+    );
+}
+
+#[test]
+fn ours_copy_unicode_none_clears_length() {
+    let mut destination = ustr_of("text");
+    assert_eq!(
+        rtl_copy_unicode_string(&mut destination, None),
+        Ok(()),
+        "a missing Unicode source should copy successfully"
+    );
+    assert_eq!(
+        destination.length, 0,
+        "copying a missing Unicode source should clear destination length"
+    );
+}
+
+#[test]
+fn ours_copy_string_reports_missing_destination_storage() {
+    let source = ansi_of("src");
+    let mut destination = AnsiString {
+        length: 0,
+        maximum_length: 3,
+        buffer: None,
+    };
+
+    assert_eq!(
+        rtl_copy_string(&mut destination, Some(&source)),
+        Err(RtlStrError::AccessViolation),
+        "copying nonempty ANSI text without destination storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_copy_unicode_reports_missing_destination_storage() {
+    let source = ustr_of("a");
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 2,
+        buffer: None,
+    };
+
+    assert_eq!(
+        rtl_copy_unicode_string(&mut destination, Some(&source)),
+        Err(RtlStrError::AccessViolation),
+        "copying nonempty Unicode text without destination storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_copy_unicode_reports_missing_terminator_storage() {
+    let source = ustr_of("a");
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 4,
+        buffer: Some(vec![0; 1]),
+    };
+
+    assert_eq!(
+        rtl_copy_unicode_string(&mut destination, Some(&source)),
+        Err(RtlStrError::AccessViolation),
+        "a declared Unicode terminator slot without backing storage should report access violation"
+    );
+    assert_eq!(
+        destination.length, 0,
+        "a failed Unicode terminator write should leave the destination length unchanged"
+    );
+    assert_eq!(
+        destination.buffer,
+        Some(utf16("a")),
+        "the text copied before a failed terminator write should remain in the buffer"
+    );
+}
+
+#[test]
+fn ours_copy_unicode_exact_fit_does_not_write_a_nul() {
+    let source = ustr_of("abc");
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 6,
+        buffer: Some(vec![0x7777; 3]),
+    };
+    assert_eq!(
+        rtl_copy_unicode_string(&mut destination, Some(&source)),
+        Ok(()),
+        "an exact-fit Unicode copy should succeed"
+    );
+    assert_eq!(
+        destination.length, 6,
+        "an exact-fit Unicode copy should set the byte length"
+    );
+    assert_eq!(
+        destination.buffer,
+        Some(utf16("abc")),
+        "an exact-fit Unicode copy should not require a NUL slot"
+    );
+}
+
+#[test]
+fn ours_duplicate_unicode_reports_nul_length_overflow() {
+    let source = UnicodeString {
+        length: u16::MAX - 1,
+        maximum_length: u16::MAX - 1,
+        buffer: Some(vec![b'a' as u16; usize::from(u16::MAX - 1) / 2]),
+    };
+
+    assert_eq!(
+        rtl_duplicate_unicode_string(1, Some(&source)),
+        Err(RtlStrError::InvalidParameter),
+        "adding a NUL to a maximum-length Unicode string should report length overflow"
+    );
+}
+
+#[test]
+fn ours_duplicate_unicode_missing_source_is_invalid_parameter() {
+    assert_eq!(
+        rtl_duplicate_unicode_string(0, None),
+        Err(RtlStrError::InvalidParameter),
+        "duplicating a missing Unicode source should report an invalid parameter"
+    );
+}
+
+#[test]
+fn ours_duplicate_unicode_nonempty_null_buffer_is_access_violation() {
+    let source = UnicodeString {
+        length: 2,
+        maximum_length: 2,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_duplicate_unicode_string(0, Some(&source)),
+        Err(RtlStrError::AccessViolation),
+        "duplicating a nonempty Unicode string without storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_erase_unicode_null_buffer_preserves_length() {
+    let mut text = UnicodeString {
+        length: 2,
+        maximum_length: 2,
+        buffer: None,
+    };
+    rtl_erase_unicode_string(&mut text);
+    assert_eq!(
+        text.length, 2,
+        "erasing a Unicode string without storage should leave its length unchanged"
+    );
+}
+
+#[test]
+fn ours_init_ansi_ex_handles_missing_and_boundary_lengths() {
+    assert_eq!(
+        rtl_init_ansi_string_ex(None),
+        Ok(AnsiString::default()),
+        "a missing ANSI input should initialize an empty string"
+    );
+    assert_eq!(
+        rtl_init_ansi_string_ex(Some(&vec![b'a'; 0xFFFE]))
+            .expect("the maximum allowed ANSI input should initialize")
+            .length,
+        0xFFFE,
+        "the maximum ANSI input should retain its full length"
+    );
+    assert_eq!(
+        rtl_init_ansi_string_ex(Some(&vec![b'a'; 0xFFFF])),
+        Err(RtlStrError::NameTooLong),
+        "an ANSI input beyond the allowed length should be rejected"
+    );
+}
+
+#[test]
+fn ours_equal_domain_name_ignores_ascii_case() {
+    assert!(
+        rtl_equal_domain_name(&ustr_of("Domain"), &ustr_of("dOMAIN")),
+        "equal domain names should match regardless of ASCII case"
+    );
+}
+
+#[test]
+fn ours_equal_domain_name_rejects_different_names() {
+    assert!(
+        !rtl_equal_domain_name(&ustr_of("Domain"), &ustr_of("Other")),
+        "different domain names should not match"
+    );
+}
+
+#[test]
+fn ours_find_unicode_char_rejects_unsupported_flags() {
+    assert_eq!(
+        rtl_find_char_in_unicode_string(4, &ustr_of("abc"), &ustr_of("a")),
+        Err(RtlStrError::NotFound),
+        "unsupported Unicode search flags should return not found"
+    );
+    assert_eq!(
+        rtl_find_char_in_unicode_string(-1, &ustr_of("abc"), &ustr_of("a")),
+        Err(RtlStrError::NotFound),
+        "negative Unicode search flags should return not found"
+    );
+}
+
+#[test]
+fn ours_is_text_unicode_short_buffers_clear_requested_flags() {
+    for bytes in [&[][..], &[0x41][..]] {
+        let mut flags = 0x7f;
+        assert!(
+            !rtl_is_text_unicode(bytes, Some(&mut flags)),
+            "buffers shorter than one UTF-16 unit should not be Unicode text"
+        );
+        assert_eq!(flags, 0, "short-buffer detection should clear output flags");
+    }
+}
+
+#[test]
+fn ours_is_text_unicode_empty_input_clears_flags() {
+    let mut flags = 0x1234;
+    assert!(
+        !rtl_is_text_unicode(&[], Some(&mut flags)),
+        "an empty buffer should not be recognized as Unicode text"
+    );
+    assert_eq!(flags, 0, "an empty buffer should clear the output flags");
+    assert!(
+        !rtl_is_text_unicode(&[], None),
+        "an empty buffer without a flags output should still be rejected"
+    );
+}
+
+#[test]
+fn ours_is_text_unicode_detects_bom_signature() {
+    let mut flags = 0x8;
+    assert!(
+        rtl_is_text_unicode(&[0xFF, 0xFE, 0x41, 0x00], Some(&mut flags)),
+        "a UTF-16 little-endian BOM should be recognized as Unicode text"
+    );
+    assert_eq!(
+        flags, 0x8,
+        "unrequested signature flags should not be added to the returned flags"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_accepts_non_strict_hex_and_octal_components() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("0x1A.0.0.1"), false),
+        Ok((Ipv4Addr::new(26, 0, 0, 1), 0)),
+        "non-strict IPv4 parsing should accept hexadecimal components"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("0377.0.0.1"), false),
+        Ok((Ipv4Addr::new(255, 0, 0, 1), 0)),
+        "non-strict IPv4 parsing should accept octal components"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_empty_and_strict_non_decimal_components() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1..2.3"), false),
+        Err(AddressParseError { position: 3 }),
+        "an empty IPv4 component should fail at its separator"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("0x1A.0.0.1"), true),
+        Err(AddressParseError { position: 2 }),
+        "strict IPv4 parsing should reject hexadecimal components"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("0377.0.0.1"), true),
+        Err(AddressParseError { position: 1 }),
+        "strict IPv4 parsing should reject leading-zero octal components"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_handles_zero_and_numeric_overflow() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("0.0.0.0"), true),
+        Ok((Ipv4Addr::UNSPECIFIED, 0)),
+        "zero-valued IPv4 components should parse successfully"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("4294967296"), false),
+        Err(AddressParseError { position: 9 }),
+        "an overflowing IPv4 component should fail at the overflowing digit"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_excess_fields_and_incomplete_strict_addresses() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3.4.5"), false),
+        Err(AddressParseError { position: 7 }),
+        "a fifth IPv4 field should be rejected at its separator"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3"), true),
+        Err(AddressParseError { position: 5 }),
+        "strict IPv4 parsing should require four fields"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_supports_compact_three_field_addresses() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3"), false),
+        Ok((Ipv4Addr::new(1, 2, 0, 3), 0)),
+        "three-field IPv4 notation should place the final field in the low 16 bits"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_validates_compact_field_ranges() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.65536"), false),
+        Err(AddressParseError { position: 9 }),
+        "a three-field IPv4 tail beyond 16 bits should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.16777216"), false),
+        Err(AddressParseError { position: 10 }),
+        "a two-field IPv4 tail beyond 24 bits should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.16777215"), false),
+        Ok((Ipv4Addr::new(1, 255, 255, 255), 0)),
+        "the maximum two-field IPv4 tail should be accepted"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_first_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("256.1.1.1"), false),
+        Err(AddressParseError { position: 9 }),
+        "the first IPv4 octet should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_second_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.256.1.1"), false),
+        Err(AddressParseError { position: 9 }),
+        "the second IPv4 octet should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_third_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.1.256.1"), false),
+        Err(AddressParseError { position: 9 }),
+        "the third IPv4 octet should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_fourth_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.1.1.256"), false),
+        Err(AddressParseError { position: 9 }),
+        "the fourth IPv4 octet should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_compact_first_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("256.1.2"), false),
+        Err(AddressParseError { position: 7 }),
+        "the first octet in three-field IPv4 notation should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_compact_second_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.256.2"), false),
+        Err(AddressParseError { position: 7 }),
+        "the second octet in three-field IPv4 notation should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_two_field_first_octet_above_byte_range() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("256.1"), false),
+        Err(AddressParseError { position: 5 }),
+        "the first octet in two-field IPv4 notation should be limited to one byte"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_accepts_maximum_single_field_address() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("4294967295"), false),
+        Ok((Ipv4Addr::BROADCAST, 0)),
+        "the maximum single-field IPv4 address should parse as broadcast"
+    );
+}
+
+#[test]
+fn ours_ipv4_parser_rejects_invalid_port_and_trailing_text_in_ex_mode() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3.4:0"), false),
+        Err(AddressParseError { position: 9 }),
+        "IPv4 port zero should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3.4:"), false),
+        Err(AddressParseError { position: 8 }),
+        "an IPv4 port without a value should be rejected at the missing value"
+    );
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("1.2.3.4 "), false),
+        Err(AddressParseError { position: 7 }),
+        "strictly consumed IPv4 input should reject trailing whitespace"
+    );
+}
+
+#[test]
+fn ours_ipv4_non_ex_parser_returns_address_terminator() {
+    assert_eq!(
+        rtl_ipv4_string_to_address(&utf16("1.2.3.4"), false),
+        Ok((Ipv4Addr::new(1, 2, 3, 4), 7)),
+        "the non-Ex IPv4 parser should return the address terminator"
+    );
+}
+
+#[test]
+fn ours_ipv4_non_ex_parser_validates_but_does_not_consume_valid_port() {
+    assert_eq!(
+        rtl_ipv4_string_to_address(&utf16("1.2.3.4:80"), false),
+        Ok((Ipv4Addr::new(1, 2, 3, 4), 7)),
+        "the non-Ex IPv4 parser should validate but not consume a valid port"
+    );
+}
+
+#[test]
+fn ours_ipv4_non_ex_parser_rejects_zero_port() {
+    assert_eq!(
+        rtl_ipv4_string_to_address(&utf16("1.2.3.4:0"), false),
+        Err(AddressParseError { position: 9 }),
+        "the non-Ex IPv4 parser should reject port zero"
+    );
+}
+
+#[test]
+fn ours_ipv4_non_ex_parser_leaves_trailing_text_unconsumed() {
+    assert_eq!(
+        rtl_ipv4_string_to_address(&utf16("1.2.3.4tail"), false),
+        Ok((Ipv4Addr::new(1, 2, 3, 4), 7)),
+        "the non-Ex IPv4 parser should return before unrelated trailing text"
+    );
+}
+
+#[test]
+fn ours_ipv4_formatter_omits_zero_port() {
+    let mut buffer = [0u16; 32];
+    assert_eq!(
+        rtl_ipv4_address_to_string_ex(Ipv4Addr::new(1, 2, 3, 4), 0, &mut buffer),
+        Ok(()),
+        "formatting IPv4 without a port should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "1.2.3.4",
+        "a zero IPv4 port should be omitted"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_rejects_brackets_and_single_leading_colon_without_ex_mode() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("[::1]")),
+        Err(AddressParseError { position: 0 }),
+        "the non-Ex IPv6 parser should reject bracketed input"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16(":1")),
+        Err(AddressParseError { position: 0 }),
+        "the IPv6 parser should reject a single leading colon"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_accepts_compressed_addresses() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1::")),
+        Ok((Ipv6Addr::new(1, 0, 0, 0, 0, 0, 0, 0), 3)),
+        "a trailing IPv6 compression marker should fill the remaining words with zeroes"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("::")),
+        Ok((Ipv6Addr::UNSPECIFIED, 2)),
+        "an all-zero compressed IPv6 address should parse"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("1::")),
+        Ok((Ipv6Addr::new(1, 0, 0, 0, 0, 0, 0, 0), 0, 0)),
+        "the Ex IPv6 parser should accept a trailing compression marker"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_rejects_uncompressed_short_or_oversized_words() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("g")),
+        Err(AddressParseError { position: 0 }),
+        "an IPv6 address starting with a non-hexadecimal unit should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1234")),
+        Err(AddressParseError { position: 4 }),
+        "an uncompressed IPv6 address should require eight words"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("12345::1")),
+        Err(AddressParseError { position: 5 }),
+        "an IPv6 word longer than four digits should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:7:12345")),
+        Err(AddressParseError { position: 19 }),
+        "an oversized final IPv6 word should be rejected"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_accepts_zero_x_final_field_only_after_gap() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("::0x12345")),
+        Ok((Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0, 0x2345), 3)),
+        "the non-Ex IPv6 parser should accept a long hexadecimal final field after compression"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("::0x12345")),
+        Err(AddressParseError { position: 9 }),
+        "the Ex IPv6 parser should reject the nonstandard zero-x form"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:0x12345")),
+        Err(AddressParseError { position: 3 }),
+        "a long zero-x field without compression should be rejected"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_rejects_compression_that_cannot_fit_embedded_ipv4() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:1.2.3.x")),
+        Err(AddressParseError { position: 14 }),
+        "an embedded IPv4 tail with a nonnumeric final octet should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:1.2")),
+        Err(AddressParseError { position: 15 }),
+        "an incomplete embedded IPv4 address should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:1.2.3.256")),
+        Err(AddressParseError { position: 21 }),
+        "an embedded IPv4 octet above 255 should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:1.2.3.4")),
+        Err(AddressParseError { position: 17 }),
+        "an IPv4 tail that leaves an uncompressed IPv6 address short should be rejected"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_rejects_bad_ipv4_tail_and_overfull_compression() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("::12345")),
+        Err(AddressParseError { position: 7 }),
+        "an oversized IPv6 word after compression should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:7:8:")),
+        Ok((Ipv6Addr::new(1, 2, 3, 4, 5, 6, 7, 8), 15)),
+        "the non-Ex IPv6 parser should return the position after eight words"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_rejects_short_uncompressed_word_lists() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:7")),
+        Err(AddressParseError { position: 13 }),
+        "an uncompressed IPv6 address with seven words should be rejected"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:1.2.3.4")),
+        Err(AddressParseError { position: 15 }),
+        "an embedded IPv4 tail should not make a short uncompressed IPv6 address valid"
+    );
+}
+
+#[test]
+fn ours_ipv6_ex_parser_rejects_bad_brackets_ports_and_trailing_text() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("[::1")),
+        Err(AddressParseError { position: 4 }),
+        "the Ex IPv6 parser should require a closing bracket"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("[::1]:")),
+        Err(AddressParseError { position: 6 }),
+        "the Ex IPv6 parser should reject a missing port value"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("[::1]:0")),
+        Err(AddressParseError { position: 7 }),
+        "the Ex IPv6 parser should reject port zero"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("[::1]:65536")),
+        Err(AddressParseError { position: 11 }),
+        "the Ex IPv6 parser should reject a port larger than 16 bits"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("::1 ")),
+        Err(AddressParseError { position: 3 }),
+        "the Ex IPv6 parser should reject trailing whitespace"
+    );
+}
+
+#[test]
+fn ours_ipv6_ex_parser_accepts_brackets_without_port() {
+    assert_eq!(
+        rtl_ipv6_string_to_address_ex(&utf16("[::1]")),
+        Ok((Ipv6Addr::LOCALHOST, 0, 0)),
+        "the Ex IPv6 parser should accept a bracketed address without a port"
+    );
+}
+
+#[test]
+fn ours_ipv6_non_ex_parser_reports_failure_position() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("12345")),
+        Err(AddressParseError { position: 5 }),
+        "the non-Ex IPv6 parser should report the end of an oversized standalone word"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_emits_zero_port_and_compression_forms() {
+    let mut buffer = [0u16; 64];
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&Ipv6Addr::LOCALHOST, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting IPv6 without a port should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::1",
+        "a zero IPv6 port should be omitted"
+    );
+
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&Ipv6Addr::new(1, 0, 0, 0, 0, 0, 0, 0), 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv6 address ending in a zero run should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "1::",
+        "a trailing zero run should format with a double colon"
+    );
+
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&Ipv6Addr::new(1, 2, 3, 4, 5, 6, 7, 8), 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv6 address without zero runs should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "1:2:3:4:5:6:7:8",
+        "non-zero IPv6 words should be colon-separated"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_prefers_the_longest_zero_run() {
+    let mut buffer = [0u16; 64];
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&Ipv6Addr::new(1, 0, 0, 2, 0, 3, 4, 5), 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an address with competing zero runs should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "1::2:0:3:4:5",
+        "the formatter should compress the longest zero run"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_formats_embedded_ipv4_addresses() {
+    let mut buffer = [0u16; 64];
+    let compatible = Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0x0102, 0x0304);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&compatible, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv4-compatible IPv6 address should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::1.2.3.4",
+        "compatible IPv6 addresses should use dotted IPv4 notation"
+    );
+
+    let mapped = Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x0102, 0x0304);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&mapped, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv4-mapped IPv6 address should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::ffff:1.2.3.4",
+        "mapped IPv6 addresses should use dotted IPv4 notation"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_detects_isatap_addresses() {
+    let isatap = Ipv6Addr::new(0, 0, 0, 0, 0x0200, 0x5efe, 0x0102, 0x0304);
+    let mut buffer = [0u16; 64];
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&isatap, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an ISATAP IPv6 address should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::200:5efe:1.2.3.4",
+        "ISATAP addresses should use dotted IPv4 notation"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_preserves_non_embedded_ipv6_segment_cases() {
+    let mut buffer = [0u16; 64];
+    let first = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&first, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting a global IPv6 address should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "2001:db8::1",
+        "nonzero leading segments should prevent embedded IPv4 formatting"
+    );
+
+    let non_embedded = Ipv6Addr::new(0, 0, 0, 0, 1, 0, 0, 1);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&non_embedded, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv6 address with a nonzero fifth segment should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::1:0:0:1",
+        "a nonzero fifth segment should remain hexadecimal IPv6"
+    );
+
+    let non_embedded_sixth = Ipv6Addr::new(0, 0, 0, 0, 0, 1, 0, 1);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&non_embedded_sixth, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an IPv6 address with a nonzero sixth segment should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::1:0:1",
+        "a nonzero sixth segment should remain hexadecimal IPv6"
+    );
+
+    let non_embedded_mapped = Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0, 1);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&non_embedded_mapped, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting a non-embedded mapped-prefix address should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::ffff:0:1",
+        "a mapped prefix with a zero sixth segment should remain hexadecimal IPv6"
+    );
+
+    let non_embedded_fifth_ffff = Ipv6Addr::new(0, 0, 0, 0, 0xffff, 1, 1, 1);
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(&non_embedded_fifth_ffff, 0, 0, &mut buffer),
+        Ok(()),
+        "formatting an address with a nonzero fifth segment and nonzero sixth segment should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "::ffff:1:1:1",
+        "a nonzero fifth segment should prevent dotted IPv4 formatting"
+    );
+}
+
+#[test]
+fn ours_ipv6_formatter_appends_scope_without_port() {
+    let mut buffer = [0u16; 64];
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex(
+            &Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1),
+            1,
+            0,
+            &mut buffer
+        ),
+        Ok(()),
+        "formatting an IPv6 scope without a port should succeed"
+    );
+    assert_eq!(
+        nul_text(&buffer),
+        "fe80::1%1",
+        "a nonzero scope should follow the compressed IPv6 address"
+    );
+}
+
+#[test]
+fn ours_append_ansi_reports_missing_destination_storage() {
+    let source = ansi_of("abc");
+    let mut destination = AnsiString {
+        length: 0,
+        maximum_length: 3,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_append_string_to_string(&mut destination, &source),
+        Err(RtlStrError::AccessViolation),
+        "appending nonempty ANSI text without destination storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_append_ansi_reports_destination_slice_too_short() {
+    let source = ansi_of("abc");
+    let mut destination = AnsiString {
+        length: 0,
+        maximum_length: 3,
+        buffer: Some(vec![0]),
+    };
+    assert_eq!(
+        rtl_append_string_to_string(&mut destination, &source),
+        Err(RtlStrError::AccessViolation),
+        "appending beyond the physical ANSI buffer should report access violation"
+    );
+}
+
+#[test]
+fn ours_append_unicode_reports_missing_destination_storage() {
+    let source = ustr_of("a");
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 2,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_append_unicode_string_to_string(&mut destination, &source),
+        Err(RtlStrError::AccessViolation),
+        "appending nonempty Unicode text without destination storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_append_unicode_reports_short_buffer_when_writing_terminator() {
+    let source = ustr_of("a");
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 4,
+        buffer: Some(vec![0]),
+    };
+    assert_eq!(
+        rtl_append_unicode_string_to_string(&mut destination, &source),
+        Err(RtlStrError::AccessViolation),
+        "writing the optional Unicode terminator beyond physical storage should report access violation"
+    );
+    assert_eq!(
+        destination.length, 0,
+        "a failed Unicode append should preserve the destination length"
+    );
+}
+
+#[test]
+fn ours_integer_to_unicode_reports_missing_destination_storage() {
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 4,
+        buffer: None,
+    };
+    assert_eq!(
+        rtl_integer_to_unicode_string(1, 10, &mut destination),
+        Err(RtlStrError::AccessViolation),
+        "writing Unicode integer digits without storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_integer_to_unicode_reports_missing_terminator_storage() {
+    let mut destination = UnicodeString {
+        length: 0,
+        maximum_length: 4,
+        buffer: Some(vec![0]),
+    };
+    assert_eq!(
+        rtl_integer_to_unicode_string(1, 10, &mut destination),
+        Err(RtlStrError::AccessViolation),
+        "writing the Unicode integer terminator beyond physical storage should report access violation"
+    );
+}
+
+#[test]
+fn ours_guid_parser_rejects_invalid_high_hex_digit() {
+    let mut units = utf16(SZ_GUID);
+    units[1] = u16::from(b'G');
+    assert_eq!(
+        rtl_guid_from_string(&ustr(&units)),
+        Err(RtlStrError::InvalidParameter),
+        "a non-hexadecimal high nibble in GUID text should be rejected"
+    );
+}
+
+#[test]
+fn ours_guid_parser_rejects_invalid_low_hex_digit() {
+    let mut units = utf16(SZ_GUID);
+    units[2] = u16::from(b'G');
+    assert_eq!(
+        rtl_guid_from_string(&ustr(&units)),
+        Err(RtlStrError::InvalidParameter),
+        "a non-hexadecimal low nibble in GUID text should be rejected"
+    );
+}
+
+#[test]
+fn ours_ipv4_strict_parser_accepts_four_decimal_fields() {
+    assert_eq!(
+        rtl_ipv4_string_to_address_ex(&utf16("192.0.2.1"), true),
+        Ok((Ipv4Addr::new(192, 0, 2, 1), 0)),
+        "strict IPv4 parsing should accept four decimal fields"
+    );
+}
+
+#[test]
+fn ours_ipv6_parser_accepts_compressed_word_limit_boundaries() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6:7::")),
+        Ok((Ipv6Addr::new(1, 2, 3, 4, 5, 6, 7, 0), 15)),
+        "a compression marker after seven words should supply the final zero word"
+    );
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1:2:3:4:5:6::7:")),
+        Ok((Ipv6Addr::new(1, 2, 3, 4, 5, 6, 0, 7), 14)),
+        "a one-word compression gap should expand when the remaining words fill the address"
+    );
+}
+
+#[test]
+fn ours_prefix_string_rejects_short_backing_buffer() {
+    let prefix = AnsiString {
+        length: 2,
+        maximum_length: 2,
+        buffer: Some(b"ab".to_vec()),
+    };
+    let text = AnsiString {
+        length: 3,
+        maximum_length: 3,
+        buffer: Some(b"a".to_vec()),
+    };
+
+    assert!(
+        !rtl_prefix_string(&prefix, &text, false),
+        "a short physical text buffer cannot contain the declared prefix"
+    );
+}
+
+#[test]
+fn ours_integer_to_char_reports_short_destination_storage() {
+    let mut destination = [0_u8; 1];
+    assert_eq!(
+        rtl_integer_to_char(123, 10, 4, Some(&mut destination)),
+        Err(RtlStrError::AccessViolation),
+        "integer conversion should report a physically short output buffer"
     );
 }

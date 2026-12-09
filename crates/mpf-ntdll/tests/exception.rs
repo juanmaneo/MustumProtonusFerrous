@@ -1601,3 +1601,204 @@ fn ours_guard_converts_index_panic_to_exception() {
         })
     );
 }
+
+#[test]
+fn ours_locate_standard_disabled_feature_has_no_range() {
+    let cfg = config_from(3, XStateLayout::Standard, 0, &[(2, feat(576, 256))]);
+    let buf = initialized(AMD64.flag, 0, &cfg, BUF_LEN);
+    assert_eq!(
+        locate_extended_feature(&buf, AMD64.flag, AVX_ID, &cfg),
+        Ok(None),
+        "a feature present in the table but disabled by the CPU has no range"
+    );
+}
+
+#[test]
+fn ours_compacted_copy_copies_each_selected_feature() {
+    let cfg = compact_config();
+    let flags = AMD64.flag | 0x1f | XSTATE_FLAG;
+    let mut src = initialized(flags, 0xC, &cfg, BUF_LEN);
+    set_extended_features_mask(&mut src, flags, 0xC, &cfg)
+        .expect("the source XSAVE header is available");
+    let avx = locate_extended_feature(&src, flags, AVX_ID, &cfg)
+        .expect("the AVX range is readable")
+        .expect("AVX is present in the compacted source");
+    let feature_three = locate_extended_feature(&src, flags, 3, &cfg)
+        .expect("feature 3 range is readable")
+        .expect("feature 3 is present in the compacted source");
+    src[avx.clone()].fill(0x5a);
+    src[feature_three.clone()].fill(0x6b);
+
+    let mut dst = initialized(flags, 0xC, &cfg, BUF_LEN);
+    copy_context(&mut dst, flags, &src, &cfg).expect("the compacted XSTATE features are copied");
+    assert_eq!(
+        &dst[avx.clone()],
+        &src[avx.clone()],
+        "the selected AVX bytes are copied to the compacted destination"
+    );
+    assert_eq!(
+        &dst[feature_three.clone()],
+        &src[feature_three.clone()],
+        "the following compacted feature is copied as well"
+    );
+}
+
+#[test]
+fn ours_compacted_copy_stops_when_source_feature_is_short() {
+    let cfg = compact_config();
+    let flags = AMD64.flag | 0x1f | XSTATE_FLAG;
+    let mut src = initialized(flags, 0xC, &cfg, BUF_LEN);
+    set_extended_features_mask(&mut src, flags, 0xC, &cfg)
+        .expect("the source XSAVE header is available");
+    put_u32(&mut src, AMD64.context_length + 16 + 4, 64);
+    let mut dst = initialized(flags, 0xC, &cfg, BUF_LEN);
+    assert_eq!(
+        copy_context(&mut dst, flags, &src, &cfg),
+        Ok(()),
+        "a compacted feature beyond the source XSTATE length is skipped"
+    );
+}
+
+#[test]
+fn ours_compacted_copy_stops_when_destination_feature_is_short() {
+    let cfg = compact_config();
+    let flags = AMD64.flag | 0x1f | XSTATE_FLAG;
+    let mut src = initialized(flags, 0xC, &cfg, BUF_LEN);
+    set_extended_features_mask(&mut src, flags, 0xC, &cfg)
+        .expect("the source XSAVE header is available");
+    let mut dst = initialized(flags, 0xC, &cfg, BUF_LEN);
+    put_u32(&mut dst, AMD64.context_length + 16 + 4, 64);
+    assert_eq!(
+        copy_context(&mut dst, flags, &src, &cfg),
+        Ok(()),
+        "a compacted feature beyond the destination XSTATE length is skipped"
+    );
+}
+
+#[test]
+fn ours_init_short_buffer_before_flags_does_not_write() {
+    let cfg = synthetic_config();
+    let mut short = vec![FILL; AMD64.flags_offset];
+    assert_eq!(
+        initialize_extended_context(&mut short, AMD64.flag, 0, &cfg),
+        Err(ContextError::OutOfBounds),
+        "the flags word must fit before context initialization can proceed"
+    );
+    assert!(
+        all_are(&short, FILL),
+        "a failed flags-word write must leave the short buffer untouched"
+    );
+}
+
+#[test]
+fn ours_locate_extended_feature_returns_none_for_short_xstate_ranges() {
+    let standard_cfg = synthetic_config();
+    let standard_flags = AMD64.flag | XSTATE_FLAG;
+    let mut standard_buf = initialized(standard_flags, 4, &standard_cfg, BUF_LEN);
+    put_u32(&mut standard_buf, AMD64.context_length + 16 + 4, 319);
+    assert_eq!(
+        locate_extended_feature(&standard_buf, standard_flags, AVX_ID, &standard_cfg),
+        Ok(None),
+        "a standard-layout feature is absent when XSTATE length ends before it"
+    );
+
+    let compacted_cfg = compact_config();
+    let compacted_flags = AMD64.flag | XSTATE_FLAG;
+    let mut compacted_buf = initialized(compacted_flags, 0xC, &compacted_cfg, BUF_LEN);
+    put_u32(&mut compacted_buf, AMD64.context_length + 16 + 4, 163);
+    assert_eq!(
+        locate_extended_feature(&compacted_buf, compacted_flags, AVX_ID, &compacted_cfg),
+        Ok(None),
+        "a compacted feature is absent when XSTATE length ends before it"
+    );
+}
+
+#[test]
+fn ours_copy_context_rejects_truncated_source_xstate_header() {
+    let cfg = synthetic_config();
+    let flags = AMD64.flag | XSTATE_FLAG;
+    let mut src = initialized(flags, 4, &cfg, BUF_LEN);
+    src.truncate(xstate_start(&AMD64) + 7);
+    let mut dst = initialized(flags, 4, &cfg, BUF_LEN);
+    assert_eq!(
+        copy_context(&mut dst, flags, &src, &cfg),
+        Err(ContextError::OutOfBounds),
+        "copying requires the full source feature-mask word even when its chunk claims enough space"
+    );
+}
+
+#[test]
+fn ours_copy_context_rejects_truncated_destination_feature_range() {
+    let cfg = synthetic_config();
+    let flags = AMD64.flag | XSTATE_FLAG;
+    let mut src = initialized(flags, 4, &cfg, BUF_LEN);
+    set_extended_features_mask(&mut src, flags, 4, &cfg)
+        .expect("the source XSAVE header is available");
+    let mut dst = initialized(flags, 4, &cfg, BUF_LEN);
+    dst.truncate(avx_range(&AMD64).start + YMM / 2);
+    assert_eq!(
+        copy_context(&mut dst, flags, &src, &cfg),
+        Err(ContextError::OutOfBounds),
+        "copying an enabled feature must fail if its destination bytes are truncated"
+    );
+}
+
+#[test]
+fn ours_copy_context_rejects_legacy_base_outside_destination() {
+    let cfg = synthetic_config();
+    let flags = AMD64.flag | 0x1f | XSTATE_FLAG;
+    let mut dst = initialized(flags, 7, &cfg, BUF_LEN);
+    put(
+        &mut dst,
+        AMD64.context_length + 8,
+        &to_i32(BUF_LEN).to_le_bytes(),
+    );
+    let src = initialized(flags, 7, &cfg, BUF_LEN);
+    assert_eq!(
+        copy_context(&mut dst, flags, &src, &cfg),
+        Err(ContextError::OutOfBounds),
+        "copying must fail when the destination legacy base places its flags word outside the buffer"
+    );
+}
+
+#[test]
+fn ours_init_xstate_rejects_a_truncated_context_ex_block() {
+    let cfg = synthetic_config();
+    let flags = AMD64.flag | XSTATE_FLAG;
+    let mut short = vec![FILL; AMD64.context_length + EX_CHUNKS - 1];
+
+    assert_eq!(
+        initialize_extended_context(&mut short, flags, 7, &cfg),
+        Err(ContextError::OutOfBounds),
+        "XState initialization must write the full CONTEXT_EX block before its save area"
+    );
+    assert_eq!(
+        word(&short, AMD64.flags_offset),
+        flags,
+        "the flags word is written before the truncated CONTEXT_EX block is detected"
+    );
+    assert_eq!(
+        read_context_ex(&short, flags),
+        Err(ContextError::OutOfBounds),
+        "the missing final CONTEXT_EX byte makes the block unreadable"
+    );
+}
+
+#[test]
+fn ours_xstate_queries_reject_a_truncated_context_ex_block() {
+    let cfg = synthetic_config();
+    let flags = AMD64.flag | XSTATE_FLAG;
+    let mut short = initialized(flags, 4, &cfg, BUF_LEN);
+    short.truncate(AMD64.context_length + EX_CHUNKS - 1);
+
+    assert_eq!(
+        locate_extended_feature(&short, flags, AVX_ID, &cfg),
+        Err(ContextError::OutOfBounds),
+        "locating an enabled feature requires all three CONTEXT_EX chunks"
+    );
+    assert_eq!(
+        extended_features_mask(&short, flags),
+        Err(ContextError::OutOfBounds),
+        "reading the feature mask requires all three CONTEXT_EX chunks"
+    );
+}
