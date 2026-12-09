@@ -5,6 +5,7 @@
 //! `repos/wine/dlls/ntdll/unicode.c`, `rtlstr.c`, `heap.c`, `sync.c`,
 //! `om.c`, `exception.c`).
 
+pub mod acl;
 pub mod alpc;
 pub mod atom;
 pub mod bitmap;
