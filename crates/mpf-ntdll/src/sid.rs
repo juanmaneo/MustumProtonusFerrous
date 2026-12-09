@@ -1,0 +1,238 @@
+//! Safe model of the SID helpers in `dlls/ntdll/sec.c`.
+//!
+//! A SID is a byte slice in the Windows `SID` layout: `Revision` (u8),
+//! `SubAuthorityCount` (u8), `IdentifierAuthority` (6 bytes) and
+//! `SubAuthority` (u32 values, little-endian).
+//!
+//! # Deviations
+//! - C reads SIDs through raw pointers. Every routine here checks slice bounds
+//!   first. A slice too short for the bytes C would read returns
+//!   [`SidError::Truncated`], or `false` where the result is a bool.
+//! - [`rtl_valid_sid`] reads only the two header bytes, as C does. A one-byte
+//!   slice is invalid.
+//! - [`rtl_length_required_sid`] keeps the C unsigned arithmetic. A count of
+//!   0 yields 8, the header length.
+//! - [`rtl_equal_prefix_sid`] returns `false` for a SID with no sub-authorities.
+//!   C computes the prefix length from `count - 1`, which wraps, and then reads
+//!   past the SID.
+//! - Allocation (`RtlAllocateAndInitializeSid`, `RtlFreeSid`) and the
+//!   security descriptor and ACL routines are out of scope.
+
+use std::fmt;
+
+use crate::ntstatus::{
+    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID,
+};
+
+/// `SID_REVISION`: the only revision Windows defines.
+pub const SID_REVISION: u8 = 1;
+/// `SID_MAX_SUB_AUTHORITIES`: the largest accepted sub-authority count.
+pub const SID_MAX_SUB_AUTHORITIES: u8 = 15;
+
+/// `IdentifierAuthority` bytes, as stored in the SID.
+pub type IdentifierAuthority = [u8; 6];
+
+const HEADER_LENGTH: usize = 8;
+const SUB_AUTHORITY_LENGTH: usize = 4;
+/// `sizeof(SID)`, which includes one sub-authority.
+const SID_STRUCT_LENGTH: u32 = 12;
+
+/// Failure of a SID routine. Each variant maps to one NTSTATUS code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SidError {
+    /// The slice is shorter than the SID it must describe. `STATUS_INVALID_SID`.
+    Truncated,
+    /// The sub-authority count is above [`SID_MAX_SUB_AUTHORITIES`].
+    /// `STATUS_INVALID_PARAMETER`.
+    InvalidParameter,
+    /// The destination cannot hold the SID. `STATUS_BUFFER_TOO_SMALL`.
+    BufferTooSmall,
+}
+
+impl SidError {
+    /// Returns the NTSTATUS code that Wine returns for this error.
+    #[must_use]
+    pub const fn status(self) -> NtStatus {
+        match self {
+            Self::Truncated => STATUS_INVALID_SID,
+            Self::InvalidParameter => STATUS_INVALID_PARAMETER,
+            Self::BufferTooSmall => STATUS_BUFFER_TOO_SMALL,
+        }
+    }
+}
+
+impl fmt::Display for SidError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Truncated => f.write_str("truncated SID"),
+            Self::InvalidParameter => f.write_str("invalid sub-authority count"),
+            Self::BufferTooSmall => f.write_str("buffer too small for SID"),
+        }
+    }
+}
+
+impl std::error::Error for SidError {}
+
+/// Byte length of a SID with `count` sub-authorities.
+fn length_bytes(count: u8) -> usize {
+    HEADER_LENGTH + SUB_AUTHORITY_LENGTH * usize::from(count)
+}
+
+/// The `SubAuthorityCount` byte, or `Truncated` if the header is missing.
+fn sub_authority_count(sid: &[u8]) -> Result<u8, SidError> {
+    sid.get(1).copied().ok_or(SidError::Truncated)
+}
+
+/// The `SubAuthorityCount` of a valid SID, or `None` if it is not valid.
+fn valid_count(sid: &[u8]) -> Option<u8> {
+    match sid {
+        [revision, count, ..] if *revision == SID_REVISION && *count <= SID_MAX_SUB_AUTHORITIES => {
+            Some(*count)
+        }
+        _ => None,
+    }
+}
+
+/// Byte length of a SID with `nr_of_sub_authorities` sub-authorities, as
+/// `RtlLengthRequiredSid` computes it. The C unsigned arithmetic wraps when the
+/// count is 0, which yields the header length.
+#[must_use]
+pub const fn rtl_length_required_sid(nr_of_sub_authorities: u32) -> u32 {
+    nr_of_sub_authorities
+        .wrapping_sub(1)
+        .wrapping_mul(4)
+        .wrapping_add(SID_STRUCT_LENGTH)
+}
+
+/// Returns whether `sid` has revision [`SID_REVISION`] and at most
+/// [`SID_MAX_SUB_AUTHORITIES`] sub-authorities. Only the header is checked.
+#[must_use]
+pub fn rtl_valid_sid(sid: &[u8]) -> bool {
+    valid_count(sid).is_some()
+}
+
+/// Returns the byte length of `sid`, from its sub-authority count.
+///
+/// # Errors
+/// `Truncated` if `sid` has no `SubAuthorityCount` byte.
+pub fn rtl_length_sid(sid: &[u8]) -> Result<u32, SidError> {
+    sub_authority_count(sid).map(|count| rtl_length_required_sid(u32::from(count)))
+}
+
+/// Returns whether two valid SIDs have the same bytes, including every
+/// sub-authority. A SID that is not valid, or a second SID shorter than the
+/// first, compares unequal.
+#[must_use]
+pub fn rtl_equal_sid(first: &[u8], second: &[u8]) -> bool {
+    let (Some(count), Some(other)) = (valid_count(first), valid_count(second)) else {
+        return false;
+    };
+    if count != other {
+        return false;
+    }
+    let len = length_bytes(count);
+    match (first.get(..len), second.get(..len)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Returns whether two valid SIDs match in everything except their last
+/// sub-authority. The compared prefix is `RtlLengthRequiredSid(count - 1)`
+/// bytes. A SID with no sub-authorities compares unequal.
+#[must_use]
+pub fn rtl_equal_prefix_sid(first: &[u8], second: &[u8]) -> bool {
+    let (Some(count), Some(other)) = (valid_count(first), valid_count(second)) else {
+        return false;
+    };
+    let Some(prefix_count) = count.checked_sub(1) else {
+        return false;
+    };
+    if count != other {
+        return false;
+    }
+    let len = length_bytes(prefix_count);
+    match (first.get(..len), second.get(..len)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Copies the SID `source` into the start of `dest`. Only the SID's own bytes
+/// are written.
+///
+/// # Errors
+/// - `BufferTooSmall` if `dest` is shorter than the SID.
+/// - `Truncated` if `source` is shorter than the SID it describes.
+pub fn rtl_copy_sid(dest: &mut [u8], source: &[u8]) -> Result<(), SidError> {
+    let len = length_bytes(sub_authority_count(source)?);
+    let out = dest.get_mut(..len).ok_or(SidError::BufferTooSmall)?;
+    let src = source.get(..len).ok_or(SidError::Truncated)?;
+    out.copy_from_slice(src);
+    Ok(())
+}
+
+/// Writes a SID header and zeroed sub-authorities into `dest`. A `None`
+/// authority leaves the existing authority bytes untouched, as C does.
+///
+/// # Errors
+/// - `InvalidParameter` if `count` is above [`SID_MAX_SUB_AUTHORITIES`].
+/// - `BufferTooSmall` if `dest` cannot hold the header and `count` sub-authorities.
+pub fn rtl_initialize_sid(
+    dest: &mut [u8],
+    authority: Option<IdentifierAuthority>,
+    count: u8,
+) -> Result<(), SidError> {
+    if count > SID_MAX_SUB_AUTHORITIES {
+        return Err(SidError::InvalidParameter);
+    }
+    let out = dest
+        .get_mut(..length_bytes(count))
+        .ok_or(SidError::BufferTooSmall)?;
+    out[0] = SID_REVISION;
+    out[1] = count;
+    if let Some(bytes) = authority {
+        out[2..HEADER_LENGTH].copy_from_slice(&bytes);
+    }
+    out[HEADER_LENGTH..].fill(0);
+    Ok(())
+}
+
+/// Returns the `SubAuthorityCount` byte of `sid`.
+///
+/// # Errors
+/// `Truncated` if `sid` has no count byte.
+pub fn rtl_sub_authority_count_sid(sid: &[u8]) -> Result<u8, SidError> {
+    sub_authority_count(sid)
+}
+
+/// Returns the identifier authority bytes of `sid`.
+///
+/// # Errors
+/// `Truncated` if `sid` is shorter than the header.
+pub fn rtl_identifier_authority_sid(sid: &[u8]) -> Result<IdentifierAuthority, SidError> {
+    match sid.get(2..HEADER_LENGTH) {
+        Some(&[a, b, c, d, e, f]) => Ok([a, b, c, d, e, f]),
+        _ => Err(SidError::Truncated),
+    }
+}
+
+/// Returns the sub-authority at `index`, which C reads without checking the
+/// count. The value is read from the bytes that follow the header.
+///
+/// # Errors
+/// `Truncated` if the slice does not contain the sub-authority.
+pub fn rtl_sub_authority_sid(sid: &[u8], index: usize) -> Result<u32, SidError> {
+    let start = index
+        .checked_mul(SUB_AUTHORITY_LENGTH)
+        .and_then(|offset| offset.checked_add(HEADER_LENGTH))
+        .ok_or(SidError::Truncated)?;
+    let end = start
+        .checked_add(SUB_AUTHORITY_LENGTH)
+        .ok_or(SidError::Truncated)?;
+    match sid.get(start..end) {
+        Some(&[a, b, c, d]) => Ok(u32::from_le_bytes([a, b, c, d])),
+        _ => Err(SidError::Truncated),
+    }
+}

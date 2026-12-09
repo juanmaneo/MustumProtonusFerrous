@@ -96,6 +96,8 @@ pub const STATUS_MESSAGE_NOT_FOUND: NtStatus = 0xC000_0109u32.cast_signed();
 pub const STATUS_CANNOT_DELETE: NtStatus = 0xC000_0121u32.cast_signed();
 pub const STATUS_INVALID_COMPUTER_NAME: NtStatus = 0xC000_0122u32.cast_signed();
 pub const STATUS_INVALID_ADDRESS: NtStatus = 0xC000_0141u32.cast_signed();
+/// The security identifier (SID) structure is invalid.
+pub const STATUS_INVALID_SID: NtStatus = 0xC000_0078u32.cast_signed();
 pub const STATUS_ILLEGAL_CHARACTER: NtStatus = 0xC000_0161u32.cast_signed();
 /// The mutant's recursion count would exceed its maximum.
 pub const STATUS_MUTANT_LIMIT_EXCEEDED: NtStatus = 0xC000_0191u32.cast_signed();

@@ -28,6 +28,7 @@ pub mod reg;
 pub mod rtl;
 pub mod rtlstr;
 pub mod security;
+pub mod sid;
 pub mod string;
 pub mod sync;
 pub mod thread;
