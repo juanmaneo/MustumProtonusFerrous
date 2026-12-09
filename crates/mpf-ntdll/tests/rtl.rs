@@ -1,0 +1,909 @@
+//! Integration tests for `mpf_ntdll::rtl`.
+//!
+//! Ported from Wine's `dlls/ntdll/tests/rtl.c`, one test per meaningful case,
+//! named after the Wine case in snake case. The LZNT1 rows come from
+//! `test_RtlDecompressBuffer`. The generic-table cases follow the Wine tests
+//! that the arena-backed port can observe. The randomized table test compares
+//! the port against a `BTreeSet` model.
+//!
+//! # Skipped Wine cases
+//! - Splay and intrusive-list primitives that need caller-owned links:
+//!   `test_RtlSubtreePredecessor`, `test_RtlSubtreeSuccessor`,
+//!   `test_RtlRealPredecessor`, `test_RtlRealSuccessor`, `test_RtlSplay`,
+//!   `test_RtlDeleteNoSplay`, `test_RtlDelete`.
+//! - Intrusive red-black tree: `test_rb_tree`.
+//! - Cases that need the OS: `test_HandleTables`, `test_RtlThreadErrorMode`,
+//!   `test_RtlDeleteTimer`, `test_LdrAddRefDll`, `test_LdrLockLoaderLock`,
+//!   `test_LdrEnumerateLoadedModules`, `test_LdrRegisterDllNotification`,
+//!   `test_LdrProcessRelocationBlock`, `test_RtlIsCriticalSectionLocked`,
+//!   `test_RtlInitializeCriticalSectionEx`, `test_RtlLeaveCriticalSection`,
+//!   `test_RtlDestroyHeap`, `test_RtlCreateHeap`,
+//!   `test_RtlFindExportedRoutineByName`, `test_user_procs`, `test_DbgPrint`,
+//!   `test_RtlQueryProcessDebugInformation`.
+//! - Cases from other Wine files: `string.c` (memory compare, fill, move, and
+//!   zero), `sec.c` (SIDs, ACLs, security descriptors, access masks), and
+//!   `rtlstr.c` (IPv4 and IPv6).
+//!
+//! # Wine todo deviations
+//! - Wine's todo expects padding at offsets 1 and 4095 for rows with empty
+//!   text. The port writes no bytes there, and these tests assert that.
+//! - Wine's todo expects `RtlCompressBuffer` on `"WineWineWine"` to write fewer
+//!   than 13 bytes. The port stores the chunk uncompressed and writes 15 bytes.
+//! - `test_pointer_encoding` uses fixed cookies. Wine reads the process cookie
+//!   from the OS.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashSet};
+use std::fmt::Debug;
+
+use mpf_ntdll::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+};
+use mpf_ntdll::rtl::{
+    compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
+    get_compression_workspace_size, get_device_family_info_enum, rtl_compute_crc32,
+    rtl_decode_pointer, rtl_encode_pointer, rtl_query_process_placeholder_compatibility_mode,
+    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
+    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
+    GenericTable, RandomState,
+};
+
+/// `STATUS_BAD_COMPRESSION_BUFFER` from `target/wine/include/ntstatus.h`. The
+/// crate's `ntstatus` module does not define it.
+const STATUS_BAD_COMPRESSION_BUFFER: NtStatus = 0xC000_0242u32.cast_signed();
+
+/// `STATUS_UNSUPPORTED_COMPRESSION` from `target/wine/include/ntstatus.h`. The
+/// crate's `ntstatus` module does not define it.
+const STATUS_UNSUPPORTED_COMPRESSION: NtStatus = 0xC000_025Fu32.cast_signed();
+
+const FORMAT_NONE: u16 = 0;
+const FORMAT_DEFAULT: u16 = 1;
+const FORMAT_LZNT1: u16 = 2;
+const FORMAT_LZNT1_MAXIMUM: u16 = 0x0102;
+const FORMAT_UNKNOWN: u16 = 0xff;
+
+/// Fills the output buffers so that writes past the reported length show up.
+const SENTINEL: u8 = 0x11;
+const BUFFER_CAPACITY: usize = 0x2000;
+const LZNT1_WORKSPACE_LEN: usize = 0x1000;
+
+const VALUES: [u32; 9] = [1, 9, 5, 4, 7, 2, 3, 8, 6];
+const ELEMENTS: [u32; 16] = [9, 1, 5, 4, 15, 11, 2, 3, 8, 6, 0, 10, 13, 14, 7, 12];
+
+/// One row of Wine's `test_RtlDecompressBuffer` table. `expected` is the result
+/// of decompressing the whole input into a large buffer.
+struct LzntCase {
+    compressed: &'static [u8],
+    expected: Result<&'static [u8], CompressionError>,
+}
+
+const LZNT1_CASES: &[LzntCase] = &[
+    LzntCase {
+        compressed: &[0x03, 0x30, b'W', b'i', b'n', b'e'],
+        expected: Ok(b"Wine"),
+    },
+    LzntCase {
+        compressed: &[0x07, 0x30, b'W', b'i', b'n', b'e', b'W', b'i', b'n', b'e'],
+        expected: Ok(b"WineWine"),
+    },
+    LzntCase {
+        compressed: &[0x04, 0xB0, 0x00, b'W', b'i', b'n', b'e'],
+        expected: Ok(b"Wine"),
+    },
+    LzntCase {
+        compressed: &[
+            0x08, 0xB0, 0x00, b'W', b'i', b'n', b'e', b'W', b'i', b'n', b'e',
+        ],
+        expected: Ok(b"WineWine"),
+    },
+    LzntCase {
+        compressed: &[0x06, 0xB0, 0x10, b'W', b'i', b'n', b'e', 0x01, 0x30],
+        expected: Ok(b"WineWine"),
+    },
+    LzntCase {
+        compressed: &[0x06, 0xB0, 0x10, b'W', b'i', b'n', b'e', 0x05, 0x30],
+        expected: Ok(b"WineWineWine"),
+    },
+    LzntCase {
+        compressed: &[0x06, 0xB0, 0x30, b'W', b'i', b'n', b'e', 0x01, 0x30],
+        expected: Ok(b"WineWine"),
+    },
+    LzntCase {
+        compressed: &[0x01, 0xB0, 0x02, b'W'],
+        expected: Ok(b"W"),
+    },
+    LzntCase {
+        compressed: &[
+            0x03, 0x30, b'W', b'i', b'n', b'e', 0x00, 0x00, 0x03, 0x30, b'W', b'i', b'n', b'e',
+        ],
+        expected: Ok(b"Wine"),
+    },
+    LzntCase {
+        compressed: &[
+            0x14, 0xB0, 0x00, b'A', b'B', b'C', b'D', b'E', b'F', b'G', b'H', 0x00, b'I', b'J',
+            b'K', b'L', b'M', b'N', b'O', b'P', 0x01, 0x01, 0xF0,
+        ],
+        expected: Ok(b"ABCDEFGHIJKLMNOPABCD"),
+    },
+    LzntCase {
+        compressed: &[
+            0x15, 0xB0, 0x00, b'A', b'B', b'C', b'D', b'E', b'F', b'G', b'H', 0x00, b'I', b'J',
+            b'K', b'L', b'M', b'N', b'O', b'P', 0x02, b'A', 0x00, 0x78,
+        ],
+        expected: Ok(b"ABCDEFGHIJKLMNOPABCD"),
+    },
+    LzntCase {
+        compressed: &[0x03, 0x20, b'W', b'i', b'n', b'e'],
+        expected: Ok(b"Wine"),
+    },
+    LzntCase {
+        compressed: &[0x04, 0xA0, 0x00, b'W', b'i', b'n', b'e'],
+        expected: Ok(b"Wine"),
+    },
+    LzntCase {
+        compressed: &[0x00, 0xB0, 0x02, 0x01],
+        expected: Ok(b""),
+    },
+    LzntCase {
+        compressed: &[0x00, 0xB0, 0x00],
+        expected: Ok(b""),
+    },
+    LzntCase {
+        compressed: &[0x00, 0xB0, 0x01],
+        expected: Ok(b""),
+    },
+    LzntCase {
+        compressed: &[],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x01],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x00, 0x30],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x06, 0xB0, 0x10, b'W', b'i', b'n', b'e', 0x05, 0x40],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x05, 0xB0, 0x10, b'W', b'i', b'n', b'e', 0x05],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x07, 0x30, b'W', b'i', b'n', b'e'],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x08, 0xB0, 0x00, b'W', b'i', b'n', b'e'],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+    LzntCase {
+        compressed: &[0x00, 0xB0, 0x02, 0x00, 0xB0],
+        expected: Err(CompressionError::BadCompressionBuffer),
+    },
+];
+
+/// Runs `decode` on a buffer of `limit` bytes and returns the bytes it wrote.
+/// Bytes past the reported length must still hold the sentinel.
+fn decoded_prefix<E: Debug>(
+    limit: usize,
+    decode: impl FnOnce(&mut [u8]) -> Result<usize, E>,
+) -> Result<Vec<u8>, E> {
+    let mut buf = vec![SENTINEL; BUFFER_CAPACITY];
+    let written = decode(&mut buf[..limit])?;
+    assert!(
+        written <= limit,
+        "wrote {written} bytes into a {limit}-byte buffer"
+    );
+    assert!(
+        buf[written..].iter().all(|&byte| byte == SENTINEL),
+        "bytes past the reported length were written"
+    );
+    Ok(buf[..written].to_vec())
+}
+
+fn buffer_prefix(input: &[u8], limit: usize) -> Result<Vec<u8>, CompressionError> {
+    decoded_prefix(limit, |out| decompress_buffer(FORMAT_LZNT1, out, input))
+}
+
+fn fragment_prefix(input: &[u8], offset: usize, limit: usize) -> Result<Vec<u8>, CompressionError> {
+    let mut workspace = vec![0u8; LZNT1_WORKSPACE_LEN];
+    decoded_prefix(limit, |out| {
+        decompress_fragment(
+            FORMAT_LZNT1,
+            out,
+            input,
+            offset,
+            Some(workspace.as_mut_slice()),
+        )
+    })
+}
+
+/// Checks the outputs that end exactly at the expected text, and one byte
+/// before it.
+fn check_short_outputs(index: usize, input: &[u8], text: &[u8]) {
+    if !text.is_empty() {
+        assert_eq!(
+            buffer_prefix(input, text.len()),
+            Ok(text.to_vec()),
+            "row {index}: output that exactly fits"
+        );
+    }
+    if text.len() > 1 {
+        assert_eq!(
+            buffer_prefix(input, text.len() - 1),
+            Ok(text[..text.len() - 1].to_vec()),
+            "row {index}: output one byte short"
+        );
+    }
+}
+
+/// Port of `is_incomplete_chunk` in `test_RtlDecompressBuffer`. It reports
+/// whether the input is too short for a chunk header, or whether a chunk runs
+/// past the end. With `check_all` it walks every chunk, otherwise only the
+/// first.
+fn is_incomplete_chunk(compressed: &[u8], check_all: bool) -> bool {
+    if compressed.len() <= 2 {
+        return true;
+    }
+    let mut rest = compressed;
+    while rest.len() >= 2 {
+        let header = u16::from_le_bytes([rest[0], rest[1]]);
+        let chunk_len = usize::from(header & 0x0fff) + 1;
+        if rest.len() < 2 + chunk_len {
+            return true;
+        }
+        if !check_all {
+            break;
+        }
+        rest = &rest[2 + chunk_len..];
+    }
+    false
+}
+
+/// Checks one row of the LZNT1 table with every probe that Wine's
+/// `test_RtlDecompressBuffer` makes.
+fn check_lznt1_row(index: usize, case: &LzntCase) {
+    let input = case.compressed;
+    let expected = case.expected.map(<[u8]>::to_vec);
+
+    assert_eq!(
+        buffer_prefix(input, BUFFER_CAPACITY),
+        expected,
+        "row {index}: full-size output"
+    );
+    assert_eq!(
+        decoded_prefix(BUFFER_CAPACITY, |out| {
+            decompress_buffer(FORMAT_LZNT1_MAXIMUM, out, input)
+        }),
+        expected,
+        "row {index}: maximum engine format"
+    );
+    assert_eq!(
+        fragment_prefix(input, 0, BUFFER_CAPACITY),
+        expected,
+        "row {index}: fragment at offset 0"
+    );
+
+    // Error rows have no text, so the loop body runs only for `Ok` rows.
+    for text in case.expected.iter() {
+        check_short_outputs(index, input, text);
+    }
+
+    let zero_expected: Result<Vec<u8>, CompressionError> = if is_incomplete_chunk(input, false) {
+        Err(CompressionError::BadCompressionBuffer)
+    } else {
+        Ok(Vec::new())
+    };
+    assert_eq!(
+        decoded_prefix(0, |out| decompress_buffer(FORMAT_LZNT1, out, input)),
+        zero_expected,
+        "row {index}: zero-size output"
+    );
+
+    // Wine's todo expects padding here for empty-text rows. The port writes
+    // no bytes.
+    let from_one = case
+        .expected
+        .map(|text| text.get(1..).map_or(Vec::new(), <[u8]>::to_vec));
+    assert_eq!(
+        fragment_prefix(input, 1, BUFFER_CAPACITY),
+        from_one,
+        "row {index}: fragment at offset 1"
+    );
+
+    // Wine's todo expects a single padding byte here for empty-text rows. The
+    // port writes no bytes.
+    let from_4095 = case.expected.map(|_| Vec::new());
+    assert_eq!(
+        fragment_prefix(input, 4095, BUFFER_CAPACITY),
+        from_4095,
+        "row {index}: fragment at offset 4095"
+    );
+
+    let from_4096: Result<Vec<u8>, CompressionError> = if is_incomplete_chunk(input, true) {
+        case.expected.map(|_| Vec::new())
+    } else {
+        Ok(Vec::new())
+    };
+    assert_eq!(
+        fragment_prefix(input, 4096, BUFFER_CAPACITY),
+        from_4096,
+        "row {index}: fragment at offset 4096"
+    );
+}
+
+fn bytes_table() -> GenericTable<impl Fn(&[u8], &[u8]) -> Ordering> {
+    GenericTable::new(|existing: &[u8], query: &[u8]| existing.cmp(query))
+}
+
+fn key(value: u32) -> [u8; 4] {
+    value.to_be_bytes()
+}
+
+fn value_of(bytes: &[u8]) -> u32 {
+    u32::from_be_bytes(bytes.try_into().expect("element is 4 bytes"))
+}
+
+fn value_at<F>(table: &GenericTable<F>, id: ElementId) -> u32 {
+    value_of(table.element(id).expect("id names a live element"))
+}
+
+fn insert_all<F>(table: &mut GenericTable<F>, values: &[u32])
+where
+    F: Fn(&[u8], &[u8]) -> Ordering,
+{
+    for &value in values {
+        table.insert_element(&key(value));
+    }
+}
+
+fn collect_without_splaying<F>(table: &GenericTable<F>) -> Vec<u32> {
+    let mut values = Vec::new();
+    let mut cursor = table.enumerate_without_splaying(None);
+    while let Some(id) = cursor {
+        values.push(value_at(table, id));
+        cursor = table.enumerate_without_splaying(Some(id));
+    }
+    values
+}
+
+#[test]
+fn test_rtl_byte_swap() {
+    assert_eq!(rtl_ushort_byte_swap(0x1234), 0x3412);
+    assert_eq!(rtl_ulong_byte_swap(0x8765_4321), 0x2143_6587);
+    assert_eq!(
+        rtl_ulonglong_byte_swap(0x7654_3210_8765_4321),
+        0x2143_6587_1032_5476
+    );
+}
+
+#[test]
+fn test_rtl_uniform() {
+    let cases = [
+        (0, 0x7fff_ffc3),
+        (0x8000_0000, 0x7fff_ffb1),
+        (0x7fff_ffff, 0x7fff_ffc3),
+        (1, 0x7fff_ffb1),
+    ];
+    for (start, expected) in cases {
+        let mut seed = start;
+        assert_eq!(rtl_uniform(&mut seed), expected, "seed {start:#x}");
+    }
+
+    let mut walk = 0u32;
+    for _ in 0..1000 {
+        let before = walk;
+        let next = rtl_uniform(&mut walk);
+        let model = (u64::from(before) * 0x7fff_ffed + 0x7fff_ffc3) % 0x7fff_ffff;
+        assert_eq!(u64::from(next), model, "step from {before:#x}");
+        assert_eq!(walk, next);
+    }
+}
+
+#[test]
+fn test_rtl_random() {
+    let mut seed = 0u32;
+    let mut state = RandomState::default();
+    let mut seen = HashSet::new();
+    for _ in 0..512 {
+        let value = rtl_random(&mut seed, &mut state);
+        assert_ne!(seed, value, "seed must not equal the output");
+        assert!(seen.insert(value), "RtlRandom repeated {value:#x}");
+    }
+}
+
+#[test]
+fn test_rtl_random_ex() {
+    let mut plain_seed = 0u32;
+    let mut plain_state = RandomState::default();
+    let mut ex_seed = 0u32;
+    let mut ex_state = RandomState::default();
+    for step in 0..512 {
+        assert_eq!(
+            rtl_random(&mut plain_seed, &mut plain_state),
+            rtl_random_ex(&mut ex_seed, &mut ex_state),
+            "step {step}"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_compute_crc32() {
+    assert_eq!(
+        rtl_compute_crc32(0, Some(b"This is a test!\0")),
+        0x4086_1dc2
+    );
+    assert_eq!(rtl_compute_crc32(0, Some(b"123456789")), 0xcbf4_3926);
+    assert_eq!(rtl_compute_crc32(0, None), 0);
+    assert_eq!(rtl_compute_crc32(0x1234, Some(&[])), 0x1234);
+
+    let (head, tail) = b"123456789".split_at(4);
+    let chained = rtl_compute_crc32(rtl_compute_crc32(0, Some(head)), Some(tail));
+    assert_eq!(chained, rtl_compute_crc32(0, Some(b"123456789")));
+}
+
+#[test]
+fn test_rtl_compress_buffer() {
+    const INPUT: &[u8] = b"WineWineWine\0";
+    let mut out = vec![SENTINEL; BUFFER_CAPACITY];
+
+    assert_eq!(
+        compress_buffer(FORMAT_NONE, INPUT, &mut out),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        compress_buffer(FORMAT_DEFAULT, INPUT, &mut out),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        compress_buffer(FORMAT_UNKNOWN, INPUT, &mut out),
+        Err(CompressionError::UnsupportedCompression)
+    );
+    assert!(
+        out.iter().all(|&byte| byte == SENTINEL),
+        "rejected formats must not write"
+    );
+
+    assert_eq!(compress_buffer(FORMAT_LZNT1, INPUT, &mut out), Ok(15));
+    let header = u16::from_le_bytes([out[0], out[1]]);
+    assert_eq!(header & 0x7000, 0x3000, "chunk signature");
+    assert_eq!(header & 0x0fff, 12, "chunk size minus one");
+
+    let mut round = vec![SENTINEL; BUFFER_CAPACITY];
+    assert_eq!(
+        decompress_buffer(FORMAT_LZNT1, &mut round, &out[..15]),
+        Ok(13)
+    );
+    assert_eq!(&round[..13], INPUT);
+    assert_eq!(round[13], SENTINEL);
+    assert!(
+        out[15..].iter().all(|&byte| byte == SENTINEL),
+        "bytes past the output must stay untouched"
+    );
+
+    let mut small = [0u8; 4];
+    assert_eq!(
+        compress_buffer(FORMAT_LZNT1, INPUT, &mut small),
+        Err(CompressionError::BufferTooSmall)
+    );
+
+    assert_eq!(compress_buffer(FORMAT_LZNT1, &[], &mut out), Ok(0));
+
+    let big = vec![0x5au8; 0x1001];
+    let mut packed = vec![SENTINEL; BUFFER_CAPACITY];
+    assert_eq!(compress_buffer(FORMAT_LZNT1, &big, &mut packed), Ok(4101));
+    let mut unpacked = vec![SENTINEL; BUFFER_CAPACITY];
+    assert_eq!(
+        decompress_buffer(FORMAT_LZNT1, &mut unpacked, &packed[..4101]),
+        Ok(0x1001)
+    );
+    assert_eq!(&unpacked[..0x1001], big.as_slice());
+}
+
+#[test]
+fn test_rtl_get_compression_work_space_size() {
+    assert_eq!(
+        get_compression_workspace_size(FORMAT_NONE),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        get_compression_workspace_size(FORMAT_DEFAULT),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        get_compression_workspace_size(FORMAT_UNKNOWN),
+        Err(CompressionError::UnsupportedCompression)
+    );
+    assert_eq!(
+        get_compression_workspace_size(FORMAT_LZNT1),
+        Ok((16, 0x1000))
+    );
+    assert_eq!(
+        get_compression_workspace_size(FORMAT_LZNT1_MAXIMUM),
+        Ok((16, 0x1000))
+    );
+}
+
+#[test]
+fn test_rtl_decompress_buffer() {
+    let mut out = [0u8; 16];
+    let input = [0x00, 0xb0, 0x00];
+    assert_eq!(
+        decompress_buffer(FORMAT_NONE, &mut out, &input),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        decompress_buffer(FORMAT_DEFAULT, &mut out, &input),
+        Err(CompressionError::InvalidParameter)
+    );
+    assert_eq!(
+        decompress_buffer(FORMAT_UNKNOWN, &mut out, &input),
+        Err(CompressionError::UnsupportedCompression)
+    );
+
+    for (index, case) in LZNT1_CASES.iter().enumerate() {
+        check_lznt1_row(index, case);
+    }
+}
+
+#[test]
+fn test_rtl_decompress_fragment_workspace() {
+    const COMPRESSED: &[u8] = &[0x04, 0xb0, 0x00, b'W', b'i', b'n', b'e'];
+    const PLAIN: &[u8] = &[0x03, 0x30, b'W', b'i', b'n', b'e'];
+    let mut out = vec![SENTINEL; BUFFER_CAPACITY];
+
+    assert_eq!(
+        decompress_fragment(FORMAT_LZNT1, &mut out, COMPRESSED, 1, None),
+        Err(CompressionError::AccessViolation)
+    );
+
+    let mut small_workspace = vec![0u8; 0x800];
+    assert_eq!(
+        decompress_fragment(
+            FORMAT_LZNT1,
+            &mut out,
+            COMPRESSED,
+            1,
+            Some(small_workspace.as_mut_slice())
+        ),
+        Err(CompressionError::InvalidParameter)
+    );
+
+    let mut full_workspace = vec![0u8; LZNT1_WORKSPACE_LEN];
+    assert_eq!(
+        decompress_fragment(
+            FORMAT_LZNT1,
+            &mut out,
+            COMPRESSED,
+            1,
+            Some(full_workspace.as_mut_slice())
+        ),
+        Ok(3)
+    );
+    assert_eq!(&out[..3], b"ine");
+
+    assert_eq!(
+        decompress_fragment(FORMAT_LZNT1, &mut out, COMPRESSED, 0, None),
+        Ok(4)
+    );
+    assert_eq!(&out[..4], b"Wine");
+
+    assert_eq!(
+        fragment_prefix(PLAIN, 1, BUFFER_CAPACITY),
+        Ok(b"ine".to_vec())
+    );
+}
+
+// Port-specific: the cases below exercise the fragment offset and padding paths
+// of the LZNT1 decoder. They are not Wine test cases.
+#[test]
+fn port_fragment_offset_skips_chunks() {
+    const PLAIN: &[u8] = &[0x03, 0x30, b'W', b'i', b'n', b'e'];
+    const EMPTY_CHUNK: &[u8] = &[0x00, 0x00];
+
+    assert_eq!(
+        fragment_prefix(EMPTY_CHUNK, 4096, BUFFER_CAPACITY),
+        Ok(vec![])
+    );
+    assert_eq!(fragment_prefix(EMPTY_CHUNK, 1, BUFFER_CAPACITY), Ok(vec![]));
+    assert_eq!(fragment_prefix(PLAIN, 8192, BUFFER_CAPACITY), Ok(vec![]));
+    assert_eq!(fragment_prefix(PLAIN, 4097, BUFFER_CAPACITY), Ok(vec![]));
+    assert_eq!(fragment_prefix(PLAIN, 1, 0), Ok(vec![]));
+}
+
+// Port-specific: a short chunk is padded with zeros up to the next 4 KiB
+// boundary (rtl.c, the block_size padding). This is not a Wine test case.
+#[test]
+fn port_lznt1_pads_short_chunks() {
+    const TWO_PLAIN: &[u8] = &[
+        0x03, 0x30, b'W', b'i', b'n', b'e', 0x03, 0x30, b'W', b'i', b'n', b'e',
+    ];
+    let mut padded = vec![0u8; 4100];
+    padded[..4].copy_from_slice(b"Wine");
+    padded[4096..].copy_from_slice(b"Wine");
+
+    assert_eq!(buffer_prefix(TWO_PLAIN, BUFFER_CAPACITY), Ok(padded));
+    assert_eq!(buffer_prefix(TWO_PLAIN, 0x1000), Ok(b"Wine".to_vec()));
+}
+
+#[test]
+fn test_rtl_compression_error_status() {
+    let cases = [
+        (CompressionError::InvalidParameter, STATUS_INVALID_PARAMETER),
+        (
+            CompressionError::UnsupportedCompression,
+            STATUS_UNSUPPORTED_COMPRESSION,
+        ),
+        (
+            CompressionError::BadCompressionBuffer,
+            STATUS_BAD_COMPRESSION_BUFFER,
+        ),
+        (CompressionError::BufferTooSmall, STATUS_BUFFER_TOO_SMALL),
+        (CompressionError::AccessViolation, STATUS_ACCESS_VIOLATION),
+    ];
+    for (error, status) in cases {
+        assert_eq!(error.status(), status, "{error}");
+        assert!(!error.to_string().is_empty());
+    }
+
+    let family = DeviceFamilyError::BufferTooSmall {
+        family_bytes: 32,
+        form_bytes: 16,
+    };
+    assert_eq!(family.status(), STATUS_BUFFER_TOO_SMALL);
+    assert!(!family.to_string().is_empty());
+}
+
+#[test]
+fn test_rtl_get_device_family_info_enum() {
+    assert_eq!(
+        get_device_family_info_enum(),
+        DeviceFamilyInfo {
+            version: 0,
+            family: 3,
+            form: 0,
+        }
+    );
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string() {
+    let too_small = DeviceFamilyError::BufferTooSmall {
+        family_bytes: 32,
+        form_bytes: 16,
+    };
+
+    let mut short_family = [0xffffu16; 15];
+    let mut short_form = [0xffffu16; 7];
+    assert_eq!(
+        convert_device_family_info_to_string(&mut short_family, &mut short_form),
+        Err(too_small)
+    );
+    assert!(short_family.iter().all(|&unit| unit == 0xffff));
+    assert!(short_form.iter().all(|&unit| unit == 0xffff));
+
+    let mut family_16 = [0xffffu16; 16];
+    let mut form_7 = [0xffffu16; 7];
+    assert_eq!(
+        convert_device_family_info_to_string(&mut family_16, &mut form_7),
+        Err(too_small)
+    );
+    assert!(family_16.iter().all(|&unit| unit == 0xffff));
+
+    let mut family_full = [0xffffu16; 32];
+    let mut form_full = [0xffffu16; 8];
+    assert_eq!(
+        convert_device_family_info_to_string(&mut family_full, &mut form_full),
+        Ok(())
+    );
+    let windows: Vec<u16> = "Windows.Desktop"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    assert_eq!(&family_full[..16], windows.as_slice());
+    assert!(family_full[16..].iter().all(|&unit| unit == 0xffff));
+    let unknown: Vec<u16> = "Unknown".encode_utf16().chain(std::iter::once(0)).collect();
+    assert_eq!(&form_full[..8], unknown.as_slice());
+}
+
+#[test]
+fn test_pointer_encoding() {
+    const COOKIES: [u32; 6] = [0, 1, 63, 64, 0xdead_beef, 0xfeed_cafe];
+    const POINTERS: [u64; 3] = [0, 1, 0xdead_beef_feed_cafe];
+    for &cookie in &COOKIES {
+        for &ptr in &POINTERS {
+            let encoded = rtl_encode_pointer(ptr, cookie);
+            assert_eq!(
+                encoded,
+                (ptr ^ u64::from(cookie)).rotate_right(cookie % 64),
+                "encode {ptr:#x} with cookie {cookie:#x}"
+            );
+            assert_eq!(rtl_decode_pointer(encoded, cookie), ptr);
+        }
+    }
+    assert_eq!(rtl_query_process_placeholder_compatibility_mode(), 0);
+}
+
+#[test]
+fn test_rtl_initialize_generic_table() {
+    let table = bytes_table();
+    assert!(table.is_empty());
+    assert_eq!(table.number_elements(), 0);
+    assert_eq!(table.get_element(0), None);
+}
+
+#[test]
+fn test_rtl_number_generic_table_elements() {
+    let mut table = bytes_table();
+    for (count, &value) in VALUES.iter().enumerate() {
+        table.insert_element(&key(value));
+        assert_eq!(table.number_elements(), count + 1);
+    }
+}
+
+#[test]
+fn test_rtl_is_generic_table_empty() {
+    let mut table = bytes_table();
+    assert!(table.is_empty());
+    table.insert_element(&key(1));
+    assert!(!table.is_empty());
+    assert!(table.delete_element(&key(1)));
+    assert!(table.is_empty());
+}
+
+#[test]
+fn test_rtl_insert_element_generic_table() {
+    let mut table = bytes_table();
+    for (count, &value) in VALUES.iter().enumerate() {
+        let (_, inserted) = table.insert_element(&key(value));
+        assert!(inserted, "{value} is new");
+        assert_eq!(table.number_elements(), count + 1);
+    }
+
+    let (duplicate, inserted_again) = table.insert_element(&key(5));
+    assert!(!inserted_again);
+    assert_eq!(duplicate, table.get_element(2).expect("5 is at index 2"));
+    assert_eq!(table.number_elements(), VALUES.len());
+
+    for (position, &value) in VALUES.iter().enumerate() {
+        let id = table.get_element(position).expect("position is in range");
+        assert_eq!(value_at(&table, id), value);
+    }
+}
+
+#[test]
+fn test_rtl_delete_element_generic_table() {
+    let mut table = bytes_table();
+    assert!(!table.delete_element(&key(1)));
+
+    insert_all(&mut table, &VALUES);
+    let stale = table.get_element(0).expect("first element");
+    for (remaining, &value) in VALUES.iter().enumerate() {
+        assert!(table.delete_element(&key(value)), "delete {value}");
+        assert_eq!(table.number_elements(), VALUES.len() - remaining - 1);
+    }
+    assert!(table.is_empty());
+
+    assert_eq!(table.element(stale), None);
+    assert_eq!(table.enumerate_without_splaying(Some(stale)), None);
+    assert!(!table.delete_element(&key(1)));
+
+    for value in 100..200 {
+        table.insert_element(&key(value));
+    }
+    assert_eq!(table.number_elements(), 100);
+    assert_eq!(
+        table.element(stale),
+        None,
+        "stale id stays dead after reuse"
+    );
+}
+
+#[test]
+fn test_rtl_lookup_element_generic_table() {
+    let mut table = bytes_table();
+    assert_eq!(table.lookup_element(&key(1)), None);
+
+    insert_all(&mut table, &VALUES);
+    for &value in &VALUES {
+        let found = table.lookup_element(&key(value));
+        assert_eq!(found.map(|id| value_at(&table, id)), Some(value));
+    }
+    assert_eq!(table.lookup_element(&key(10)), None);
+}
+
+#[test]
+fn test_rtl_enumerate_generic_table_without_splaying() {
+    let mut table = bytes_table();
+    insert_all(&mut table, &VALUES);
+
+    let sorted: Vec<u32> = (1..=9).collect();
+    assert_eq!(collect_without_splaying(&table), sorted);
+    assert_eq!(collect_without_splaying(&table), sorted);
+}
+
+#[test]
+fn test_rtl_enumerate_generic_table() {
+    let mut table = bytes_table();
+    assert_eq!(table.enumerate(true), None);
+    assert_eq!(table.enumerate(false), None);
+
+    insert_all(&mut table, &VALUES);
+    let first = table.enumerate(true);
+    assert_eq!(first.map(|id| value_at(&table, id)), Some(1));
+    for expected in 2..=9 {
+        let next = table.enumerate(false);
+        assert_eq!(next.map(|id| value_at(&table, id)), Some(expected));
+    }
+    assert_eq!(table.enumerate(false), None);
+    let restarted = table.enumerate(true);
+    assert_eq!(restarted.map(|id| value_at(&table, id)), Some(1));
+}
+
+#[test]
+fn test_rtl_get_element_generic_table() {
+    let mut table = bytes_table();
+    insert_all(&mut table, &ELEMENTS);
+
+    for (position, &value) in ELEMENTS.iter().enumerate() {
+        let id = table.get_element(position).expect("position is in range");
+        assert_eq!(value_at(&table, id), value);
+    }
+    assert_eq!(table.get_element(16), None);
+
+    table.insert_element(&key(20));
+    assert_eq!(
+        table.get_element(16).map(|id| value_at(&table, id)),
+        Some(20)
+    );
+    for (position, &value) in ELEMENTS.iter().enumerate() {
+        let id = table.get_element(position).expect("position is in range");
+        assert_eq!(value_at(&table, id), value);
+    }
+
+    assert!(table.delete_element(&key(20)));
+    assert_eq!(table.get_element(16), None);
+
+    for &index in &ELEMENTS {
+        let position = usize::try_from(index).expect("index fits in usize");
+        let id = table.get_element(position).expect("position is in range");
+        assert_eq!(value_at(&table, id), ELEMENTS[position]);
+    }
+}
+
+#[test]
+fn test_rtl_generic_table_matches_btreeset() {
+    let mut table = bytes_table();
+    let mut model = BTreeSet::new();
+    let mut state: u64 = 0x1234_5678;
+    for _ in 0..5000 {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let value = u32::try_from((state >> 33) % 64).expect("value is below 64");
+        match (state >> 20) % 3 {
+            0 => {
+                let (_, inserted) = table.insert_element(&key(value));
+                assert_eq!(inserted, model.insert(value), "insert {value}");
+            }
+            1 => assert_eq!(
+                table.delete_element(&key(value)),
+                model.remove(&value),
+                "delete {value}"
+            ),
+            _ => assert_eq!(
+                table.lookup_element(&key(value)).is_some(),
+                model.contains(&value),
+                "lookup {value}"
+            ),
+        }
+        assert_eq!(table.number_elements(), model.len());
+    }
+
+    let expected: Vec<u32> = model.iter().copied().collect();
+    assert_eq!(collect_without_splaying(&table), expected);
+}
