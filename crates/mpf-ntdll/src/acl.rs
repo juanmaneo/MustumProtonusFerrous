@@ -4,13 +4,18 @@
 //! checking every slice access before reading or writing it.
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
-    STATUS_SUCCESS,
+    NtStatus, STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_REVISION_MISMATCH, STATUS_SUCCESS,
 };
+use crate::sid::{rtl_length_sid, rtl_valid_sid};
 
 const ACL_HEADER_SIZE: u16 = 8;
+const ACE_HEADER_SIZE: usize = 4;
 const ACE_SIZE_OFFSET: usize = 2;
 const ACE_SIZE_FIELD_SIZE: usize = 2;
+const ACCESS_MASK_SIZE: usize = 4;
+const ACCESS_ACE_FIXED_SIZE: usize = ACE_HEADER_SIZE + ACCESS_MASK_SIZE;
+const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const MIN_ACL_REVISION: u8 = 2;
 const MAX_ACL_REVISION: u8 = 4;
 
@@ -396,4 +401,114 @@ pub fn rtl_add_ace(
         acl[0] = revision.to_le_bytes()[0];
     }
     STATUS_SUCCESS
+}
+
+fn add_access_ace(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    access_mask: u32,
+    sid: &[u8],
+    ace_type: u8,
+) -> NtStatus {
+    if !rtl_valid_sid(sid) {
+        return STATUS_INVALID_SID;
+    }
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return STATUS_INVALID_ACL;
+    };
+    let acl_revision = header[0];
+    if acl_revision > MAX_ACL_REVISION || ace_revision > u32::from(MAX_ACL_REVISION) {
+        return STATUS_REVISION_MISMATCH;
+    }
+    let ace_revision = match u8::try_from(ace_revision) {
+        Ok(revision) => revision,
+        Err(_) => return STATUS_REVISION_MISMATCH,
+    };
+    if !rtl_valid_acl(acl) {
+        return STATUS_INVALID_ACL;
+    }
+    let target_offset = match rtl_first_free_ace(acl) {
+        FirstFreeAceResult::Failed => return STATUS_INVALID_ACL,
+        FirstFreeAceResult::Succeeded {
+            offset: Some(offset),
+        } => offset,
+        FirstFreeAceResult::Succeeded { offset: None } => {
+            return STATUS_ALLOTTED_SPACE_EXCEEDED;
+        }
+    };
+    let Some(header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+        return STATUS_INVALID_ACL;
+    };
+    let acl_size = usize::from(u16::from_le_bytes([header[2], header[3]]));
+    let ace_count = u16::from_le_bytes([header[4], header[5]]);
+    let sid_length = match rtl_length_sid(sid) {
+        Ok(length) => match usize::try_from(length) {
+            Ok(length) => length,
+            Err(_) => return STATUS_INVALID_SID,
+        },
+        Err(_) => return STATUS_INVALID_SID,
+    };
+    let Some(ace_size) = ACCESS_ACE_FIXED_SIZE.checked_add(sid_length) else {
+        return STATUS_ALLOTTED_SPACE_EXCEEDED;
+    };
+    let Some(destination_end) = target_offset.checked_add(ace_size) else {
+        return STATUS_ALLOTTED_SPACE_EXCEEDED;
+    };
+    if destination_end > acl_size {
+        return STATUS_ALLOTTED_SPACE_EXCEEDED;
+    }
+    let Ok(ace_size_field) = u16::try_from(ace_size) else {
+        return STATUS_ALLOTTED_SPACE_EXCEEDED;
+    };
+    // RtlValidSid checks only the header; preflight RtlCopySid's read to avoid a partial ACE write.
+    let Some(sid_bytes) = sid.get(..sid_length) else {
+        return STATUS_INVALID_SID;
+    };
+    let Some(ace) = acl.get_mut(target_offset..destination_end) else {
+        return STATUS_INVALID_ACL;
+    };
+
+    ace[0] = ace_type;
+    ace[1] = ace_flags.to_le_bytes()[0];
+    ace[ACE_SIZE_OFFSET..ACE_SIZE_OFFSET + ACE_SIZE_FIELD_SIZE]
+        .copy_from_slice(&ace_size_field.to_le_bytes());
+    ace[ACE_HEADER_SIZE..ACCESS_ACE_FIXED_SIZE].copy_from_slice(&access_mask.to_le_bytes());
+    ace[ACCESS_ACE_FIXED_SIZE..].copy_from_slice(sid_bytes);
+
+    acl[0] = acl_revision.max(ace_revision);
+    acl[4..6].copy_from_slice(&ace_count.wrapping_add(1).to_le_bytes());
+    STATUS_SUCCESS
+}
+
+/// Adds an access-allowed ACE to `acl`, as Wine `RtlAddAccessAllowedAceEx` does.
+///
+/// The ACE contains the low byte of `ace_flags`, the little-endian 32-bit
+/// `access_mask`, and the SID bytes. Wine's validation order is preserved:
+/// SID header, revision limits, ACL validity, first-free position, then space.
+/// A `RtlValidSid`-accepted header whose count-declared SID bytes are missing is
+/// safely rejected with `STATUS_INVALID_SID` before the ACL is modified.
+///
+/// # Status
+/// Returns `STATUS_INVALID_SID` for an invalid or safely detected truncated
+/// SID, `STATUS_REVISION_MISMATCH` when either revision exceeds 4,
+/// `STATUS_INVALID_ACL` for an invalid ACL or failed first-free search,
+/// `STATUS_ALLOTTED_SPACE_EXCEEDED` when the ACE does not fit, and
+/// `STATUS_SUCCESS` after writing the ACE and updating the ACL header.
+#[must_use]
+pub fn rtl_add_access_allowed_ace_ex(
+    acl: &mut [u8],
+    ace_revision: u32,
+    ace_flags: u32,
+    access_mask: u32,
+    sid: &[u8],
+) -> NtStatus {
+    add_access_ace(
+        acl,
+        ace_revision,
+        ace_flags,
+        access_mask,
+        sid,
+        ACCESS_ALLOWED_ACE_TYPE,
+    )
 }

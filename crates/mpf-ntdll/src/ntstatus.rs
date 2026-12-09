@@ -68,7 +68,11 @@ pub const STATUS_SEMAPHORE_LIMIT_EXCEEDED: NtStatus = 0xC000_0047u32.cast_signed
 pub const STATUS_PORT_ALREADY_SET: NtStatus = 0xC000_0048u32.cast_signed();
 /// The control file is not supported.
 pub const STATUS_CTL_FILE_NOT_SUPPORTED: NtStatus = 0xC000_0057u32.cast_signed();
+/// The ACL or ACE revision is not supported.
+pub const STATUS_REVISION_MISMATCH: NtStatus = 0xC000_0059u32.cast_signed();
 pub const STATUS_PRIVILEGE_NOT_HELD: NtStatus = 0xC000_0061u32.cast_signed();
+/// The access control list (ACL) structure is invalid.
+pub const STATUS_INVALID_ACL: NtStatus = 0xC000_0077u32.cast_signed();
 pub const STATUS_PROCEDURE_NOT_FOUND: NtStatus = 0xC000_007Au32.cast_signed();
 pub const STATUS_INTEGER_OVERFLOW: NtStatus = 0xC000_0095u32.cast_signed();
 /// No free space remains for the requested ACL entries.

@@ -1,10 +1,13 @@
 //! Tests for ACL helpers from Wine `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::acl::{
-    rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
-    DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_add_access_allowed_ace_ex, rtl_add_ace, rtl_create_acl, rtl_delete_ace, rtl_first_free_ace,
+    rtl_get_ace, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
-use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
+use mpf_ntdll::ntstatus::{
+    STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_REVISION_MISMATCH, STATUS_SUCCESS,
+};
 
 const ACL_HEADER_SIZE: usize = 8;
 
@@ -23,6 +26,17 @@ fn acl_bytes(storage_size: usize, declared_size: u16, ace_count: u16) -> Vec<u8>
 fn set_ace_size(acl: &mut [u8], ace_offset: usize, ace_size: u16) {
     let size_start = ace_offset + 2;
     acl[size_start..size_start + 2].copy_from_slice(&ace_size.to_le_bytes());
+}
+
+fn valid_sid(sub_authorities: &[u32]) -> Vec<u8> {
+    let mut sid = Vec::with_capacity(8 + 4 * sub_authorities.len());
+    sid.push(1);
+    sid.push(u8::try_from(sub_authorities.len()).expect("test SID count fits in one byte"));
+    sid.extend_from_slice(&[0, 0, 0, 0, 0, 5]);
+    for sub_authority in sub_authorities {
+        sid.extend_from_slice(&sub_authority.to_le_bytes());
+    }
+    sid
 }
 
 #[test]
@@ -840,5 +854,189 @@ fn rtl_add_ace_wraps_ace_count_to_the_acl_header_width() {
         &acl[4..6],
         &[0, 0],
         "the DWORD addition should wrap when stored back into the 16-bit AceCount field"
+    );
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_writes_a_windows_layout_ace() {
+    let mut acl = acl_bytes(36, 32, 0);
+    acl[28..].fill(0xA5);
+    let untouched_tail = acl[28..].to_vec();
+    let sid = valid_sid(&[0x1234_5678]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 3, 0x101, 0x1122_3344, &sid),
+        STATUS_SUCCESS,
+        "a fitting SID should be appended as an access-allowed ACE"
+    );
+    assert_eq!(
+        acl[0], 3,
+        "the ACL revision should be raised to the ACE revision"
+    );
+    assert_eq!(&acl[4..6], &[1, 0], "AceCount should increase by one");
+    assert_eq!(
+        &acl[8..28],
+        &[0, 1, 20, 0, 0x44, 0x33, 0x22, 0x11, 1, 1, 0, 0, 0, 0, 0, 5, 0x78, 0x56, 0x34, 0x12,],
+        "the ACE should contain its type, low flag byte, size, mask, and SID"
+    );
+    assert_eq!(
+        &acl[28..],
+        untouched_tail,
+        "free ACL bytes and bytes beyond AclSize should remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_appends_after_existing_aces_without_downgrading_revision() {
+    let mut acl = acl_bytes(48, 48, 0);
+    let first_sid = valid_sid(&[1]);
+    let second_sid = valid_sid(&[2]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 3, 0, 1, &first_sid),
+        STATUS_SUCCESS,
+        "the first ACE should be appended"
+    );
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 2, 0x42, 0xAABB_CCDD, &second_sid),
+        STATUS_SUCCESS,
+        "the next ACE should be appended at the first free position"
+    );
+    assert_eq!(
+        acl[0], 3,
+        "a lower ACE revision should not downgrade the ACL"
+    );
+    assert_eq!(&acl[4..6], &[2, 0], "both ACEs should be counted");
+    assert_eq!(
+        &acl[28..48],
+        &[0, 0x42, 20, 0, 0xDD, 0xCC, 0xBB, 0xAA, 1, 1, 0, 0, 0, 0, 0, 5, 2, 0, 0, 0,],
+        "the second ACE should follow the first without overwriting it"
+    );
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_accepts_zero_revision_and_zero_sub_authorities() {
+    let mut acl = acl_bytes(24, 24, 0);
+    let sid = valid_sid(&[]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 0, 0, 0, &sid),
+        STATUS_SUCCESS,
+        "Wine accepts an ACE revision below the ACL minimum and a zero-sub-authority SID"
+    );
+    assert_eq!(acl[0], 2, "the ACL revision should not be lowered");
+    assert_eq!(
+        &acl[8..24],
+        &[0, 0, 16, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 5],
+        "the zero-sub-authority SID occupies its eight-byte header"
+    );
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_checks_sid_before_revisions_and_acl() {
+    let mut acl = acl_bytes(8, 8, 0);
+    acl[0] = 1;
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 5, 0, 0, &[0, 0]),
+        STATUS_INVALID_SID,
+        "Wine validates the SID before checking the unsupported revisions or invalid ACL"
+    );
+    assert_eq!(acl, original_acl, "a rejected SID must not mutate the ACL");
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_rejects_revisions_above_the_acl_limit() {
+    let sid = valid_sid(&[1]);
+    let mut invalid_acl_revision = acl_bytes(16, 16, 0);
+    invalid_acl_revision[0] = 5;
+    let original_acl_revision = invalid_acl_revision.clone();
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut invalid_acl_revision, 2, 0, 0, &sid),
+        STATUS_REVISION_MISMATCH,
+        "an ACL revision above MAX_ACL_REVISION takes precedence over ACL validation"
+    );
+    assert_eq!(invalid_acl_revision, original_acl_revision);
+
+    let mut invalid_ace_revision = acl_bytes(16, 16, 0);
+    let original_ace_revision = invalid_ace_revision.clone();
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut invalid_ace_revision, 5, 0, 0, &sid),
+        STATUS_REVISION_MISMATCH,
+        "an ACE revision above MAX_ACL_REVISION should be rejected"
+    );
+    assert_eq!(invalid_ace_revision, original_ace_revision);
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_rejects_invalid_acls_without_mutation() {
+    let mut acl = acl_bytes(16, 16, 0);
+    acl[0] = 1;
+    let original_acl = acl.clone();
+    let sid = valid_sid(&[1]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 2, 0, 0, &sid),
+        STATUS_INVALID_ACL,
+        "an unsupported low ACL revision is reported as an invalid ACL"
+    );
+    assert_eq!(acl, original_acl, "an invalid ACL must remain unchanged");
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_reports_acl_capacity_exhaustion() {
+    let mut acl = acl_bytes(8, 8, 0);
+    let original_acl = acl.clone();
+    let sid = valid_sid(&[1]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 2, 0, 0, &sid),
+        STATUS_ALLOTTED_SPACE_EXCEEDED,
+        "a valid ACL without room for the ACE should report allotted-space exhaustion"
+    );
+    assert_eq!(
+        acl, original_acl,
+        "a capacity failure must not mutate the ACL"
+    );
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_safely_rejects_truncated_sid_data_after_capacity_check() {
+    let truncated_sid = [1, 1];
+    let mut acl = acl_bytes(32, 32, 0);
+    let original_acl = acl.clone();
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 2, 0, 0, &truncated_sid),
+        STATUS_INVALID_SID,
+        "a count-declared SID that is truncated must be rejected without writing an ACE"
+    );
+    assert_eq!(acl, original_acl);
+
+    let mut full_acl = acl_bytes(8, 8, 0);
+    let original_full_acl = full_acl.clone();
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut full_acl, 2, 0, 0, &truncated_sid),
+        STATUS_ALLOTTED_SPACE_EXCEEDED,
+        "Wine reports insufficient ACL capacity before it reads the truncated SID body"
+    );
+    assert_eq!(full_acl, original_full_acl);
+}
+
+#[test]
+fn rtl_add_access_allowed_ace_ex_wraps_ace_count_to_the_acl_header_width() {
+    let mut acl = acl_bytes(usize::from(u16::MAX), u16::MAX, u16::MAX);
+    let sid = valid_sid(&[]);
+
+    assert_eq!(
+        rtl_add_access_allowed_ace_ex(&mut acl, 2, 0, 0, &sid),
+        STATUS_SUCCESS,
+        "Wine increments the 16-bit AceCount field with wrapping arithmetic"
+    );
+    assert_eq!(
+        &acl[4..6],
+        &[0, 0],
+        "AceCount should wrap from u16::MAX to zero"
     );
 }

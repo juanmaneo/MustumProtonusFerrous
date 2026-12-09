@@ -15,8 +15,9 @@
 //! - [`rtl_equal_prefix_sid`] returns `false` for a SID with no sub-authorities.
 //!   C computes the prefix length from `count - 1`, which wraps, and then reads
 //!   past the SID.
-//! - Allocation (`RtlAllocateAndInitializeSid`, `RtlFreeSid`) and the
-//!   security descriptor and ACL routines are out of scope.
+//! - Allocation (`RtlAllocateAndInitializeSid`, `RtlFreeSid`) and security
+//!   descriptor routines remain out of scope. Selected ACL operations are in
+//!   `acl`.
 
 use std::fmt;
 
