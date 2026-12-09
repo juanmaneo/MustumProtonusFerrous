@@ -11,6 +11,10 @@ use crate::ntstatus::{
 use crate::sid::{rtl_length_sid, rtl_valid_sid};
 
 const ACL_HEADER_SIZE: u16 = 8;
+const ACL_REVISION_INFORMATION_CLASS: u32 = 1;
+const ACL_SIZE_INFORMATION_CLASS: u32 = 2;
+const ACL_REVISION_INFORMATION_SIZE: usize = 4;
+const ACL_SIZE_INFORMATION_SIZE: usize = 12;
 const ACE_HEADER_SIZE: usize = 4;
 const ACE_SIZE_OFFSET: usize = 2;
 const ACE_SIZE_FIELD_SIZE: usize = 2;
@@ -778,4 +782,81 @@ pub fn rtl_add_process_trust_label_ace(
         sid,
         SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE,
     )
+}
+
+/// Queries ACL revision or size information, as Wine `RtlQueryInformationAcl` does.
+///
+/// `information_class` 1 writes the ACL revision as one little-endian `u32`;
+/// class 2 writes the ACE count, bytes in use, and free bytes as three
+/// little-endian `u32` values. The output slice length models Wine's information
+/// buffer length, and bytes beyond the selected structure remain unchanged.
+/// For size information, ACE sizes are summed for `AceCount` entries without
+/// validating the ACL, matching Wine. Missing bytes that Wine would read safely
+/// return `STATUS_INVALID_ACL` rather than accessing outside the slices.
+///
+/// # Status
+/// Returns `STATUS_INVALID_PARAMETER` for an unknown class or a short output
+/// slice, `STATUS_INVALID_ACL` when ACL bytes required by the selected class are
+/// missing, and `STATUS_SUCCESS` after writing the result.
+#[must_use]
+pub fn rtl_query_information_acl(
+    acl: &[u8],
+    information: &mut [u8],
+    information_class: u32,
+) -> NtStatus {
+    if information_class == ACL_REVISION_INFORMATION_CLASS {
+        if information.len() < ACL_REVISION_INFORMATION_SIZE {
+            return STATUS_INVALID_PARAMETER;
+        }
+        let Some(&acl_revision) = acl.first() else {
+            return STATUS_INVALID_ACL;
+        };
+        information[..ACL_REVISION_INFORMATION_SIZE]
+            .copy_from_slice(&u32::from(acl_revision).to_le_bytes());
+        return STATUS_SUCCESS;
+    }
+    if information_class == ACL_SIZE_INFORMATION_CLASS {
+        if information.len() < ACL_SIZE_INFORMATION_SIZE {
+            return STATUS_INVALID_PARAMETER;
+        }
+        let Some(acl_header) = acl.get(..usize::from(ACL_HEADER_SIZE)) else {
+            return STATUS_INVALID_ACL;
+        };
+        let acl_size = u32::from(u16::from_le_bytes([acl_header[2], acl_header[3]]));
+        let ace_count = u16::from_le_bytes([acl_header[4], acl_header[5]]);
+        let mut ace_offset = usize::from(ACL_HEADER_SIZE);
+        let mut bytes_in_use = u32::from(ACL_HEADER_SIZE);
+
+        for _ in 0..ace_count {
+            let Some(size_start) = ace_offset.checked_add(ACE_SIZE_OFFSET) else {
+                return STATUS_INVALID_ACL;
+            };
+            let Some(size_end) = size_start.checked_add(ACE_SIZE_FIELD_SIZE) else {
+                return STATUS_INVALID_ACL;
+            };
+            let Some(&[size_low, size_high]) = acl.get(size_start..size_end) else {
+                return STATUS_INVALID_ACL;
+            };
+            let ace_size = u16::from_le_bytes([size_low, size_high]);
+            let Some(next_bytes_in_use) = bytes_in_use.checked_add(u32::from(ace_size)) else {
+                return STATUS_INVALID_ACL;
+            };
+            let Some(next_ace_offset) = ace_offset.checked_add(usize::from(ace_size)) else {
+                return STATUS_INVALID_ACL;
+            };
+            bytes_in_use = next_bytes_in_use;
+            ace_offset = next_ace_offset;
+        }
+
+        if acl_size < bytes_in_use {
+            bytes_in_use = acl_size;
+        }
+        let bytes_free = acl_size - bytes_in_use;
+        information[..4].copy_from_slice(&u32::from(ace_count).to_le_bytes());
+        information[4..8].copy_from_slice(&bytes_in_use.to_le_bytes());
+        information[8..12].copy_from_slice(&bytes_free.to_le_bytes());
+        return STATUS_SUCCESS;
+    }
+
+    STATUS_INVALID_PARAMETER
 }

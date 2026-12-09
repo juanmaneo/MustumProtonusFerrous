@@ -5,8 +5,8 @@ use mpf_ntdll::acl::{
     rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_access_denied_object_ace,
     rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex,
     rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_add_process_trust_label_ace,
-    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_valid_acl,
-    DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_query_information_acl,
+    rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1433,4 +1433,122 @@ fn rtl_add_process_trust_label_ace_rejects_mask_bits_above_bit_23_without_mutati
             "an unsupported process-trust mask must not mutate the ACL"
         );
     }
+}
+
+#[test]
+fn rtl_query_information_acl_writes_revision_as_a_dword_and_preserves_the_tail() {
+    let mut acl = acl_bytes(8, 8, 0);
+    acl[0] = 1;
+    let mut information = [0xAA; 8];
+
+    assert_eq!(
+        rtl_query_information_acl(&acl, &mut information, 1),
+        STATUS_SUCCESS,
+        "Wine returns the ACL revision without validating its value"
+    );
+    assert_eq!(
+        &information[..4],
+        &1_u32.to_le_bytes(),
+        "AclRevisionInformation contains a 32-bit revision"
+    );
+    assert_eq!(
+        &information[4..],
+        &[0xAA; 4],
+        "bytes beyond ACL_REVISION_INFORMATION should remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_query_information_acl_reports_ace_count_bytes_in_use_and_free_space() {
+    let mut acl = acl_bytes(32, 32, 1);
+    set_ace_size(&mut acl, 8, 20);
+    let mut information = [0xAA; 16];
+
+    assert_eq!(
+        rtl_query_information_acl(&acl, &mut information, 2),
+        STATUS_SUCCESS,
+        "size information should be returned for the counted ACE"
+    );
+    assert_eq!(
+        &information[..12],
+        &[1, 0, 0, 0, 28, 0, 0, 0, 4, 0, 0, 0],
+        "AclSizeInformation contains count, bytes used, and bytes free as DWORDs"
+    );
+    assert_eq!(
+        &information[12..],
+        &[0xAA; 4],
+        "bytes beyond ACL_SIZE_INFORMATION should remain unchanged"
+    );
+}
+
+#[test]
+fn rtl_query_information_acl_clamps_bytes_in_use_to_declared_acl_size() {
+    let mut acl = acl_bytes(32, 16, 1);
+    acl[0] = 1;
+    set_ace_size(&mut acl, 8, 20);
+    let mut information = [0; 12];
+
+    assert_eq!(
+        rtl_query_information_acl(&acl, &mut information, 2),
+        STATUS_SUCCESS,
+        "Wine does not reject an invalid revision or an ACE extending past AclSize"
+    );
+    assert_eq!(
+        information,
+        [1, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0],
+        "bytes in use should clamp to AclSize and bytes free should be zero"
+    );
+}
+
+#[test]
+fn rtl_query_information_acl_rejects_unknown_classes_and_short_output_without_writing() {
+    let acl = acl_bytes(8, 8, 0);
+
+    for (information_class, output_size) in [(1, 3), (2, 11)] {
+        let mut information = vec![0xAA; output_size];
+        let original_information = information.clone();
+        assert_eq!(
+            rtl_query_information_acl(&acl, &mut information, information_class),
+            STATUS_INVALID_PARAMETER,
+            "class {information_class} needs a larger output structure"
+        );
+        assert_eq!(information, original_information);
+    }
+
+    for information_class in [0, 3, u32::MAX] {
+        let mut information = [0xAA; 12];
+        assert_eq!(
+            rtl_query_information_acl(&[], &mut information, information_class),
+            STATUS_INVALID_PARAMETER,
+            "unknown class {information_class} should be rejected before reading the ACL"
+        );
+        assert_eq!(information, [0xAA; 12]);
+    }
+}
+
+#[test]
+fn rtl_query_information_acl_rejects_truncated_acl_data_without_writing() {
+    let mut revision_information = [0xAA; 4];
+    assert_eq!(
+        rtl_query_information_acl(&[], &mut revision_information, 1),
+        STATUS_INVALID_ACL,
+        "revision information needs the ACL revision byte"
+    );
+    assert_eq!(revision_information, [0xAA; 4]);
+
+    let mut size_information = [0xAA; 12];
+    assert_eq!(
+        rtl_query_information_acl(&[0; 7], &mut size_information, 2),
+        STATUS_INVALID_ACL,
+        "size information needs the complete ACL header"
+    );
+    assert_eq!(size_information, [0xAA; 12]);
+
+    let truncated_ace = acl_bytes(11, 11, 1);
+    assert_eq!(
+        rtl_query_information_acl(&truncated_ace, &mut size_information, 2),
+        STATUS_INVALID_ACL,
+        "size information needs every counted AceSize field"
+    );
+    assert_eq!(size_information, [0xAA; 12]);
 }
