@@ -23,8 +23,9 @@
 //!   overflows there (`broken_len`). The test asserts the overflow.
 //! - `rtl_find_char_in_unicode_string` returns `Err(NotFound)` without a
 //!   position. Wine sets `pos` to 0.
-//! - Case-insensitive `rtl_hash_unicode_string` uses the port's ASCII and
-//!   Latin-1 subset upcase map, not Wine's full locale table.
+//! - Case-insensitive `rtl_hash_unicode_string` and
+//!   `rtl_prefix_unicode_string` use the port's ASCII and Latin-1 subset upcase
+//!   map, not Wine's full locale table.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -38,11 +39,11 @@ use mpf_ntdll::rtlstr::{
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
     rtl_ipv4_address_to_string_ex, rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex,
     rtl_ipv6_address_to_string_ex, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex,
-    rtl_is_text_unicode, rtl_prefix_string, rtl_string_from_guid, rtl_unicode_string_to_integer,
-    rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString, Guid, RtlHashAlgorithm,
-    RtlHashCaseSensitivity, RtlResult, RtlStrError, UnicodeString, IS_TEXT_UNICODE_CONTROLS,
-    IS_TEXT_UNICODE_ODD_LENGTH, IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK,
-    IS_TEXT_UNICODE_UNICODE_MASK,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
+    Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
+    RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
+    IS_TEXT_UNICODE_REVERSE_CONTROLS, IS_TEXT_UNICODE_REVERSE_MASK, IS_TEXT_UNICODE_UNICODE_MASK,
 };
 
 /// Expected result of a call. `None` means `Ok`.
@@ -1414,6 +1415,104 @@ fn ours_prefix_string() {
         &wild,
         false
     ));
+}
+
+/// Not from Wine.
+#[test]
+fn ours_prefix_unicode_string_case_handling() {
+    let text = ustr_of("Some Wild");
+    assert!(
+        rtl_prefix_unicode_string(
+            &ustr_of("Some"),
+            &text,
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "a matching case-sensitive UTF-16 prefix should match"
+    );
+    assert!(
+        !rtl_prefix_unicode_string(
+            &ustr_of("some"),
+            &text,
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "a case-sensitive UTF-16 prefix should preserve case"
+    );
+    assert!(
+        rtl_prefix_unicode_string(
+            &ustr_of("some"),
+            &text,
+            RtlUnicodeCaseSensitivity::CaseInsensitive
+        ),
+        "a case-insensitive UTF-16 prefix should ignore ASCII case"
+    );
+
+    let latin1_prefix = ustr(&[0x0074, 0x00e9]);
+    let latin1_text = ustr(&[0x0054, 0x00c9, 0x0053, 0x0054]);
+    assert!(
+        rtl_prefix_unicode_string(
+            &latin1_prefix,
+            &latin1_text,
+            RtlUnicodeCaseSensitivity::CaseInsensitive
+        ),
+        "the supported Latin-1 upcase mapping should match accent case"
+    );
+}
+
+/// Not from Wine.
+#[test]
+fn ours_prefix_unicode_string_uses_counted_units_and_safe_bounds() {
+    let prefix = ustr(&[0x0054, 0]);
+    let text = ustr(&[0x0054, 0, 0x0053]);
+    assert!(
+        rtl_prefix_unicode_string(&prefix, &text, RtlUnicodeCaseSensitivity::CaseSensitive),
+        "an embedded NUL within the counted prefix should be compared"
+    );
+
+    assert!(
+        !rtl_prefix_unicode_string(
+            &ustr_of("Some Wild Strings"),
+            &ustr_of("Some Wild"),
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "a counted prefix longer than the target should not match"
+    );
+
+    assert!(
+        rtl_prefix_unicode_string(
+            &UnicodeString::default(),
+            &text,
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "an empty counted prefix should match without a buffer"
+    );
+
+    let short_prefix = UnicodeString {
+        length: unit_bytes(4),
+        maximum_length: unit_bytes(1),
+        buffer: Some(vec![0x0054]),
+    };
+    assert!(
+        !rtl_prefix_unicode_string(
+            &short_prefix,
+            &text,
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "missing counted prefix storage should not be read or treated as a match"
+    );
+
+    let short_text = UnicodeString {
+        length: unit_bytes(4),
+        maximum_length: unit_bytes(1),
+        buffer: Some(vec![0x0054]),
+    };
+    assert!(
+        !rtl_prefix_unicode_string(
+            &prefix,
+            &short_text,
+            RtlUnicodeCaseSensitivity::CaseSensitive
+        ),
+        "missing counted target storage should not be read or treated as a match"
+    );
 }
 
 /// Not from Wine.

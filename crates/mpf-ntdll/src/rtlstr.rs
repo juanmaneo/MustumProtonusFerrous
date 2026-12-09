@@ -61,9 +61,9 @@
 //!   parse errors instead, which C never reaches.
 //! - Early IP `too_big` errors report the scan position. C leaves
 //!   `*terminator` untouched there.
-//! - `rtl_hash_unicode_string` uses `rtl_upcase_unicode_char` for
-//!   case-insensitive hashing. Its mapping covers ASCII and a Latin-1 subset,
-//!   not the full locale/NLS case tables used by Wine.
+//! - Case-insensitive `rtl_hash_unicode_string` and
+//!   `rtl_prefix_unicode_string` use `rtl_upcase_unicode_char`, whose mapping
+//!   covers ASCII and a Latin-1 subset rather than Wine's full locale tables.
 //!
 //! # Out of scope
 //! - ANSI, OEM and Unicode codepage conversions, and the `*Size` helpers
@@ -80,8 +80,7 @@
 //!   `RtlIpv6AddressToStringA/W`) and the ANSI IP wrappers (`*A`). They are
 //!   thin wrappers over the functions here or need allocation. Only the
 //!   `*Ex` buffer forms are modelled.
-//! - `RtlPrefixUnicodeString` and `RtlCompareUnicodeStrings`. Both are in
-//!   `locale.c`.
+//! - `RtlCompareUnicodeStrings`, which is in `locale.c`.
 
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -269,15 +268,18 @@ impl RtlHashAlgorithm {
     }
 }
 
-/// Case handling for [`rtl_hash_unicode_string`].
+/// Case handling mode for RTL operations on counted UTF-16 strings.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RtlHashCaseSensitivity {
-    /// Hashes each counted UTF-16 unit without case conversion.
+pub enum RtlUnicodeCaseSensitivity {
+    /// Uses each counted UTF-16 unit without case conversion.
     CaseSensitive,
-    /// Upcases each counted UTF-16 unit before hashing.
+    /// Upcases each counted UTF-16 unit before comparing or hashing.
     CaseInsensitive,
 }
+
+/// Case handling name used by [`rtl_hash_unicode_string`].
+pub type RtlHashCaseSensitivity = RtlUnicodeCaseSensitivity;
 
 /// A 128-bit GUID, the model of `GUID`.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -910,7 +912,7 @@ pub fn rtl_equal_unicode_string(s1: &UnicodeString, s2: &UnicodeString, ignore_c
 /// but `string.buffer` is `None`.
 pub fn rtl_hash_unicode_string(
     string: &UnicodeString,
-    case_sensitivity: RtlHashCaseSensitivity,
+    case_sensitivity: RtlUnicodeCaseSensitivity,
     algorithm: RtlHashAlgorithm,
 ) -> RtlResult<u32> {
     if string.length / 2 != 0 && string.buffer.is_none() {
@@ -921,8 +923,8 @@ pub fn rtl_hash_unicode_string(
     let mut hash = 0_u32;
     for &unit in string.units() {
         let folded_unit = match case_sensitivity {
-            RtlHashCaseSensitivity::CaseSensitive => unit,
-            RtlHashCaseSensitivity::CaseInsensitive => {
+            RtlUnicodeCaseSensitivity::CaseSensitive => unit,
+            RtlUnicodeCaseSensitivity::CaseInsensitive => {
                 crate::unicode::rtl_upcase_unicode_char(unit)
             }
         };
@@ -933,7 +935,7 @@ pub fn rtl_hash_unicode_string(
     Ok(hash)
 }
 
-/// Returns whether `prefix` starts `text`, folding ASCII case when
+/// Returns whether `text` starts with `prefix`, folding ASCII case when
 /// `ignore_case` is set. Also returns false when `prefix` is longer than
 /// `text`.
 pub fn rtl_prefix_string(prefix: &AnsiString, text: &AnsiString, ignore_case: bool) -> bool {
@@ -946,6 +948,43 @@ pub fn rtl_prefix_string(prefix: &AnsiString, text: &AnsiString, ignore_case: bo
         && p.iter()
             .zip(t)
             .all(|(&a, &b)| fold_byte(a, ignore_case) == fold_byte(b, ignore_case))
+}
+
+/// Returns whether `text` starts with `prefix`, comparing only its counted
+/// UTF-16 units. Embedded NULs are ordinary units; unavailable counted units
+/// return false rather than reading beyond safe storage. Case-insensitive mode
+/// uses the crate's ASCII and Latin-1 subset upcase mapping, not Wine's full locale
+/// table.
+pub fn rtl_prefix_unicode_string(
+    prefix: &UnicodeString,
+    text: &UnicodeString,
+    case_sensitivity: RtlUnicodeCaseSensitivity,
+) -> bool {
+    if prefix.length > text.length {
+        return false;
+    }
+
+    let prefix_unit_count = usize::from(prefix.length / 2);
+    let prefix_units = prefix.units();
+    let text_units = text.units();
+    if prefix_units.len() < prefix_unit_count || text_units.len() < prefix_unit_count {
+        return false;
+    }
+
+    prefix_units
+        .iter()
+        .zip(text_units.iter())
+        .take(prefix_unit_count)
+        .all(|(&prefix_unit, &text_unit)| {
+            let (left_unit, right_unit) = match case_sensitivity {
+                RtlUnicodeCaseSensitivity::CaseSensitive => (prefix_unit, text_unit),
+                RtlUnicodeCaseSensitivity::CaseInsensitive => (
+                    crate::unicode::rtl_upcase_unicode_char(prefix_unit),
+                    crate::unicode::rtl_upcase_unicode_char(text_unit),
+                ),
+            };
+            left_unit == right_unit
+        })
 }
 
 /// Returns whether two computer names match. The comparison is
