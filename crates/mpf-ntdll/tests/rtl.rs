@@ -7,7 +7,7 @@
 //! the port against a `BTreeSet` model.
 //!
 //! # Skipped Wine cases
-//! - Intrusive splay deletion: `test_RtlDeleteNoSplay`, `test_RtlDelete`.
+
 //! - Cases that need the OS: `test_HandleTables`, `test_RtlThreadErrorMode`,
 //!   `test_RtlDeleteTimer`, `test_LdrAddRefDll`, `test_LdrLockLoaderLock`,
 //!   `test_LdrEnumerateLoadedModules`, `test_LdrRegisterDllNotification`,

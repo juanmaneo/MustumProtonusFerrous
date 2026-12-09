@@ -13,9 +13,10 @@
 //!   [`GenericTable`]. The splay steps follow the C code. An [`ElementId`]
 //!   names an element and is rejected once that element is deleted.
 //! - `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`,
-//!   `RtlRealSuccessor`, and `RtlSplay` have safe arena-backed equivalents in
-//!   [`crate::splay::SplayTree`]. The root is represented with a missing parent
-//!   link rather than Wine's self-parent pointer.
+//!   `RtlRealSuccessor`, `RtlSplay`, `RtlDeleteNoSplay`, and `RtlDelete` have
+//!   safe arena-backed equivalents in [`crate::splay::SplayTree`]. The root is
+//!   represented with a missing parent link rather than Wine's self-parent
+//!   pointer.
 //! - `RtlRbInsertNodeEx` and `RtlRbRemoveNode` are implemented by the safe,
 //!   arena-backed [`crate::rbtree::RbTree`] API, which replaces embedded raw
 //!   pointer links with tree-bound handles.
@@ -46,8 +47,7 @@
 //! - `get_process_cookie` and the `RtlEncodePointer` / `RtlDecodePointer`
 //!   wrappers: they fetch the cookie from the OS. The cookie is a parameter
 //!   here.
-//! - `RtlDelete` and `RtlDeleteNoSplay`: intrusive deletion over caller-owned
-//!   links; deletion is not yet modeled by the safe tree API.
+
 //! - `RtlInsertAs*`: raw-pointer insertion helpers. [`crate::splay::SplayTree`]
 //!   provides equivalent caller-positioned insertion through node handles.
 //! - AVL routines: Wine stubs them out with FIXMEs.
