@@ -37,10 +37,10 @@ use mpf_ntdll::rtlstr::{
     rtl_erase_unicode_string, rtl_find_char_in_unicode_string, rtl_guid_from_string,
     rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
-    rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_string_to_address,
-    rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a,
-    rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex, rtl_is_text_unicode,
-    rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_ipv4_address_to_string_a, rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a,
+    rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_ex, rtl_ipv6_address_to_string_ex,
+    rtl_ipv6_address_to_string_ex_a, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_ex,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
     rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
     Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
     RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
@@ -1716,6 +1716,38 @@ fn ours_ipv4_address_to_string_ex_a_reports_required_size_without_writing() {
     assert_eq!(
         short_slice, original_slice,
         "an undersized Rust slice should remain unchanged"
+    );
+}
+
+#[test]
+fn test_rtl_ipv4_address_to_string_a_returns_terminator_offset() {
+    let mut buffer = [b'#'; 20];
+    let terminator_offset = rtl_ipv4_address_to_string_a(Ipv4Addr::new(1, 2, 3, 4), &mut buffer)
+        .expect("a valid IPv4 output buffer should format");
+
+    assert_eq!(
+        terminator_offset, 7,
+        "the returned offset should point at the terminating NUL"
+    );
+    assert_eq!(
+        &buffer[..=terminator_offset],
+        b"1.2.3.4\0",
+        "the output should contain the IPv4 address followed by NUL"
+    );
+}
+
+#[test]
+fn ours_ipv4_address_to_string_a_rejects_short_buffer() {
+    let mut buffer = [b'#'; 7];
+    let original = buffer;
+    assert_eq!(
+        rtl_ipv4_address_to_string_a(Ipv4Addr::new(1, 2, 3, 4), &mut buffer),
+        Err(RtlStrError::InvalidParameter),
+        "an output without room for the NUL should fail safely"
+    );
+    assert_eq!(
+        buffer, original,
+        "a short address output buffer should remain unchanged"
     );
 }
 
