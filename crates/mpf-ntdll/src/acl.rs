@@ -860,3 +860,17 @@ pub fn rtl_query_information_acl(
 
     STATUS_INVALID_PARAMETER
 }
+
+/// Sets the default named-pipe ACL output, as Wine `RtlDefaultNpAcl` does.
+///
+/// Wine's stub stores a null ACL pointer and returns `STATUS_SUCCESS`. `acl`
+/// models that output pointer as an optional owned ACL and is always set to
+/// `None`.
+///
+/// # Status
+/// Always returns `STATUS_SUCCESS`.
+#[must_use]
+pub fn rtl_default_np_acl(acl: &mut Option<Vec<u8>>) -> NtStatus {
+    *acl = None;
+    STATUS_SUCCESS
+}

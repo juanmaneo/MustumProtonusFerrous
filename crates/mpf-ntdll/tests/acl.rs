@@ -5,8 +5,8 @@ use mpf_ntdll::acl::{
     rtl_add_access_denied_ace, rtl_add_access_denied_ace_ex, rtl_add_access_denied_object_ace,
     rtl_add_ace, rtl_add_audit_access_ace, rtl_add_audit_access_ace_ex,
     rtl_add_audit_access_object_ace, rtl_add_mandatory_ace, rtl_add_process_trust_label_ace,
-    rtl_create_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace, rtl_query_information_acl,
-    rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
+    rtl_create_acl, rtl_default_np_acl, rtl_delete_ace, rtl_first_free_ace, rtl_get_ace,
+    rtl_query_information_acl, rtl_valid_acl, DeleteAceResult, FirstFreeAceResult, GetAceResult,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL,
@@ -1551,4 +1551,16 @@ fn rtl_query_information_acl_rejects_truncated_acl_data_without_writing() {
         "size information needs every counted AceSize field"
     );
     assert_eq!(size_information, [0xAA; 12]);
+}
+
+#[test]
+fn rtl_default_np_acl_returns_success_and_clears_the_acl_output() {
+    let mut acl = Some(vec![0xAA; ACL_HEADER_SIZE]);
+
+    assert_eq!(
+        rtl_default_np_acl(&mut acl),
+        STATUS_SUCCESS,
+        "Wine's default named-pipe ACL stub returns success"
+    );
+    assert_eq!(acl, None, "Wine's stub writes a null ACL output pointer");
 }
