@@ -25,11 +25,10 @@
 use std::fmt;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use crate::ntstatus::{NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_PARAMETER, STATUS_SUCCESS};
-
-/// `STATUS_ACCESS_VIOLATION`. Defined here because `ntstatus.rs` does not
-/// provide it yet.
-const STATUS_ACCESS_VIOLATION: NtStatus = 0xC000_0005u32.cast_signed();
+use crate::ntstatus::{
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_OVERFLOW, STATUS_INVALID_PARAMETER,
+    STATUS_SUCCESS,
+};
 
 const LOWER_32_MASK: u64 = 0xffff_ffff;
 

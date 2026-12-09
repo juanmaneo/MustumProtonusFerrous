@@ -7,10 +7,15 @@
 
 pub mod bitmap;
 pub mod critical_section;
+pub mod env;
+pub mod error;
 pub mod exception;
 pub mod heap;
 pub mod large_int;
 pub mod ntstatus;
 pub mod object;
+pub mod path;
+pub mod rtlstr;
+pub mod string;
 pub mod time;
 pub mod unicode;

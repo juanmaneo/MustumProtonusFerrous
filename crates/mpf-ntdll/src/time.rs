@@ -27,7 +27,7 @@
 //! Where the C code has undefined behaviour or always succeeds, this port
 //! returns `None` or an error instead. These cases are noted on each function.
 
-use crate::ntstatus::NtStatus;
+use crate::ntstatus::{NtStatus, STATUS_INTEGER_OVERFLOW, STATUS_PRIVILEGE_NOT_HELD};
 
 /// Number of 100 ns ticks in one second. A `LARGE_INTEGER` time counts these.
 pub const TICKS_PER_SECOND: i64 = 10_000_000;
@@ -58,11 +58,6 @@ const TICKS_1601_TO_1980: i64 = SECONDS_1601_TO_1980 * TICKS_PER_SECOND;
 /// used for February or leap years.
 const MONTH_LENGTHS_COMMON: [i16; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_LENGTHS_LEAP: [i16; 12] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-/// `STATUS_INTEGER_OVERFLOW`. It is not defined in `ntstatus.rs` yet.
-const STATUS_INTEGER_OVERFLOW: NtStatus = 0xC000_0095u32.cast_signed();
-/// `STATUS_PRIVILEGE_NOT_HELD`. It is not defined in `ntstatus.rs` yet.
-const STATUS_PRIVILEGE_NOT_HELD: NtStatus = 0xC000_0061u32.cast_signed();
 
 /// Calendar fields of a time, mirroring `TIME_FIELDS` from `winternl.h`.
 ///
