@@ -678,3 +678,29 @@ pub fn rtl_add_audit_access_ace(
         audit_failure,
     )
 }
+
+/// Returns Wine's `RtlAddAuditAccessObjectAce` stub behavior.
+///
+/// Wine declares this export but ignores all inputs and leaves the ACL
+/// unchanged. Optional GUIDs use the same 16-byte Windows memory layout as
+/// [`rtl_add_access_allowed_object_ace`]; audit booleans do not affect the
+/// result.
+///
+/// # Status
+/// Always returns `STATUS_NOT_IMPLEMENTED`.
+// Keep the Wine export's parameter list intact rather than introducing a Rust-only options type.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn rtl_add_audit_access_object_ace(
+    _acl: &mut [u8],
+    _ace_revision: u32,
+    _ace_flags: u32,
+    _access_mask: u32,
+    _object_type_guid: Option<&[u8; 16]>,
+    _inherited_object_type_guid: Option<&[u8; 16]>,
+    _sid: &[u8],
+    _audit_success: bool,
+    _audit_failure: bool,
+) -> NtStatus {
+    STATUS_NOT_IMPLEMENTED
+}
