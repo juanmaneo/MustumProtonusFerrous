@@ -1,10 +1,12 @@
-//! Conformance tests for the pure access-mask helpers in `dlls/ntdll/sec.c`.
+//! Conformance tests for safe security helpers in `dlls/ntdll/sec.c`.
 
+use mpf_ntdll::ntstatus::{STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
-    rtl_copy_luid_and_attributes_array, rtl_equal_luid, rtl_map_generic_mask, GenericMapping, Luid,
-    LuidAndAttributes, LuidArrayCopyError, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
-    GENERIC_WRITE,
+    rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
+    rtl_map_generic_mask, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
+    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
+    SECURITY_DESCRIPTOR_REVISION,
 };
 
 #[test]
@@ -189,6 +191,26 @@ fn ours_security_types_have_windows_c_layouts() {
         4,
         "LUID_AND_ATTRIBUTES should use four-byte packing"
     );
+    let expected_descriptor_layout = match std::mem::size_of::<usize>() {
+        4 => (20, 4),
+        8 => (40, 8),
+        pointer_size => panic!("unsupported pointer width: {pointer_size} bytes"),
+    };
+    assert_eq!(
+        std::mem::size_of::<SecurityDescriptor>(),
+        expected_descriptor_layout.0,
+        "SECURITY_DESCRIPTOR should have the Windows pointer-width-dependent size"
+    );
+    assert_eq!(
+        std::mem::align_of::<SecurityDescriptor>(),
+        expected_descriptor_layout.1,
+        "SECURITY_DESCRIPTOR should align to its pointer fields"
+    );
+    assert_eq!(
+        std::mem::offset_of!(SecurityDescriptor, owner),
+        expected_descriptor_layout.1,
+        "the owner SID pointer should follow the fixed four-byte header and padding"
+    );
 }
 
 #[test]
@@ -340,4 +362,57 @@ fn ours_luid_array_copy_error_display_is_descriptive() {
         "LUID array destination has 2 entries, needs 4",
         "destination length errors should identify their required and available counts"
     );
+}
+
+#[test]
+fn ours_create_security_descriptor_initializes_all_fields() {
+    let mut descriptor = SecurityDescriptor {
+        revision: 0xFF,
+        sbz1: 0xAA,
+        control: 0xBEEF,
+        owner: Some(std::ptr::NonNull::dangling()),
+        group: Some(std::ptr::NonNull::dangling()),
+        sacl: Some(std::ptr::NonNull::dangling()),
+        dacl: Some(std::ptr::NonNull::dangling()),
+    };
+
+    assert_eq!(
+        rtl_create_security_descriptor(&mut descriptor, u32::from(SECURITY_DESCRIPTOR_REVISION)),
+        STATUS_SUCCESS,
+        "revision 1 should initialize the descriptor successfully"
+    );
+    assert_eq!(
+        descriptor,
+        SecurityDescriptor {
+            revision: SECURITY_DESCRIPTOR_REVISION,
+            ..SecurityDescriptor::default()
+        },
+        "initialization should set revision 1 and zero every other field"
+    );
+}
+
+#[test]
+fn ours_create_security_descriptor_rejects_unknown_revision_without_mutation() {
+    let original_descriptor = SecurityDescriptor {
+        revision: 0xFF,
+        sbz1: 0xAA,
+        control: 0xBEEF,
+        owner: Some(std::ptr::NonNull::dangling()),
+        group: Some(std::ptr::NonNull::dangling()),
+        sacl: Some(std::ptr::NonNull::dangling()),
+        dacl: Some(std::ptr::NonNull::dangling()),
+    };
+
+    for revision in [0, 2, u32::MAX] {
+        let mut descriptor = original_descriptor;
+        assert_eq!(
+            rtl_create_security_descriptor(&mut descriptor, revision),
+            STATUS_UNKNOWN_REVISION,
+            "unsupported revision {revision} should return STATUS_UNKNOWN_REVISION"
+        );
+        assert_eq!(
+            descriptor, original_descriptor,
+            "an unsupported revision must leave all descriptor fields unchanged"
+        );
+    }
 }

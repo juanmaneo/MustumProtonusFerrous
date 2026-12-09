@@ -3,7 +3,57 @@
 //! Wine's ntdll test tree has no direct cases for the generic-mask and LUID
 //! helpers; their behavior here follows the `sec.c` implementations.
 
+use std::ffi::c_void;
 use std::fmt;
+use std::ptr::NonNull;
+
+use crate::ntstatus::{NtStatus, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
+
+/// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
+pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
+
+/// Windows absolute `SECURITY_DESCRIPTOR` layout.
+///
+/// The component pointers are opaque and non-owning. `None` represents a null
+/// pointer; these safe models never dereference the pointer fields.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SecurityDescriptor {
+    /// Descriptor revision.
+    pub revision: u8,
+    /// Reserved byte, initialized to zero by [`rtl_create_security_descriptor`].
+    pub sbz1: u8,
+    /// Descriptor control flags.
+    pub control: u16,
+    /// Opaque pointer to the owner SID, or null.
+    pub owner: Option<NonNull<c_void>>,
+    /// Opaque pointer to the primary group SID, or null.
+    pub group: Option<NonNull<c_void>>,
+    /// Opaque pointer to the system ACL, or null.
+    pub sacl: Option<NonNull<c_void>>,
+    /// Opaque pointer to the discretionary ACL, or null.
+    pub dacl: Option<NonNull<c_void>>,
+}
+
+/// Initializes `descriptor` as an empty absolute security descriptor.
+///
+/// Matches Wine `RtlCreateSecurityDescriptor`: only revision
+/// [`SECURITY_DESCRIPTOR_REVISION`] is accepted. An unsupported revision
+/// returns [`STATUS_UNKNOWN_REVISION`] without modifying the descriptor.
+#[must_use]
+pub fn rtl_create_security_descriptor(
+    descriptor: &mut SecurityDescriptor,
+    revision: u32,
+) -> NtStatus {
+    if revision != u32::from(SECURITY_DESCRIPTOR_REVISION) {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    *descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        ..SecurityDescriptor::default()
+    };
+    STATUS_SUCCESS
+}
 
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;

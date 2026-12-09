@@ -1,7 +1,7 @@
 use mpf_ntdll::ntstatus::{
     is_success, is_warning, severity, STATUS_ALLOTTED_SPACE_EXCEEDED, STATUS_BUFFER_OVERFLOW,
     STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_ACL, STATUS_INVALID_HANDLE, STATUS_INVALID_SID,
-    STATUS_REVISION_MISMATCH, STATUS_SOME_NOT_MAPPED, STATUS_SUCCESS,
+    STATUS_REVISION_MISMATCH, STATUS_SOME_NOT_MAPPED, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
 };
 
 #[test]
@@ -24,4 +24,9 @@ fn acl_status_codes_match_wine_ntstatus_values() {
     assert_eq!(STATUS_REVISION_MISMATCH, 0xC000_0059u32.cast_signed());
     assert_eq!(STATUS_INVALID_ACL, 0xC000_0077u32.cast_signed());
     assert_eq!(STATUS_INVALID_SID, 0xC000_0078u32.cast_signed());
+}
+
+#[test]
+fn security_status_codes_match_wine_ntstatus_values() {
+    assert_eq!(STATUS_UNKNOWN_REVISION, 0xC000_0058u32.cast_signed());
 }
