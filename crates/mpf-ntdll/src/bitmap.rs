@@ -562,6 +562,12 @@ pub fn rtl_find_last_backward_run_set(bitmap: &RtlBitMap, start: u32) -> Option<
     bitmap.find_last_backward_run_set(start)
 }
 
+/// Mirrors Wine's stubbed `RtlFindLastBackwardRunClear`, which always reports no run.
+#[must_use]
+pub fn rtl_find_last_backward_run_clear(bitmap: &RtlBitMap, start: u32) -> Option<RtlBitmapRun> {
+    bitmap.find_last_backward_run_clear(start)
+}
+
 /// Finds `count` consecutive set bits beginning at or after `hint` (`RtlFindSetBits`).
 ///
 /// Returns `None` when no block fits, corresponding to Wine's `~0U` sentinel.
