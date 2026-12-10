@@ -35,16 +35,16 @@ use mpf_ntdll::rtlstr::{
     rtl_compare_unicode_string, rtl_compare_unicode_strings, rtl_copy_string,
     rtl_copy_unicode_string, rtl_create_unicode_string, rtl_duplicate_unicode_string,
     rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string, rtl_erase_unicode_string,
-    rtl_find_char_in_unicode_string, rtl_free_ansi_string, rtl_free_unicode_string,
-    rtl_guid_from_string, rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string,
-    rtl_init_unicode_string, rtl_init_unicode_string_ex, rtl_integer_to_char,
-    rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_a, rtl_ipv4_address_to_string_ex,
-    rtl_ipv4_address_to_string_ex_a, rtl_ipv4_address_to_string_w, rtl_ipv4_string_to_address,
-    rtl_ipv4_string_to_address_a, rtl_ipv4_string_to_address_ex, rtl_ipv4_string_to_address_ex_a,
-    rtl_ipv6_address_to_string_a, rtl_ipv6_address_to_string_ex, rtl_ipv6_address_to_string_ex_a,
-    rtl_ipv6_address_to_string_w, rtl_ipv6_string_to_address, rtl_ipv6_string_to_address_a,
-    rtl_ipv6_string_to_address_ex, rtl_ipv6_string_to_address_ex_a, rtl_is_text_unicode,
-    rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
+    rtl_find_char_in_unicode_string, rtl_free_ansi_string, rtl_free_oem_string,
+    rtl_free_unicode_string, rtl_guid_from_string, rtl_hash_unicode_string,
+    rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
+    rtl_integer_to_char, rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_a,
+    rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_address_to_string_w,
+    rtl_ipv4_string_to_address, rtl_ipv4_string_to_address_a, rtl_ipv4_string_to_address_ex,
+    rtl_ipv4_string_to_address_ex_a, rtl_ipv6_address_to_string_a, rtl_ipv6_address_to_string_ex,
+    rtl_ipv6_address_to_string_ex_a, rtl_ipv6_address_to_string_w, rtl_ipv6_string_to_address,
+    rtl_ipv6_string_to_address_a, rtl_ipv6_string_to_address_ex, rtl_ipv6_string_to_address_ex_a,
+    rtl_is_text_unicode, rtl_prefix_string, rtl_prefix_unicode_string, rtl_string_from_guid,
     rtl_unicode_string_to_integer, rtl_upper_char, rtl_upper_string, AddressParseError, AnsiString,
     Guid, RtlHashAlgorithm, RtlHashCaseSensitivity, RtlResult, RtlStrError,
     RtlUnicodeCaseSensitivity, UnicodeString, IS_TEXT_UNICODE_CONTROLS, IS_TEXT_UNICODE_ODD_LENGTH,
@@ -1708,6 +1708,24 @@ fn ours_free_ansi_string_drops_buffer_and_zeroes_the_string() {
         text,
         AnsiString::default(),
         "a non-null buffer should be dropped and the entire string header zeroed"
+    );
+}
+
+/// Not from Wine.
+#[test]
+fn ours_free_oem_string_matches_ansi_free_alias() {
+    let mut text = AnsiString {
+        length: 1,
+        maximum_length: 2,
+        buffer: Some(vec![b'A', 0]),
+    };
+
+    rtl_free_oem_string(&mut text);
+
+    assert_eq!(
+        text,
+        AnsiString::default(),
+        "the OEM alias should free the buffer and zero the counted-string header"
     );
 }
 

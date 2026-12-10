@@ -73,8 +73,8 @@
 //!   `RtlUpcaseUnicodeString`, `RtlDowncaseUnicodeString`. These need the
 //!   locale case tables, which are not in the tree.
 //! - `RtlCreateUnicodeStringFromAsciiz` needs the OS codepage tables. The safe
-//!   `RtlCreateUnicodeString`, `RtlFreeAnsiString`, and `RtlFreeUnicodeString`
-//!   use owned storage instead of the process heap.
+//!   `RtlCreateUnicodeString`, `RtlFreeAnsiString`, `RtlFreeOemString`, and
+//!   `RtlFreeUnicodeString` use owned storage instead of the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
@@ -821,6 +821,12 @@ pub fn rtl_free_ansi_string(text: &mut AnsiString) {
     if text.buffer.is_some() {
         *text = AnsiString::default();
     }
+}
+
+/// Releases an owned OEM string buffer (`RtlFreeOemString`). Wine delegates this
+/// export to `RtlFreeAnsiString`; the safe model uses the same `AnsiString` shape.
+pub fn rtl_free_oem_string(text: &mut AnsiString) {
+    rtl_free_ansi_string(text);
 }
 
 /// Releases the owned buffer in `text` (`RtlFreeUnicodeString`).
