@@ -60,7 +60,8 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
-    STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNSUPPORTED_COMPRESSION,
+    STATUS_INTEGER_OVERFLOW, STATUS_INVALID_PARAMETER, STATUS_SUCCESS,
+    STATUS_UNSUPPORTED_COMPRESSION,
 };
 
 const COMPRESSION_FORMAT_MASK: u16 = 0x00ff;
@@ -363,6 +364,40 @@ pub fn compress_buffer(
             Err(CompressionError::InvalidParameter)
         }
         _ => Err(CompressionError::UnsupportedCompression),
+    }
+}
+
+/// Implements Wine's `RtlCompressBuffer` contract with safe slices.
+///
+/// Wine 11.22 ignores `chunk_size` and `workspace`. `None` represents a null
+/// final-size or workspace pointer. LZNT1 emits complete uncompressed chunks;
+/// if a later chunk does not fit, earlier complete chunks remain written and
+/// `final_size` is unchanged. `COMPRESSION_FORMAT_NONE` and
+/// `COMPRESSION_FORMAT_DEFAULT` return [`crate::ntstatus::STATUS_INVALID_PARAMETER`];
+/// unsupported formats return [`crate::ntstatus::STATUS_UNSUPPORTED_COMPRESSION`].
+/// If `final_size` is present but the successful compressed size does not fit
+/// in `u32`, the function returns
+/// [`crate::ntstatus::STATUS_INTEGER_OVERFLOW`] without changing `final_size`.
+#[must_use]
+pub fn rtl_compress_buffer(
+    format: u16,
+    uncompressed: &[u8],
+    compressed: &mut [u8],
+    _chunk_size: u32,
+    final_size: Option<&mut u32>,
+    _workspace: Option<&mut [u8]>,
+) -> NtStatus {
+    match compress_buffer(format, uncompressed, compressed) {
+        Ok(compressed_length) => {
+            if let Some(output) = final_size {
+                let Ok(final_size_value) = u32::try_from(compressed_length) else {
+                    return STATUS_INTEGER_OVERFLOW;
+                };
+                *output = final_size_value;
+            }
+            STATUS_SUCCESS
+        }
+        Err(error) => error.status(),
     }
 }
 

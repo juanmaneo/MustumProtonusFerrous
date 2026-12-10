@@ -38,8 +38,8 @@ use mpf_ntdll::ntstatus::{
 };
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
-    get_compression_workspace_size, get_device_family_info_enum, rtl_compute_crc32,
-    rtl_decode_pointer, rtl_encode_pointer, rtl_get_compression_workspace_size,
+    get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
+    rtl_compute_crc32, rtl_decode_pointer, rtl_encode_pointer, rtl_get_compression_workspace_size,
     rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
     rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
     CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
@@ -491,6 +491,178 @@ fn test_rtl_compress_buffer() {
         Ok(0x1001)
     );
     assert_eq!(&unpacked[..0x1001], big.as_slice());
+}
+
+#[test]
+fn test_rtl_compress_buffer_writes_lznt1_output() {
+    const INPUT: &[u8] = b"WineWineWine\0";
+    let mut compressed = vec![SENTINEL; BUFFER_CAPACITY];
+    let mut final_size = u32::MAX;
+    let mut workspace = [SENTINEL; 16];
+    assert_eq!(
+        rtl_compress_buffer(
+            FORMAT_LZNT1_MAXIMUM,
+            INPUT,
+            &mut compressed,
+            0,
+            Some(&mut final_size),
+            Some(&mut workspace),
+        ),
+        STATUS_SUCCESS,
+        "LZNT1 compression should succeed with engine flags and ignored arguments"
+    );
+    assert_eq!(
+        final_size, 15,
+        "compressed size should include its chunk header"
+    );
+    let header = u16::from_le_bytes([compressed[0], compressed[1]]);
+    assert_eq!(header & 0x7000, 0x3000, "chunk signature should be present");
+    assert_eq!(
+        header & 0x0fff,
+        12,
+        "header should encode the payload length"
+    );
+    assert_eq!(
+        &compressed[2..15],
+        INPUT,
+        "chunk payload should be unchanged"
+    );
+    assert!(
+        compressed[15..].iter().all(|&byte| byte == SENTINEL),
+        "bytes after the compressed result should remain untouched"
+    );
+
+    let mut round_trip = vec![SENTINEL; BUFFER_CAPACITY];
+    assert_eq!(
+        decompress_buffer(FORMAT_LZNT1, &mut round_trip, &compressed[..15]),
+        Ok(INPUT.len()),
+        "compressed output should round-trip through the public decompressor"
+    );
+    assert_eq!(&round_trip[..INPUT.len()], INPUT);
+    assert_eq!(round_trip[INPUT.len()], SENTINEL);
+    assert!(
+        workspace.iter().all(|&byte| byte == SENTINEL),
+        "compression workspace should remain untouched"
+    );
+}
+
+#[test]
+fn test_rtl_compress_buffer_empty_input_sets_zero_final_size() {
+    let mut compressed = [SENTINEL; 4];
+    let mut final_size = u32::MAX;
+    assert_eq!(
+        rtl_compress_buffer(
+            FORMAT_LZNT1,
+            &[],
+            &mut compressed,
+            0,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_SUCCESS,
+        "empty input should compress successfully"
+    );
+    assert_eq!(
+        final_size, 0,
+        "empty input should report zero compressed bytes"
+    );
+    assert!(
+        compressed.iter().all(|&byte| byte == SENTINEL),
+        "empty input should not write a chunk"
+    );
+}
+
+#[test]
+fn test_rtl_compress_buffer_accepts_missing_final_size_and_workspace() {
+    let mut compressed = [SENTINEL; 3];
+    assert_eq!(
+        rtl_compress_buffer(FORMAT_LZNT1, b"x", &mut compressed, u32::MAX, None, None),
+        STATUS_SUCCESS,
+        "final-size and workspace outputs may both be absent"
+    );
+    assert_eq!(u16::from_le_bytes([compressed[0], compressed[1]]), 0x3000);
+    assert_eq!(compressed[2], b'x');
+}
+
+#[test]
+fn test_rtl_compress_buffer_format_errors_preserve_outputs() {
+    for (format, expected_status) in [
+        (FORMAT_NONE, STATUS_INVALID_PARAMETER),
+        (FORMAT_DEFAULT, STATUS_INVALID_PARAMETER),
+        (FORMAT_UNKNOWN, STATUS_UNSUPPORTED_COMPRESSION),
+    ] {
+        let mut compressed = [SENTINEL; 16];
+        let mut final_size = 0xdead_beef;
+        assert_eq!(
+            rtl_compress_buffer(
+                format,
+                b"Wine",
+                &mut compressed,
+                0,
+                Some(&mut final_size),
+                None,
+            ),
+            expected_status,
+            "format {format:#06x} should return its matching NTSTATUS"
+        );
+        assert_eq!(final_size, 0xdead_beef, "failure must preserve final size");
+        assert!(
+            compressed.iter().all(|&byte| byte == SENTINEL),
+            "unsupported formats must not write compressed bytes"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_compress_buffer_small_output_preserves_final_size() {
+    let mut compressed = [SENTINEL; 4];
+    let mut final_size = 0xdead_beef;
+    assert_eq!(
+        rtl_compress_buffer(
+            FORMAT_LZNT1,
+            b"WineWineWine\0",
+            &mut compressed,
+            4096,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_BUFFER_TOO_SMALL,
+        "output that cannot hold the first whole chunk should fail"
+    );
+    assert_eq!(final_size, 0xdead_beef, "failure must preserve final size");
+    assert!(
+        compressed.iter().all(|&byte| byte == SENTINEL),
+        "an incomplete first chunk must not be written"
+    );
+}
+
+#[test]
+fn test_rtl_compress_buffer_keeps_complete_chunks_before_small_buffer_error() {
+    let uncompressed = vec![0x5au8; 0x1001];
+    let mut compressed = vec![SENTINEL; 0x1002];
+    let mut final_size = 0xdead_beef;
+    assert_eq!(
+        rtl_compress_buffer(
+            FORMAT_LZNT1,
+            &uncompressed,
+            &mut compressed,
+            0,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_BUFFER_TOO_SMALL,
+        "a buffer missing room for the second chunk should fail"
+    );
+    assert_eq!(final_size, 0xdead_beef, "failure must preserve final size");
+    assert_eq!(
+        u16::from_le_bytes([compressed[0], compressed[1]]),
+        0x3fff,
+        "the complete first chunk should retain its LZNT1 header"
+    );
+    assert!(
+        compressed[2..].iter().all(|&byte| byte == 0x5a),
+        "the complete first chunk should remain written after failure"
+    );
 }
 
 #[test]
