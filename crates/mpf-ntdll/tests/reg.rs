@@ -2,9 +2,12 @@
 //!
 //! Tests named `test_nt_reg_query_*` port one case from the
 //! `RtlQueryRegistryValues` part of Wine's `dlls/ntdll/tests/reg.c`
-//! (lines 2624-3155). Tests named `ours_reg_*` check behaviour of
-//! `dlls/ntdll/reg.c` that no Wine case covers, and the deviations listed
-//! below.
+//! (lines 2624-3155). Tests named `test_nt_query_value_key_basic_information_*`
+//! port the `KeyValueBasicInformation` rows of `test_NtQueryValueKey`
+//! (lines 661-677) using explicit name/value inputs. Additional cases under
+//! this name cover empty/short buffers and the model's name-length bound.
+//! Tests named `ours_reg_*` check behaviour of `dlls/ntdll/reg.c` that no Wine
+//! case covers, and the deviations listed below.
 //!
 //! The registry is a [`FakeRegistry`] below the public `RegistrySource`
 //! trait. It holds the keys that the C test creates in `WineTest`.
@@ -15,6 +18,12 @@
 //!   the wineserver registry: `test_NtOpenKey` through `test_NtRegLoadKeyEx`,
 //!   `test_RtlCheckRegistryKey` (lines 600-623) and `set_privileges` (line
 //!   2498).
+//! - `reg.c:643-660`: creation of the `deletetest` name and opening its key.
+//!   The pure test supplies the name and `RegValue` directly instead.
+//! - `reg.c:680-802`: the other `NtQueryValueKey` classes, subsequent registry
+//!   values, and the `NtSetValueKey` mutation; this port is limited to Basic
+//!   Information and does not need a registry service.
+//! - No `KeyValueBasicInformation` assertions at lines 661-677 are skipped.
 //! - Lines 2790-2794, 2805-2809 and 2932-2937: commented-out cases. They are
 //!   ported as `ours_reg_direct_multi_expand_is_invalid` and
 //!   `ours_reg_direct_without_target_is_invalid`.
@@ -40,12 +49,13 @@ use std::error::Error;
 
 use mpf_ntdll::env::{EnvError, Environment};
 use mpf_ntdll::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN, STATUS_INVALID_PARAMETER,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
+    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN,
+    STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::reg::{
-    query_registry_values, DefaultValue, QueryEntry, QueryFlags, RegError, RegString, RegType,
-    RegValue, RegistrySource, Target,
+    DefaultValue, KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KeyValueBasicInformationError,
+    QueryEntry, QueryFlags, RegError, RegString, RegType, RegValue, RegistrySource, Target,
+    query_registry_values, query_value_key_basic_information,
 };
 
 const WINETEST: &str = "\\WineTest";
@@ -173,6 +183,10 @@ fn dword(value: u32) -> Vec<u8> {
     value.to_le_bytes().to_vec()
 }
 
+fn basic_information_value() -> (Vec<u16>, RegValue) {
+    (utf16("deletetest"), regvalue(RegType::DWORD, dword(711)))
+}
+
 fn qword(value: u64) -> Vec<u8> {
     value.to_le_bytes().to_vec()
 }
@@ -276,6 +290,120 @@ fn env_overflow() -> RegError {
         ))];
     query_registry_values(&mut registry, WINETEST, &mut table, &big_environment())
         .expect_err("expanding %BIG%%BIG% should overflow the environment")
+}
+
+const DELETETEST_BASIC_HEADER: [u8; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE] =
+    [0, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0];
+
+#[test]
+fn test_nt_query_value_key_basic_information_empty_and_short_buffers() {
+    let (name, value) = basic_information_value();
+
+    for capacity in [0, 1, KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE - 1] {
+        let mut buffer = vec![0xbd; capacity];
+        let result = query_value_key_basic_information(&name, &value, &mut buffer)
+            .expect("the Wine value name should fit the UNICODE_STRING length field");
+        assert_eq!(
+            result.status, STATUS_BUFFER_TOO_SMALL,
+            "a buffer shorter than the fixed header should be too small"
+        );
+        assert_eq!(
+            result.return_length, 32,
+            "short buffers should report the full 12-byte-header-plus-name length"
+        );
+        assert_eq!(
+            buffer.as_slice(),
+            &DELETETEST_BASIC_HEADER[..capacity],
+            "only the available prefix of the fixed header should be written"
+        );
+    }
+}
+
+#[test]
+fn test_nt_query_value_key_basic_information_header_only_overflows() {
+    let (name, value) = basic_information_value();
+    let mut buffer = [0xbd; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE];
+    let result = query_value_key_basic_information(&name, &value, &mut buffer)
+        .expect("the Wine value name should fit the UNICODE_STRING length field");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a header-sized buffer should report an incomplete name"
+    );
+    assert_eq!(
+        result.return_length, 32,
+        "the result length should include the full value name"
+    );
+    assert_eq!(
+        buffer, DELETETEST_BASIC_HEADER,
+        "the fixed header should contain title index, type, and name length"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_basic_information_partial_name_overflows() {
+    let (name, value) = basic_information_value();
+    let name_bytes = units_bytes(&name);
+    let copied_name_bytes = 3;
+    let mut expected = DELETETEST_BASIC_HEADER.to_vec();
+    expected.extend_from_slice(&name_bytes[..copied_name_bytes]);
+    let mut buffer = vec![0xbd; expected.len()];
+    let result = query_value_key_basic_information(&name, &value, &mut buffer)
+        .expect("the Wine value name should fit the UNICODE_STRING length field");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a buffer with only part of the name should report overflow"
+    );
+    assert_eq!(
+        result.return_length, 32,
+        "a partial name should still report the complete record length"
+    );
+    assert_eq!(
+        buffer, expected,
+        "the buffer should contain the header and only available UTF-16LE name bytes"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_basic_information_full_buffer_succeeds() {
+    let (name, value) = basic_information_value();
+    let mut expected = DELETETEST_BASIC_HEADER.to_vec();
+    expected.extend_from_slice(&units_bytes(&name));
+    let mut buffer = vec![0xbd; expected.len()];
+    let result = query_value_key_basic_information(&name, &value, &mut buffer)
+        .expect("the Wine value name should fit the UNICODE_STRING length field");
+
+    assert_eq!(
+        result.status, STATUS_SUCCESS,
+        "a buffer holding the whole record should succeed"
+    );
+    assert_eq!(
+        result.return_length, 32,
+        "the result length should be the fixed header plus the name"
+    );
+    assert_eq!(
+        buffer, expected,
+        "the full record should match the Wine header and UTF-16LE name layout"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_basic_information_rejects_unrepresentable_name() {
+    let name = vec![0; usize::from(u16::MAX) / std::mem::size_of::<u16>() + 1];
+    let value = regvalue(RegType::DWORD, dword(711));
+    let mut buffer = [0xbd; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE];
+    let result = query_value_key_basic_information(&name, &value, &mut buffer);
+
+    assert_eq!(
+        result,
+        Err(KeyValueBasicInformationError::NameTooLong),
+        "a name longer than UNICODE_STRING.Length can represent should fail"
+    );
+    assert_eq!(
+        buffer, [0xbd; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE],
+        "an unrepresentable name should not modify the output buffer"
+    );
 }
 
 #[test]

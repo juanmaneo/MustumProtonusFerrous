@@ -1,10 +1,12 @@
-//! Safe model of the pure parts of Wine `dlls/ntdll/reg.c`: the value-type
-//! rules of `RtlQueryRegistryValues` and the walk over its query table.
+//! Safe model of pure record behavior from Wine `dlls/ntdll/reg.c`: the
+//! `KeyValueBasicInformation` result of `NtQueryValueKey`, and the value-type
+//! rules and query-table walk of `RtlQueryRegistryValues`.
 //!
-//! The registry is reached through [`RegistrySource`], so the walk runs
-//! against any store that answers key and value queries. The walk follows the
-//! C code entry by entry. The current key persists between entries until a
-//! `TOPKEY` or `SUBKEY` entry changes it.
+//! The basic-information record is encoded from a supplied [`RegValue`] and
+//! UTF-16 name. The `RtlQueryRegistryValues` walk reads through
+//! [`RegistrySource`], so it runs against any store that answers key and value
+//! queries. The walk follows the C code entry by entry. The current key persists
+//! between entries until a `TOPKEY` or `SUBKEY` entry changes it.
 //!
 //! The `RTL_QUERY_REGISTRY_*` flag values come from
 //! `target/wine/include/winternl.h`. `TYPECHECK` is accepted and ignored.
@@ -42,21 +44,23 @@
 //!
 //! # Out of scope
 //!
-//! - The wineserver-backed registry: `NtOpenKey`, `NtQueryValueKey`,
-//!   `NtEnumerateValueKey` and the hive store behind them. The walk reads
-//!   through [`RegistrySource`] instead.
+//! - The wineserver-backed registry: `NtOpenKey`, registry lookup and
+//!   enumeration, and the hive store behind them. The pure
+//!   [`query_value_key_basic_information`] encoder accepts explicit inputs and
+//!   covers only `KeyValueBasicInformation`.
 //! - The process environment that C reads. Callers pass an [`Environment`].
 //! - `RtlCheckRegistryKey`, `RtlOpenCurrentUser`, `RtlFormatCurrentUserKeyPath`,
 //!   `RtlWriteRegistryValue`, `RtlCreateRegistryKey` and `RelativeTo` bases.
 //! - The notify and symlink paths of `reg.c`.
 
 use std::fmt;
+use std::mem::size_of;
 use std::ops::BitOr;
 
 use crate::env::{EnvError, Environment};
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN, STATUS_INVALID_PARAMETER,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
+    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_DATA_OVERRUN,
+    STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
 };
 
 /// Capacity of the scratch buffer that expands `REG_EXPAND_SZ`. It is larger
@@ -168,6 +172,107 @@ pub struct RegValue {
     pub value_type: RegType,
     /// The data, as stored. Text is UTF-16LE.
     pub data: Vec<u8>,
+}
+
+/// Offset of the `Name` field in `KEY_VALUE_BASIC_INFORMATION`.
+pub const KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE: usize = 3 * size_of::<u32>();
+
+/// An input name cannot be represented in a `KeyValueBasicInformation` record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyValueBasicInformationError {
+    /// The UTF-16 name byte length does not fit `UNICODE_STRING.Length`.
+    NameTooLong,
+}
+
+impl fmt::Display for KeyValueBasicInformationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NameTooLong => f.write_str("value name exceeds the UNICODE_STRING length limit"),
+        }
+    }
+}
+
+impl std::error::Error for KeyValueBasicInformationError {}
+
+/// The status and required size returned by a basic value-information query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyValueBasicInformationQueryResult {
+    /// The query status: success, buffer too small, or buffer overflow.
+    pub status: NtStatus,
+    /// The complete record length in bytes, even when the buffer is short.
+    pub return_length: u32,
+}
+
+/// Writes the `KeyValueBasicInformation` record for `name` and `value`.
+///
+/// The `value` data is not included in this information class; only its type is
+/// written. `name` is a sequence of UTF-16 code units and is copied without a
+/// terminating NUL. The record is encoded little-endian. Available bytes of
+/// the fixed header and name are written, while bytes beyond the record remain
+/// unchanged.
+///
+/// The returned status is `STATUS_BUFFER_TOO_SMALL` when `buffer` is shorter
+/// than the fixed header, `STATUS_BUFFER_OVERFLOW` when the header fits but the
+/// complete name does not, and `STATUS_SUCCESS` when the full record fits.
+/// `return_length` always reports the full required length.
+///
+/// # Errors
+///
+/// Returns [`KeyValueBasicInformationError::NameTooLong`] if the UTF-16 name
+/// length cannot fit the native `UNICODE_STRING.Length` field. The buffer is
+/// unchanged in that case.
+#[must_use = "check the NTSTATUS and required output length"]
+pub fn query_value_key_basic_information(
+    name: &[u16],
+    value: &RegValue,
+    buffer: &mut [u8],
+) -> Result<KeyValueBasicInformationQueryResult, KeyValueBasicInformationError> {
+    let name_length_bytes = match name.len().checked_mul(size_of::<u16>()) {
+        Some(byte_length) => match u16::try_from(byte_length) {
+            Ok(byte_length_u16) => byte_length_u16,
+            Err(_) => return Err(KeyValueBasicInformationError::NameTooLong),
+        },
+        None => return Err(KeyValueBasicInformationError::NameTooLong),
+    };
+    let required_length =
+        match KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE.checked_add(usize::from(name_length_bytes)) {
+            Some(total_length) => total_length,
+            None => return Err(KeyValueBasicInformationError::NameTooLong),
+        };
+    let return_length = match u32::try_from(required_length) {
+        Ok(result_length) => result_length,
+        Err(_) => return Err(KeyValueBasicInformationError::NameTooLong),
+    };
+
+    let type_offset = size_of::<u32>();
+    let name_length_offset = 2 * size_of::<u32>();
+    let mut header = [0_u8; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE];
+    header[..type_offset].copy_from_slice(&0_u32.to_le_bytes());
+    header[type_offset..name_length_offset].copy_from_slice(&value.value_type.raw().to_le_bytes());
+    header[name_length_offset..].copy_from_slice(&u32::from(name_length_bytes).to_le_bytes());
+    let header_bytes_to_copy = buffer.len().min(KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE);
+    buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
+    if let Some(name_buffer) = buffer.get_mut(KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE..) {
+        for (destination, source) in name_buffer
+            .iter_mut()
+            .zip(name.iter().flat_map(|unit| unit.to_le_bytes()))
+        {
+            *destination = source;
+        }
+    }
+
+    let status = if buffer.len() < KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE {
+        STATUS_BUFFER_TOO_SMALL
+    } else if buffer.len() < required_length {
+        STATUS_BUFFER_OVERFLOW
+    } else {
+        STATUS_SUCCESS
+    };
+    Ok(KeyValueBasicInformationQueryResult {
+        status,
+        return_length,
+    })
 }
 
 /// The store that the query walk reads. Keys are paths relative to the hive
