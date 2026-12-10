@@ -7,7 +7,7 @@
 
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
-    BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_number_of_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -907,6 +907,39 @@ fn number_of_set_bits_ignores_padding() {
 fn number_of_set_bits_zero_size_is_zero() {
     assert_eq!(
         zeroed(0).number_of_set_bits(),
+        0,
+        "a zero-size bitmap should have no set bits"
+    );
+}
+
+#[test]
+fn rtl_number_of_set_bits_export_counts_wine_sequence() {
+    let mut bitmap = zeroed(WINE_BITS);
+    bitmap.set_bits(0, 1);
+    bitmap.set_bits(7, 8);
+    bitmap.set_bits(17, 33);
+    bitmap.set_bits(WINE_BITS - 1, 1);
+    assert_eq!(
+        rtl_number_of_set_bits(&bitmap),
+        43,
+        "the exported count should include a range crossing a word boundary and the last bit"
+    );
+}
+
+#[test]
+fn rtl_number_of_set_bits_export_ignores_padding() {
+    assert_eq!(
+        rtl_number_of_set_bits(&bitmap(60, vec![0, 0xF000_0000])),
+        0,
+        "set padding bits past the size should not be counted"
+    );
+    assert_eq!(
+        rtl_number_of_set_bits(&filled(60)),
+        60,
+        "a full 60-bit bitmap should count 60 set bits, not the 64 in its words"
+    );
+    assert_eq!(
+        rtl_number_of_set_bits(&zeroed(0)),
         0,
         "a zero-size bitmap should have no set bits"
     );

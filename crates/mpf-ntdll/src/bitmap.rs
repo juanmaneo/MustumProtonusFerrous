@@ -502,6 +502,14 @@ pub fn rtl_are_bits_clear(bitmap: &RtlBitMap, start: u32, count: u32) -> bool {
     bitmap.are_bits_clear(start, count)
 }
 
+/// Returns the number of set bits in `bitmap` (`RtlNumberOfSetBits`).
+///
+/// Bits beyond the bitmap's declared size are not counted.
+#[must_use]
+pub fn rtl_number_of_set_bits(bitmap: &RtlBitMap) -> u32 {
+    bitmap.number_of_set_bits()
+}
+
 /// Returns the number of words needed for `size` bits.
 fn word_count_for(size: u32) -> usize {
     to_index(size).div_ceil(32)
