@@ -4,8 +4,9 @@
 //! `RtlQueryRegistryValues` part of Wine's `dlls/ntdll/tests/reg.c`
 //! (lines 2624-3155). Tests named `test_nt_query_value_key_basic_information_*`
 //! port the `KeyValueBasicInformation` rows of `test_NtQueryValueKey`
-//! (lines 661-677) using explicit name/value inputs. Additional cases under
-//! this name cover empty/short buffers and the model's name-length bound.
+//! (lines 661-677) using explicit name/value inputs. Tests named
+//! `test_nt_query_value_key_partial_information_*` port the partial-information
+//! assertions at lines 680-697, 762-786, and 795-799 with explicit values.
 //! Tests named `ours_reg_*` check behaviour of `dlls/ntdll/reg.c` that no Wine
 //! case covers, and the deviations listed below.
 //!
@@ -18,12 +19,14 @@
 //!   the wineserver registry: `test_NtOpenKey` through `test_NtRegLoadKeyEx`,
 //!   `test_RtlCheckRegistryKey` (lines 600-623) and `set_privileges` (line
 //!   2498).
-//! - `reg.c:643-660`: creation of the `deletetest` name and opening its key.
-//!   The pure test supplies the name and `RegValue` directly instead.
-//! - `reg.c:680-802`: the other `NtQueryValueKey` classes, subsequent registry
-//!   values, and the `NtSetValueKey` mutation; this port is limited to Basic
-//!   Information and does not need a registry service.
-//! - No `KeyValueBasicInformation` assertions at lines 661-677 are skipped.
+//! - `reg.c:575-585`, `643-660`, `759-761`, and `791-793`: registry setup,
+//!   key/name construction, and the `NtSetValueKey` mutation are replaced by
+//!   explicit input values and names.
+//! - `reg.c:699-758`: `KeyValuePartialInformationAlign64` and
+//!   `KeyValueFullInformation` are outside this one-class port.
+//! - No `KeyValueBasicInformation` assertions at lines 661-677 or
+//!   `KeyValuePartialInformation` assertions at lines 680-697, 762-786, and
+//!   795-799 are skipped.
 //! - Lines 2790-2794, 2805-2809 and 2932-2937: commented-out cases. They are
 //!   ported as `ours_reg_direct_multi_expand_is_invalid` and
 //!   `ours_reg_direct_without_target_is_invalid`.
@@ -53,9 +56,10 @@ use mpf_ntdll::ntstatus::{
     STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::reg::{
-    query_registry_values, query_value_key_basic_information, DefaultValue,
-    KeyValueBasicInformationError, QueryEntry, QueryFlags, RegError, RegString, RegType, RegValue,
-    RegistrySource, Target, KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE,
+    query_registry_values, query_value_key_basic_information, query_value_key_partial_information,
+    DefaultValue, KeyValueBasicInformationError, KeyValuePartialInformationError, QueryEntry,
+    QueryFlags, RegError, RegString, RegType, RegValue, RegistrySource, Target,
+    KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
 };
 
 const WINETEST: &str = "\\WineTest";
@@ -294,6 +298,12 @@ fn env_overflow() -> RegError {
 
 const DELETETEST_BASIC_HEADER: [u8; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0];
+const DELETETEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
+    [0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0];
+const STRINGTEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
+    [0, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0];
+const CUSTTEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
+    [0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0];
 
 #[test]
 fn test_nt_query_value_key_basic_information_empty_and_short_buffers() {
@@ -403,6 +413,165 @@ fn test_nt_query_value_key_basic_information_rejects_unrepresentable_name() {
     assert_eq!(
         buffer, [0xbd; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE],
         "an unrepresentable name should not modify the output buffer"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_dword_header_overflows() {
+    let (_, value) = basic_information_value();
+    let mut buffer = [0xbd; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE];
+    let result = query_value_key_partial_information(&value, &mut buffer)
+        .expect("the DWORD value should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a header-sized buffer should report missing DWORD data"
+    );
+    assert_eq!(
+        result.return_length, 16,
+        "the return length should include the 12-byte header and four data bytes"
+    );
+    assert_eq!(
+        buffer, DELETETEST_PARTIAL_HEADER,
+        "the header should contain title index, type, and data length"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_dword_succeeds() {
+    let (_, value) = basic_information_value();
+    let mut expected = DELETETEST_PARTIAL_HEADER.to_vec();
+    expected.extend_from_slice(&value.data);
+    let mut buffer = vec![0xbd; expected.len()];
+    let result = query_value_key_partial_information(&value, &mut buffer)
+        .expect("the DWORD value should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_SUCCESS,
+        "a buffer holding the whole DWORD record should succeed"
+    );
+    assert_eq!(
+        result.return_length, 16,
+        "the return length should include the header and DWORD data"
+    );
+    assert_eq!(
+        buffer, expected,
+        "the full record should contain the little-endian DWORD bytes"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_string_preserves_sentinel() {
+    let value = regvalue(RegType::SZ, text_bytes("string"));
+    let required_length = KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE + value.data.len();
+    let mut expected = STRINGTEST_PARTIAL_HEADER.to_vec();
+    expected.extend_from_slice(&value.data);
+    let mut buffer = vec![0xbd; required_length + 1];
+    let result = query_value_key_partial_information(&value, &mut buffer[..required_length])
+        .expect("the truncated REG_SZ data should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_SUCCESS,
+        "a buffer holding the whole string record should succeed"
+    );
+    assert_eq!(
+        result.return_length, 24,
+        "the return length should include the 12-byte header and 12 data bytes"
+    );
+    assert_eq!(
+        &buffer[..required_length],
+        expected.as_slice(),
+        "the record should contain the truncated UTF-16LE string bytes"
+    );
+    assert_eq!(
+        buffer[required_length], 0xbd,
+        "the byte after the returned record should retain the Wine sentinel"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_short_buffer_boundaries() {
+    let value = regvalue(RegType::SZ, text_bytes("string"));
+    let mut empty_buffer: [u8; 0] = [];
+    let empty_result = query_value_key_partial_information(&value, &mut empty_buffer)
+        .expect("the string data should fit native length fields");
+    assert_eq!(
+        empty_result.status, STATUS_BUFFER_TOO_SMALL,
+        "a zero-length buffer should be too small for the fixed header"
+    );
+    assert_eq!(
+        empty_result.return_length, 24,
+        "a zero-length buffer should report the complete string record size"
+    );
+
+    for (capacity, expected_status) in [
+        (0, STATUS_BUFFER_TOO_SMALL),
+        (1, STATUS_BUFFER_TOO_SMALL),
+        (
+            KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE - 1,
+            STATUS_BUFFER_TOO_SMALL,
+        ),
+        (
+            KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
+            STATUS_BUFFER_OVERFLOW,
+        ),
+    ] {
+        let mut buffer = vec![0xbd; 25];
+        let result = query_value_key_partial_information(&value, &mut buffer[..capacity])
+            .expect("the string data should fit native length fields");
+        assert_eq!(
+            result.status, expected_status,
+            "the status should change at the fixed-header boundary"
+        );
+        assert_eq!(
+            result.return_length, 24,
+            "every short-buffer query should report the complete string record size"
+        );
+        assert_eq!(
+            &buffer[..capacity],
+            &STRINGTEST_PARTIAL_HEADER[..capacity],
+            "the available header prefix should be written"
+        );
+        assert!(
+            buffer[capacity..].iter().all(|byte| *byte == 0xbd),
+            "bytes beyond the supplied buffer length should retain the sentinel"
+        );
+    }
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_empty_data_keeps_raw_type() {
+    let value = regvalue(RegType::from_raw(0xff00_ff00), EMPTY.to_vec());
+    let mut buffer = [0xbd; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE + 4];
+    let result = query_value_key_partial_information(&value, &mut buffer)
+        .expect("an empty value should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_SUCCESS,
+        "an empty-data value should succeed when the fixed header fits"
+    );
+    assert_eq!(
+        result.return_length, 12,
+        "an empty-data record should have only the fixed header"
+    );
+    assert_eq!(
+        &buffer[..KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE],
+        &CUSTTEST_PARTIAL_HEADER,
+        "the unknown registry type and zero data length should be preserved"
+    );
+    assert_eq!(
+        &buffer[KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE..],
+        &[0xbd; 4],
+        "an empty data field should leave the trailing buffer bytes unchanged"
+    );
+}
+
+#[test]
+fn ours_reg_key_value_partial_information_error_display() {
+    assert_eq!(
+        KeyValuePartialInformationError::ValueTooLarge.to_string(),
+        "value data or record length exceeds the native 32-bit limit",
+        "the length error should describe the native record limit"
     );
 }
 

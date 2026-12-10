@@ -1,9 +1,11 @@
 //! Safe model of pure record behavior from Wine `dlls/ntdll/reg.c`: the
-//! `KeyValueBasicInformation` result of `NtQueryValueKey`, and the value-type
-//! rules and query-table walk of `RtlQueryRegistryValues`.
+//! `KeyValueBasicInformation` and `KeyValuePartialInformation` results of
+//! `NtQueryValueKey`, and the value-type rules and query-table walk of
+//! `RtlQueryRegistryValues`.
 //!
 //! The basic-information record is encoded from a supplied [`RegValue`] and
-//! UTF-16 name. The `RtlQueryRegistryValues` walk reads through
+//! UTF-16 name. The partial-information record uses an explicit [`RegValue`]
+//! and its raw data bytes. The `RtlQueryRegistryValues` walk reads through
 //! [`RegistrySource`], so it runs against any store that answers key and value
 //! queries. The walk follows the C code entry by entry. The current key persists
 //! between entries until a `TOPKEY` or `SUBKEY` entry changes it.
@@ -44,10 +46,10 @@
 //!
 //! # Out of scope
 //!
-//! - The wineserver-backed registry: `NtOpenKey`, registry lookup and
-//!   enumeration, and the hive store behind them. The pure
-//!   [`query_value_key_basic_information`] encoder accepts explicit inputs and
-//!   covers only `KeyValueBasicInformation`.
+//! - The remaining `NtQueryValueKey` classes: `KeyValuePartialInformationAlign64`
+//!   and `KeyValueFullInformation`.
+//! - Live registry state: `NtOpenKey`, value lookup and enumeration, and the
+//!   hive store. The Basic and Partial Information encoders use explicit inputs.
 //! - The process environment that C reads. Callers pass an [`Environment`].
 //! - `RtlCheckRegistryKey`, `RtlOpenCurrentUser`, `RtlFormatCurrentUserKeyPath`,
 //!   `RtlWriteRegistryValue`, `RtlCreateRegistryKey` and `RelativeTo` bases.
@@ -174,8 +176,13 @@ pub struct RegValue {
     pub data: Vec<u8>,
 }
 
+const KEY_VALUE_INFORMATION_HEADER_SIZE: usize = 3 * size_of::<u32>();
+
 /// Offset of the `Name` field in `KEY_VALUE_BASIC_INFORMATION`.
-pub const KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE: usize = 3 * size_of::<u32>();
+pub const KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE: usize = KEY_VALUE_INFORMATION_HEADER_SIZE;
+
+/// Offset of the `Data` field in `KEY_VALUE_PARTIAL_INFORMATION`.
+pub const KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE: usize = KEY_VALUE_INFORMATION_HEADER_SIZE;
 
 /// An input name cannot be represented in a `KeyValueBasicInformation` record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +202,26 @@ impl fmt::Display for KeyValueBasicInformationError {
 
 impl std::error::Error for KeyValueBasicInformationError {}
 
+/// A partial value-information record cannot represent the supplied value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyValuePartialInformationError {
+    /// The data length or complete record length does not fit the native 32-bit fields.
+    ValueTooLarge,
+}
+
+impl fmt::Display for KeyValuePartialInformationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ValueTooLarge => {
+                f.write_str("value data or record length exceeds the native 32-bit limit")
+            }
+        }
+    }
+}
+
+impl std::error::Error for KeyValuePartialInformationError {}
+
 /// The status and required size returned by a basic value-information query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyValueBasicInformationQueryResult {
@@ -202,6 +229,26 @@ pub struct KeyValueBasicInformationQueryResult {
     pub status: NtStatus,
     /// The complete record length in bytes, even when the buffer is short.
     pub return_length: u32,
+}
+
+/// The status and required size returned by a partial value-information query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyValuePartialInformationQueryResult {
+    /// The query status: success, buffer too small, or buffer overflow.
+    pub status: NtStatus,
+    /// The complete record length in bytes, even when the buffer is short.
+    pub return_length: u32,
+}
+
+fn write_value_information_header(buffer: &mut [u8], value_type: RegType, field_length: u32) {
+    let type_offset = size_of::<u32>();
+    let field_length_offset = 2 * size_of::<u32>();
+    let mut header = [0_u8; KEY_VALUE_INFORMATION_HEADER_SIZE];
+    header[..type_offset].copy_from_slice(&0_u32.to_le_bytes());
+    header[type_offset..field_length_offset].copy_from_slice(&value_type.raw().to_le_bytes());
+    header[field_length_offset..].copy_from_slice(&field_length.to_le_bytes());
+    let header_bytes_to_copy = buffer.len().min(header.len());
+    buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
 }
 
 /// Writes the `KeyValueBasicInformation` record for `name` and `value`.
@@ -245,14 +292,7 @@ pub fn query_value_key_basic_information(
         Err(_) => return Err(KeyValueBasicInformationError::NameTooLong),
     };
 
-    let type_offset = size_of::<u32>();
-    let name_length_offset = 2 * size_of::<u32>();
-    let mut header = [0_u8; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE];
-    header[..type_offset].copy_from_slice(&0_u32.to_le_bytes());
-    header[type_offset..name_length_offset].copy_from_slice(&value.value_type.raw().to_le_bytes());
-    header[name_length_offset..].copy_from_slice(&u32::from(name_length_bytes).to_le_bytes());
-    let header_bytes_to_copy = buffer.len().min(KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE);
-    buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
+    write_value_information_header(buffer, value.value_type, u32::from(name_length_bytes));
     if let Some(name_buffer) = buffer.get_mut(KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE..) {
         for (destination, source) in name_buffer
             .iter_mut()
@@ -270,6 +310,61 @@ pub fn query_value_key_basic_information(
         STATUS_SUCCESS
     };
     Ok(KeyValueBasicInformationQueryResult {
+        status,
+        return_length,
+    })
+}
+
+/// Writes the `KeyValuePartialInformation` record for `value`.
+///
+/// The record contains a zero title index, the value type, the byte length of
+/// `value.data`, and the raw data bytes. `buffer` is the entire output region;
+/// available bytes of the fixed header and data are written, while bytes beyond
+/// the record remain unchanged.
+///
+/// The returned status is `STATUS_BUFFER_TOO_SMALL` when `buffer` is shorter
+/// than the fixed header, `STATUS_BUFFER_OVERFLOW` when the header fits but the
+/// complete data does not, and `STATUS_SUCCESS` when the full record fits.
+/// `return_length` always reports the full required length.
+///
+/// # Errors
+///
+/// Returns [`KeyValuePartialInformationError::ValueTooLarge`] if the data
+/// length or complete record length cannot fit the native 32-bit length fields.
+/// The buffer is unchanged in that case.
+#[must_use = "check the NTSTATUS and required output length"]
+pub fn query_value_key_partial_information(
+    value: &RegValue,
+    buffer: &mut [u8],
+) -> Result<KeyValuePartialInformationQueryResult, KeyValuePartialInformationError> {
+    let data_length = match u32::try_from(value.data.len()) {
+        Ok(converted_data_length) => converted_data_length,
+        Err(_) => return Err(KeyValuePartialInformationError::ValueTooLarge),
+    };
+    let required_length =
+        match KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE.checked_add(value.data.len()) {
+            Some(total_length) => total_length,
+            None => return Err(KeyValuePartialInformationError::ValueTooLarge),
+        };
+    let return_length = match u32::try_from(required_length) {
+        Ok(native_return_length) => native_return_length,
+        Err(_) => return Err(KeyValuePartialInformationError::ValueTooLarge),
+    };
+
+    write_value_information_header(buffer, value.value_type, data_length);
+    if let Some(data_buffer) = buffer.get_mut(KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE..) {
+        let data_bytes_to_copy = data_buffer.len().min(value.data.len());
+        data_buffer[..data_bytes_to_copy].copy_from_slice(&value.data[..data_bytes_to_copy]);
+    }
+
+    let status = if buffer.len() < KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE {
+        STATUS_BUFFER_TOO_SMALL
+    } else if buffer.len() < required_length {
+        STATUS_BUFFER_OVERFLOW
+    } else {
+        STATUS_SUCCESS
+    };
+    Ok(KeyValuePartialInformationQueryResult {
         status,
         return_length,
     })
