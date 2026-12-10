@@ -4,8 +4,9 @@ use mpf_ntdll::ntstatus::{
     STATUS_BUFFER_OVERFLOW, STATUS_INVALID_PARAMETER, STATUS_NOT_FOUND, STATUS_SUCCESS,
 };
 use mpf_ntdll::unicode::{
-    rtl_find_char_in_unicode_string, rtl_integer_to_unicode_string, rtl_unicode_string_to_integer,
-    rtl_upcase_unicode_char, rtl_upcase_unicode_string, IntegerError, WideString,
+    rtl_downcase_unicode_char, rtl_find_char_in_unicode_string, rtl_integer_to_unicode_string,
+    rtl_unicode_string_to_integer, rtl_upcase_unicode_char, rtl_upcase_unicode_string,
+    IntegerError, WideString,
 };
 
 #[test]
@@ -24,6 +25,15 @@ fn wide_string_rtl_init_clamps_lengths_to_wine_limit() {
             "MaximumLength for {unit_count} UTF-16 units should include the NUL"
         );
     }
+}
+
+#[test]
+fn downcase_unicode_char_maps_capital_y_diaeresis_to_small_y_diaeresis() {
+    assert_eq!(
+        rtl_downcase_unicode_char(0x0178),
+        0x00FF,
+        "Wine downcases U+0178 to U+00FF"
+    );
 }
 
 #[test]

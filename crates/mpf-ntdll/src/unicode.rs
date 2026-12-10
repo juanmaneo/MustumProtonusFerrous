@@ -97,6 +97,7 @@ fn fold(c: u16) -> u16 {
     match c {
         0x41..=0x5A => c + 0x20,              // A-Z -> a-z
         0xC0..=0xDE if c != 0xD7 => c + 0x20, // Latin-1 upper (excl. multiplication sign)
+        0x0178 => 0x00FF,
         _ => c,
     }
 }
@@ -197,7 +198,7 @@ pub fn rtl_upcase_unicode_char(c: u16) -> u16 {
     }
 }
 
-/// RtlDowncaseUnicodeChar (ASCII + Latin-1 subset).
+/// RtlDowncaseUnicodeChar for the case mappings represented in this model.
 pub fn rtl_downcase_unicode_char(c: u16) -> u16 {
     fold(c)
 }
