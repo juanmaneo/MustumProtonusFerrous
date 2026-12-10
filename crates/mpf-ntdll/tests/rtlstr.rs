@@ -11,8 +11,10 @@
 //!   these read the OS locale case tables. The port folds ASCII only.
 //! - The upcase column of `RtlCompareUnicodeString`: same reason.
 //! - `RtlUnicodeStringToAnsiString`: needs the OS codepage tables.
-//! - NULL source/result pointers, invalid addresses, and odd UTF-16 source
-//!   byte counts for `Rtl*UTF8*N` cannot be represented with safe slices.
+//! - NULL source, result, buffer and size pointers, including the `ip`, `port`
+//!   and `size` arguments of the IPv functions, invalid addresses, and odd
+//!   UTF-16 source byte counts for `Rtl*UTF8*N` cannot be represented with safe
+//!   slices and references.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
 //! - `IsTextUnicode` `false_positive` case and its 0x70 flags check: Wine marks
 //!   both `todo_wine`.
@@ -1854,53 +1856,56 @@ fn ours_ipv4_ex_port() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv4AddressToStringEx`, lines 879-1000, for the
+/// ANSI formatter. Wine's four sizes per port are a large capacity, the exact
+/// fit, one byte short, and two bytes short. The short sizes must fail and
+/// report the required size.
 #[test]
 fn test_rtl_ipv4_address_to_string_ex_a() {
     for (port, expected) in [(80, "1.2.3.4:80"), (0, "1.2.3.4")] {
         let required_size = expected.len() + 1;
-        let mut buffer = [b'#'; 30];
-        let mut buffer_size = buffer.len();
-        assert_eq!(
-            rtl_ipv4_address_to_string_ex_a(
+        for (capacity, succeeds) in [
+            (30, true),
+            (required_size, true),
+            (required_size - 1, false),
+            (required_size - 2, false),
+        ] {
+            let mut buffer = [b'#'; 30];
+            let mut buffer_size = capacity;
+            let result = rtl_ipv4_address_to_string_ex_a(
                 Ipv4Addr::new(1, 2, 3, 4),
                 port,
                 &mut buffer,
                 &mut buffer_size,
-            ),
-            Ok(()),
-            "a buffer larger than the required output should succeed"
-        );
-        assert_eq!(
-            buffer_size, required_size,
-            "success should report the required byte count including NUL"
-        );
-        assert_eq!(
-            &buffer[..expected.len()],
-            expected.as_bytes(),
-            "the formatter should emit the expected ASCII address"
-        );
-        assert_eq!(
-            buffer[expected.len()],
-            0,
-            "the formatter should NUL-terminate the ASCII address"
-        );
-
-        let mut exact_buffer = [b'#'; 30];
-        let mut exact_size = required_size;
-        assert_eq!(
-            rtl_ipv4_address_to_string_ex_a(
-                Ipv4Addr::new(1, 2, 3, 4),
-                port,
-                &mut exact_buffer,
-                &mut exact_size,
-            ),
-            Ok(()),
-            "a buffer exactly large enough for text and NUL should succeed"
-        );
-        assert_eq!(
-            exact_size, required_size,
-            "exact-fit success should report the required byte count"
-        );
+            );
+            assert_eq!(
+                buffer_size, required_size,
+                "capacity {capacity} should report the required size {required_size} including NUL"
+            );
+            if succeeds {
+                assert_eq!(
+                    result,
+                    Ok(()),
+                    "capacity {capacity} should fit {expected:?}"
+                );
+                assert_eq!(
+                    &buffer[..expected.len()],
+                    expected.as_bytes(),
+                    "the formatter should emit {expected:?}"
+                );
+                assert_eq!(
+                    buffer[expected.len()],
+                    0,
+                    "the formatter should NUL-terminate {expected:?}"
+                );
+            } else {
+                assert_eq!(
+                    result,
+                    Err(RtlStrError::InvalidParameter),
+                    "capacity {capacity} should be too small for {expected:?}"
+                );
+            }
+        }
     }
 }
 
