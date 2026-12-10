@@ -1412,6 +1412,67 @@ pub fn iscsymf(c: i32) -> i32 {
     i32::from(c < 127 && (isalpha(c) != 0 || c == i32::from(b'_')))
 }
 
+/// Splits a UTF-16 path into optional NUL-terminated output buffers, following
+/// Wine 11.22's `_wsplitpath_s` in `dlls/ntdll/wcstring.c`.
+///
+/// Slice lengths are buffer capacities; input ends at its first NUL or slice end.
+/// Wine's check for a NULL buffer with a nonzero size has no equivalent here:
+/// an absent output is `None` and is skipped.
+///
+/// # Errors
+/// Returns [`StringError::InvalidParameter`] for a missing input or an empty
+/// output buffer, without modifying outputs. Returns [`StringError::Range`]
+/// and clears all requested outputs if any component does not fit.
+pub fn wsplitpath_s(
+    input: Option<&[u16]>,
+    drive: Option<&mut [u16]>,
+    directory: Option<&mut [u16]>,
+    filename: Option<&mut [u16]>,
+    extension: Option<&mut [u16]>,
+) -> Result<(), StringError> {
+    let path = c_str(input.ok_or(StringError::InvalidParameter)?);
+    let mut outputs = [drive, directory, filename, extension];
+    if outputs.iter().flatten().any(|buffer| buffer.is_empty()) {
+        return Err(StringError::InvalidParameter);
+    }
+
+    let drive_end = if path.len() >= 2 && path[1] == u16::from(b':') {
+        2
+    } else {
+        0
+    };
+    let remainder = &path[drive_end..];
+    let directory_end = remainder
+        .iter()
+        .rposition(|&unit| unit == u16::from(b'/') || unit == u16::from(b'\\'))
+        .map_or(0, |position| position + 1);
+    let basename = &remainder[directory_end..];
+    let extension_start = basename
+        .iter()
+        .rposition(|&unit| unit == u16::from(b'.'))
+        .unwrap_or(basename.len());
+    let components = [
+        &path[..drive_end],
+        &remainder[..directory_end],
+        &basename[..extension_start],
+        &basename[extension_start..],
+    ];
+
+    for (index, component) in components.iter().enumerate() {
+        if let Some(buffer) = &mut outputs[index] {
+            if buffer.len() <= component.len() {
+                for output in outputs.iter_mut().flatten() {
+                    clear_first(output);
+                }
+                return Err(StringError::Range);
+            }
+            buffer[..component.len()].copy_from_slice(component);
+            buffer[component.len()] = 0;
+        }
+    }
+    Ok(())
+}
+
 /// Returns the next token of `buf` with the separators in `delim`, as `strtok_s`.
 ///
 /// `ctx` holds the scan position between calls. Start a scan with `Some(0)` and pass the same `buf` and `ctx` on each call. Separators are replaced with NUL bytes in `buf`. The result is the start index of the token, or `None` when no token is left.
