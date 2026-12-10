@@ -7,6 +7,8 @@
 //! (lines 661-677) using explicit name/value inputs. Tests named
 //! `test_nt_query_value_key_full_information_*` port the
 //! `KeyValueFullInformation` assertions at lines 735-757. Tests named
+//! `test_nt_query_value_key_partial_information_align64_*` port the
+//! `KeyValuePartialInformationAlign64` assertions at lines 699-734. Tests named
 //! `test_nt_query_value_key_partial_information_*` port the partial-information
 //! assertions at lines 680-697, 762-786, and 795-799 with explicit values.
 //! Tests named `ours_reg_*` check behaviour of `dlls/ntdll/reg.c` that no Wine
@@ -24,10 +26,9 @@
 //! - `reg.c:575-585`, `643-660`, `759-761`, and `791-793`: registry setup,
 //!   key/name construction, and the `NtSetValueKey` mutation are replaced by
 //!   explicit input values and names.
-//! - `reg.c:699-734`: `KeyValuePartialInformationAlign64` remains outside this
-//!   port.
 //! - No `KeyValueBasicInformation` assertions at lines 661-677,
-//!   `KeyValueFullInformation` assertions at lines 735-757, or
+//!   `KeyValueFullInformation` assertions at lines 735-757,
+//!   `KeyValuePartialInformationAlign64` assertions at lines 699-734, or
 //!   `KeyValuePartialInformation` assertions at lines 680-697, 762-786, and
 //!   795-799 are skipped.
 //! - Lines 2790-2794, 2805-2809 and 2932-2937: commented-out cases. They are
@@ -60,11 +61,11 @@ use mpf_ntdll::ntstatus::{
 };
 use mpf_ntdll::reg::{
     query_registry_values, query_value_key_basic_information, query_value_key_full_information,
-    query_value_key_partial_information, DefaultValue, KeyValueBasicInformationError,
-    KeyValueFullInformationError, KeyValuePartialInformationError, QueryEntry, QueryFlags,
-    RegError, RegString, RegType, RegValue, RegistrySource, Target,
+    query_value_key_partial_information, query_value_key_partial_information_align64, DefaultValue,
+    KeyValueBasicInformationError, KeyValueFullInformationError, KeyValuePartialInformationError,
+    QueryEntry, QueryFlags, RegError, RegString, RegType, RegValue, RegistrySource, Target,
     KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KEY_VALUE_FULL_INFORMATION_HEADER_SIZE,
-    KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
+    KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE, KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
 };
 
 const WINETEST: &str = "\\WineTest";
@@ -307,6 +308,8 @@ const DELETETEST_FULL_HEADER: [u8; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 4, 0, 0, 0, 40, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0];
 const DELETETEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0];
+const DELETETEST_ALIGN64_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE] =
+    [4, 0, 0, 0, 4, 0, 0, 0];
 const STRINGTEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0];
 const CUSTTEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
@@ -736,6 +739,131 @@ fn test_nt_query_value_key_partial_information_empty_data_keeps_raw_type() {
         &[0xbd; 4],
         "an empty data field should leave the trailing buffer bytes unchanged"
     );
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_align64_short_buffer_boundaries() {
+    let (_, value) = basic_information_value();
+    let required_length = KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE + value.data.len();
+
+    for (capacity, expected_status) in [
+        (0, STATUS_BUFFER_TOO_SMALL),
+        (1, STATUS_BUFFER_TOO_SMALL),
+        (
+            KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE - 1,
+            STATUS_BUFFER_TOO_SMALL,
+        ),
+        (
+            KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE,
+            STATUS_BUFFER_OVERFLOW,
+        ),
+    ] {
+        let mut buffer = vec![0xbd; required_length + 1];
+        let result = query_value_key_partial_information_align64(&value, &mut buffer[..capacity])
+            .expect("the DWORD value should fit native length fields");
+
+        assert_eq!(result.status, expected_status);
+        assert_eq!(result.return_length, 12);
+        assert_eq!(
+            &buffer[..capacity],
+            &DELETETEST_ALIGN64_PARTIAL_HEADER[..capacity],
+            "the available Type/DataLength header prefix should be written"
+        );
+        assert!(
+            buffer[capacity..].iter().all(|byte| *byte == 0xbd),
+            "bytes beyond the supplied buffer length should retain the sentinel"
+        );
+    }
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_align64_partial_data_overflows() {
+    let (_, value) = basic_information_value();
+    let copied_data_bytes = 2;
+    let supplied_length = KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE + copied_data_bytes;
+    let mut expected = DELETETEST_ALIGN64_PARTIAL_HEADER.to_vec();
+    expected.extend_from_slice(&value.data[..copied_data_bytes]);
+    let mut buffer = vec![0xbd; supplied_length + 1];
+    let result =
+        query_value_key_partial_information_align64(&value, &mut buffer[..supplied_length])
+            .expect("the DWORD value should fit native length fields");
+
+    assert_eq!(result.status, STATUS_BUFFER_OVERFLOW);
+    assert_eq!(result.return_length, 12);
+    assert_eq!(&buffer[..supplied_length], expected.as_slice());
+    assert_eq!(buffer[supplied_length], 0xbd);
+}
+
+#[test]
+fn test_nt_query_value_key_partial_information_align64_succeeds_on_aligned_and_unaligned_buffers() {
+    let (_, value) = basic_information_value();
+    let required_length = KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE + value.data.len();
+    let mut expected = DELETETEST_ALIGN64_PARTIAL_HEADER.to_vec();
+    expected.extend_from_slice(&value.data);
+
+    let mut aligned_buffer = vec![0xbd; required_length + 8];
+    let aligned_start = aligned_buffer.as_ptr().align_offset(8);
+    assert_ne!(
+        aligned_start,
+        usize::MAX,
+        "the byte buffer can be aligned to 8"
+    );
+    let aligned_end = aligned_start
+        .checked_add(required_length)
+        .expect("the aligned record end should be representable");
+    let aligned_result = query_value_key_partial_information_align64(
+        &value,
+        &mut aligned_buffer[aligned_start..aligned_end],
+    )
+    .expect("the DWORD value should fit native length fields");
+
+    assert_eq!(aligned_result.status, STATUS_SUCCESS);
+    assert_eq!(aligned_result.return_length, 12);
+    assert_eq!(
+        &aligned_buffer[aligned_start..aligned_end],
+        expected.as_slice()
+    );
+    assert!(aligned_buffer[..aligned_start]
+        .iter()
+        .all(|byte| *byte == 0xbd));
+    assert!(aligned_buffer[aligned_end..]
+        .iter()
+        .all(|byte| *byte == 0xbd));
+
+    let mut unaligned_buffer = vec![0xbd; required_length + 12];
+    let next_aligned_offset = unaligned_buffer.as_ptr().align_offset(8);
+    assert_ne!(
+        next_aligned_offset,
+        usize::MAX,
+        "the byte buffer can be aligned to 8"
+    );
+    let unaligned_start = next_aligned_offset
+        .checked_add(4)
+        .expect("the misaligned record start should be representable");
+    let unaligned_end = unaligned_start
+        .checked_add(required_length)
+        .expect("the misaligned record end should be representable");
+    let unaligned_slice = &mut unaligned_buffer[unaligned_start..unaligned_end];
+    assert_eq!(
+        unaligned_slice.as_ptr().align_offset(8),
+        4,
+        "the test buffer should start four bytes off an 8-byte boundary"
+    );
+    let unaligned_result = query_value_key_partial_information_align64(&value, unaligned_slice)
+        .expect("the DWORD value should fit native length fields");
+
+    assert_eq!(unaligned_result.status, STATUS_SUCCESS);
+    assert_eq!(unaligned_result.return_length, 12);
+    assert_eq!(
+        &unaligned_buffer[unaligned_start..unaligned_end],
+        expected.as_slice()
+    );
+    assert!(unaligned_buffer[..unaligned_start]
+        .iter()
+        .all(|byte| *byte == 0xbd));
+    assert!(unaligned_buffer[unaligned_end..]
+        .iter()
+        .all(|byte| *byte == 0xbd));
 }
 
 #[test]
