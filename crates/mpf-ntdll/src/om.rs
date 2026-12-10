@@ -299,10 +299,10 @@ pub struct DirectoryQueryResult {
 /// An in-memory object namespace. The root `\` always exists as a directory.
 ///
 /// Entries are stored by canonical parent path and leaf name. Lookups scan
-/// newest first. Opening an entry as [`EntryKind::SymbolicLink`] returns the
-/// link itself; opening another kind follows at most one link target. Directory
-/// queries enumerate direct stored children in newest-first order and do not
-/// follow child symbolic links.
+/// newest first. Opening a final symbolic link as [`EntryKind::SymbolicLink`]
+/// or with [`OBJ_OPENLINK`] returns the link itself; otherwise it follows at
+/// most one link target. Directory queries enumerate direct stored children in
+/// newest-first order and do not follow child symbolic links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     entries: Vec<Entry>,
@@ -359,7 +359,7 @@ impl Namespace {
     /// `None`, or a name of length zero, gives an anonymous object, and the
     /// root directory is ignored. `OBJ_OPENIF` returns the existing entry when
     /// it has the same kind. `OBJ_CASE_INSENSITIVE` makes the lookup fold case.
-    /// Final symbolic links are followed for this operation. Use
+    /// Final symbolic links are followed unless `OBJ_OPENLINK` is set. Use
     /// [`Namespace::create_symbolic_link`] to create a link with a target.
     ///
     /// # Errors
@@ -422,7 +422,7 @@ impl Namespace {
         &mut self,
         attrs: Option<&ObjectAttributes>,
         data: EntryData,
-        follow_final_link: bool,
+        follow_final_link_by_default: bool,
     ) -> Result<CreateOutcome, ObjectError> {
         if attrs.is_none() {
             return Ok(CreateOutcome::Anonymous);
@@ -432,11 +432,13 @@ impl Namespace {
             return Ok(CreateOutcome::Anonymous);
         }
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
+        let should_follow_final_link =
+            follow_final_link_by_default && (parts.attributes & OBJ_OPENLINK == 0);
         let resolved = self.walk_resolving_one_symbolic_link(
             parts.root,
             parts.name,
             case_insensitive,
-            follow_final_link,
+            should_follow_final_link,
         )?;
         let requested_kind = data.kind();
 
@@ -472,8 +474,9 @@ impl Namespace {
     /// An empty name with a root directory opens the root itself. Otherwise
     /// the whole name must resolve. Returns the canonical path of the entry.
     /// A final symbolic link is opened directly when `kind` is
-    /// [`EntryKind::SymbolicLink`]; other kinds follow at most one link target.
-    /// A symbolic link supplied as the root directory is never followed.
+    /// [`EntryKind::SymbolicLink`] or `OBJ_OPENLINK` is set; otherwise it
+    /// follows at most one link target. A symbolic link supplied as the root
+    /// directory is never followed.
     ///
     /// # Errors
     ///
@@ -490,11 +493,13 @@ impl Namespace {
     ) -> Result<Vec<u16>, ObjectError> {
         let parts = checked_parts(attrs)?;
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
+        let should_follow_final_link =
+            kind != EntryKind::SymbolicLink && (parts.attributes & OBJ_OPENLINK == 0);
         let resolved = self.walk_resolving_one_symbolic_link(
             parts.root,
             parts.name,
             case_insensitive,
-            kind != EntryKind::SymbolicLink,
+            should_follow_final_link,
         )?;
 
         if !resolved.left.is_empty() {

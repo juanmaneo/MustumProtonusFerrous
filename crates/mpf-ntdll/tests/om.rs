@@ -44,7 +44,7 @@ use mpf_ntdll::om::{
     names_equal, validate_object_attributes, CreateOutcome, DirectoryQueryMode, DirectoryQueryScan,
     DirectoryQueryStatus, EntryKind, Namespace, ObjectAttributes, ObjectError, ObjectName,
     DIRECTORY_BASIC_INFORMATION_SIZE, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
-    OBJ_CASE_INSENSITIVE, OBJ_OPENIF,
+    OBJ_CASE_INSENSITIVE, OBJ_OPENIF, OBJ_OPENLINK,
 };
 
 const DIR: EntryKind = EntryKind::Directory;
@@ -301,6 +301,69 @@ fn test_symboliclink() {
     .expect_err("a symbolic-link handle cannot be used to create a relative child");
     assert_eq!(link_root_create_error, ObjectError::TypeMismatch);
     assert_eq!(link_root_create_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+}
+
+#[test]
+fn test_model_openlink_stops_final_symbolic_link_resolution() {
+    let mut ns = base_namespace();
+    let target_path = r"\BaseNamedObjects\openlink_target";
+    let target_child_path = r"\BaseNamedObjects\openlink_target\child";
+    let link_path = r"\BaseNamedObjects\openlink";
+    make_dir(&mut ns, target_path);
+    assert_eq!(
+        create_at(&mut ns, None, target_child_path, MUTANT, 0),
+        Ok(CreateOutcome::Created(utf16(target_child_path)))
+    );
+
+    let link_name_units = utf16(link_path);
+    let link_attrs = ObjectAttributes::new(Some(name_of(&link_name_units)), None, 0);
+    let link_target_units = utf16(target_path);
+    assert_eq!(
+        ns.create_symbolic_link(Some(&link_attrs), &link_target_units),
+        Ok(CreateOutcome::Created(utf16(link_path)))
+    );
+
+    assert_eq!(
+        open_at(&ns, None, link_path, DIR, 0),
+        Ok(utf16(target_path)),
+        "without OBJ_OPENLINK, opening the final link follows its target"
+    );
+    assert_eq!(
+        open_at(&ns, None, link_path, SYMBOLIC_LINK, OBJ_OPENLINK),
+        Ok(utf16(link_path)),
+        "OBJ_OPENLINK opens the final symbolic-link object itself"
+    );
+
+    let openlink_type_error = open_at(&ns, None, link_path, DIR, OBJ_OPENLINK)
+        .expect_err("OBJ_OPENLINK must not resolve the final link to satisfy another kind");
+    assert_eq!(openlink_type_error, ObjectError::TypeMismatch);
+    assert_eq!(openlink_type_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+
+    assert_eq!(
+        open_at(
+            &ns,
+            None,
+            r"\BaseNamedObjects\openlink\child",
+            MUTANT,
+            OBJ_OPENLINK,
+        ),
+        Ok(utf16(target_child_path)),
+        "OBJ_OPENLINK leaves a link with a remaining suffix as an intermediate component"
+    );
+
+    assert_eq!(
+        create_at(&mut ns, None, link_path, DIR, OBJ_OPENIF),
+        Ok(CreateOutcome::Existing(utf16(target_path))),
+        "without OBJ_OPENLINK, create-if follows the link to the existing target"
+    );
+    let openlink_create_type_error =
+        create_at(&mut ns, None, link_path, DIR, OBJ_OPENIF | OBJ_OPENLINK)
+            .expect_err("OBJ_OPENLINK makes create-if compare the link's kind");
+    assert_eq!(openlink_create_type_error, ObjectError::TypeMismatch);
+    assert_eq!(
+        openlink_create_type_error.status(),
+        STATUS_OBJECT_TYPE_MISMATCH
+    );
 }
 
 #[test]
