@@ -8,9 +8,10 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
-    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_next_forward_run_set,
-    rtl_find_set_bits, rtl_find_set_bits_and_clear, rtl_number_of_clear_bits,
-    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_next_forward_run_clear,
+    rtl_find_next_forward_run_set, rtl_find_set_bits, rtl_find_set_bits_and_clear,
+    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -2114,6 +2115,35 @@ fn rtl_find_next_forward_run_set_export_reports_clipped_and_mid_byte_runs() {
         rtl_find_next_forward_run_set(&zeroed(64), 0),
         None,
         "a bitmap without set bits should return None"
+    );
+}
+
+#[test]
+fn rtl_find_next_forward_run_clear_export_reports_clipped_and_mid_run_runs() {
+    let bitmap = bitmap(62, vec![u32::MAX, 0x00FF_FFFF]);
+    assert_eq!(
+        rtl_find_next_forward_run_clear(&bitmap, 0),
+        Some(run(56, 6)),
+        "the exported clear run should be clipped to the declared bitmap size"
+    );
+
+    let mut bitmap = filled(64);
+    bitmap.clear_bits(5, 4);
+    let before_search = bitmap.buffer().to_vec();
+    assert_eq!(
+        rtl_find_next_forward_run_clear(&bitmap, 6),
+        Some(run(6, 3)),
+        "a search inside a clear run should report the remaining run"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_search.as_slice(),
+        "finding a clear run should not mutate the bitmap"
+    );
+    assert_eq!(
+        rtl_find_next_forward_run_clear(&filled(64), 0),
+        None,
+        "a bitmap without clear bits should return None"
     );
 }
 
