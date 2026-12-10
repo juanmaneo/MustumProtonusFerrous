@@ -52,6 +52,48 @@ pub struct SecurityDescriptor {
     pub dacl: Option<NonNull<c_void>>,
 }
 
+/// Windows `SECURITY_DESCRIPTOR_RELATIVE` header.
+///
+/// Each component field is a byte offset from the start of the descriptor; zero
+/// represents a null component pointer. The offsets are returned as offsets by
+/// safe accessors and are never dereferenced by this crate.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SecurityDescriptorRelative {
+    /// Descriptor revision.
+    pub revision: u8,
+    /// Reserved byte.
+    pub sbz1: u8,
+    /// Descriptor control flags, including [`SE_SELF_RELATIVE`].
+    pub control: u16,
+    /// Offset to the owner SID, or zero.
+    pub owner_offset: u32,
+    /// Offset to the primary group SID, or zero.
+    pub group_offset: u32,
+    /// Offset to the system ACL, or zero.
+    pub sacl_offset: u32,
+    /// Offset to the discretionary ACL, or zero.
+    pub dacl_offset: u32,
+}
+
+/// Borrowed view of either absolute or self-relative descriptor storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecurityDescriptorView<'a> {
+    /// An absolute descriptor with opaque component pointers.
+    Absolute(&'a SecurityDescriptor),
+    /// A self-relative descriptor with component offsets.
+    Relative(&'a SecurityDescriptorRelative),
+}
+
+/// Safe representation of a component pointer returned by a descriptor getter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecurityDescriptorComponent {
+    /// An absolute descriptor's opaque component pointer.
+    AbsolutePointer(Option<NonNull<c_void>>),
+    /// A self-relative descriptor's component offset; `None` means zero.
+    RelativeOffset(Option<u32>),
+}
+
 /// Initializes `descriptor` as an empty absolute security descriptor.
 ///
 /// Matches Wine `RtlCreateSecurityDescriptor`: only revision
@@ -245,6 +287,46 @@ pub fn rtl_set_sacl_security_descriptor(
     } else {
         descriptor.control &= !SE_SACL_DEFAULTED;
     }
+    STATUS_SUCCESS
+}
+
+/// Returns the owner SID pointer and defaulted flag.
+///
+/// Matches Wine `RtlGetOwnerSecurityDescriptor`: the descriptor and both output
+/// pointers must be present, but the revision is not validated. Output failure
+/// returns [`STATUS_INVALID_PARAMETER`] without modifying either output. For a
+/// self-relative view, the component is returned as an offset rather than a
+/// dereferenceable pointer.
+#[must_use]
+pub fn rtl_get_owner_security_descriptor(
+    descriptor: Option<SecurityDescriptorView<'_>>,
+    owner_output: Option<&mut SecurityDescriptorComponent>,
+    owner_defaulted_output: Option<&mut bool>,
+) -> NtStatus {
+    let Some(security_descriptor_view) = descriptor else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(owner_result) = owner_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(owner_defaulted_result) = owner_defaulted_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    let (owner_component, control_flags) = match security_descriptor_view {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => (
+            SecurityDescriptorComponent::AbsolutePointer(absolute_descriptor.owner),
+            absolute_descriptor.control,
+        ),
+        SecurityDescriptorView::Relative(relative_descriptor) => (
+            SecurityDescriptorComponent::RelativeOffset(
+                (relative_descriptor.owner_offset != 0).then_some(relative_descriptor.owner_offset),
+            ),
+            relative_descriptor.control,
+        ),
+    };
+    *owner_defaulted_result = control_flags & SE_OWNER_DEFAULTED != 0;
+    *owner_result = owner_component;
     STATUS_SUCCESS
 }
 

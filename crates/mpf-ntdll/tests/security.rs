@@ -7,13 +7,14 @@ use mpf_ntdll::ntstatus::{
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
-    rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
-    rtl_set_dacl_security_descriptor, rtl_set_group_security_descriptor,
-    rtl_set_owner_security_descriptor, rtl_set_sacl_security_descriptor,
-    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
-    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
-    SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT, SE_GROUP_DEFAULTED,
-    SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
+    rtl_get_control_security_descriptor, rtl_get_owner_security_descriptor, rtl_map_generic_mask,
+    rtl_set_control_security_descriptor, rtl_set_dacl_security_descriptor,
+    rtl_set_group_security_descriptor, rtl_set_owner_security_descriptor,
+    rtl_set_sacl_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
+    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, SecurityDescriptorComponent,
+    SecurityDescriptorRelative, SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
+    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
+    SE_GROUP_DEFAULTED, SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -914,4 +915,181 @@ fn rtl_set_sacl_security_descriptor_rejects_unknown_revision_and_relative_descri
         "a revision-1 self-relative descriptor should be rejected"
     );
     assert_eq!(self_relative, original_self_relative);
+}
+
+#[test]
+fn security_descriptor_relative_has_windows_c_layout() {
+    assert_eq!(
+        std::mem::size_of::<SecurityDescriptorRelative>(),
+        20,
+        "SECURITY_DESCRIPTOR_RELATIVE should contain a four-byte header and four DWORD offsets"
+    );
+    assert_eq!(
+        std::mem::align_of::<SecurityDescriptorRelative>(),
+        4,
+        "SECURITY_DESCRIPTOR_RELATIVE should use DWORD alignment"
+    );
+    assert_eq!(
+        std::mem::offset_of!(SecurityDescriptorRelative, owner_offset),
+        4,
+        "the first component offset should follow the four-byte header"
+    );
+    assert_eq!(
+        std::mem::offset_of!(SecurityDescriptorRelative, dacl_offset),
+        16,
+        "the final component offset should occupy the last DWORD"
+    );
+}
+
+#[test]
+fn rtl_get_owner_security_descriptor_returns_absolute_pointer_and_defaulted_flag() {
+    let owner_pointer: std::ptr::NonNull<std::ffi::c_void> = std::ptr::NonNull::dangling();
+    let absolute_descriptor = SecurityDescriptor {
+        revision: 0,
+        control: SE_OWNER_DEFAULTED,
+        owner: Some(owner_pointer),
+        ..SecurityDescriptor::default()
+    };
+    let mut owner_output = SecurityDescriptorComponent::RelativeOffset(Some(0x24));
+    let mut defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            Some(&mut owner_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "Wine does not validate the descriptor revision in this getter"
+    );
+    assert_eq!(
+        owner_output,
+        SecurityDescriptorComponent::AbsolutePointer(Some(owner_pointer)),
+        "an absolute descriptor should return its opaque owner pointer"
+    );
+    assert!(
+        defaulted_output,
+        "the owner defaulted flag should come from the control field"
+    );
+
+    let null_owner_descriptor = SecurityDescriptor::default();
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&null_owner_descriptor)),
+            Some(&mut owner_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a null owner pointer is a valid getter result"
+    );
+    assert_eq!(
+        owner_output,
+        SecurityDescriptorComponent::AbsolutePointer(None),
+        "a null absolute owner pointer should be preserved"
+    );
+    assert!(
+        !defaulted_output,
+        "a descriptor without OWNER_DEFAULTED should return false"
+    );
+}
+
+#[test]
+fn rtl_get_owner_security_descriptor_returns_self_relative_offset() {
+    let relative_descriptor = SecurityDescriptorRelative {
+        revision: 0,
+        control: SE_SELF_RELATIVE | SE_OWNER_DEFAULTED,
+        owner_offset: 24,
+        ..SecurityDescriptorRelative::default()
+    };
+    let mut owner_output = SecurityDescriptorComponent::AbsolutePointer(None);
+    let mut defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Relative(&relative_descriptor)),
+            Some(&mut owner_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a relative descriptor should return its owner offset without dereferencing it"
+    );
+    assert_eq!(
+        owner_output,
+        SecurityDescriptorComponent::RelativeOffset(Some(24)),
+        "the owner output should retain the byte offset from the descriptor base"
+    );
+    assert!(
+        defaulted_output,
+        "the owner defaulted flag should be returned"
+    );
+
+    let relative_descriptor_without_owner = SecurityDescriptorRelative {
+        control: SE_SELF_RELATIVE,
+        owner_offset: 0,
+        ..relative_descriptor
+    };
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Relative(
+                &relative_descriptor_without_owner
+            )),
+            Some(&mut owner_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a zero relative offset should represent a null owner pointer"
+    );
+    assert_eq!(
+        owner_output,
+        SecurityDescriptorComponent::RelativeOffset(None)
+    );
+    assert!(
+        !defaulted_output,
+        "the updated control flags should clear OWNER_DEFAULTED"
+    );
+}
+
+#[test]
+fn rtl_get_owner_security_descriptor_rejects_null_arguments_without_writes() {
+    let absolute_descriptor = SecurityDescriptor::default();
+    let initial_owner_output =
+        SecurityDescriptorComponent::AbsolutePointer(Some(std::ptr::NonNull::dangling()));
+    let mut owner_output = initial_owner_output;
+    let mut defaulted_output = true;
+
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            None,
+            Some(&mut owner_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null descriptor pointer should be rejected"
+    );
+    assert_eq!(owner_output, initial_owner_output);
+    assert!(defaulted_output);
+
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            None,
+            Some(&mut defaulted_output)
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null owner output should be rejected"
+    );
+    assert_eq!(owner_output, initial_owner_output);
+    assert!(defaulted_output);
+
+    assert_eq!(
+        rtl_get_owner_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            Some(&mut owner_output),
+            None
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null defaulted output should be rejected"
+    );
+    assert_eq!(owner_output, initial_owner_output);
+    assert!(defaulted_output);
 }
