@@ -90,6 +90,8 @@ pub const STATUS_ILLEGAL_FUNCTION: NtStatus = 0xC000_00AFu32.cast_signed();
 /// The operation is not valid on a directory.
 pub const STATUS_FILE_IS_A_DIRECTORY: NtStatus = 0xC000_00BAu32.cast_signed();
 pub const STATUS_NOT_SUPPORTED: NtStatus = 0xC000_00BBu32.cast_signed();
+/// The security descriptor is in a format unsupported by the requested operation.
+pub const STATUS_BAD_DESCRIPTOR_FORMAT: NtStatus = 0xC000_00E7u32.cast_signed();
 pub const STATUS_INVALID_PARAMETER_1: NtStatus = 0xC000_00EFu32.cast_signed();
 /// The third parameter is invalid.
 pub const STATUS_INVALID_PARAMETER_3: NtStatus = 0xC000_00F1u32.cast_signed();

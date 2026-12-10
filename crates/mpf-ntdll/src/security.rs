@@ -8,8 +8,8 @@ use std::fmt;
 use std::ptr::NonNull;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SECURITY_DESCR,
-    STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
+    NtStatus, STATUS_BAD_DESCRIPTOR_FORMAT, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_INVALID_SECURITY_DESCR, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
 };
 use crate::sid::rtl_length_sid;
 
@@ -316,6 +316,36 @@ pub fn rtl_make_self_relative_security_descriptor(
         }
     }
     STATUS_SUCCESS
+}
+
+/// Converts an absolute descriptor to self-relative form.
+///
+/// Matches Wine's `RtlAbsoluteToSelfRelativeSD`: when [`SE_SELF_RELATIVE`] is set in
+/// `absolute_descriptor.control`, returns [`STATUS_BAD_DESCRIPTOR_FORMAT`] before checking the
+/// output arguments. Otherwise, conversion and size-query behavior are delegated to
+/// [`rtl_make_self_relative_security_descriptor`]. The required safe descriptor value cannot
+/// represent a null source pointer.
+///
+/// # Status
+/// Returns [`STATUS_SUCCESS`], [`STATUS_BAD_DESCRIPTOR_FORMAT`], [`STATUS_BUFFER_TOO_SMALL`],
+/// [`STATUS_INVALID_PARAMETER`], or [`STATUS_INVALID_SECURITY_DESCR`].
+#[must_use]
+pub fn rtl_absolute_to_self_relative_security_descriptor(
+    absolute_descriptor: AbsoluteSecurityDescriptorData<'_>,
+    destination_output: Option<&mut [u8]>,
+    buffer_length: Option<&mut u32>,
+) -> NtStatus {
+    if absolute_descriptor.control & SE_SELF_RELATIVE != 0 {
+        return STATUS_BAD_DESCRIPTOR_FORMAT;
+    }
+
+    rtl_make_self_relative_security_descriptor(
+        Some(SelfRelativeSecurityDescriptorSource::Absolute(
+            absolute_descriptor,
+        )),
+        destination_output,
+        buffer_length,
+    )
 }
 
 fn self_relative_security_descriptor_plan<'a>(
