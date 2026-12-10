@@ -3,15 +3,17 @@
 //! Wine's ntdll test tree has no direct cases for the generic-mask and LUID
 //! helpers; their behavior here follows the `sec.c` implementations.
 
+use std::borrow::Cow;
 use std::ffi::c_void;
 use std::fmt;
 use std::ptr::NonNull;
 
+use crate::acl::rtl_valid_acl;
 use crate::ntstatus::{
     NtStatus, STATUS_BAD_DESCRIPTOR_FORMAT, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
-    STATUS_INVALID_SECURITY_DESCR, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
+    STATUS_INVALID_SECURITY_DESCR, STATUS_NO_MEMORY, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
 };
-use crate::sid::rtl_length_sid;
+use crate::sid::{rtl_length_sid, rtl_valid_sid};
 
 /// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
 pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
@@ -136,6 +138,50 @@ pub struct SecurityDescriptorOutputBuffer<'buffer, 'length> {
     pub buffer: Option<&'buffer mut [u8]>,
     /// In/out capacity; required even when this descriptor has no such component.
     pub length: Option<&'length mut u32>,
+}
+
+/// Safe input forms accepted by [`rtl_copy_security_descriptor`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecurityDescriptorCopySource<'a> {
+    /// An absolute header and separately borrowed SID and ACL storage.
+    Absolute(AbsoluteSecurityDescriptorData<'a>),
+    /// Serialized self-relative bytes beginning with the relative descriptor header.
+    Relative(&'a [u8]),
+}
+
+/// Destination storage accepted by [`rtl_copy_security_descriptor`].
+#[non_exhaustive]
+#[derive(Debug)]
+pub enum SecurityDescriptorCopyDestination<'source, 'destination> {
+    /// Owned component storage for an absolute descriptor.
+    Absolute(&'destination mut CopiedAbsoluteSecurityDescriptor<'source>),
+    /// Caller-provided backing for a self-relative descriptor.
+    Relative(&'destination mut [u8]),
+}
+
+/// Safe result model for copying an absolute security descriptor.
+///
+/// Owner and group SIDs and present ACLs are independently owned copies. A non-null ACL whose
+/// corresponding PRESENT control bit is clear remains borrowed, matching Wine's shallow pointer
+/// copy for that field. A null ACL with its PRESENT bit set remains null; this avoids Wine's null
+/// dereference in the absolute-descriptor copy path.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CopiedAbsoluteSecurityDescriptor<'a> {
+    /// Descriptor revision.
+    pub revision: u8,
+    /// Reserved byte.
+    pub sbz1: u8,
+    /// Descriptor control flags.
+    pub control: u16,
+    /// Independently owned owner SID bytes, or `None` for a null pointer.
+    pub owner: Option<Vec<u8>>,
+    /// Independently owned primary group SID bytes, or `None` for a null pointer.
+    pub group: Option<Vec<u8>>,
+    /// Owned copy when `SE_SACL_PRESENT` is set; otherwise the original borrowed bytes.
+    pub sacl: Option<Cow<'a, [u8]>>,
+    /// Owned copy when `SE_DACL_PRESENT` is set; otherwise the original borrowed bytes.
+    pub dacl: Option<Cow<'a, [u8]>>,
 }
 
 const SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH: u32 = 20;
@@ -647,6 +693,294 @@ pub fn rtl_self_relative_to_absolute_security_descriptor<'buffers, 'outputs>(
         dacl: dacl_output_bytes,
     };
     STATUS_SUCCESS
+}
+
+/// Copies an absolute or self-relative descriptor into safe caller-owned storage.
+///
+/// Source and destination formats must match. Absolute results own copied SIDs and present ACLs;
+/// non-present ACL pointers are represented as borrowed slices. A self-relative copy preserves its
+/// offsets and copies only the 20-byte header and referenced components, leaving gaps and trailing
+/// storage unchanged. The relative destination must reach the end of the highest referenced
+/// component; no re-packing is performed.
+///
+/// Missing source or destination storage and format mismatches return [`STATUS_INVALID_PARAMETER`].
+/// An unsupported revision returns [`STATUS_UNKNOWN_REVISION`]. Malformed or truncated component
+/// backing returns [`STATUS_INVALID_SECURITY_DESCR`], a short relative destination returns
+/// [`STATUS_BUFFER_TOO_SMALL`], and failed absolute-output allocation returns [`STATUS_NO_MEMORY`].
+/// All failures leave destination data unchanged. Wine assumes readable pointers and does not
+/// report destination length or allocation failures; these statuses are safe-model adaptations.
+///
+/// # Status
+/// Returns [`STATUS_SUCCESS`], [`STATUS_INVALID_PARAMETER`], [`STATUS_UNKNOWN_REVISION`],
+/// [`STATUS_INVALID_SECURITY_DESCR`], [`STATUS_BUFFER_TOO_SMALL`], or [`STATUS_NO_MEMORY`].
+#[must_use]
+pub fn rtl_copy_security_descriptor<'source, 'destination>(
+    source: Option<SecurityDescriptorCopySource<'source>>,
+    destination: Option<SecurityDescriptorCopyDestination<'source, 'destination>>,
+) -> NtStatus {
+    let Some(source_value) = source else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    match source_value {
+        SecurityDescriptorCopySource::Absolute(absolute_descriptor) => {
+            copy_absolute_security_descriptor(absolute_descriptor, destination)
+        }
+        SecurityDescriptorCopySource::Relative(relative_descriptor_bytes) => {
+            copy_relative_security_descriptor(relative_descriptor_bytes, destination)
+        }
+    }
+}
+
+fn copy_absolute_security_descriptor<'source, 'destination>(
+    source: AbsoluteSecurityDescriptorData<'source>,
+    destination: Option<SecurityDescriptorCopyDestination<'source, 'destination>>,
+) -> NtStatus {
+    if source.revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    if source.control & SE_SELF_RELATIVE != 0 {
+        return STATUS_INVALID_SECURITY_DESCR;
+    }
+    let Some(SecurityDescriptorCopyDestination::Absolute(absolute_destination)) = destination
+    else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    let owner = match copy_absolute_security_descriptor_sid(source.owner) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let group = match copy_absolute_security_descriptor_sid(source.group) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let sacl = match copy_absolute_security_descriptor_acl(
+        source.sacl,
+        source.control & SE_SACL_PRESENT != 0,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let dacl = match copy_absolute_security_descriptor_acl(
+        source.dacl,
+        source.control & SE_DACL_PRESENT != 0,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+
+    *absolute_destination = CopiedAbsoluteSecurityDescriptor {
+        revision: source.revision,
+        sbz1: source.sbz1,
+        control: source.control,
+        owner,
+        group,
+        sacl,
+        dacl,
+    };
+    STATUS_SUCCESS
+}
+
+fn copy_relative_security_descriptor<'source, 'destination>(
+    source_bytes: &'source [u8],
+    destination: Option<SecurityDescriptorCopyDestination<'source, 'destination>>,
+) -> NtStatus {
+    let relative_header = match relative_security_descriptor_header(source_bytes) {
+        Ok(header) => header,
+        Err(status) => return status,
+    };
+    if relative_header.control & SE_SELF_RELATIVE == 0 {
+        return STATUS_INVALID_SECURITY_DESCR;
+    }
+    if relative_header.revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    let Some(SecurityDescriptorCopyDestination::Relative(relative_destination)) = destination
+    else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    let owner_component = match relative_security_descriptor_copy_sid_component(
+        source_bytes,
+        relative_header.owner_offset,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let group_component = match relative_security_descriptor_copy_sid_component(
+        source_bytes,
+        relative_header.group_offset,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let sacl_component = if relative_header.control & SE_SACL_PRESENT != 0 {
+        match relative_security_descriptor_copy_acl_component(
+            source_bytes,
+            relative_header.sacl_offset,
+        ) {
+            Ok(component) => component,
+            Err(status) => return status,
+        }
+    } else {
+        None
+    };
+    let dacl_component = if relative_header.control & SE_DACL_PRESENT != 0 {
+        match relative_security_descriptor_copy_acl_component(
+            source_bytes,
+            relative_header.dacl_offset,
+        ) {
+            Ok(component) => component,
+            Err(status) => return status,
+        }
+    } else {
+        None
+    };
+
+    let mut required_destination_length =
+        nt_length_to_usize(SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH);
+    for copy_component in [
+        owner_component,
+        group_component,
+        sacl_component,
+        dacl_component,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        required_destination_length = required_destination_length.max(copy_component.end);
+    }
+    if relative_destination.len() < required_destination_length {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    let header_length = nt_length_to_usize(SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH);
+    relative_destination[..header_length].copy_from_slice(&source_bytes[..header_length]);
+    copy_relative_security_descriptor_component(relative_destination, owner_component);
+    copy_relative_security_descriptor_component(relative_destination, group_component);
+    copy_relative_security_descriptor_component(relative_destination, sacl_component);
+    copy_relative_security_descriptor_component(relative_destination, dacl_component);
+    STATUS_SUCCESS
+}
+
+fn copy_absolute_security_descriptor_sid(
+    sid_bytes: Option<&[u8]>,
+) -> Result<Option<Vec<u8>>, NtStatus> {
+    let Some(sid_bytes) = sid_bytes else {
+        return Ok(None);
+    };
+    let sid_component = security_descriptor_sid_component(sid_bytes)?;
+    let sid_prefix = security_descriptor_component_bytes(sid_component)?;
+    if !rtl_valid_sid(sid_prefix) {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    copy_security_descriptor_component_bytes(sid_prefix).map(Some)
+}
+
+fn copy_absolute_security_descriptor_acl<'a>(
+    acl_bytes: Option<&'a [u8]>,
+    is_present: bool,
+) -> Result<Option<Cow<'a, [u8]>>, NtStatus> {
+    let Some(acl_bytes) = acl_bytes else {
+        return Ok(None);
+    };
+    if !is_present {
+        return Ok(Some(Cow::Borrowed(acl_bytes)));
+    }
+
+    let acl_component = security_descriptor_acl_component(acl_bytes)?;
+    let acl_prefix = security_descriptor_component_bytes(acl_component)?;
+    if !rtl_valid_acl(acl_prefix) {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    copy_security_descriptor_component_bytes(acl_prefix)
+        .map(Cow::Owned)
+        .map(Some)
+}
+
+fn relative_security_descriptor_copy_sid_component<'a>(
+    source_bytes: &'a [u8],
+    component_offset: u32,
+) -> Result<Option<RelativeSecurityDescriptorCopyComponent<'a>>, NtStatus> {
+    let sid_component =
+        match relative_security_descriptor_sid_component(source_bytes, component_offset)? {
+            Some(component) => component,
+            None => return Ok(None),
+        };
+    let sid_prefix = security_descriptor_component_bytes(sid_component)?;
+    if !rtl_valid_sid(sid_prefix) {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    relative_security_descriptor_copy_span(component_offset, sid_prefix).map(Some)
+}
+
+fn relative_security_descriptor_copy_acl_component<'a>(
+    source_bytes: &'a [u8],
+    component_offset: u32,
+) -> Result<Option<RelativeSecurityDescriptorCopyComponent<'a>>, NtStatus> {
+    let acl_component =
+        match relative_security_descriptor_acl_component(source_bytes, component_offset)? {
+            Some(component) => component,
+            None => return Ok(None),
+        };
+    let acl_prefix = security_descriptor_component_bytes(acl_component)?;
+    if !rtl_valid_acl(acl_prefix) {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    relative_security_descriptor_copy_span(component_offset, acl_prefix).map(Some)
+}
+
+fn relative_security_descriptor_copy_span<'a>(
+    component_offset: u32,
+    component_bytes: &'a [u8],
+) -> Result<RelativeSecurityDescriptorCopyComponent<'a>, NtStatus> {
+    let component_start = nt_length_to_usize(component_offset);
+    let Some(component_end) = component_start.checked_add(component_bytes.len()) else {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    };
+    Ok(RelativeSecurityDescriptorCopyComponent {
+        start: component_start,
+        end: component_end,
+        bytes: component_bytes,
+    })
+}
+
+fn copy_relative_security_descriptor_component(
+    destination: &mut [u8],
+    component: Option<RelativeSecurityDescriptorCopyComponent<'_>>,
+) {
+    if let Some(copy_component) = component {
+        destination[copy_component.start..copy_component.end].copy_from_slice(copy_component.bytes);
+    }
+}
+
+fn security_descriptor_component_bytes<'a>(
+    component: SecurityDescriptorComponentData<'a>,
+) -> Result<&'a [u8], NtStatus> {
+    component
+        .bytes
+        .get(..nt_length_to_usize(component.length))
+        .ok_or(STATUS_INVALID_SECURITY_DESCR)
+}
+
+fn copy_security_descriptor_component_bytes(component_bytes: &[u8]) -> Result<Vec<u8>, NtStatus> {
+    let mut copied_bytes = Vec::new();
+    if copied_bytes
+        .try_reserve_exact(component_bytes.len())
+        .is_err()
+    {
+        return Err(STATUS_NO_MEMORY);
+    }
+    copied_bytes.extend_from_slice(component_bytes);
+    Ok(copied_bytes)
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RelativeSecurityDescriptorCopyComponent<'a> {
+    start: usize,
+    end: usize,
+    bytes: &'a [u8],
 }
 
 fn copy_security_descriptor_component_to_buffer<'a>(
