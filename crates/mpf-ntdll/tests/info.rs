@@ -46,8 +46,6 @@
 //!   Wine also writes `*ReturnLength`, and the tests check only the error.
 //! - `processor_performance` takes the per-CPU records as input. Wine's fake
 //!   values for a host without CPU data are not reproduced.
-//! - `time_of_day` writes the `TimeZoneId` it is given. Wine never sets that
-//!   field, so the tests pass a sample value.
 //! - The registry quota tests check the three values Wine fakes. They do not
 //!   check the host.
 
@@ -70,7 +68,6 @@ const SAMPLE_TIME: TimeOfDay = TimeOfDay {
     boot_time: 0x0123_4567_89AB,
     system_time: 0x0FED_CBA9_8765,
     time_zone_bias: -36_000_000_000,
-    time_zone_id: 0xdead_beef,
 };
 
 const CPUS: [ProcessorPerformance; 2] = [
@@ -229,9 +226,9 @@ fn assert_extended_at(store: &[u8], at: usize, entry: ExtendedHandleEntry) {
     assert_eq!(&store[at + 36..at + 40], &[0u8; 4]);
 }
 
-/// Port of Wine's time of day query, lines 499-542. A 49-byte request is a
-/// mismatch with return length 0. Wine accepts 0 or `sizeof` (Vista) there, and
-/// the model returns 0.
+/// Port of Wine's time of day query, lines 499-542. The model copies a prefix
+/// for sizes up to 48; Wine's zero-initialized `TimeZoneId` is untouched at 24
+/// bytes and zeroed at 32 bytes. A 49-byte request is a mismatch with length 0.
 #[test]
 fn test_nt_info_time_of_day() {
     assert_eq!(time_of_day(buf(&mut []), SAMPLE_TIME), Ok(0));
@@ -241,10 +238,7 @@ fn test_nt_info_time_of_day() {
     assert_eq!(&store[24..28], &[0xAA; 4]);
 
     assert_eq!(time_of_day(buf(&mut store[..32]), SAMPLE_TIME), Ok(32));
-    assert_eq!(
-        u32::from_le_bytes(bytes_at(&store, 24)),
-        SAMPLE_TIME.time_zone_id
-    );
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 24)), 0);
 
     assert_eq!(time_of_day(buf(&mut store), SAMPLE_TIME), mismatch(0));
     assert_eq!(time_of_day(buf(&mut store[..48]), SAMPLE_TIME), Ok(48));
@@ -1119,10 +1113,7 @@ fn ours_time_of_day_layout() {
         i64::from_le_bytes(bytes_at(&store, 16)),
         SAMPLE_TIME.time_zone_bias
     );
-    assert_eq!(
-        u32::from_le_bytes(bytes_at(&store, 24)),
-        SAMPLE_TIME.time_zone_id
-    );
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 24)), 0);
     assert_eq!(&store[28..], &[0u8; 20]);
 }
 

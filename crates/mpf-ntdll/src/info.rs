@@ -20,8 +20,8 @@
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
-//! - [`time_of_day`] leaves `TimeZoneId` to the caller. Wine never sets it, so a
-//!   caller that mirrors Wine passes `0`.
+//! - [`time_of_day`] writes zero for `TimeZoneId`, as in Wine's zero-initialized
+//!   record.
 //!
 //! # Deviations
 //!
@@ -246,8 +246,8 @@ impl fmt::Display for InfoError {
 
 impl std::error::Error for InfoError {}
 
-/// The `SYSTEM_TIMEOFDAY_INFORMATION` fields that Wine sets. Times are in
-/// 100-nanosecond units, as `LARGE_INTEGER` is.
+/// The host time fields Wine writes to `SYSTEM_TIMEOFDAY_INFORMATION`. Times
+/// are in 100-nanosecond units, as `LARGE_INTEGER` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeOfDay {
     /// `BootTime`.
@@ -256,8 +256,6 @@ pub struct TimeOfDay {
     pub system_time: i64,
     /// `TimeZoneBias`.
     pub time_zone_bias: i64,
-    /// `TimeZoneId`.
-    pub time_zone_id: u32,
 }
 
 /// The `SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION` fields for one CPU. Times are
@@ -393,7 +391,7 @@ fn encode_time_of_day(time: TimeOfDay) -> Vec<u8> {
     out.extend_from_slice(&time.boot_time.to_le_bytes());
     out.extend_from_slice(&time.system_time.to_le_bytes());
     out.extend_from_slice(&time.time_zone_bias.to_le_bytes());
-    out.extend_from_slice(&time.time_zone_id.to_le_bytes());
+    out.extend_from_slice(&0_u32.to_le_bytes());
     out.resize(TIME_OF_DAY_LEN, 0);
     out
 }
