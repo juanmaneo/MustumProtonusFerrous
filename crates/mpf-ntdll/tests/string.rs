@@ -708,6 +708,19 @@ fn test_sscanf() {
 }
 
 #[test]
+fn ours_sscanf_accepts_uppercase_pointer_conversion() {
+    let mut pointer = 0_i64;
+    let conversions = sscanf(b"2a", b"%P", &mut [ScanArg::LongLong(&mut pointer)])
+        .expect("uppercase pointer conversion should be accepted");
+
+    assert_eq!(conversions, 1, "%P should count one conversion");
+    assert_eq!(
+        pointer, 0x2A,
+        "%P should parse hexadecimal into a 64-bit destination"
+    );
+}
+
+#[test]
 fn test_ctype() {
     for i in -1..256_i32 {
         let class = match usize::try_from(i) {

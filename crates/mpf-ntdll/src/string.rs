@@ -14,7 +14,7 @@
 //!   models the C NULL checks.
 //! - A count of [`TRUNCATE`] (`_TRUNCATE`) asks for as much output as fits.
 //! - A radix below 2 is rejected with `InvalidParameter`. C divides by zero.
-//! - `%p` in `sscanf` is 64-bit, as in the 64-bit build.
+//! - `%p` and `%P` in `sscanf` are 64-bit, as in the 64-bit build.
 //! - `memcpy` cannot overlap in safe Rust, so it takes two slices. `memmove`
 //!   takes one buffer and two offsets.
 //! - `strupr` and `strlwr` map ASCII letters only. The C `_strupr` computes
@@ -1211,11 +1211,11 @@ pub fn atol(s: &[u8]) -> i32 {
 
 /// A conversion destination for [`sscanf`]. The variant must match the conversion.
 pub enum ScanArg<'a> {
-    /// Stores an `int`, for `%d`, `%i`, `%o`, `%u`, `%x`, `%p` without a size prefix and `%n`.
+    /// Stores an `int`, for `%d`, `%i`, `%o`, `%u`, `%x` without a size prefix and `%n`.
     Int(&'a mut i32),
     /// Stores a `short`, for `%hd` and the other integer conversions with a single `h`.
     Short(&'a mut i16),
-    /// Stores a `long long`, for `%lld`, `%I64d` and `%p`.
+    /// Stores a `long long`, for `%lld`, `%I64d`, `%p` and `%P` in this 64-bit model.
     LongLong(&'a mut i64),
     /// Receives bytes for `%s`, `%c` and `%[`. The conversion writes a NUL after a string.
     Chars(&'a mut [u8]),
@@ -1562,7 +1562,7 @@ impl Scanner<'_, '_, '_> {
         }
         let t = at(fmt, p);
         let matched = match t {
-            b'p' => {
+            b'p' | b'P' => {
                 prefix.long_long = true;
                 self.read_number(16, false, &prefix, suppress, width)?
             }
