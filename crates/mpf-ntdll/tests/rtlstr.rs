@@ -18,8 +18,9 @@
 //! - `broken()` alternatives for Windows XP and 2003, such as a non-NUL
 //!   `buffer[45]` in `test_RtlIpv6AddressToString`; the port asserts the table's
 //!   primary result.
-//! - `win_broken_6` and `win_extra_zero` `broken()` alternatives for Windows XP
-//!   and Vista in the IPv6 parse tables; the port asserts the primary table rows.
+//! - `win_broken_6` `broken()` alternatives for Windows XP/Vista and
+//!   `win_extra_zero` alternatives on releases before Windows 11 in the IPv6
+//!   parse tables; the port asserts the primary table rows.
 //! - Unchanged terminator sentinels and partial IPv6 addresses Wine checks on
 //!   failed non-Ex parses; safe Rust returns only `Err`, without output pointers.
 //! - Partial or unchanged outputs Wine checks after failed IPv4/IPv6 Ex parses;
@@ -2259,6 +2260,47 @@ const IPV6_STRING_ROWS: &[Ipv6StringRow] = &[
     ("[::]", Err(Some(0)), Ipv6ExMode::Skipped),
 ];
 
+type Ipv6StringExRow = (&'static str, Option<([u16; 8], u32, u16)>);
+
+/// Rows from Wine's `ipv6_ex_tests` table in
+/// `test_RtlIpv6StringToAddressEx`, lines 2087-2153. IPv6 words are
+/// converted to network-order segments and ports from `htons` to host order.
+#[rustfmt::skip]
+const IPV6_STRING_EX_ROWS: &[Ipv6StringExRow] = &[
+    ("[::]", Some(([0, 0, 0, 0, 0, 0, 0, 0], 0, 0))),
+    ("[::1]:8080", Some(([0, 0, 0, 0, 0, 0, 0, 0x1], 0, 8080))),
+    ("[::1]:0x80", Some(([0, 0, 0, 0, 0, 0, 0, 0x1], 0, 128))),
+    ("[::1]:0X80", Some(([0, 0, 0, 0, 0, 0, 0, 0x1], 0, 128))),
+    ("[::1]:080", None),
+    ("[::1]:800000000080", None),
+    ("[FEDC:BA98:7654:3210:FEDC:BA98:7654:3210]:80", Some(([0xfedc, 0xba98, 0x7654, 0x3210, 0xfedc, 0xba98, 0x7654, 0x3210], 0, 80))),
+    ("[1080:0:0:0:8:800:200C:417A]:1234", Some(([0x1080, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 0, 1234))),
+    ("[3ffe:2a00:100:7031::1]:8080", Some(([0x3ffe, 0x2a00, 0x100, 0x7031, 0, 0, 0, 0x1], 0, 8080))),
+    ("[ 3ffe:2a00:100:7031::1]:8080", None),
+    ("[3ffe:2a00:100:7031::1 ]:8080", None),
+    ("[3ffe:2a00:100:7031::1].8080", None),
+    ("[1080::8:800:200C:417A]:8080", Some(([0x1080, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 0, 8080))),
+    ("[1080::8:800:200C:417A]!8080", None),
+    ("[::FFFF:129.144.52.38]:80", Some(([0, 0, 0, 0, 0, 0xffff, 0x8190, 0x3426], 0, 80))),
+    ("[::FFFF:129.144.52.38]:-80", None),
+    ("[::FFFF:129.144.52.38]:999999999999", None),
+    ("[::FFFF:129.144.52.38%-8]:80", None),
+    ("[::FFFF:129.144.52.38]:80", Some(([0, 0, 0, 0, 0, 0xffff, 0x8190, 0x3426], 0, 80))),
+    ("[12345::6:7:8]:80", None),
+    ("[ff01::8:800:200C:417A%16]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 16, 8080))),
+    ("[ff01::8:800:200C:417A%100]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 100, 8080))),
+    ("[ff01::8:800:200C:417A%1000]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 1000, 8080))),
+    ("[ff01::8:800:200C:417A%10000]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 10000, 8080))),
+    ("[ff01::8:800:200C:417A%1000000]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 1000000, 8080))),
+    ("[ff01::8:800:200C:417A%4294967295]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 4294967295, 8080))),
+    ("[ff01::8:800:200C:417A%4294967296]:8080", None),
+    ("[ff01::8:800:200C:417A%-1]:8080", None),
+    ("[ff01::8:800:200C:417A%0]:8080", Some(([0xff01, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 0, 8080))),
+    ("[ff01::8:800:200C:417A%1", None),
+    ("[ff01::8:800:200C:417A%0x1000]:8080", None),
+    ("[ff01::8:800:200C:417A/16]:8080", None),
+];
+
 /// Port of Wine's `test_RtlIpv4AddressToStringEx`, lines 879-1000, for the
 /// ANSI formatter. Wine's four sizes per port are a large capacity, the exact
 /// fit, one byte short, and two bytes short. The short sizes must fail and
@@ -3745,8 +3787,106 @@ fn ours_ipv6_ansi_parser_reports_byte_failure_position() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv6StringToAddressEx`, lines 2074-2305, using the
+/// shared `ipv6_tests` rows and its `ipv6_ex_tests` table.
 #[test]
-fn test_rtl_ipv6_string_to_address_ex_a_parses_scope_and_port() {
+fn test_rtl_ipv6_string_to_address_ex() {
+    for &(input, expected_non_ex, mode) in IPV6_STRING_ROWS {
+        let expected_address = match (mode, expected_non_ex) {
+            (Ipv6ExMode::Same, Ok((segments, _))) => Some(segments),
+            (Ipv6ExMode::Same | Ipv6ExMode::Rejects, _) => None,
+            (Ipv6ExMode::Skipped, _) => continue,
+        };
+        let actual_ansi = rtl_ipv6_string_to_address_ex_a(input.as_bytes());
+        let actual_wide = rtl_ipv6_string_to_address_ex(&utf16(input));
+        if let Some(expected_segments) = expected_address {
+            let (ansi_address, ansi_scope, ansi_port) = actual_ansi
+                .expect("a successful Wine IPv6 Ex row should parse through the ANSI API");
+            assert_eq!(
+                ansi_address.segments(),
+                expected_segments,
+                "the ANSI IPv6 Ex API should return the expected address for {input:?}"
+            );
+            assert_ne!(
+                ansi_scope, 0x0bad_f00d,
+                "the ANSI IPv6 Ex API should update scope for successful row {input:?}"
+            );
+            assert_ne!(
+                ansi_port, 0xbeef,
+                "the ANSI IPv6 Ex API should update port for successful row {input:?}"
+            );
+
+            let (wide_address, wide_scope, wide_port) = actual_wide
+                .expect("a successful Wine IPv6 Ex row should parse through the wide API");
+            assert_eq!(
+                wide_address.segments(),
+                expected_segments,
+                "the wide IPv6 Ex API should return the expected address for {input:?}"
+            );
+            assert_ne!(
+                wide_scope, 0x0bad_f00d,
+                "the wide IPv6 Ex API should update scope for successful row {input:?}"
+            );
+            assert_ne!(
+                wide_port, 0xbeef,
+                "the wide IPv6 Ex API should update port for successful row {input:?}"
+            );
+        } else {
+            assert!(
+                actual_ansi.is_err(),
+                "Wine's IPv6 Ex parser should reject {input:?} through the ANSI API"
+            );
+            assert!(
+                actual_wide.is_err(),
+                "Wine's IPv6 Ex parser should reject {input:?} through the wide API"
+            );
+        }
+    }
+
+    for &(input, expected) in IPV6_STRING_EX_ROWS {
+        let actual_ansi = rtl_ipv6_string_to_address_ex_a(input.as_bytes());
+        let actual_wide = rtl_ipv6_string_to_address_ex(&utf16(input));
+        if let Some((expected_segments, expected_scope, expected_port)) = expected {
+            let (ansi_address, ansi_scope, ansi_port) = actual_ansi
+                .expect("a successful Wine IPv6 Ex table row should parse through the ANSI API");
+            assert_eq!(
+                (
+                    ansi_address.segments(),
+                    ansi_scope,
+                    ansi_port,
+                ),
+                (expected_segments, expected_scope, expected_port),
+                "the ANSI IPv6 Ex row {input:?} should return its address, scope, and host-order port"
+            );
+
+            let (wide_address, wide_scope, wide_port) = actual_wide
+                .expect("a successful Wine IPv6 Ex table row should parse through the wide API");
+            assert_eq!(
+                (
+                    wide_address.segments(),
+                    wide_scope,
+                    wide_port,
+                ),
+                (expected_segments, expected_scope, expected_port),
+                "the wide IPv6 Ex row {input:?} should return its address, scope, and host-order port"
+            );
+        } else {
+            assert!(
+                actual_ansi.is_err(),
+                "Wine's invalid IPv6 Ex table row {input:?} should be rejected through the ANSI API"
+            );
+            assert!(
+                actual_wide.is_err(),
+                "Wine's invalid IPv6 Ex table row {input:?} should be rejected through the wide API"
+            );
+        }
+    }
+}
+
+/// Not from Wine: this checks ANSI embedded-NUL handling and a scoped hexadecimal
+/// port combination not present in Wine's `ipv6_ex_tests` table.
+#[test]
+fn ours_ipv6_string_to_address_ex_a_parses_scope_and_port() {
     assert_eq!(
         rtl_ipv6_string_to_address_ex_a(b"[::1%2]:0x80"),
         Ok((Ipv6Addr::LOCALHOST, 2, 128)),
