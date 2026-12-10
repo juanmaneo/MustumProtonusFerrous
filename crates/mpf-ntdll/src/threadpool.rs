@@ -46,6 +46,14 @@
 //!   the model creates no threads.
 //! - [`ThreadpoolError::NotRunning`] has no direct C equivalent. The model needs
 //!   it to report a completion that has no running call.
+//! - [`TimerQueue::next_timeout`] is computed from the whole queue on each call,
+//!   as if every timer had been queued when the wake-up was armed. Wine re-arms
+//!   its wake-up only when a timer becomes the head of its queue, so a timer set
+//!   later is not merged into an armed wake-up. The model merges it, which is the
+//!   result Wine's `test_tp_window_length` expects on Windows.
+//! - Absolute and relative timers share one queue here. Wine keeps them in two
+//!   queues with separate wake-ups, so a relative timer never merges with an
+//!   absolute one.
 //!
 //! # Out of scope
 //!

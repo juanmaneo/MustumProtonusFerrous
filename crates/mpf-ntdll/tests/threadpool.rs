@@ -33,9 +33,11 @@
 //! - `test_tp_timer` periodic firing (lines 1476-1510). Lines 1488-1508 are
 //!   ported in `test_nt_tp_timer_periodic`. The `GetTickCount` check
 //!   (lines 1495-1503) measures wall-clock time and is not ported.
-//! - `test_tp_window_length` (lines 1551-1659). It measures wall-clock timing of
-//!   coalesced timers. The window arithmetic is covered by
-//!   `ours_next_timeout_coalesces_within_window`.
+//! - `test_tp_window_length` (lines 1551-1652). Its semaphore and tick checks
+//!   are wall-clock. Lines 1589-1606 and 1608-1625 are ported in
+//!   `test_nt_tp_window_length_not_merged` and
+//!   `test_nt_tp_window_length_merged`. Lines 1627-1645 are not ported, because
+//!   Wine marks the merge `todo_wine` (see Deviations).
 //! - `test_tp_wait` (lines 1673-1908), `test_tp_multi_wait` (lines 1928-2042),
 //!   `test_tp_io` (lines 2061-2280), `test_kernel32_tp_io` (lines 2281-2412)
 //!   and `test_tp_wait_early_closure` (lines 2413-2498). They use wait objects,
@@ -48,6 +50,10 @@
 //!   `STATUS_INVALID_PARAMETER`, and Wine marks it `todo_wine`. The C code reads
 //!   the priority only for version 3, so the port follows the C code and
 //!   accepts it.
+//! - `test_tp_window_length` (lines 1627-1645) expects the two timers to merge,
+//!   and Wine marks it `todo_wine`. Wine re-arms its wake-up only when a timer
+//!   becomes the head of its queue, so a timer set later is not merged into an
+//!   armed wake-up. The model merges it. See `TimerQueue::next_timeout`.
 
 use mpf_ntdll::ntstatus::{STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER};
 use mpf_ntdll::threadpool::{
@@ -406,6 +412,62 @@ fn test_nt_tp_set_timer_ex() {
     assert!(
         timers.fire_due(now + 2_000_000).is_empty(),
         "a cancelled timer should not fire when its first firing was due"
+    );
+}
+
+/// Port of Wine's `test_tp_window_length` case with timers that are not
+/// merged, lines 1589-1606.
+#[test]
+fn test_nt_tp_window_length_not_merged() {
+    let mut timers = TimerQueue::default();
+    let timer1 = timers.alloc();
+    let timer2 = timers.alloc();
+    // C 1593-1598: timer2 is due at 250 ms. timer1 is due at 100 ms with a
+    // 75 ms window, which ends before timer2, so the wake-up stays at 100 ms.
+    assert_eq!(timers.set(timer2, Some(2_500_000), 0, 0, 0), Ok(false));
+    assert_eq!(timers.set(timer1, Some(1_000_000), 0, 75, 0), Ok(false));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(1_000_000),
+        "the wake-up should be timer1's due time, since timer2 is past its window"
+    );
+    assert_eq!(
+        timers.fire_due(1_000_000),
+        vec![timer1],
+        "timer1 should fire alone at 100 ms"
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(2_500_000),
+        "the next wake-up should be timer2's due time"
+    );
+    assert_eq!(
+        timers.fire_due(2_500_000),
+        vec![timer2],
+        "timer2 should fire alone at 250 ms"
+    );
+}
+
+/// Port of Wine's `test_tp_window_length` case with timers that are merged,
+/// lines 1608-1625.
+#[test]
+fn test_nt_tp_window_length_merged() {
+    let mut timers = TimerQueue::default();
+    let timer1 = timers.alloc();
+    let timer2 = timers.alloc();
+    // C 1612-1617: timer2 is due at 250 ms. timer1 is due at 100 ms with a
+    // 200 ms window, which reaches timer2, so one wake-up serves both.
+    assert_eq!(timers.set(timer2, Some(2_500_000), 0, 0, 0), Ok(false));
+    assert_eq!(timers.set(timer1, Some(1_000_000), 0, 200, 0), Ok(false));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(2_500_000),
+        "the wake-up should be timer2's due time, which is inside timer1's window"
+    );
+    assert_eq!(
+        timers.fire_due(2_500_000),
+        vec![timer1, timer2],
+        "both timers should fire at the one wake-up"
     );
 }
 
