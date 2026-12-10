@@ -163,10 +163,10 @@ fn test_nt_change_ntncdf_no_buffer_reports_enum_dir() {
     assert_eq!(
         error,
         ChangeError::BufferTooSmall {
-            needed: 0x12,
+            needed: 0x14,
             available: 0,
         },
-        "an empty buffer should need the full record and have no room"
+        "an empty buffer should need the record plus one spare WCHAR"
     );
     assert_eq!(
         error.status(),
@@ -406,6 +406,36 @@ fn ours_change_buffer_too_small_writes_nothing() {
         buffer.iter().all(|byte| *byte == 0xAA),
         "a failed encode should leave the buffer untouched"
     );
+}
+
+#[test]
+fn ours_change_requires_spare_wchar_for_name_conversion() {
+    let records = [Notification::new(FileAction::Added, "hoo").expect("a short name is valid")];
+    let mut exact_record = [0xAA_u8; 18];
+    let error = encode_notifications(&records, &mut exact_record)
+        .expect_err("Wine treats a conversion that fills the whole WCHAR capacity as truncated");
+    assert_eq!(
+        error,
+        ChangeError::BufferTooSmall {
+            needed: 20,
+            available: 18,
+        },
+        "a three-unit name needs one spare WCHAR beyond its record"
+    );
+    assert_eq!(
+        error.status(),
+        STATUS_NOTIFY_ENUM_DIR,
+        "an exact-size conversion buffer should request a directory rescan"
+    );
+    assert!(
+        exact_record.iter().all(|byte| *byte == 0xAA),
+        "failed encoding should leave the destination untouched"
+    );
+
+    let mut with_spare_wchar = [0_u8; 20];
+    let written = encode_notifications(&records, &mut with_spare_wchar)
+        .expect("one spare WCHAR should let Wine convert the name");
+    assert_eq!(written, 18, "the spare WCHAR is not part of Information");
 }
 
 #[test]

@@ -12,10 +12,13 @@
 //!   boundary, and its `NextEntryOffset` points at the next record. The last
 //!   record has `NextEntryOffset` 0 and no padding, so the returned length is
 //!   the size of the last record: `0x12` for the name `hoo`.
-//! - When the records do not fit, nothing is written and the result is
+//! - Capacity checks follow `read_changes_apc`: each record starts with at
+//!   least 16 bytes left, and a filename that fills the remaining UTF-16
+//!   capacity is treated as truncated. When the records do not fit, this safe
+//!   encoder leaves the buffer untouched and reports
 //!   [`ChangeError::BufferTooSmall`], which maps to `STATUS_NOTIFY_ENUM_DIR`.
-//!   Wine writes a partial record and then reports the same status with
-//!   `Information` 0, so the caller sees the same outcome.
+//!   Wine may write partial records before reporting the same status with
+//!   `Information` 0.
 //! - [`Notification::rename_pair`] builds the two events of a rename, old name
 //!   first. The caller writes both in one call, so they stay together.
 //!
@@ -24,9 +27,6 @@
 //! - Wine does not pad records: its `NextEntryOffset` is `12 + 2 * units`,
 //!   which is not 4-byte aligned for an odd number of units. The layout of
 //!   `FILE_NOTIFY_INFORMATION` requires alignment, so records here are padded.
-//! - Wine starts a record only when 16 bytes (the `sizeof` of the struct) are
-//!   left, even if the record is shorter. Here a record needs only its own
-//!   size. The two differ only for names of 0 or 1 unit.
 //! - A name longer than 32767 UTF-16 units is rejected with
 //!   [`ChangeError::NameTooLong`]. Wine's server limits names through its reply
 //!   buffer instead.
@@ -84,6 +84,10 @@ const STATUS_NOTIFY_ENUM_DIR: NtStatus = 0x0000_010C;
 /// Size of the fixed part of `FILE_NOTIFY_INFORMATION`: three DWORDs before
 /// the name.
 const HEADER_LEN: u32 = 12;
+/// The same header offset as `usize` for destination-capacity calculations.
+const HEADER_LEN_BYTES: usize = 12;
+/// `sizeof(FILE_NOTIFY_INFORMATION)` in Wine's NT ABI.
+const MIN_NOTIFY_RECORD_SIZE: usize = 16;
 
 /// A validated `FILE_NOTIFY_CHANGE_*` mask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,10 +203,10 @@ pub enum ChangeError {
         /// The name length in UTF-16 units.
         units: usize,
     },
-    /// `STATUS_NOTIFY_ENUM_DIR`: the records do not fit in the buffer, so
-    /// nothing was written. The caller must rescan the directory.
+    /// `STATUS_NOTIFY_ENUM_DIR`: the buffer cannot satisfy Wine's record-start
+    /// and name-conversion checks or hold this port's aligned records.
     BufferTooSmall {
-        /// Bytes the records need.
+        /// Minimum buffer size required for the checks and this port's layout.
         needed: usize,
         /// Bytes the buffer has.
         available: usize,
@@ -244,24 +248,43 @@ impl std::error::Error for ChangeError {}
 ///
 /// # Errors
 ///
-/// Returns [`ChangeError::BufferTooSmall`] when `buffer` cannot hold every
-/// record. Nothing is written in that case.
+/// Returns [`ChangeError::BufferTooSmall`] when `buffer` fails Wine's 16-byte
+/// record-start check, lacks the spare UTF-16 capacity used to detect a
+/// truncated name, or cannot hold this port's aligned layout. Nothing is
+/// written in that case.
 pub fn encode_notifications(
     notifications: &[Notification],
     buffer: &mut [u8],
 ) -> Result<usize, ChangeError> {
     let encoded = encode_records(notifications);
     let available = buffer.len();
-    match buffer.get_mut(..encoded.len()) {
-        Some(dst) => {
-            dst.copy_from_slice(&encoded);
-            Ok(encoded.len())
-        }
-        None => Err(ChangeError::BufferTooSmall {
-            needed: encoded.len(),
-            available,
-        }),
+    let needed = encoded.len().max(minimum_wine_buffer_size(notifications));
+    if available < needed {
+        return Err(ChangeError::BufferTooSmall { needed, available });
     }
+
+    let Some(dst) = buffer.get_mut(..encoded.len()) else {
+        return Err(ChangeError::BufferTooSmall { needed, available });
+    };
+    dst.copy_from_slice(&encoded);
+    Ok(encoded.len())
+}
+
+/// Returns the minimum buffer size that lets Wine's `read_changes_apc` process
+/// all events. Wine advances by unpadded record lengths, requires 16 bytes to
+/// start a record, and treats a conversion that fills the WCHAR capacity as
+/// truncated, requiring one spare UTF-16 unit.
+fn minimum_wine_buffer_size(notifications: &[Notification]) -> usize {
+    let mut consumed = 0_usize;
+    let mut needed = 0_usize;
+    for notification in notifications {
+        let record_len = HEADER_LEN_BYTES + usize::from(notification.name_bytes);
+        let conversion_capacity = record_len.saturating_add(std::mem::size_of::<u16>());
+        let record_capacity = MIN_NOTIFY_RECORD_SIZE.max(conversion_capacity);
+        needed = needed.max(consumed.saturating_add(record_capacity));
+        consumed = consumed.saturating_add(record_len);
+    }
+    needed
 }
 
 /// Lays out the records in memory. The header sizes are computed in `u32`,
