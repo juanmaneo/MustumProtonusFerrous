@@ -19,10 +19,10 @@
 //!   index where C would have set `*terminator`.
 //!
 //! # Deviations
-//! - Init functions copy their input and clamp it. `RtlInitString` does not
-//!   clamp in C. The copied buffer gets one extra NUL slot so later appends
-//!   have room. `RtlInitAnsiStringEx` and `RtlInitUnicodeStringEx` fail
-//!   (`NameTooLong`) past the clamp limits.
+//! - Initializers copy source data into owned buffers. `RtlInitString` keeps the
+//!   full C string and wraps its 16-bit length fields like Wine; the
+//!   `RtlInitAnsiString` model still clamps to 0xFFFE bytes. Extended
+//!   initializers report `NameTooLong` past their safe limits.
 //! - A NULL buffer where C would dereference it returns `AccessViolation`.
 //!   A NULL struct pointer has no equivalent in the typed API.
 //! - Case folding is ASCII-only, including `rtl_equal_computer_name` and
@@ -458,6 +458,25 @@ fn init_ansi(input: &[u8]) -> AnsiString {
     }
 }
 
+/// Builds `RtlInitString`'s full copied C string, preserving C's 16-bit wrap.
+fn init_unclamped_ansi(input: &[u8]) -> AnsiString {
+    let bytes = c_len(input);
+    let length = low_u16(bytes.len());
+    let mut buffer = bytes.to_vec();
+    buffer.push(0);
+    AnsiString {
+        length,
+        maximum_length: length.wrapping_add(1),
+        buffer: Some(buffer),
+    }
+}
+
+/// Keeps the low 16 bits of a `size_t` value, as assignment to a C `USHORT` does.
+fn low_u16(value: usize) -> u16 {
+    let bytes = value.to_le_bytes();
+    u16::from_le_bytes([bytes[0], bytes[1]])
+}
+
 /// Folds a byte to uppercase when `ignore_case` is set. ASCII only.
 fn fold_byte(byte: u8, ignore_case: bool) -> u8 {
     if ignore_case {
@@ -874,11 +893,14 @@ pub fn rtl_init_ansi_string_ex(input: Option<&[u8]>) -> RtlResult<AnsiString> {
     }
 }
 
-/// Initialises an `AnsiString` from a C string. Same as
-/// [`rtl_init_ansi_string`]. The C code does not clamp here, so this
-/// deviates for long inputs.
+/// Initialises an `AnsiString` as Wine `RtlInitString` does. `None` gives an
+/// empty string with no buffer. The full input is copied, and its 16-bit length
+/// fields wrap as the C structure fields do.
 pub fn rtl_init_string(input: Option<&[u8]>) -> AnsiString {
-    rtl_init_ansi_string(input)
+    match input {
+        None => AnsiString::default(),
+        Some(text) => init_unclamped_ansi(text),
+    }
 }
 
 /// Initialises a `UnicodeString` from a C wide string. `None` gives an empty

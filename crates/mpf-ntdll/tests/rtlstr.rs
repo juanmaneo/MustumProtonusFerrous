@@ -840,6 +840,29 @@ fn test_rtl_init_string() {
     assert_eq!(rtl_init_string(None), AnsiString::default());
 }
 
+/// Not from Wine.
+#[test]
+fn ours_init_string_keeps_full_input_and_wraps_ushort_fields() {
+    let mut source = vec![b'X'; usize::from(u16::MAX)];
+    source.push(0);
+    let string = rtl_init_string(Some(&source));
+
+    assert_eq!(
+        string.length,
+        u16::MAX,
+        "Length should retain the low 16 bits of the full C-string length"
+    );
+    assert_eq!(
+        string.maximum_length, 0,
+        "MaximumLength should wrap when the full length plus NUL exceeds u16::MAX"
+    );
+    assert_eq!(
+        string.buffer.as_deref(),
+        Some(source.as_slice()),
+        "the safe model should preserve the entire source and its terminator"
+    );
+}
+
 #[test]
 fn test_rtl_init_unicode_string() {
     let wild = wide_z("Some Wild String");
