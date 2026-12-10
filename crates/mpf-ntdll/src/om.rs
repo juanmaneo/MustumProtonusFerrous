@@ -317,7 +317,8 @@ impl Namespace {
     /// the validation errors of [`validate_object_attributes`]. Returns the
     /// walk errors of [`Namespace::create`]. Returns
     /// [`ObjectError::NameNotFound`] when the final element does not exist, or
-    /// [`ObjectError::TypeMismatch`] when the entry has a different kind.
+    /// [`ObjectError::TypeMismatch`] when the root is not a directory or the
+    /// entry has a different kind.
     pub fn open(
         &self,
         attrs: Option<&ObjectAttributes>,
@@ -328,6 +329,11 @@ impl Namespace {
         let resolved = self.walk(parts.root, parts.name, case_insensitive)?;
 
         if !resolved.left.is_empty() {
+            if let Some(root) = parts.root {
+                if self.kind_of(root) != Some(EntryKind::Directory) {
+                    return Err(ObjectError::TypeMismatch);
+                }
+            }
             return Err(ObjectError::NameNotFound);
         }
         if resolved.kind != kind {

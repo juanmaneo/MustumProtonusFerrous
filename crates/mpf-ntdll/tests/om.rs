@@ -421,6 +421,18 @@ fn test_model_open_below_object_is_name_not_found() {
 }
 
 #[test]
+fn test_model_open_relative_name_with_non_directory_root_is_type_mismatch() {
+    let mut ns = base_namespace();
+    let root = r"\BaseNamedObjects\Obj";
+    create_at(&mut ns, None, root, MUTANT, 0).expect("object create succeeds");
+
+    let error = open_at(&ns, Some(root), "child", DIR, 0)
+        .expect_err("a non-directory root cannot be used to resolve a relative name");
+    assert_eq!(error, ObjectError::TypeMismatch);
+    assert_eq!(error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+}
+
+#[test]
 fn test_model_missing_intermediate_element_is_path_not_found() {
     let mut ns = base_namespace();
     assert_eq!(
