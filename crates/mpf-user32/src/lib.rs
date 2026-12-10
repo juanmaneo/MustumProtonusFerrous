@@ -2,8 +2,10 @@
 //! windows are in-memory records (no X11/Wayland driver yet; that lands
 //! with the graphics phase's native dxvk companion).
 
+mod coordinates;
 mod rect;
 
+pub use coordinates::{map_window_points, CoordinateError};
 pub use rect::{
     equal_rect, inflate_rect, intersect_rect, is_rect_empty, offset_rect, pt_in_rect, set_rect,
     subtract_rect, union_rect, Point, Rect,
