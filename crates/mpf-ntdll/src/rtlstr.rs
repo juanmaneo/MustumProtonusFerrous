@@ -91,6 +91,7 @@ use crate::ntstatus::{
     STATUS_INVALID_PARAMETER, STATUS_NAME_TOO_LONG, STATUS_NOT_FOUND, STATUS_SOME_NOT_MAPPED,
     STATUS_SUCCESS,
 };
+use crate::string::wcstoul;
 use crate::unicode::rtl_upcase_unicode_char;
 
 /// Failure of an RTL string routine. Each variant maps to one NTSTATUS code.
@@ -1763,31 +1764,24 @@ pub fn rtl_ipv4_address_to_string_w(addr: Ipv4Addr, dst: &mut [u16]) -> RtlResul
     Ok(text.len())
 }
 
-/// Parses one IPv6 field at `pos` in `base`, as `parse_ipv6_component` does.
-/// A `0x` prefix is consumed only in base 16 and only when a hex digit
-/// follows. The value saturates at `0x7FFFFFFF`, as the C code clamps it.
-fn parse_ipv6_component(text: &[u16], pos: &mut usize, base: u32) -> Option<u32> {
+/// Parses one IPv6 component as Wine's helper does. The first unit must be
+/// ASCII hexadecimal; `wcstoul` handles the remaining digits and radix prefix.
+/// The value is clamped to `0x7FFFFFFF`, as the C code does.
+fn parse_ipv6_component(text: &[u16], pos: &mut usize, base: i32) -> Option<u32> {
     if !unit_char(text, *pos).is_ascii_hexdigit() {
         return None;
     }
     let start = *pos;
-    let mut cursor = start;
-    if base == 16
-        && unit_char(text, start) == '0'
-        && matches!(unit_char(text, start + 1), 'x' | 'X')
-        && unit_char(text, start + 2).is_ascii_hexdigit()
-    {
-        cursor = start + 2;
+    let remaining = text.get(start..)?;
+    let (value, mut consumed) = wcstoul(remaining, base);
+    if consumed == 0 {
+        if unit_char(text, start) != '0' {
+            return None;
+        }
+        // Wine advances past a leading zero when `wcstoul` rejects an empty `0x` prefix.
+        consumed = 1;
     }
-    let mut value: u32 = 0;
-    while let Some(d) = digit_value(unit_char(text, cursor)).filter(|&d| d < base) {
-        value = value.saturating_mul(base).saturating_add(d);
-        cursor += 1;
-    }
-    if cursor == start {
-        return None;
-    }
-    *pos = cursor;
+    *pos = start.checked_add(consumed)?;
     Some(value.min(0x7FFF_FFFF))
 }
 

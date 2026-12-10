@@ -3584,6 +3584,15 @@ fn ours_ipv6_parser_accepts_compressed_addresses() {
 }
 
 #[test]
+fn ours_ipv6_parser_accepts_wide_digits_after_an_ascii_hex_starter() {
+    assert_eq!(
+        rtl_ipv6_string_to_address(&utf16("1\u{0660}:2:3:4:5:6:7:8")),
+        Ok((Ipv6Addr::new(0x10, 2, 3, 4, 5, 6, 7, 8), 16)),
+        "an IPv6 component should use Wine wcstoul's wide-digit table after its ASCII starter"
+    );
+}
+
+#[test]
 fn ours_ipv6_parser_rejects_uncompressed_short_or_oversized_words() {
     assert_eq!(
         rtl_ipv6_string_to_address(&utf16("g")),
