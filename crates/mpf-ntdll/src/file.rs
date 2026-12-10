@@ -14,6 +14,8 @@
 //!   structs count, so the size is `sizeof - 2`.
 //! - [`BasicInformation`] uses the 40-byte little-endian Windows record layout;
 //!   its times and attributes are supplied values, not filesystem metadata.
+//! - [`NameInformation::file_name_bytes`] retains the exact bytes copied to the
+//!   name tail; [`NameInformation::file_name`] is the complete UTF-16-unit view.
 //! - The NTSTATUS codes come from [`FileError::status`].
 //!
 //! # Deviations
@@ -22,10 +24,6 @@
 //!   pointer) and `-1` for "write to end". The caller maps the NULL pointer.
 //! - Lengths and sizes are `u64` or `usize`, not `LARGE_INTEGER`. A negative
 //!   length cannot be expressed.
-//! - [`NameInformation::file_name`] holds whole UTF-16 units. C copies bytes,
-//!   so a copy that stops in the middle of a unit writes a partial unit. The
-//!   model drops it, but still counts its bytes in
-//!   [`NameInformation::information`].
 //! - Replacing an existing directory with `Supersede`, `Overwrite` or
 //!   `OverwriteIf` gives `STATUS_OBJECT_NAME_COLLISION`, as `server/fd.c`
 //!   does after the directory is opened.
@@ -696,14 +694,19 @@ impl TryFrom<u32> for PriorityHint {
     }
 }
 
-/// The result of a name query. `file_name` holds the units that fit the
-/// buffer, and `status` is `STATUS_BUFFER_OVERFLOW` when the name was cut.
+/// The result of a name query. `file_name_bytes` holds the exact bytes copied
+/// into the tail; `file_name` holds its complete UTF-16 units. `status` is
+/// `STATUS_BUFFER_OVERFLOW` when the name was cut.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameInformation {
     /// `FileNameLength` in bytes: the full name, cut or not.
     pub file_name_length: usize,
-    /// The name units that were copied into the buffer.
+    /// The name units that were copied into the buffer. An odd trailing byte is
+    /// available only through [`Self::file_name_bytes`].
     pub file_name: Vec<u16>,
+    /// Exact little-endian bytes copied into the name tail, including any
+    /// partial UTF-16 unit.
+    pub file_name_bytes: Vec<u8>,
     /// The number of bytes that `IoStatus.Information` reports.
     pub information: usize,
     /// `STATUS_SUCCESS`, or `STATUS_BUFFER_OVERFLOW` when the name was cut.
@@ -721,9 +724,15 @@ fn fit_name(name: &[u16], offset: usize, len: usize) -> NameInformation {
     } else {
         STATUS_SUCCESS
     };
+    let file_name_bytes: Vec<u8> = name
+        .iter()
+        .flat_map(|unit| unit.to_le_bytes())
+        .take(copied)
+        .collect();
     NameInformation {
         file_name_length: full,
         file_name: name.iter().take(copied / 2).copied().collect(),
+        file_name_bytes,
         information: offset + copied,
         status,
     }

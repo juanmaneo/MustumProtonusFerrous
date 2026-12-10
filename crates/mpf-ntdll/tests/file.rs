@@ -639,6 +639,11 @@ fn test_nt_file_name_information() {
         "only the first two units should be copied"
     );
     assert_eq!(
+        cut.file_name_bytes.as_slice(),
+        b"f\0o\0",
+        "the byte view should match the exact copied name prefix"
+    );
+    assert_eq!(
         cut.information, 8,
         "the reported length should be the buffer size"
     );
@@ -648,6 +653,11 @@ fn test_nt_file_name_information() {
         "a buffer of the full size should not overflow"
     );
     assert_eq!(full.file_name, name, "the whole name should be copied");
+    assert_eq!(
+        full.file_name_bytes.as_slice(),
+        b"f\0o\0o\0b\0a\0r\0",
+        "the byte view should preserve the full little-endian name"
+    );
     assert_eq!(
         full.information, 16,
         "the reported length should be the header plus the name"
@@ -670,6 +680,22 @@ fn test_nt_file_all_information() {
     assert_eq!(
         cut.information, 104,
         "the reported length should be the buffer size"
+    );
+    let odd_cut = query_all_information(&name, 105)
+        .expect("a 105-byte buffer holds one byte beyond the fixed fields");
+    assert_eq!(
+        odd_cut.file_name_bytes.as_slice(),
+        b"f\0o\0o",
+        "the byte view should retain the odd-length name prefix"
+    );
+    assert_eq!(
+        odd_cut.file_name,
+        wide("fo"),
+        "the whole-unit view should omit the partial trailing byte"
+    );
+    assert_eq!(
+        odd_cut.information, 105,
+        "IoStatus.Information should include the copied partial byte"
     );
     assert_eq!(
         cut.file_name_length, 12,
@@ -1199,13 +1225,18 @@ fn ours_priority_hint_values() {
 }
 
 #[test]
-fn ours_name_information_drops_partial_unit() {
+fn ours_name_information_preserves_partial_unit_byte() {
     let name = wide("foobar");
     let info = query_name_information(&name, 9).expect("a nine-byte buffer holds the header");
     assert_eq!(
         info.file_name,
         wide("fo"),
-        "a copy that stops mid-unit should keep only the whole units"
+        "the whole-unit view should omit the partial trailing unit"
+    );
+    assert_eq!(
+        info.file_name_bytes.as_slice(),
+        b"f\0o\0o",
+        "the byte view should preserve Wine's partial little-endian UTF-16 byte"
     );
     assert_eq!(
         info.information, 9,
