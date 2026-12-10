@@ -14,6 +14,8 @@ use crate::ntstatus::{
 
 /// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
 pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
+/// `SE_OWNER_DEFAULTED`: the owner SID was supplied by default.
+pub const SE_OWNER_DEFAULTED: u16 = 0x0001;
 /// `SE_DACL_PRESENT`: a discretionary ACL is present in the descriptor.
 pub const SE_DACL_PRESENT: u16 = 0x0004;
 /// `SE_DACL_DEFAULTED`: the discretionary ACL was supplied by default.
@@ -148,6 +150,33 @@ pub fn rtl_set_dacl_security_descriptor(
         descriptor.control |= SE_DACL_DEFAULTED;
     } else {
         descriptor.control &= !SE_DACL_DEFAULTED;
+    }
+    STATUS_SUCCESS
+}
+
+/// Sets the owner SID pointer in an absolute security descriptor.
+///
+/// Matches Wine `RtlSetOwnerSecurityDescriptor`. An unsupported revision or a
+/// self-relative descriptor is rejected without mutation. `None` represents a
+/// null owner SID pointer.
+#[must_use]
+pub fn rtl_set_owner_security_descriptor(
+    descriptor: &mut SecurityDescriptor,
+    owner: Option<NonNull<c_void>>,
+    owner_defaulted: bool,
+) -> NtStatus {
+    if descriptor.revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    if descriptor.control & SE_SELF_RELATIVE != 0 {
+        return STATUS_INVALID_SECURITY_DESCR;
+    }
+
+    descriptor.owner = owner;
+    if owner_defaulted {
+        descriptor.control |= SE_OWNER_DEFAULTED;
+    } else {
+        descriptor.control &= !SE_OWNER_DEFAULTED;
     }
     STATUS_SUCCESS
 }
