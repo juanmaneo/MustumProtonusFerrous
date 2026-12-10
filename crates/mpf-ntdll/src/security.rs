@@ -7,7 +7,9 @@ use std::ffi::c_void;
 use std::fmt;
 use std::ptr::NonNull;
 
-use crate::ntstatus::{NtStatus, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
+use crate::ntstatus::{
+    NtStatus, STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
+};
 
 /// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
 pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
@@ -82,6 +84,30 @@ pub fn rtl_get_control_security_descriptor(
         return STATUS_UNKNOWN_REVISION;
     }
     *control_output = descriptor.control;
+    STATUS_SUCCESS
+}
+
+const IMMUTABLE_SECURITY_DESCRIPTOR_CONTROL: u16 =
+    0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x0010 | 0x0020 | 0x4000 | 0x8000;
+
+/// Sets or clears the selected mutable control bits in `descriptor`.
+///
+/// Matches Wine `RtlSetControlSecurityDescriptor`: if either mask contains an
+/// immutable field, returns [`STATUS_INVALID_PARAMETER`] without changing the
+/// descriptor. Bits in `control_bits_to_set` outside
+/// `control_bits_of_interest` are ignored.
+#[must_use]
+pub fn rtl_set_control_security_descriptor(
+    descriptor: &mut SecurityDescriptor,
+    control_bits_of_interest: u16,
+    control_bits_to_set: u16,
+) -> NtStatus {
+    if (control_bits_of_interest | control_bits_to_set) & IMMUTABLE_SECURITY_DESCRIPTOR_CONTROL != 0
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+    descriptor.control |= control_bits_of_interest & control_bits_to_set;
+    descriptor.control &= !(control_bits_of_interest & !control_bits_to_set);
     STATUS_SUCCESS
 }
 

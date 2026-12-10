@@ -1,12 +1,13 @@
 //! Conformance tests for safe security helpers in `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::ntstatus::{STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
+use mpf_ntdll::ntstatus::{STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
-    rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_valid_security_descriptor,
-    GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL,
-    GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION,
+    rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
+    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
+    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
+    SECURITY_DESCRIPTOR_REVISION,
 };
 
 #[test]
@@ -501,4 +502,66 @@ fn rtl_get_control_security_descriptor_writes_revision_before_rejecting_it() {
         control_output, 0xFFFF,
         "Wine leaves the control output unchanged for an unsupported revision"
     );
+}
+
+#[test]
+fn rtl_set_control_security_descriptor_updates_only_selected_mutable_bits() {
+    let mut descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: 0x0004 | 0x0040 | 0x0100 | 0x0800,
+        ..SecurityDescriptor::default()
+    };
+
+    assert_eq!(
+        rtl_set_control_security_descriptor(
+            &mut descriptor,
+            0x0100 | 0x0200 | 0x0800,
+            0x0200 | 0x0800
+        ),
+        STATUS_SUCCESS,
+        "mutable bits should be set or cleared according to the two masks"
+    );
+    assert_eq!(
+        descriptor.control,
+        0x0004 | 0x0040 | 0x0200 | 0x0800,
+        "unselected bits should be preserved while selected bits are updated"
+    );
+}
+
+#[test]
+fn rtl_set_control_security_descriptor_rejects_immutable_bits_without_mutation() {
+    const IMMUTABLE_BITS: [u16; 8] = [
+        0x0001, 0x0002, 0x0004, 0x0008, 0x0010, 0x0020, 0x4000, 0x8000,
+    ];
+    let original_control = 0xA5A5;
+
+    for immutable_bit in IMMUTABLE_BITS {
+        let mut interest_descriptor = SecurityDescriptor {
+            control: original_control,
+            ..SecurityDescriptor::default()
+        };
+        assert_eq!(
+            rtl_set_control_security_descriptor(&mut interest_descriptor, immutable_bit, 0),
+            STATUS_INVALID_PARAMETER,
+            "an immutable bit in the interest mask should be rejected"
+        );
+        assert_eq!(
+            interest_descriptor.control, original_control,
+            "a rejected interest mask must leave the descriptor unchanged"
+        );
+
+        let mut set_descriptor = SecurityDescriptor {
+            control: original_control,
+            ..SecurityDescriptor::default()
+        };
+        assert_eq!(
+            rtl_set_control_security_descriptor(&mut set_descriptor, 0, immutable_bit),
+            STATUS_INVALID_PARAMETER,
+            "an immutable bit in the set mask should be rejected even when unselected"
+        );
+        assert_eq!(
+            set_descriptor.control, original_control,
+            "a rejected set mask must leave the descriptor unchanged"
+        );
+    }
 }
