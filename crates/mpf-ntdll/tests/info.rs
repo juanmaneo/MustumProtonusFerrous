@@ -10,6 +10,11 @@
 //!   `test_nt_info_recommended_shared_data_alignment`; the architecture-specific
 //!   value is supplied by the test.
 //!
+//! # Source-backed Wine behavior without a Wine test
+//!
+//! - `SystemCodeIntegrityInformation` (class 103) has no case in `info.c`;
+//!   `ours_code_integrity_information_*` checks the current Unix FIXME stub.
+//!
 //! # Skipped Wine cases
 //!
 //! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
@@ -42,12 +47,12 @@
 //!   check the host.
 
 use mpf_ntdll::info::{
-    extended_handle_information, file_cache_information, handle_information,
-    kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
-    processor_brand_string, processor_features, processor_features_bitmap, processor_performance,
-    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
-    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorPerformance, QueryBuffer,
-    TimeOfDay, CPU_NAME_LEN,
+    code_integrity_information, extended_handle_information, file_cache_information,
+    handle_information, kernel_debugger_information, kernel_debugger_information_ex,
+    leap_second_information, processor_brand_string, processor_features, processor_features_bitmap,
+    processor_performance, recommended_shared_data_alignment, registry_quota_information,
+    time_adjustment_query, time_of_day, ExtendedHandleEntry, HandleEntry, InfoError,
+    ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -403,6 +408,57 @@ fn test_nt_info_recommended_shared_data_alignment() {
             "an oversized query should leave bytes after the DWORD untouched"
         );
     }
+}
+
+#[test]
+fn ours_code_integrity_information_preserves_length_and_trailing_bytes() {
+    let mut store = filled(12, 0xaa);
+    store[..4].copy_from_slice(&0xdead_beef_u32.to_le_bytes());
+
+    assert_eq!(
+        code_integrity_information(buf(&mut store)),
+        Ok(8),
+        "Wine's code-integrity stub should accept a full structure"
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 0)),
+        0xdead_beef,
+        "Wine's stub should leave the caller's Length field unchanged"
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 4)),
+        1,
+        "Wine's stub should set CODEINTEGRITY_OPTION_ENABLED"
+    );
+    assert_eq!(
+        &store[8..],
+        &[0xaa; 4],
+        "Wine's stub should leave bytes after the structure untouched"
+    );
+}
+
+#[test]
+fn ours_code_integrity_information_checks_size_before_access() {
+    let mut store = filled(7, 0xaa);
+    assert_eq!(
+        code_integrity_information(buf(&mut store)),
+        mismatch(8),
+        "a short code-integrity buffer should report the eight-byte structure size"
+    );
+    assert_eq!(
+        store, [0xaa; 7],
+        "a rejected code-integrity buffer should remain untouched"
+    );
+    assert_eq!(
+        code_integrity_information(null(7)),
+        mismatch(8),
+        "Wine should reject a short size before dereferencing NULL"
+    );
+    assert_eq!(
+        code_integrity_information(null(8)),
+        Err(InfoError::AccessViolation),
+        "a full-size NULL code-integrity buffer should fault in Wine's write"
+    );
 }
 
 #[test]

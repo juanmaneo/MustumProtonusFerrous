@@ -83,6 +83,12 @@ const REGISTRY_QUOTA_ALLOWED: u32 = 0x200_0000;
 const REGISTRY_QUOTA_USED: u32 = 0x20_0000;
 /// `TimeAdjustment` and `TimeIncrement` as Wine reports them, in 100 ns units.
 const TIME_ADJUSTMENT: u32 = 156_250;
+/// `sizeof(SYSTEM_CODEINTEGRITY_INFORMATION)`: two `ULONG` fields.
+const CODE_INTEGRITY_INFORMATION_LEN: usize = std::mem::size_of::<[u32; 2]>();
+/// Offset of `CodeIntegrityOptions` after the leading `Length` field.
+const CODE_INTEGRITY_OPTIONS_OFFSET: usize = std::mem::size_of::<u32>();
+/// `CODEINTEGRITY_OPTION_ENABLED`, the bit Wine's stub writes.
+const CODE_INTEGRITY_OPTION_ENABLED: u32 = 0x0001;
 
 /// The length of the CPU brand string buffer, `char cpu_name[49]` in C.
 pub const CPU_NAME_LEN: usize = 49;
@@ -415,6 +421,32 @@ pub fn recommended_shared_data_alignment(
     alignment: u32,
 ) -> Result<usize, InfoError> {
     fixed(buf, SizeRule::AtLeast, &alignment.to_le_bytes())
+}
+
+/// `SystemCodeIntegrityInformation` (class 103). Wine's current FIXME stub
+/// writes `CODEINTEGRITY_OPTION_ENABLED` to `CodeIntegrityOptions`. It neither
+/// validates nor overwrites the caller's `Length` field, and leaves bytes after
+/// the structure untouched.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 8 when the
+/// buffer is shorter than the structure, and [`InfoError::AccessViolation`] for
+/// a NULL buffer of sufficient length.
+pub fn code_integrity_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    if buf.size() < CODE_INTEGRITY_INFORMATION_LEN {
+        return Err(InfoError::InfoLengthMismatch {
+            return_length: CODE_INTEGRITY_INFORMATION_LEN,
+        });
+    }
+
+    let output = match buf {
+        QueryBuffer::Null { .. } => return Err(InfoError::AccessViolation),
+        QueryBuffer::Bytes(output) => output,
+    };
+    output[CODE_INTEGRITY_OPTIONS_OFFSET..CODE_INTEGRITY_INFORMATION_LEN]
+        .copy_from_slice(&CODE_INTEGRITY_OPTION_ENABLED.to_le_bytes());
+    Ok(CODE_INTEGRITY_INFORMATION_LEN)
 }
 
 /// `SystemKernelDebuggerInformation` (class 35). The record is 2 bytes:
