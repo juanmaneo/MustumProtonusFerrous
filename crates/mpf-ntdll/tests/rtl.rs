@@ -41,10 +41,10 @@ use mpf_ntdll::rtl::{
     get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
     rtl_compute_crc32, rtl_convert_device_family_info_to_string, rtl_decode_pointer,
     rtl_decompress_buffer, rtl_decompress_fragment, rtl_encode_pointer,
-    rtl_get_compression_workspace_size, rtl_query_process_placeholder_compatibility_mode,
-    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
-    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
-    GenericTable, RandomState,
+    rtl_get_compression_workspace_size, rtl_get_device_family_info_enum,
+    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
+    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
+    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -1302,6 +1302,51 @@ fn test_rtl_get_device_family_info_enum() {
             form: 0,
         }
     );
+}
+
+#[test]
+fn test_rtl_get_device_family_info_enum_writes_export_outputs() {
+    let mut version = u64::MAX;
+    let mut family = u32::MAX;
+    let mut form = u32::MAX;
+    rtl_get_device_family_info_enum(Some(&mut version), Some(&mut family), Some(&mut form));
+    assert_eq!(version, 0, "Wine should report version zero");
+    assert_eq!(family, 3, "Wine should report the desktop family");
+    assert_eq!(form, 0, "Wine should report unknown device form");
+}
+
+#[test]
+fn test_rtl_get_device_family_info_enum_accepts_missing_outputs() {
+    let mut version = u64::MAX;
+    let mut family = u32::MAX;
+    let mut form = u32::MAX;
+
+    rtl_get_device_family_info_enum(None, Some(&mut family), Some(&mut form));
+    assert_eq!(
+        version,
+        u64::MAX,
+        "missing version output must be untouched"
+    );
+    assert_eq!(family, 3, "present family output should be written");
+    assert_eq!(form, 0, "present form output should be written");
+
+    version = u64::MAX;
+    family = u32::MAX;
+    form = u32::MAX;
+    rtl_get_device_family_info_enum(Some(&mut version), None, Some(&mut form));
+    assert_eq!(version, 0, "present version output should be written");
+    assert_eq!(family, u32::MAX, "missing family output must be untouched");
+    assert_eq!(form, 0, "present form output should be written");
+
+    version = u64::MAX;
+    family = u32::MAX;
+    form = u32::MAX;
+    rtl_get_device_family_info_enum(Some(&mut version), Some(&mut family), None);
+    assert_eq!(version, 0, "present version output should be written");
+    assert_eq!(family, 3, "present family output should be written");
+    assert_eq!(form, u32::MAX, "missing form output must be untouched");
+
+    rtl_get_device_family_info_enum(None, None, None);
 }
 
 #[test]

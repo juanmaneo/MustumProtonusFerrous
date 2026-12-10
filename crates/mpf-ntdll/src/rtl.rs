@@ -532,6 +532,28 @@ pub fn get_device_family_info_enum() -> DeviceFamilyInfo {
     }
 }
 
+/// Writes Wine's device family information to each provided output.
+///
+/// `None` models a null pointer and is ignored. Wine 11.22
+/// reports version `0`, desktop family `3`, and unknown form `0`; Windows may
+/// report host-specific values instead.
+pub fn rtl_get_device_family_info_enum(
+    version: Option<&mut u64>,
+    family: Option<&mut u32>,
+    form: Option<&mut u32>,
+) {
+    let info = get_device_family_info_enum();
+    if let Some(version_output) = version {
+        *version_output = info.version;
+    }
+    if let Some(family_output) = family {
+        *family_output = info.family;
+    }
+    if let Some(form_output) = form {
+        *form_output = info.form;
+    }
+}
+
 /// Writes the NUL-terminated names `"Windows.Desktop"` and `"Unknown"` into
 /// `family` and `form`.
 ///
