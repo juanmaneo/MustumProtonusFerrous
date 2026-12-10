@@ -44,6 +44,8 @@ use mpf_ntdll::thread::{
 const CLASS_BASIC_INFORMATION: u32 = 0;
 /// `ThreadAffinityMask` from `include/winternl.h`.
 const CLASS_AFFINITY_MASK: u32 = 4;
+/// `ThreadQuerySetWin32StartAddress` from `include/winternl.h`.
+const CLASS_QUERY_SET_WIN32_START_ADDRESS: u32 = 9;
 /// Native `ULONG_PTR` width for `ThreadAffinityMask`.
 const AFFINITY_MASK_LEN: usize = std::mem::size_of::<usize>();
 /// `ThreadPriorityBoost` from `include/winternl.h`.
@@ -894,6 +896,70 @@ fn ours_thread_affinity_mask_query_matches_wine_pointer_width_and_partial_writes
             "a NULL output should report min(length, sizeof(ULONG_PTR))"
         );
     }
+}
+
+#[test]
+fn test_nt_thread_win32_start_address_query_matches_native_pointer_width_and_partial_writes() {
+    let start_address_value = usize::MAX - 0x1234;
+    let expected_start_address_bytes = start_address_value.to_ne_bytes();
+    let modeled_thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED)
+        .with_win32_start_address(start_address_value);
+
+    let mut full_output = vec![0xcc_u8; expected_start_address_bytes.len() + 2];
+    let full_written = modeled_thread
+        .query_information(
+            CLASS_QUERY_SET_WIN32_START_ADDRESS,
+            ThreadQueryBuffer::Data(&mut full_output),
+        )
+        .expect("ThreadQuerySetWin32StartAddress should accept a larger output buffer");
+    assert_eq!(
+        full_written,
+        expected_start_address_bytes.len(),
+        "the query should report the native pointer width"
+    );
+    assert_eq!(
+        &full_output[..expected_start_address_bytes.len()],
+        expected_start_address_bytes.as_slice(),
+        "the query should copy the start address in native byte order"
+    );
+    assert!(
+        full_output[expected_start_address_bytes.len()..]
+            .iter()
+            .all(|byte| *byte == 0xcc),
+        "bytes beyond the native pointer width should remain untouched"
+    );
+
+    let partial_length = expected_start_address_bytes.len() - 1;
+    let mut partial_output = vec![0xcc_u8; partial_length];
+    let partial_written = modeled_thread
+        .query_information(
+            CLASS_QUERY_SET_WIN32_START_ADDRESS,
+            ThreadQueryBuffer::Data(&mut partial_output),
+        )
+        .expect("ThreadQuerySetWin32StartAddress should accept a short output buffer");
+    assert_eq!(
+        partial_written, partial_length,
+        "a short buffer should report the number of bytes copied"
+    );
+    assert_eq!(
+        partial_output.as_slice(),
+        &expected_start_address_bytes[..partial_length],
+        "a short buffer should receive the native pointer prefix"
+    );
+
+    let null_reported_length = modeled_thread
+        .query_information(
+            CLASS_QUERY_SET_WIN32_START_ADDRESS,
+            ThreadQueryBuffer::Null {
+                length: expected_start_address_bytes.len() + 1,
+            },
+        )
+        .expect("a NULL buffer should still report the copied length");
+    assert_eq!(
+        null_reported_length,
+        expected_start_address_bytes.len(),
+        "a NULL buffer should report min(length, sizeof(pointer))"
+    );
 }
 
 #[test]
