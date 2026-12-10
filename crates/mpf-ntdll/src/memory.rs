@@ -70,3 +70,27 @@ pub fn rtl_fill_memory_ulong(destination: &mut [u8], value: u32) {
         *word = value_bytes;
     }
 }
+
+/// Moves bytes within one backing buffer, including when the ranges overlap.
+///
+/// `destination_start` and `source_start` are byte offsets into `buffer`.
+/// Returns `None` if a non-empty source or destination range overflows or lies
+/// outside the buffer. A zero-length move is a no-op.
+#[must_use]
+pub fn rtl_move_memory(
+    buffer: &mut [u8],
+    destination_start: usize,
+    source_start: usize,
+    length: usize,
+) -> Option<()> {
+    if length == 0 {
+        return Some(());
+    }
+
+    let source_end = source_start.checked_add(length)?;
+    let destination_end = destination_start.checked_add(length)?;
+    buffer.get(source_start..source_end)?;
+    buffer.get(destination_start..destination_end)?;
+    buffer.copy_within(source_start..source_end, destination_start);
+    Some(())
+}

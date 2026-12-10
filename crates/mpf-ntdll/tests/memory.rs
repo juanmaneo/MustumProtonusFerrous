@@ -2,7 +2,7 @@
 
 use mpf_ntdll::memory::{
     rtl_compare_memory, rtl_compare_memory_ulong, rtl_fill_memory, rtl_fill_memory_ulong,
-    rtl_zero_memory,
+    rtl_move_memory, rtl_zero_memory,
 };
 
 #[test]
@@ -83,6 +83,31 @@ fn rtl_fill_memory_ulong_stores_words_little_endian() {
     rtl_fill_memory_ulong(&mut destination, 0x0102_0304);
 
     assert_eq!(destination, [0x04, 0x03, 0x02, 0x01]);
+}
+
+#[test]
+fn rtl_move_memory_preserves_overlapping_moves_in_both_directions() {
+    let mut moving_left = [0, 1, 2, 3, 4];
+    assert_eq!(rtl_move_memory(&mut moving_left, 0, 1, 4), Some(()));
+    assert_eq!(moving_left, [1, 2, 3, 4, 4]);
+
+    let mut moving_right = [0, 1, 2, 3, 4];
+    assert_eq!(rtl_move_memory(&mut moving_right, 1, 0, 4), Some(()));
+    assert_eq!(moving_right, [0, 0, 1, 2, 3]);
+}
+
+#[test]
+fn rtl_move_memory_handles_zero_length_and_rejects_invalid_ranges() {
+    let mut buffer = [0, 1, 2, 3];
+
+    assert_eq!(
+        rtl_move_memory(&mut buffer, usize::MAX, usize::MAX, 0),
+        Some(())
+    );
+    assert_eq!(buffer, [0, 1, 2, 3]);
+    assert_eq!(rtl_move_memory(&mut buffer, 3, 0, 2), None);
+    assert_eq!(rtl_move_memory(&mut buffer, 0, usize::MAX, 2), None);
+    assert_eq!(buffer, [0, 1, 2, 3]);
 }
 
 #[test]
