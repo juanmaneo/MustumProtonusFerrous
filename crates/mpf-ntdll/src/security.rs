@@ -22,6 +22,10 @@ pub const SE_GROUP_DEFAULTED: u16 = 0x0002;
 pub const SE_DACL_PRESENT: u16 = 0x0004;
 /// `SE_DACL_DEFAULTED`: the discretionary ACL was supplied by default.
 pub const SE_DACL_DEFAULTED: u16 = 0x0008;
+/// `SE_SACL_PRESENT`: a system ACL is present in the descriptor.
+pub const SE_SACL_PRESENT: u16 = 0x0010;
+/// `SE_SACL_DEFAULTED`: the system ACL was supplied by default.
+pub const SE_SACL_DEFAULTED: u16 = 0x0020;
 /// `SE_SELF_RELATIVE`: descriptor component fields are relative offsets.
 pub const SE_SELF_RELATIVE: u16 = 0x8000;
 
@@ -206,6 +210,40 @@ pub fn rtl_set_group_security_descriptor(
         descriptor.control |= SE_GROUP_DEFAULTED;
     } else {
         descriptor.control &= !SE_GROUP_DEFAULTED;
+    }
+    STATUS_SUCCESS
+}
+
+/// Sets the system ACL in an absolute security descriptor.
+///
+/// Matches Wine `RtlSetSaclSecurityDescriptor`. A revision mismatch or
+/// self-relative descriptor is rejected without mutation. When `sacl_present`
+/// is false, Wine clears only [`SE_SACL_PRESENT`], leaving the stored ACL pointer
+/// and defaulted bit unchanged.
+#[must_use]
+pub fn rtl_set_sacl_security_descriptor(
+    descriptor: &mut SecurityDescriptor,
+    sacl_present: bool,
+    sacl: Option<NonNull<c_void>>,
+    sacl_defaulted: bool,
+) -> NtStatus {
+    if descriptor.revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    if descriptor.control & SE_SELF_RELATIVE != 0 {
+        return STATUS_INVALID_SECURITY_DESCR;
+    }
+    if !sacl_present {
+        descriptor.control &= !SE_SACL_PRESENT;
+        return STATUS_SUCCESS;
+    }
+
+    descriptor.control |= SE_SACL_PRESENT;
+    descriptor.sacl = sacl;
+    if sacl_defaulted {
+        descriptor.control |= SE_SACL_DEFAULTED;
+    } else {
+        descriptor.control &= !SE_SACL_DEFAULTED;
     }
     STATUS_SUCCESS
 }
