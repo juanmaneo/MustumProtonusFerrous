@@ -13,6 +13,28 @@ const SECTION_HEADER_SIZE: u64 = 40;
 const SECTION_VIRTUAL_ADDRESS_OFFSET: u64 = 12;
 const SECTION_RAW_DATA_SIZE_OFFSET: u64 = 16;
 const SECTION_RAW_DATA_POINTER_OFFSET: u64 = 20;
+const NT_OPTIONAL_HEADER_OFFSET: u64 = NT_FILE_HEADER_OFFSET + NT_FILE_HEADER_SIZE;
+const IMAGE_OPTIONAL_HEADER32_MAGIC: u16 = 0x010B;
+const IMAGE_OPTIONAL_HEADER64_MAGIC: u16 = 0x020B;
+const OPTIONAL_HEADER_SIZE_OF_HEADERS_OFFSET: u64 = 60;
+const OPTIONAL_HEADER32_NUMBER_OF_RVA_AND_SIZES_OFFSET: u64 = 92;
+const OPTIONAL_HEADER64_NUMBER_OF_RVA_AND_SIZES_OFFSET: u64 = 108;
+const OPTIONAL_HEADER32_DATA_DIRECTORY_OFFSET: u64 = 96;
+const OPTIONAL_HEADER64_DATA_DIRECTORY_OFFSET: u64 = 112;
+const IMAGE_DATA_DIRECTORY_ENTRY_SIZE: u64 = 8;
+const IMAGE_DATA_DIRECTORY_SIZE_OFFSET: u64 = 4;
+
+/// Describes how Wine interprets a module when resolving an image data directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ImageMapping {
+    /// The module is loaded as an image and its handle is not tagged as a data file.
+    MappedImage,
+    /// The module uses file layout and its handle is not tagged as a data file.
+    MappedFile,
+    /// The module handle's low bit is set, forcing file-layout behavior even if `image` is true.
+    DataFile,
+}
 
 /// Returns the NT-header offset if an image has the signatures Wine checks.
 ///
@@ -124,6 +146,102 @@ pub fn rtl_image_rva_to_va(
         *section_output = Some(selected_section_offset);
     }
     Some(file_offset)
+}
+
+/// Returns the image-relative offset of a PE data directory and writes its declared size.
+///
+/// PE32 and PE32+ optional headers are supported. `MappedImage` returns the directory RVA as an
+/// offset from the image base. `MappedFile` and `DataFile` return an RVA directly when it lies in
+/// `SizeOfHeaders`, otherwise they translate it through the containing section's raw-data offset.
+/// `DataFile` models Wine's low-bit module-handle tag, which forces file-layout behavior; the
+/// supplied slice is already the untagged module backing.
+///
+/// `size` is updated once a nonzero directory RVA and its size have been read, even if subsequent
+/// file-layout translation fails. It remains unchanged for an absent or invalid image, an
+/// unsupported optional-header magic, an out-of-range directory, or a zero directory RVA. The
+/// returned offset is not checked against the slice length; callers must validate it before reading
+/// bytes. Missing or truncated fields and untranslatable file-layout RVAs return `None`.
+#[must_use]
+pub fn rtl_image_directory_entry_to_data(
+    image: Option<&[u8]>,
+    mapping: ImageMapping,
+    directory_index: u16,
+    size: &mut u32,
+) -> Option<usize> {
+    let image_bytes = image?;
+    let nt_header_offset = rtl_image_nt_header(Some(image_bytes))?;
+    let Ok(nt_header_offset_u32) = u32::try_from(nt_header_offset) else {
+        return None;
+    };
+    let nt_header_address = u64::from(nt_header_offset_u32);
+    let image_memory = Memory::new(0, image_bytes);
+    let optional_header_address = nt_header_address + NT_OPTIONAL_HEADER_OFFSET;
+    let optional_header_magic = match image_memory.read_u16(optional_header_address) {
+        Ok(magic) => magic,
+        Err(_) => return None,
+    };
+    let (number_of_rva_and_sizes_offset, data_directory_offset) = match optional_header_magic {
+        IMAGE_OPTIONAL_HEADER32_MAGIC => (
+            OPTIONAL_HEADER32_NUMBER_OF_RVA_AND_SIZES_OFFSET,
+            OPTIONAL_HEADER32_DATA_DIRECTORY_OFFSET,
+        ),
+        IMAGE_OPTIONAL_HEADER64_MAGIC => (
+            OPTIONAL_HEADER64_NUMBER_OF_RVA_AND_SIZES_OFFSET,
+            OPTIONAL_HEADER64_DATA_DIRECTORY_OFFSET,
+        ),
+        _ => return None,
+    };
+    let number_of_rva_and_sizes_address = optional_header_address + number_of_rva_and_sizes_offset;
+    let number_of_rva_and_sizes = match image_memory.read_u32(number_of_rva_and_sizes_address) {
+        Ok(number) => number,
+        Err(_) => return None,
+    };
+    if u32::from(directory_index) >= number_of_rva_and_sizes {
+        return None;
+    }
+
+    let directory_index_offset = u64::from(directory_index) * IMAGE_DATA_DIRECTORY_ENTRY_SIZE;
+    let directory_address =
+        optional_header_address + data_directory_offset + directory_index_offset;
+    let directory_rva = match image_memory.read_u32(directory_address) {
+        Ok(rva) => rva,
+        Err(_) => return None,
+    };
+    if directory_rva == 0 {
+        return None;
+    }
+    let directory_size_address = directory_address + IMAGE_DATA_DIRECTORY_SIZE_OFFSET;
+    let directory_size = match image_memory.read_u32(directory_size_address) {
+        Ok(read_directory_size) => read_directory_size,
+        Err(_) => return None,
+    };
+    *size = directory_size;
+
+    if matches!(mapping, ImageMapping::MappedImage) {
+        let Ok(directory_offset) = usize::try_from(directory_rva) else {
+            return None;
+        };
+        return Some(directory_offset);
+    }
+
+    let size_of_headers_address = optional_header_address + OPTIONAL_HEADER_SIZE_OF_HEADERS_OFFSET;
+    let size_of_headers = match image_memory.read_u32(size_of_headers_address) {
+        Ok(read_headers_size) => read_headers_size,
+        Err(_) => return None,
+    };
+    if directory_rva < size_of_headers {
+        let Ok(directory_offset) = usize::try_from(directory_rva) else {
+            return None;
+        };
+        return Some(directory_offset);
+    }
+
+    rtl_image_rva_to_va(
+        Some(image_bytes),
+        Some(nt_header_offset),
+        directory_rva,
+        None,
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
