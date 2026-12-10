@@ -1,6 +1,6 @@
 //! Safe model of Wine `dlls/ntdll/path.c`: DOS path classification, DOS device
 //! names, `RtlGetFullPathName_UEx` normalization, DOS to NT path conversion,
-//! `RtlIsNameLegalDOS8Dot3` and `RtlGetCurrentDirectory_U`.
+//! `RtlIsNameLegalDOS8Dot3`, `RtlGetCurrentDirectory_U` and `RtlDosSearchPath_U`.
 //!
 //! Port notes:
 //! - Lengths, offsets, indices and `size` are UTF-16 code units, not bytes. A
@@ -10,6 +10,9 @@
 //!   past the end yield NUL, so no index can panic.
 //! - The process current directory and the `=X:` environment variables are
 //!   replaced by the explicit [`CurrentDirectory`] parameter.
+//! - [`rtl_dos_search_path`] takes a mandatory fallible existence provider in
+//!   place of `RtlDoesFileExists_U`. It searches only the supplied path list;
+//!   it neither reads the host filesystem nor supplies a default provider.
 //! - `RtlDosPathNameToRelativeNtPathName_U[_WithStatus]` behaves like
 //!   `RtlDosPathNameToNtPathName_U` in Wine (it never fills the relative name),
 //!   so it maps to [`rtl_dos_path_name_to_nt_path_name`]. `RtlReleaseRelativeName`
@@ -24,13 +27,16 @@
 //!   path here.
 //! - The directory check for device names in DOS to NT conversion
 //!   (`is_valid_directory`): needs `NtOpenFile`.
-//! - `RtlDoesFileExists_U` and `RtlDosSearchPath_U`: need filesystem access.
+//! - `RtlDoesFileExists_U`: needs filesystem access. Search-path existence
+//!   checks are delegated to the caller rather than implemented here.
 //! - `RtlSetCurrentDirectory_U`: needs handles and the PEB.
 //! - The `CURDIR` output of `RtlDosPathNameToNtPathName_U`: Wine never fills it
 //!   (FIXME), so it is omitted.
 //! - The OEM output buffer and code-page mapping of `RtlIsNameLegalDOS8Dot3`.
 //!
 //! # Deviations
+//! - Search-provider errors are preserved as [`DosSearchError::Lookup`] instead
+//!   of being collapsed to a missing file as `RtlDoesFileExists_U` does in Wine.
 //! - A global-prefix name whose NT form does not fit the 16-bit `UNICODE_STRING`
 //!   length returns [`PathError::NameTooLong`]. Wine silently truncates the length.
 //! - Device names are not checked for an existing parent directory, so
@@ -169,6 +175,35 @@ impl fmt::Display for PathError {
 
 impl std::error::Error for PathError {}
 
+/// Failure of [`rtl_dos_search_path`], retaining either the provider's error or
+/// the normalization error for the first candidate reported as existing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DosSearchError<E> {
+    /// The existence provider failed; no later candidates were checked.
+    Lookup(E),
+    /// The first existing candidate could not be normalized into the capacity.
+    Path(PathError),
+}
+
+impl<E: fmt::Display> fmt::Display for DosSearchError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Lookup(error) => write!(f, "DOS search path lookup failed: {error}"),
+            Self::Path(error) => write!(f, "DOS search path normalization failed: {error}"),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for DosSearchError<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Lookup(error) => Some(error),
+            Self::Path(error) => Some(error),
+        }
+    }
+}
+
 /// Mirrors `RtlDetermineDosPathNameType_U`.
 pub fn rtl_determine_dos_path_name_type(path: &[u16]) -> PathType {
     determine(c_units(path))
@@ -251,6 +286,53 @@ pub fn rtl_dos_path_name_to_nt_path_name(
     })
 }
 
+/// Models `RtlDosSearchPath_U` using an explicit existence provider.
+///
+/// For a relative `search`, tries the semicolon-separated `paths` in order.
+/// Empty components search the current directory, but an empty list and the
+/// empty component after a final semicolon add no candidates. A backslash is
+/// appended to a nonempty component unless it already ends in a backslash
+/// (a forward slash does not suppress it). Quotes and spaces are literal.
+/// `extension` is appended verbatim only if `search` contains no dot anywhere,
+/// including its directory components. Non-relative names, including `C:foo`,
+/// are checked once without the list or extension.
+///
+/// `exists` receives each unnormalized, NUL-free DOS candidate. It must perform
+/// the existence check in the same directory context as `cd`; it may report
+/// directories as existing, as Wine does. `Ok(false)` continues the search.
+/// The first `Ok(true)` candidate is normalized with [`rtl_get_full_path_name`]
+/// and returned, without checking later candidates. `Ok(None)` means no match.
+/// The returned path type describes that candidate, not the original `search`.
+/// Inputs stop at their first NUL. `size` counts UTF-16 units including the NUL.
+/// No host filesystem, environment, implicit current-directory search, or
+/// `PATH`/`PATHEXT` lookup is provided.
+///
+/// # Errors
+///
+/// - [`DosSearchError::Lookup`] preserves an error from `exists` and stops.
+/// - [`DosSearchError::Path`] preserves a normalization error for the first
+///   existing candidate, including [`PathError::BufferTooSmall`]. A provider
+///   reporting an empty or all-space candidate as existing can also cause
+///   [`PathError::EmptyName`].
+#[must_use = "inspect the search result or the lookup error"]
+pub fn rtl_dos_search_path<E: std::error::Error + 'static>(
+    paths: &[u16],
+    search: &[u16],
+    extension: Option<&[u16]>,
+    size: usize,
+    cd: &CurrentDirectory,
+    mut exists: impl FnMut(&[u16]) -> Result<bool, E>,
+) -> Result<Option<FullPath>, DosSearchError<E>> {
+    for candidate in search_path_candidates(paths, search, extension) {
+        if exists(&candidate).map_err(DosSearchError::Lookup)? {
+            return rtl_get_full_path_name(&candidate, size, cd)
+                .map(Some)
+                .map_err(DosSearchError::Path);
+        }
+    }
+    Ok(None)
+}
+
 /// Mirrors `RtlGetCurrentDirectory_U`. The result is the directory with its
 /// trailing separator removed, unless the separator follows a drive letter.
 ///
@@ -316,6 +398,49 @@ pub fn rtl_is_name_legal_dos_8_dot_3(name: &[u16]) -> Option<Dos83Name> {
         Some(dot_index) => dot_index <= 8 && len - dot_index <= 4 && dot_index != len - 1,
     };
     legal.then_some(Dos83Name { has_spaces })
+}
+
+// Wine 11.22 dlls/ntdll/path.c, RtlDosSearchPath_U: lookup happens before
+// normalization, so candidates retain quotes, spaces and mixed separators.
+fn search_path_candidates<'a>(
+    paths: &'a [u16],
+    search: &'a [u16],
+    extension: Option<&'a [u16]>,
+) -> impl Iterator<Item = Vec<u16>> + 'a {
+    let search_name = c_units(search);
+    let direct = determine(search_name) != PathType::Relative;
+    let mut direct_name = direct.then_some(search_name);
+    let mut remaining_paths = c_units(paths);
+    let suffix = extension
+        .filter(|_| !search_name.contains(&DOT))
+        .map(c_units);
+
+    std::iter::from_fn(move || {
+        if direct {
+            return direct_name.take().map(<[u16]>::to_vec);
+        }
+        if remaining_paths.is_empty() {
+            return None;
+        }
+        let end = remaining_paths
+            .iter()
+            .position(|&c| c == u16::from(b';'))
+            .unwrap_or(remaining_paths.len());
+        let mut candidate = remaining_paths[..end].to_vec();
+        remaining_paths = if end < remaining_paths.len() {
+            &remaining_paths[end + 1..]
+        } else {
+            &[]
+        };
+        if !candidate.is_empty() && candidate.last() != Some(&SEP) {
+            candidate.push(SEP);
+        }
+        candidate.extend_from_slice(search_name);
+        if let Some(file_extension) = suffix {
+            candidate.extend_from_slice(file_extension);
+        }
+        Some(candidate)
+    })
 }
 
 struct Resolved {

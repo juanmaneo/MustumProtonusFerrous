@@ -5,6 +5,8 @@
 //! the Wine table does not reach. Wine's `alt_rname`, `alt_nt`, and `alt_rfile`
 //! columns are Windows-version variants, so only the primary value is asserted.
 //! Rows that Wine marks as `fails` are asserted with the strict value.
+//! Search-path cases are derived from `RtlDosSearchPath_U` in Wine 11.22
+//! `dlls/ntdll/path.c`; that version's `tests/path.c` has no search-path table.
 //!
 //! Skipped Wine cases:
 //! - `test_nt_names` and `test_RtlSetCurrentDirectory_U` need the real file system.
@@ -16,12 +18,13 @@
 
 use mpf_ntdll::ntstatus::{STATUS_BUFFER_TOO_SMALL, STATUS_OBJECT_NAME_INVALID};
 use mpf_ntdll::path::{
-    rtl_determine_dos_path_name_type, rtl_dos_path_name_to_nt_path_name, rtl_get_current_directory,
-    rtl_get_full_path_name, rtl_get_longest_nt_path_length, rtl_is_dos_device_name,
-    rtl_is_name_legal_dos_8_dot_3, CurrentDirectory, DosDeviceName, FullPath, NtPath, PathError,
-    PathType,
+    rtl_determine_dos_path_name_type, rtl_dos_path_name_to_nt_path_name, rtl_dos_search_path,
+    rtl_get_current_directory, rtl_get_full_path_name, rtl_get_longest_nt_path_length,
+    rtl_is_dos_device_name, rtl_is_name_legal_dos_8_dot_3, CurrentDirectory, DosDeviceName,
+    DosSearchError, FullPath, NtPath, PathError, PathType,
 };
 use mpf_ntdll::unicode::WideString;
+use std::convert::Infallible;
 
 /// `MAX_PATH`, the buffer size that Wine's GetFullPathName tests pass.
 const MAX_PATH: usize = 260;
@@ -56,6 +59,32 @@ fn nt_path(dos: &str, cd: &CurrentDirectory) -> NtPath {
     rtl_dos_path_name_to_nt_path_name(&wide(dos), cd)
         .map_err(|err| format!("{dos:?}: {err}"))
         .expect("DOS to NT conversion succeeds")
+}
+
+fn assert_search_candidates(paths: &str, search: &str, extension: Option<&str>, expected: &[&str]) {
+    let extension_units = extension.map(wide);
+    let mut seen = Vec::new();
+    let result = rtl_dos_search_path(
+        &wide(paths),
+        &wide(search),
+        extension_units.as_deref(),
+        0,
+        &cwd(),
+        |candidate| {
+            seen.push(text(candidate));
+            Ok::<bool, Infallible>(false)
+        },
+    );
+    assert_eq!(
+        result,
+        Ok(None),
+        "missing candidates should not require an output buffer for {paths:?}, {search:?}"
+    );
+    assert_eq!(
+        seen.as_slice(),
+        expected,
+        "DOS candidates should retain Wine's order and spelling for {paths:?}, {search:?}"
+    );
 }
 
 fn file_part_text(full: &FullPath) -> Option<String> {
@@ -709,4 +738,383 @@ fn rtl_get_full_path_name_u_relative_name_without_separator_has_no_file_part() {
 #[test]
 fn rtl_get_longest_nt_path_length_value() {
     assert_eq!(rtl_get_longest_nt_path_length(), 277);
+}
+
+#[test]
+fn rtl_dos_search_path_list_order_and_separators() {
+    assert_search_candidates(
+        r"C:\bin;D:\tools\;E:/apps/",
+        "tool",
+        Some(".exe"),
+        &[
+            r"C:\bin\tool.exe",
+            r"D:\tools\tool.exe",
+            r"E:/apps/\tool.exe",
+        ],
+    );
+    assert_search_candidates(
+        r";C:\bin;;D:\tools;",
+        "tool",
+        None,
+        &["tool", r"C:\bin\tool", "tool", r"D:\tools\tool"],
+    );
+    assert_search_candidates("", "tool", Some(".exe"), &[]);
+    assert_search_candidates(";", "tool", Some(".exe"), &["tool.exe"]);
+    assert_search_candidates(";;", "tool", None, &["tool", "tool"]);
+}
+
+#[test]
+fn rtl_dos_search_path_extension_rules() {
+    for name in ["tool.com", "tool.", r"dir.name\tool", r".\tool", r"..\tool"] {
+        let expected = format!(r"C:\bin\{name}");
+        assert_search_candidates(r"C:\bin", name, Some(".exe"), &[&expected]);
+    }
+    assert_search_candidates(r"C:\bin", "tool", Some("exe"), &[r"C:\bin\toolexe"]);
+    assert_search_candidates(r"C:\bin", "tool", Some(""), &[r"C:\bin\tool"]);
+    assert_search_candidates(r"C:\bin", "tool", None, &[r"C:\bin\tool"]);
+    assert_search_candidates(
+        r"C:\bin",
+        r"dir\tool",
+        Some(".exe"),
+        &[r"C:\bin\dir\tool.exe"],
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_preserves_literal_components_and_c_string_limits() {
+    assert_search_candidates(
+        "\"C:\\bin\"; C:\\tools ",
+        "tool",
+        Some(".exe"),
+        &["\"C:\\bin\"\\tool.exe", " C:\\tools \\tool.exe"],
+    );
+    assert_search_candidates(
+        "C:\\bin\0;D:\\tools",
+        "tool\0.com",
+        Some(".exe\0ignored"),
+        &[r"C:\bin\tool.exe"],
+    );
+    assert_search_candidates("\0C:\\bin", "tool", None, &[]);
+}
+
+#[test]
+fn rtl_dos_search_path_nonrelative_names_ignore_list_and_extension() {
+    for name in [
+        r"C:\bin\tool",
+        "C:/bin/tool",
+        "d:tool",
+        r"\tool",
+        r"\\server\share\tool",
+        r"\\.\tool",
+        r"\\?\C:\tool",
+        r"\\.",
+        r"\\?",
+    ] {
+        assert_search_candidates(r"E:\unused;F:\unused", name, Some(".exe"), &[name]);
+        assert_search_candidates("", name, Some(".exe"), &[name]);
+    }
+}
+
+#[test]
+fn rtl_dos_search_path_normalizes_only_the_first_existing_candidate() {
+    let mut seen = Vec::new();
+    let result = rtl_dos_search_path(
+        &wide(r"C:\missing;D:\apps\..\bin/;E:\later"),
+        &wide("tool"),
+        Some(&wide(".EXE")),
+        MAX_PATH,
+        &cwd(),
+        |candidate| {
+            let candidate_text = text(candidate);
+            let exists = candidate_text != r"C:\missing\tool.EXE";
+            seen.push(candidate_text);
+            Ok::<bool, Infallible>(exists)
+        },
+    )
+    .expect("the provider and normalization should succeed")
+    .expect("the second candidate should exist");
+    assert_eq!(
+        seen,
+        [r"C:\missing\tool.EXE", r"D:\apps\..\bin/\tool.EXE"],
+        "lookup should see raw candidates and stop after the first existing one"
+    );
+    assert_eq!(
+        text(result.path.as_slice()),
+        r"D:\bin\tool.EXE",
+        "the matching candidate should be normalized after lookup"
+    );
+    assert_eq!(
+        result.file_part,
+        Some(7),
+        "the file part should follow D:\\bin\\"
+    );
+    assert_eq!(
+        result.path_type,
+        PathType::DriveAbsolute,
+        "the path type should describe the joined candidate"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_empty_component_searches_current_directory() {
+    let result = rtl_dos_search_path(
+        &wide(r";D:\later"),
+        &wide("tool"),
+        Some(&wide(".exe")),
+        MAX_PATH,
+        &cwd(),
+        |candidate| {
+            assert_eq!(
+                candidate,
+                wide("tool.exe"),
+                "the leading empty component should add no prefix"
+            );
+            Ok::<bool, Infallible>(true)
+        },
+    )
+    .expect("the current-directory candidate should normalize")
+    .expect("the first candidate should exist");
+    assert_eq!(
+        text(result.path.as_slice()),
+        r"C:\windows\tool.exe",
+        "the empty component should resolve using the explicit current directory"
+    );
+    assert_eq!(
+        result.file_part,
+        Some(11),
+        "the file part should follow the current directory"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_drive_relative_name_uses_explicit_drive_directory() {
+    let directory = CurrentDirectory {
+        dos_path: WideString::from_utf8("C:\\windows\\"),
+        drive_dirs: vec![(u16::from(b'D'), WideString::from_utf8(r"D:\games"))],
+    };
+    let result = rtl_dos_search_path(
+        &wide(r"E:\unused"),
+        &wide("d:tool"),
+        Some(&wide(".exe")),
+        MAX_PATH,
+        &directory,
+        |candidate| {
+            assert_eq!(
+                candidate,
+                wide("d:tool"),
+                "drive-relative lookup should ignore the list and extension"
+            );
+            Ok::<bool, Infallible>(true)
+        },
+    )
+    .expect("the drive-relative candidate should normalize")
+    .expect("the direct candidate should exist");
+    assert_eq!(
+        text(result.path.as_slice()),
+        r"D:\games\tool",
+        "drive-relative search should use =D:"
+    );
+    assert_eq!(
+        result.file_part,
+        Some(9),
+        "the file part should follow D:\\games\\"
+    );
+    assert_eq!(
+        result.path_type,
+        PathType::DriveRelative,
+        "the candidate should keep its drive-relative type"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_empty_search_can_match_a_directory() {
+    let result = rtl_dos_search_path(&wide(r"C:\bin"), &[], None, MAX_PATH, &cwd(), |candidate| {
+        assert_eq!(
+            candidate,
+            wide("C:\\bin\\"),
+            "an empty search should still produce the directory candidate"
+        );
+        Ok::<bool, Infallible>(true)
+    })
+    .expect("the directory candidate should normalize")
+    .expect("the directory should count as existing");
+    assert_eq!(
+        text(result.path.as_slice()),
+        "C:\\bin\\",
+        "a directory match should retain its trailing separator"
+    );
+    assert_eq!(
+        result.file_part, None,
+        "a trailing separator should leave no file part"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_capacity_uses_normalized_length_in_utf16_units() {
+    for size in [0, 4, 5] {
+        let result =
+            rtl_dos_search_path(&wide(r"c:\long\.."), &wide("a"), None, size, &cwd(), |_| {
+                Ok::<bool, Infallible>(true)
+            });
+        if size < 5 {
+            assert_eq!(
+                result,
+                Err(DosSearchError::Path(PathError::BufferTooSmall {
+                    required: 5
+                })),
+                "the four-unit normalized path needs five units with its NUL at capacity {size}"
+            );
+        } else {
+            let found = result
+                .expect("the exact capacity should fit")
+                .expect("the candidate should exist");
+            assert_eq!(
+                text(found.path.as_slice()),
+                r"c:\a",
+                "capacity should be checked after collapse"
+            );
+        }
+    }
+    let astral_name = wide("😀");
+    let result = rtl_dos_search_path(&wide("C:\\"), &astral_name, None, 5, &cwd(), |_| {
+        Ok::<bool, Infallible>(true)
+    });
+    assert_eq!(
+        result,
+        Err(DosSearchError::Path(PathError::BufferTooSmall {
+            required: 6
+        })),
+        "a surrogate pair should count as two UTF-16 units, not one character"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_buffer_error_stops_at_first_existing_candidate() {
+    let mut calls = 0;
+    let failure = rtl_dos_search_path(
+        &wide(r"C:\first;D:\later"),
+        &wide("tool"),
+        Some(&wide(".exe")),
+        0,
+        &cwd(),
+        |_| {
+            calls += 1;
+            Ok::<bool, Infallible>(true)
+        },
+    )
+    .expect_err("the first existing candidate should exceed the zero capacity");
+    assert_eq!(
+        calls, 1,
+        "a buffer error should not fall through to another candidate"
+    );
+    assert_eq!(
+        failure,
+        DosSearchError::Path(PathError::BufferTooSmall { required: 18 }),
+        "the required size should include the first candidate's NUL"
+    );
+    assert_eq!(
+        failure.to_string(),
+        "DOS search path normalization failed: buffer too small: 18 units required",
+        "normalization errors should have search context"
+    );
+    let source = std::error::Error::source(&failure)
+        .expect("the normalization error should remain the source");
+    assert_eq!(
+        source.downcast_ref::<PathError>(),
+        Some(&PathError::BufferTooSmall { required: 18 }),
+        "the original typed path error should be retained"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_provider_error_is_preserved_and_stops_search() {
+    let mut seen = Vec::new();
+    let failure = rtl_dos_search_path(
+        &wide(r"C:\missing;D:\denied;E:\later"),
+        &wide("tool"),
+        None,
+        MAX_PATH,
+        &cwd(),
+        |candidate| {
+            seen.push(text(candidate));
+            if candidate == wide(r"D:\denied\tool") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "directory access denied",
+                ))
+            } else {
+                Ok(false)
+            }
+        },
+    )
+    .expect_err("a provider failure should not be treated as a missing candidate");
+    assert_eq!(
+        seen,
+        [r"C:\missing\tool", r"D:\denied\tool"],
+        "lookup should stop at the failed candidate"
+    );
+    assert!(
+        matches!(failure, DosSearchError::Lookup(_)),
+        "the failure should identify the existence provider"
+    );
+    assert_eq!(
+        failure.to_string(),
+        "DOS search path lookup failed: directory access denied",
+        "provider errors should have search context"
+    );
+    let source =
+        std::error::Error::source(&failure).expect("the provider's error should remain the source");
+    let io_error = source
+        .downcast_ref::<std::io::Error>()
+        .expect("the original I/O error type should be retained");
+    assert_eq!(
+        io_error.kind(),
+        std::io::ErrorKind::PermissionDenied,
+        "the provider's error kind should survive the search boundary"
+    );
+}
+
+#[test]
+fn rtl_dos_search_path_reports_invalid_candidate_from_provider() {
+    for search in ["", "   "] {
+        let result = rtl_dos_search_path(&wide(";"), &wide(search), None, MAX_PATH, &cwd(), |_| {
+            Ok::<bool, Infallible>(true)
+        });
+        assert_eq!(
+            result,
+            Err(DosSearchError::Path(PathError::EmptyName)),
+            "a provider reporting {search:?} as existing should not hide its normalization error"
+        );
+    }
+}
+
+#[test]
+fn rtl_dos_search_path_keeps_raw_utf16_units() {
+    let paths = [0xd800, u16::from(b';'), u16::from(b'D'), 0, u16::from(b'E')];
+    let search = [0xdc00, 0, u16::from(b'.')];
+    let extension = [u16::from(b'.'), 0xdfff, 0, u16::from(b'x')];
+    let mut seen = Vec::new();
+    let result = rtl_dos_search_path(&paths, &search, Some(&extension), 0, &cwd(), |candidate| {
+        seen.push(candidate.to_vec());
+        Ok::<bool, Infallible>(false)
+    });
+    assert_eq!(
+        result,
+        Ok(None),
+        "missing raw UTF-16 candidates should produce no match"
+    );
+    assert_eq!(
+        seen,
+        [
+            vec![0xd800, u16::from(b'\\'), 0xdc00, u16::from(b'.'), 0xdfff],
+            vec![
+                u16::from(b'D'),
+                u16::from(b'\\'),
+                0xdc00,
+                u16::from(b'.'),
+                0xdfff
+            ],
+        ],
+        "candidate construction should neither decode surrogate units nor read after NUL"
+    );
 }
