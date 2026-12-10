@@ -188,8 +188,17 @@ fn ours_copy_sid_writes_only_the_sid_bytes() {
 
 #[test]
 fn ours_copy_sid_exact_fit_is_accepted() {
-    let source = valid_sid(&[4]);
-    let mut dest = vec![0_u8; source.len()];
+    let source = valid_sid(&[18]);
+    let required_length =
+        rtl_length_sid(&source).expect("a SID with a count byte should have a required length");
+    let destination_length =
+        usize::try_from(required_length).expect("the required SID length should fit usize");
+    assert_eq!(
+        destination_length,
+        source.len(),
+        "RtlLengthSid should report the exact size needed by RtlCopySid"
+    );
+    let mut dest = vec![0_u8; destination_length];
     assert_eq!(
         rtl_copy_sid(&mut dest, &source),
         Ok(()),
@@ -200,12 +209,18 @@ fn ours_copy_sid_exact_fit_is_accepted() {
 
 #[test]
 fn ours_copy_sid_reports_short_destination() {
-    let source = valid_sid(&[4, 5]);
-    let mut dest = vec![0_u8; 15];
+    let source = valid_sid(&[18]);
+    let required_length =
+        rtl_length_sid(&source).expect("a SID with a count byte should have a required length");
+    let destination_length = usize::try_from(required_length)
+        .expect("the required SID length should fit usize")
+        .checked_sub(1)
+        .expect("a SID's required length should be more than one byte");
+    let mut dest = vec![0_u8; destination_length];
     assert_eq!(
         rtl_copy_sid(&mut dest, &source),
         Err(SidError::BufferTooSmall),
-        "a destination one byte short should report buffer too small"
+        "a destination one byte shorter than RtlLengthSid should report buffer too small"
     );
     assert!(
         dest.iter().all(|byte| *byte == 0),

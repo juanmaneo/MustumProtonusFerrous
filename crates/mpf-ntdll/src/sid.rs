@@ -8,6 +8,9 @@
 //! - C reads SIDs through raw pointers. Every routine here checks slice bounds
 //!   first. A slice too short for the bytes C would read returns
 //!   [`SidError::Truncated`], or `false` where the result is a bool.
+//! - Invalid and null C pointers cannot be represented by these slice APIs, so
+//!   their fault behavior is not modeled. `rtl_copy_sid` also cannot represent
+//!   overlapping source and destination pointers.
 //! - [`rtl_valid_sid`] reads only the two header bytes, as C does. A one-byte
 //!   slice is invalid.
 //! - [`rtl_length_required_sid`] keeps the C unsigned arithmetic. A count of
@@ -170,7 +173,9 @@ pub fn rtl_equal_prefix_sid(first: &[u8], second: &[u8]) -> bool {
 }
 
 /// Copies the SID `source` into the start of `dest`. Only the SID's own bytes
-/// are written.
+/// are written. `dest.len()` supplies the destination capacity, while the SID's
+/// count byte determines the required copy length. Safe callers cannot provide
+/// overlapping source and destination slices.
 ///
 /// # Errors
 /// - `BufferTooSmall` if `dest` is shorter than the SID.
