@@ -191,6 +191,7 @@ pub fn rtl_upcase_unicode_char(c: u16) -> u16 {
     match c {
         0x61..=0x7A => c - 0x20,
         0xE0..=0xFE if c != 0xF7 => c - 0x20,
+        0xFF => 0x178,
         _ => c,
     }
 }

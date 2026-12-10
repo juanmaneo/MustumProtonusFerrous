@@ -5,7 +5,7 @@ use mpf_ntdll::ntstatus::{
 };
 use mpf_ntdll::unicode::{
     rtl_find_char_in_unicode_string, rtl_integer_to_unicode_string, rtl_unicode_string_to_integer,
-    IntegerError, WideString,
+    rtl_upcase_unicode_char, rtl_upcase_unicode_string, IntegerError, WideString,
 };
 
 #[test]
@@ -24,6 +24,21 @@ fn wide_string_rtl_init_clamps_lengths_to_wine_limit() {
             "MaximumLength for {unit_count} UTF-16 units should include the NUL"
         );
     }
+}
+
+#[test]
+fn upcase_unicode_char_maps_y_diaeresis_to_capital_y_diaeresis() {
+    assert_eq!(
+        rtl_upcase_unicode_char(0x00FF),
+        0x0178,
+        "Wine uppercases U+00FF to U+0178"
+    );
+    let text = WideString::from_utf8("ÿ");
+    assert_eq!(
+        rtl_upcase_unicode_string(&text).to_string_lossy(),
+        "Ÿ",
+        "uppercasing a Unicode string should use the U+00FF mapping"
+    );
 }
 
 #[test]
