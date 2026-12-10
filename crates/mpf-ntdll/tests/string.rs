@@ -1,24 +1,37 @@
 //! Conformance tests for `mpf_ntdll::string`, seeded from Wine's
 //! `dlls/ntdll/tests/string.c`.
 //!
-//! Skipped Wine cases: `test_ulongtow` and `test_ulonglongtow` (wide output
-//! of the `_itow` family), `test_wtoi`, `test_wtol`, `test_wtoi64`,
-//! `test_wcstol`, `test_wcschr`, `test_wcsrchr`, `test_wcslwrupr`,
-//! `test_wcsicmp`, `test_wcsncpy` and `test_wctype` (wide-character input or
-//! output), `test_qsort` and `test_bsearch` (sorting, not string code),
-//! `test__snprintf*`, `test__snwprintf*` and `test_printf_format` (formatted
-//! output, not ported).
+//! # Skipped Wine cases
+//!
+//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, `test_wcschr`,
+//!   `test_wcsrchr`, `test_wcslwrupr`, `test_wcsicmp`, `test_wcsncpy`, and
+//!   `test_wctype`: wide behavior not ported yet.
+//! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
+//!   tables.
+//! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
+//! - `test__snprintf*`, `test__snwprintf*`, and `test_printf_format`:
+//!   formatted output is outside this port.
+//!
+//! # Deviations from Wine
+//!
+//! - Wide writer output-pointer identity checks are omitted because Rust
+//!   writers return `Result<(), StringError>` rather than a C pointer.
+//! - `_i64tow` uses the expected ntdll text; Wine's table permits the
+//!   msvcrt-specific alternative on marked rows.
+//! - Non-`_s` wide writers return `InvalidParameter` below radix 2 rather than
+//!   exposing C's divide-by-zero or non-terminating behavior.
 
 use mpf_ntdll::string::{
-    atoi, atoi64, atol, crt_tolower, crt_toupper, i64toa, i64toa_s, isalnum, isalpha, isascii,
-    iscntrl, iscsym, iscsymf, isdigit, isgraph, islower, isprint, ispunct, isspace, isupper,
-    isxdigit, itoa, itoa_s, ltoa, ltoa_s, makepath_s, memccpy, memchr, memcmp, memcpy, memcpy_s,
-    memicmp, memmove, memmove_s, memset, rtl_compare_memory, rtl_compare_memory_ulong,
-    rtl_fill_memory, rtl_fill_memory_ulong, rtl_move_memory, rtl_zero_memory, splitpath_s, sscanf,
-    strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s, strcspn, stricmp, strlen, strlwr_s,
-    strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp, strnlen, strpbrk, strrchr, strspn,
-    strstr, strtok_s, strtol, strtoul, strupr_s, toascii, tolower, toupper, ui64toa, ui64toa_s,
-    ultoa, ultoa_s, ScanArg, StringError, TRUNCATE,
+    atoi, atoi64, atol, crt_tolower, crt_toupper, i64toa, i64toa_s, i64tow, isalnum, isalpha,
+    isascii, iscntrl, iscsym, iscsymf, isdigit, isgraph, islower, isprint, ispunct, isspace,
+    isupper, isxdigit, itoa, itoa_s, itow, ltoa, ltoa_s, ltow, makepath_s, memccpy, memchr, memcmp,
+    memcpy, memcpy_s, memicmp, memmove, memmove_s, memset, rtl_compare_memory,
+    rtl_compare_memory_ulong, rtl_fill_memory, rtl_fill_memory_ulong, rtl_move_memory,
+    rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
+    strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
+    strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, ScanArg, StringError,
+    TRUNCATE,
 };
 
 const C1_UPPER: u16 = 0x01;
@@ -591,6 +604,25 @@ fn assert_buffer(buf: &[u8; LARGE_LEN + 1], text: &str, label: &str) {
     assert_eq!(buf[LARGE_LEN], 0, "{label}: sentinel byte overwritten");
 }
 
+fn utf16(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
+}
+
+fn wide_dash_buffer() -> [u16; LARGE_LEN + 1] {
+    let mut buf = [u16::from(b'-'); LARGE_LEN + 1];
+    buf[LARGE_LEN] = 0;
+    buf
+}
+
+fn assert_wide_buffer(buf: &[u16; LARGE_LEN + 1], text: &str, label: &str) {
+    let expected_text = utf16(text);
+    let mut expected = [u16::from(b'-'); LARGE_LEN];
+    expected[..expected_text.len()].copy_from_slice(&expected_text);
+    expected[expected_text.len()] = 0;
+    assert_eq!(&buf[..LARGE_LEN], &expected[..], "{label}");
+    assert_eq!(buf[LARGE_LEN], 0, "{label}: sentinel unit overwritten");
+}
+
 #[test]
 fn test_ulongtoa() {
     for (i, &(base, value, text, mask)) in ULONG_ROWS.iter().enumerate() {
@@ -626,6 +658,145 @@ fn test_ulonglongtoa() {
             assert_buffer(&buf2, text, &format!("row {i}: _ui64toa"));
         }
     }
+}
+
+/// Port of Wine's `test_ulongtow`, lines 471-511.
+#[test]
+fn test_ulongtow() {
+    for (row, &(base, value, text, mask)) in ULONG_ROWS.iter().enumerate() {
+        if (mask & 0x10) != 0 {
+            let mut buf = wide_dash_buffer();
+            itow(wrap32(value), &mut buf, base).expect("_itow should write the expected digits");
+            assert_wide_buffer(&buf, text, &format!("row {row}: _itow"));
+        }
+        if (mask & 0x20) != 0 {
+            let mut buf2 = wide_dash_buffer();
+            ltow(wrap32(value), &mut buf2, base).expect("_ltow should write the expected digits");
+            assert_wide_buffer(&buf2, text, &format!("row {row}: _ltow"));
+        }
+        if (mask & 0x40) != 0 {
+            let mut buf3 = wide_dash_buffer();
+            ultow(wrap_u32(value), &mut buf3, base)
+                .expect("_ultow should write the expected digits");
+            assert_wide_buffer(&buf3, text, &format!("row {row}: _ultow"));
+        }
+    }
+}
+
+/// Port of Wine's `test_ulonglongtow`, lines 814-847.
+#[test]
+fn test_ulonglongtow() {
+    for (row, &(base, value, text, mask)) in ULONGLONG_ROWS.iter().enumerate() {
+        if (mask & 0x10) != 0 {
+            let mut buf = wide_dash_buffer();
+            i64tow(wrap64(value), &mut buf, base)
+                .expect("_i64tow should write the expected digits");
+            assert_wide_buffer(&buf, text, &format!("row {row}: _i64tow"));
+        }
+        if (mask & 0x20) != 0 {
+            let mut buf2 = wide_dash_buffer();
+            ui64tow(wrap_u64(value), &mut buf2, base)
+                .expect("_ui64tow should write the expected digits");
+            assert_wide_buffer(&buf2, text, &format!("row {row}: _ui64tow"));
+        }
+    }
+}
+
+#[test]
+fn ours_wide_integer_writers_reject_radix_below_two_without_writing() {
+    let mut buf1 = [0xaaaa_u16; 4];
+    let mut buf2 = [0xaaaa_u16; 4];
+    let mut buf3 = [0xaaaa_u16; 4];
+    let mut buf4 = [0xaaaa_u16; 4];
+    let mut buf5 = [0xaaaa_u16; 4];
+
+    for radix in [-1, 0, 1] {
+        assert_eq!(
+            itow(123, &mut buf1, radix),
+            Err(StringError::InvalidParameter)
+        );
+        assert_eq!(
+            ltow(123, &mut buf2, radix),
+            Err(StringError::InvalidParameter)
+        );
+        assert_eq!(
+            ultow(123, &mut buf3, radix),
+            Err(StringError::InvalidParameter)
+        );
+        assert_eq!(
+            i64tow(123, &mut buf4, radix),
+            Err(StringError::InvalidParameter)
+        );
+        assert_eq!(
+            ui64tow(123, &mut buf5, radix),
+            Err(StringError::InvalidParameter)
+        );
+        assert_eq!(
+            buf1, [0xaaaa; 4],
+            "invalid radix should not write _itow output"
+        );
+        assert_eq!(
+            buf2, [0xaaaa; 4],
+            "invalid radix should not write _ltow output"
+        );
+        assert_eq!(
+            buf3, [0xaaaa; 4],
+            "invalid radix should not write _ultow output"
+        );
+        assert_eq!(
+            buf4, [0xaaaa; 4],
+            "invalid radix should not write _i64tow output"
+        );
+        assert_eq!(
+            buf5, [0xaaaa; 4],
+            "invalid radix should not write _ui64tow output"
+        );
+    }
+}
+
+#[test]
+fn ours_wide_integer_writers_report_short_buffers_without_writing() {
+    let mut buf1 = [0xaaaa_u16; 3];
+    let mut buf2 = [0xaaaa_u16; 3];
+    let mut buf3 = [0xaaaa_u16; 3];
+    let mut buf4 = [0xaaaa_u16; 3];
+    let mut buf5 = [0xaaaa_u16; 3];
+
+    assert_eq!(itow(123, &mut buf1, 10), Err(StringError::OutOfBounds));
+    assert_eq!(ltow(123, &mut buf2, 10), Err(StringError::OutOfBounds));
+    assert_eq!(ultow(123, &mut buf3, 10), Err(StringError::OutOfBounds));
+    assert_eq!(i64tow(123, &mut buf4, 10), Err(StringError::OutOfBounds));
+    assert_eq!(ui64tow(123, &mut buf5, 10), Err(StringError::OutOfBounds));
+    assert_eq!(
+        buf1, [0xaaaa; 3],
+        "short output should not modify _itow buffer"
+    );
+    assert_eq!(
+        buf2, [0xaaaa; 3],
+        "short output should not modify _ltow buffer"
+    );
+    assert_eq!(
+        buf3, [0xaaaa; 3],
+        "short output should not modify _ultow buffer"
+    );
+    assert_eq!(
+        buf4, [0xaaaa; 3],
+        "short output should not modify _i64tow buffer"
+    );
+    assert_eq!(
+        buf5, [0xaaaa; 3],
+        "short output should not modify _ui64tow buffer"
+    );
+}
+
+#[test]
+fn ours_wide_integer_writers_accept_a_buffer_of_exactly_the_text_and_nul() {
+    let mut buf = [0xaaaa_u16; 4];
+    itow(123, &mut buf, 10).expect("an exactly sized wide buffer should fit");
+
+    let mut expected = utf16("123");
+    expected.push(0);
+    assert_eq!(buf.as_slice(), expected.as_slice());
 }
 
 #[test]

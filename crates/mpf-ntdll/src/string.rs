@@ -1,9 +1,9 @@
-//! Counted and NUL-terminated string routines from Wine `dlls/ntdll/string.c`.
+//! Counted and NUL-terminated string routines from Wine `dlls/ntdll/string.c` and `dlls/ntdll/wcstring.c`.
 //!
 //! Port notes:
-//! - A C string is a byte slice that ends at its first NUL byte. A slice with
-//!   no NUL byte behaves as if it were NUL-terminated at its end. Reads past
-//!   the end of a slice yield NUL.
+//! - A C string is a byte slice, and a wide string is a UTF-16 slice, ending
+//!   at its first NUL unit. A slice with no NUL behaves as if NUL-terminated at
+//!   its end. Reads past the end of a slice yield NUL.
 //! - Bytes are unsigned. C `char` is signed, so high bytes in the `[` scan
 //!   sets of `sscanf` are ordered differently from Wine.
 //! - C pointers become slices. A write that would run past the end of a
@@ -22,15 +22,17 @@
 //!   ASCII case mapping.
 //!
 //! # Out of scope
-//! - Wide-character routines (`_itow` family, `_wtoi`, `_wtol`, `_wtoi64`,
-//!   `wcs*`, `iswctype`, `towlower`, `towupper`). They belong to Wine's
-//!   `wcstring.c` and `wctype.c` and take UTF-16 input.
+//! - Wide routines Wine's `string.c` tests do not load (`wcscat`, `wcscmp`,
+//!   `wcsstr`, ...).
+//! - `_wtoi`, `_wtol`, `_wtoi64`, the remaining `wcs*` routines, and
+//!   `iswctype`.
 //! - `_snprintf`, `_snwprintf` and `printf` formatting. They belong to
 //!   `sprintf.c`.
 //! - `qsort` and `bsearch`. They take comparison callbacks and are ported with
 //!   the callback-driven code.
 //! - Codepage and DBCS handling. `toupper` and `tolower` change only ASCII
 //!   letters. Non-ASCII low bytes pass through unchanged.
+//! - `towlower` and `towupper` need OS case tables.
 //! - The `memset_aligned_32` fast path. It is observably equivalent to
 //!   `memset`.
 //! - The `size` counter of the `sscanf` `[` case. It starts at `UINT_MAX` and
@@ -121,12 +123,19 @@ fn low_byte(c: i32) -> u8 {
     low
 }
 
+trait Unit: Copy + Default + Eq + From<u8> + Into<u32> {}
+
+impl<T: Copy + Default + Eq + From<u8> + Into<u32>> Unit for T {}
+
 /// Writes `text` and a NUL terminator into `dst`. Nothing is written if it does not fit.
-fn write_cstr(dst: &mut [u8], text: &[u8]) -> Result<(), StringError> {
+fn write_cstr<T: Unit>(dst: &mut [T], text: &[T]) -> Result<(), StringError> {
     let needed = text.len().checked_add(1).ok_or(StringError::OutOfBounds)?;
     let out = dst.get_mut(..needed).ok_or(StringError::OutOfBounds)?;
-    for (slot, &b) in out.iter_mut().zip(text.iter().chain(&[0u8])) {
-        *slot = b;
+    for (slot, unit) in out
+        .iter_mut()
+        .zip(text.iter().copied().chain([T::default()]))
+    {
+        *slot = unit;
     }
     Ok(())
 }
@@ -1014,23 +1023,23 @@ pub fn strtoul(s: &[u8], base: i32) -> (u32, usize) {
 }
 
 /// Returns the ASCII digits of `magnitude` in `base`, with a leading `-` when `negative`.
-fn digits(magnitude: u64, base: u64, negative: bool) -> Vec<u8> {
+fn digits<T: Unit>(magnitude: u64, base: u64, negative: bool) -> Vec<T> {
     let mut out = Vec::new();
     let mut value = magnitude;
     loop {
         let [low, ..] = (value % base).to_le_bytes();
-        out.push(if low < 10 {
+        out.push(T::from(if low < 10 {
             b'0'.wrapping_add(low)
         } else {
             b'a'.wrapping_add(low.wrapping_sub(10))
-        });
+        }));
         value /= base;
         if value == 0 {
             break;
         }
     }
     if negative {
-        out.push(b'-');
+        out.push(T::from(b'-'));
     }
     out.reverse();
     out
@@ -1045,7 +1054,7 @@ fn radix_base(radix: i32) -> Result<u64, StringError> {
 }
 
 /// Text of a signed `_ltoa`-style value. Only radix 10 prints a sign.
-fn ltoa_digits(value: i32, base: u64, radix: i32) -> Vec<u8> {
+fn ltoa_digits<T: Unit>(value: i32, base: u64, radix: i32) -> Vec<T> {
     if radix == 10 && value < 0 {
         digits(u64::from(value.unsigned_abs()), base, true)
     } else {
@@ -1054,7 +1063,7 @@ fn ltoa_digits(value: i32, base: u64, radix: i32) -> Vec<u8> {
 }
 
 /// Text of a signed `_i64toa`-style value. Only radix 10 prints a sign.
-fn i64toa_digits(value: i64, base: u64, radix: i32) -> Vec<u8> {
+fn i64toa_digits<T: Unit>(value: i64, base: u64, radix: i32) -> Vec<T> {
     if radix == 10 && value < 0 {
         digits(value.unsigned_abs(), base, true)
     } else {
@@ -1130,6 +1139,55 @@ pub fn ui64toa(value: u64, out: &mut [u8], radix: i32) -> Result<(), StringError
 ///
 /// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
 pub fn i64toa(value: i64, out: &mut [u8], radix: i32) -> Result<(), StringError> {
+    let base = radix_base(radix)?;
+    write_cstr(out, &i64toa_digits(value, base, radix))
+}
+
+/// Writes `value` in `radix` to `out`, as `_ultow`.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
+pub fn ultow(value: u32, out: &mut [u16], radix: i32) -> Result<(), StringError> {
+    let base = radix_base(radix)?;
+    write_cstr(out, &digits(u64::from(value), base, false))
+}
+
+/// Writes `value` in `radix` to `out`, as `_ltow`. Only radix 10 prints a leading `-`.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
+pub fn ltow(value: i32, out: &mut [u16], radix: i32) -> Result<(), StringError> {
+    let base = radix_base(radix)?;
+    write_cstr(out, &ltoa_digits(value, base, radix))
+}
+
+/// Writes `value` in `radix` to `out`, as `_itow`. This is the same as [`ltow`].
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
+pub fn itow(value: i32, out: &mut [u16], radix: i32) -> Result<(), StringError> {
+    ltow(value, out, radix)
+}
+
+/// Writes `value` in `radix` to `out`, as `_ui64tow`.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
+pub fn ui64tow(value: u64, out: &mut [u16], radix: i32) -> Result<(), StringError> {
+    let base = radix_base(radix)?;
+    write_cstr(out, &digits(value, base, false))
+}
+
+/// Writes `value` in `radix` to `out`, as `_i64tow`. Only radix 10 prints a leading `-`.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] if `radix` is below 2. Returns [`StringError::OutOfBounds`] if `out` is too small.
+pub fn i64tow(value: i64, out: &mut [u16], radix: i32) -> Result<(), StringError> {
     let base = radix_base(radix)?;
     write_cstr(out, &i64toa_digits(value, base, radix))
 }
