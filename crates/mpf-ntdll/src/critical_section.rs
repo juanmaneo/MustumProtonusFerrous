@@ -2,6 +2,8 @@
 //! `TryEnter` equivalents, mirroring `dlls/ntdll/sync.c` semantics
 //! (recursive, owned by one thread).
 
+use std::marker::PhantomData;
+use std::rc::Rc;
 use std::sync::{Condvar, Mutex};
 use std::thread::ThreadId;
 
@@ -53,7 +55,10 @@ impl CriticalSection {
                 }
             }
         }
-        CriticalSectionGuard { cs: self }
+        CriticalSectionGuard {
+            cs: self,
+            _thread_bound: PhantomData,
+        }
     }
 
     pub fn try_enter(&self) -> Option<CriticalSectionGuard<'_>> {
@@ -62,12 +67,18 @@ impl CriticalSection {
         match state.owner {
             Some(owner) if owner == id => {
                 state.recursion += 1;
-                Some(CriticalSectionGuard { cs: self })
+                Some(CriticalSectionGuard {
+                    cs: self,
+                    _thread_bound: PhantomData,
+                })
             }
             None => {
                 state.owner = Some(id);
                 state.recursion = 1;
-                Some(CriticalSectionGuard { cs: self })
+                Some(CriticalSectionGuard {
+                    cs: self,
+                    _thread_bound: PhantomData,
+                })
             }
             Some(_) => None,
         }
@@ -124,8 +135,22 @@ impl Default for CriticalSection {
     }
 }
 
+/// RAII guard for a critical section, bound to the thread that acquired it.
+///
+/// The guard cannot be sent to another thread:
+///
+/// ```compile_fail
+/// use mpf_ntdll::critical_section::{CriticalSection, CriticalSectionGuard};
+///
+/// fn requires_send<T: Send>(_: T) {}
+///
+/// let section = CriticalSection::new();
+/// let guard: CriticalSectionGuard<'_> = section.enter();
+/// requires_send(guard);
+/// ```
 pub struct CriticalSectionGuard<'a> {
     cs: &'a CriticalSection,
+    _thread_bound: PhantomData<Rc<()>>,
 }
 
 impl Drop for CriticalSectionGuard<'_> {
