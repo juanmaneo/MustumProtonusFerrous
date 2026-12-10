@@ -7,10 +7,10 @@
 
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
-    rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_least_significant_bit,
-    rtl_find_most_significant_bit, rtl_find_set_bits, rtl_find_set_bits_and_clear,
-    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
-    RtlBitMap, RtlBitmapRun,
+    rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
+    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_set_bits,
+    rtl_find_set_bits_and_clear, rtl_number_of_clear_bits, rtl_number_of_set_bits,
+    rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -1467,6 +1467,39 @@ fn find_clear_bits_ignores_padding_bits() {
         bitmap(60, vec![u32::MAX, 0x0FFF_FFFF]).find_clear_bits(1, 0),
         None,
         "clear bits in the padding past the size should not be found"
+    );
+}
+
+#[test]
+fn rtl_find_clear_bits_and_set_export_wraps_and_sets_found_block() {
+    let mut bitmap = filled(128);
+    bitmap.clear_bits(40, 77);
+    assert_eq!(
+        rtl_find_clear_bits_and_set(&mut bitmap, 77, 50),
+        Some(40),
+        "the exported operation should wrap to the 77-bit gap at index 40"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        [u32::MAX; 4],
+        "the exported operation should set the found gap without changing other bits"
+    );
+}
+
+#[test]
+fn rtl_find_clear_bits_and_set_export_leaves_bitmap_unchanged_when_not_found() {
+    let mut bitmap = filled(64);
+    bitmap.clear_bits(0, 4);
+    let before_search = bitmap.buffer().to_vec();
+    assert_eq!(
+        rtl_find_clear_bits_and_set(&mut bitmap, 8, 0),
+        None,
+        "a missing clear block should map to None"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_search.as_slice(),
+        "a failed find-and-set operation should not mutate the bitmap"
     );
 }
 
