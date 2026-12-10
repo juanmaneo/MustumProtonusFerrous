@@ -43,8 +43,9 @@ use mpf_ntdll::rtl::{
     rtl_decompress_buffer, rtl_decompress_fragment, rtl_encode_pointer,
     rtl_get_compression_workspace_size, rtl_get_current_transaction,
     rtl_get_device_family_info_enum, rtl_query_process_placeholder_compatibility_mode, rtl_random,
-    rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
-    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
+    rtl_random_ex, rtl_set_current_transaction, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap,
+    rtl_uniform, rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo,
+    ElementId, GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -1537,6 +1538,17 @@ fn ours_rtl_get_current_transaction_matches_wine_stub() {
         None,
         "Wine's current-transaction stub should return a null handle"
     );
+}
+
+/// Not from Wine.
+#[test]
+fn ours_rtl_set_current_transaction_matches_wine_stub() {
+    for transaction in [None, Some(0x1234_u64)] {
+        assert!(
+            !rtl_set_current_transaction(transaction),
+            "Wine's current-transaction setter stub should reject every handle"
+        );
+    }
 }
 
 #[test]

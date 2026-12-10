@@ -23,8 +23,8 @@
 //! - NTSTATUS results use [`crate::ntstatus::NtStatus`].
 //! - `ULONG_PTR` is modelled as `u64`. The pointer encoding functions take the
 //!   pointer value and the process cookie as explicit parameters.
-//! - Wine's `RtlGetCurrentTransaction` stub returns NULL; the safe model returns
-//!   `None`.
+//! - Wine's `RtlGetCurrentTransaction` stub returns NULL and
+//!   `RtlSetCurrentTransaction` returns FALSE; the safe models preserve both.
 //!
 //! # Deviations
 //! - `RtlCompressBuffer` ignores its `chunk_size` and `workspace` arguments.
@@ -43,7 +43,6 @@
 //! - `RtlInitializeNtUserPfn`, `RtlRetrieveNtUserPfn`, `RtlResetNtUserPfn`:
 //!   they manage a process-global win32k function table.
 //! - `RtlGetCurrentProcessorNumberEx`: reads the OS processor number.
-//! - `RtlSetCurrentTransaction`: Wine's stub returns FALSE and is not modelled.
 //! - `RtlQueryPackageIdentity`: needs the caller's security token and package
 //!   state.
 //! - `get_process_cookie` and the `RtlEncodePointer` / `RtlDecodePointer`
@@ -304,6 +303,14 @@ pub fn rtl_query_process_placeholder_compatibility_mode() -> u8 {
 #[must_use = "the result indicates whether Wine provided a current transaction"]
 pub fn rtl_get_current_transaction() -> Option<u64> {
     None
+}
+
+/// Sets the current transaction handle (`RtlSetCurrentTransaction`).
+///
+/// Wine's implementation is a stub that ignores the handle and always returns FALSE.
+#[must_use = "the result indicates whether Wine accepted the transaction handle"]
+pub fn rtl_set_current_transaction(_transaction: Option<u64>) -> bool {
+    false
 }
 
 /// Returns the workspace sizes for `format` as `(compress, decompress)`.
