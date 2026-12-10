@@ -18,6 +18,8 @@
 //! - `broken()` alternatives for Windows XP and 2003, such as a non-NUL
 //!   `buffer[45]` in `test_RtlIpv6AddressToString`. The port asserts the
 //!   Windows 11 result from the table.
+//! - `RtlIpv4StringToAddressEx` rows that inspect partially written IPv4
+//!   addresses after failure; the safe API returns only `Err` in that case.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
 //! - `IsTextUnicode` `false_positive` case and its 0x70 flags check: Wine marks
 //!   both `todo_wine`.
@@ -2038,6 +2040,32 @@ const IPV4_STRING_ROWS: &[Ipv4StringRow] = &[
     (":1", Err(0), Err(0), ExMode::Same),
 ];
 
+type Ipv4StringExRow = (&'static str, Option<([u8; 4], u16)>);
+
+/// Rows from Wine's `ipv4_ex_tests` table in
+/// `test_RtlIpv4StringToAddressEx`, lines 1200-1220. Ports are host-order.
+#[rustfmt::skip]
+const IPV4_STRING_EX_ROWS: &[Ipv4StringExRow] = &[
+    ("", None),
+    (" ", None),
+    ("1.1.1.1:", None),
+    ("1.1.1.1+", None),
+    ("1.1.1.1:1", Some(([1, 1, 1, 1], 1))),
+    ("256.1.1.1:1", None),
+    ("-1.1.1.1:1", None),
+    ("0.0.0.0:0", None),
+    ("0.0.0.0:1", Some(([0, 0, 0, 0], 1))),
+    ("1.2.3.4:65535", Some(([1, 2, 3, 4], 65535))),
+    ("1.2.3.4:65536", None),
+    ("1.2.3.4:0xffff", Some(([1, 2, 3, 4], 65535))),
+    ("1.2.3.4:0XfFfF", Some(([1, 2, 3, 4], 65535))),
+    ("1.2.3.4:011064", Some(([1, 2, 3, 4], 4660))),
+    ("1.2.3.4:1234a", None),
+    ("1.2.3.4:1234+", None),
+    ("1.2.3.4: 1234", None),
+    ("1.2.3.4:\t1234", None),
+];
+
 /// Port of Wine's `test_RtlIpv4AddressToStringEx`, lines 879-1000, for the
 /// ANSI formatter. Wine's four sizes per port are a large capacity, the exact
 /// fit, one byte short, and two bytes short. The short sizes must fail and
@@ -3166,8 +3194,59 @@ fn ours_ipv4_ansi_parser_reports_byte_failure_position() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv4StringToAddressEx`, lines 1189-1305, using its
+/// `ipv4_tests` and `ipv4_ex_tests` tables.
 #[test]
-fn test_rtl_ipv4_string_to_address_ex_a_consumes_input() {
+fn test_rtl_ipv4_string_to_address_ex() {
+    for &(input, expected_nonstrict, expected_strict, ex_mode) in IPV4_STRING_ROWS {
+        for (strict, expected_non_ex) in [(false, expected_nonstrict), (true, expected_strict)] {
+            let expected_address = match (ex_mode, expected_non_ex) {
+                (ExMode::Same, Ok((address, _))) => Some(address),
+                (ExMode::Same | ExMode::Rejects, _) => None,
+            };
+            let actual_ex = rtl_ipv4_string_to_address_ex_a(input.as_bytes(), strict);
+            if let Some(expected_address_value) = expected_address {
+                let (actual_address, _) =
+                    actual_ex.expect("an IPv4 row accepted by Wine's Ex table should parse");
+                assert_eq!(
+                    actual_address.octets(),
+                    expected_address_value,
+                    "Wine's Ex parser should return the expected address for {input:?}, strict={strict}"
+                );
+            } else {
+                assert!(
+                    actual_ex.is_err(),
+                    "Wine's Ex parser should reject {input:?}, strict={strict}"
+                );
+            }
+        }
+    }
+
+    for &(input, expected) in IPV4_STRING_EX_ROWS {
+        for strict in [false, true] {
+            let actual_ex = rtl_ipv4_string_to_address_ex_a(input.as_bytes(), strict);
+            if let Some((expected_address, expected_port)) = expected {
+                let (actual_address, actual_port) =
+                    actual_ex.expect("a successful Wine IPv4 Ex row should parse");
+                assert_eq!(
+                    (actual_address.octets(), actual_port),
+                    (expected_address, expected_port),
+                    "Wine's IPv4 Ex row {input:?} should return its address and host-order port"
+                );
+            } else {
+                assert!(
+                    actual_ex.is_err(),
+                    "Wine's invalid IPv4 Ex row {input:?} should be rejected"
+                );
+            }
+        }
+    }
+}
+
+/// Not from Wine: Wine's `test_RtlIpv4StringToAddressEx` does not check embedded
+/// NULs or arbitrary trailing text after a valid address.
+#[test]
+fn ours_ipv4_string_to_address_ex_a_consumes_input() {
     let address = Ipv4Addr::new(1, 2, 3, 4);
     assert_eq!(
         rtl_ipv4_string_to_address_ex_a(b"1.2.3.4", false),
