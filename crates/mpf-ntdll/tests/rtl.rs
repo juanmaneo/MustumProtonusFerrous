@@ -39,10 +39,11 @@ use mpf_ntdll::ntstatus::{
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
     get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
-    rtl_compute_crc32, rtl_decode_pointer, rtl_encode_pointer, rtl_get_compression_workspace_size,
-    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
-    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
-    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
+    rtl_compute_crc32, rtl_decode_pointer, rtl_decompress_buffer, rtl_encode_pointer,
+    rtl_get_compression_workspace_size, rtl_query_process_placeholder_compatibility_mode,
+    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
+    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
+    GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -792,6 +793,159 @@ fn test_rtl_decompress_buffer() {
     for (index, case) in LZNT1_CASES.iter().enumerate() {
         check_lznt1_row(index, case);
     }
+}
+
+#[test]
+fn test_rtl_decompress_buffer_lznt1_table_maps_status_and_size() {
+    for (index, case) in LZNT1_CASES.iter().enumerate() {
+        let mut uncompressed = vec![SENTINEL; BUFFER_CAPACITY];
+        let mut final_size = 0xdead_beef;
+        let status = rtl_decompress_buffer(
+            FORMAT_LZNT1_MAXIMUM,
+            &mut uncompressed,
+            case.compressed,
+            Some(&mut final_size),
+        );
+        match case.expected {
+            Ok(expected) => {
+                let expected_size =
+                    u32::try_from(expected.len()).expect("Wine fixture output fits in ULONG");
+                assert_eq!(status, STATUS_SUCCESS, "row {index}: decompression status");
+                assert_eq!(final_size, expected_size, "row {index}: decompressed size");
+                assert_eq!(
+                    &uncompressed[..expected.len()],
+                    expected,
+                    "row {index}: decompressed bytes"
+                );
+                assert_eq!(
+                    uncompressed[expected.len()],
+                    SENTINEL,
+                    "row {index}: output past decompressed bytes"
+                );
+            }
+            Err(error) => {
+                assert_eq!(
+                    error,
+                    CompressionError::BadCompressionBuffer,
+                    "row {index}: malformed fixture should report the compression error"
+                );
+                assert_eq!(
+                    status, STATUS_BAD_COMPRESSION_BUFFER,
+                    "row {index}: malformed input status"
+                );
+                assert_eq!(
+                    final_size, 0xdead_beef,
+                    "row {index}: malformed input must preserve final size"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_rtl_decompress_buffer_format_errors_preserve_outputs() {
+    for (format, expected_status) in [
+        (FORMAT_NONE, STATUS_INVALID_PARAMETER),
+        (FORMAT_DEFAULT, STATUS_INVALID_PARAMETER),
+        (FORMAT_UNKNOWN, STATUS_UNSUPPORTED_COMPRESSION),
+    ] {
+        let mut uncompressed = [SENTINEL; 8];
+        let mut final_size = 0xdead_beef;
+        assert_eq!(
+            rtl_decompress_buffer(
+                format,
+                &mut uncompressed,
+                LZNT1_CASES[0].compressed,
+                Some(&mut final_size),
+            ),
+            expected_status,
+            "format {format:#06x} should return its matching NTSTATUS"
+        );
+        assert_eq!(
+            final_size, 0xdead_beef,
+            "format error must preserve final size"
+        );
+        assert!(
+            uncompressed.iter().all(|&byte| byte == SENTINEL),
+            "format errors must not write decompressed bytes"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_decompress_buffer_reports_partial_output_as_success() {
+    const COMPRESSED: &[u8] = &[0x07, 0x30, b'W', b'i', b'n', b'e', b'W', b'i', b'n', b'e'];
+    const EXPECTED: &[u8] = b"WineWine";
+
+    let mut exact_output = [SENTINEL; 8];
+    let mut exact_final_size = u32::MAX;
+    assert_eq!(
+        rtl_decompress_buffer(
+            FORMAT_LZNT1,
+            &mut exact_output,
+            COMPRESSED,
+            Some(&mut exact_final_size),
+        ),
+        STATUS_SUCCESS,
+        "an exactly fitting output should succeed"
+    );
+    assert_eq!(exact_final_size, 8, "exact output should report all bytes");
+    assert_eq!(&exact_output, EXPECTED);
+
+    let mut short_output = [SENTINEL; 7];
+    let mut short_final_size = u32::MAX;
+    assert_eq!(
+        rtl_decompress_buffer(
+            FORMAT_LZNT1,
+            &mut short_output,
+            COMPRESSED,
+            Some(&mut short_final_size),
+        ),
+        STATUS_SUCCESS,
+        "a short output buffer should return the successfully written prefix"
+    );
+    assert_eq!(
+        short_final_size, 7,
+        "short output should report bytes written"
+    );
+    assert_eq!(&short_output, &EXPECTED[..7]);
+}
+
+#[test]
+fn test_rtl_decompress_buffer_zero_capacity_reports_success() {
+    let mut uncompressed: [u8; 0] = [];
+    let mut final_size = u32::MAX;
+    assert_eq!(
+        rtl_decompress_buffer(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            LZNT1_CASES[0].compressed,
+            Some(&mut final_size),
+        ),
+        STATUS_SUCCESS,
+        "a valid chunk with zero output capacity should succeed"
+    );
+    assert_eq!(
+        final_size, 0,
+        "zero capacity should report zero output bytes"
+    );
+}
+
+#[test]
+fn test_rtl_decompress_buffer_accepts_missing_final_size() {
+    let mut uncompressed = [SENTINEL; 5];
+    assert_eq!(
+        rtl_decompress_buffer(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            LZNT1_CASES[0].compressed,
+            None,
+        ),
+        STATUS_SUCCESS,
+        "the final-size output may be absent"
+    );
+    assert_eq!(&uncompressed[..4], b"Wine");
+    assert_eq!(uncompressed[4], SENTINEL);
 }
 
 #[test]

@@ -443,6 +443,39 @@ pub fn decompress_buffer(
     decompress_fragment(format, out, input, 0, None)
 }
 
+/// Implements Wine's `RtlDecompressBuffer` contract with safe slices.
+///
+/// `None` represents a null final-size pointer. Engine flags are ignored. A
+/// valid stream may fill only part of `uncompressed`; this is successful and
+/// reports the number of bytes written. `COMPRESSION_FORMAT_NONE` and
+/// `COMPRESSION_FORMAT_DEFAULT` return
+/// [`crate::ntstatus::STATUS_INVALID_PARAMETER`], unsupported formats return
+/// [`crate::ntstatus::STATUS_UNSUPPORTED_COMPRESSION`], and malformed streams
+/// return [`crate::ntstatus::STATUS_BAD_COMPRESSION_BUFFER`]. Errors leave
+/// `final_size` unchanged; malformed input may leave already-decoded bytes in
+/// `uncompressed`. If a reported size does not fit in `u32`, the function
+/// returns [`crate::ntstatus::STATUS_INTEGER_OVERFLOW`].
+#[must_use]
+pub fn rtl_decompress_buffer(
+    format: u16,
+    uncompressed: &mut [u8],
+    compressed: &[u8],
+    final_size: Option<&mut u32>,
+) -> NtStatus {
+    match decompress_buffer(format, uncompressed, compressed) {
+        Ok(uncompressed_length) => {
+            if let Some(output) = final_size {
+                let Ok(final_size_value) = u32::try_from(uncompressed_length) else {
+                    return STATUS_INTEGER_OVERFLOW;
+                };
+                *output = final_size_value;
+            }
+            STATUS_SUCCESS
+        }
+        Err(error) => error.status(),
+    }
+}
+
 /// Returns the device family and form that Wine reports: the desktop family
 /// with an unknown form.
 pub fn get_device_family_info_enum() -> DeviceFamilyInfo {
