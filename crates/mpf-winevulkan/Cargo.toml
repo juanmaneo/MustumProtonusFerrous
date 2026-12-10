@@ -1,8 +1,11 @@
 [package]
 name = "mpf-winevulkan"
 version = "0.1.0"
-edition.workspace = true
+edition = "2024"
 license.workspace = true
-description = "Wine Vulkan ICD negotiation and global procedure selection"
+description = "Wine Vulkan ICD negotiation, global procedure selection, and instance extension filtering"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

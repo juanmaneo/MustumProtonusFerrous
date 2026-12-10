@@ -1,11 +1,18 @@
 //! Portable Vulkan ICD loader logic from Wine's `winevulkan/loader.c`.
 //! Global lookup returns a proc identifier, not a callable Vulkan function pointer.
+//! Instance extension enumeration filters supplied host properties and driver capabilities.
 //! Instance/device dispatch and the host Vulkan driver are not implemented.
 // Copyright 2017 Roderick Colenbrander
+
+mod instance_extensions;
+
+pub use instance_extensions::{ExtensionProperties, enumerate_instance_extension_properties};
 
 pub const WINE_VULKAN_ICD_VERSION: u32 = 4;
 pub const VK_SUCCESS: i32 = 0;
 pub const VK_INCOMPLETE: i32 = 5;
+/// Vulkan status returned when an ICD is asked to enumerate a particular layer.
+pub const VK_ERROR_LAYER_NOT_PRESENT: i32 = -6;
 
 pub fn negotiate_loader_icd_interface_version(supported: Option<&mut u32>) -> i32 {
     let Some(version) = supported else {
