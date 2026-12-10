@@ -510,6 +510,14 @@ pub fn rtl_number_of_set_bits(bitmap: &RtlBitMap) -> u32 {
     bitmap.number_of_set_bits()
 }
 
+/// Returns the number of clear bits in `bitmap` (`RtlNumberOfClearBits`).
+///
+/// Bits beyond the bitmap's declared size are not counted.
+#[must_use]
+pub fn rtl_number_of_clear_bits(bitmap: &RtlBitMap) -> u32 {
+    bitmap.number_of_clear_bits()
+}
+
 /// Returns the number of words needed for `size` bits.
 fn word_count_for(size: u32) -> usize {
     to_index(size).div_ceil(32)

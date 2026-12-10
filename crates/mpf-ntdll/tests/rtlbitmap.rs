@@ -7,7 +7,7 @@
 
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
-    rtl_number_of_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_number_of_clear_bits, rtl_number_of_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -951,6 +951,39 @@ fn number_of_clear_bits_zero_after_fill() {
         filled(WINE_BITS).number_of_clear_bits(),
         0,
         "a fully set bitmap should have no clear bits"
+    );
+}
+
+#[test]
+fn rtl_number_of_clear_bits_export_counts_wine_sequence() {
+    let mut bitmap = filled(WINE_BITS);
+    bitmap.clear_bits(0, 1);
+    bitmap.clear_bits(7, 8);
+    bitmap.clear_bits(17, 33);
+    bitmap.clear_bits(WINE_BITS - 1, 1);
+    assert_eq!(
+        rtl_number_of_clear_bits(&bitmap),
+        43,
+        "the exported count should include a range crossing a word boundary and the last bit"
+    );
+}
+
+#[test]
+fn rtl_number_of_clear_bits_export_ignores_padding() {
+    assert_eq!(
+        rtl_number_of_clear_bits(&bitmap(60, vec![0, 0xF000_0000])),
+        60,
+        "clear bits within the 60-bit range should be counted, and padding should be ignored"
+    );
+    assert_eq!(
+        rtl_number_of_clear_bits(&filled(60)),
+        0,
+        "a full 60-bit bitmap should have no clear bits"
+    );
+    assert_eq!(
+        rtl_number_of_clear_bits(&zeroed(0)),
+        0,
+        "a zero-size bitmap should have no clear bits"
     );
 }
 
