@@ -34,15 +34,15 @@ use std::fmt::Debug;
 
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
-    STATUS_INVALID_PARAMETER, STATUS_UNSUPPORTED_COMPRESSION,
+    STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNSUPPORTED_COMPRESSION,
 };
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
     get_compression_workspace_size, get_device_family_info_enum, rtl_compute_crc32,
-    rtl_decode_pointer, rtl_encode_pointer, rtl_query_process_placeholder_compatibility_mode,
-    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
-    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
-    GenericTable, RandomState,
+    rtl_decode_pointer, rtl_encode_pointer, rtl_get_compression_workspace_size,
+    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
+    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
+    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -515,6 +515,89 @@ fn test_rtl_get_compression_work_space_size() {
         get_compression_workspace_size(FORMAT_LZNT1_MAXIMUM),
         Ok((16, 0x1000))
     );
+}
+
+#[test]
+fn test_rtl_get_compression_workspace_size_writes_outputs() {
+    let mut compress_workspace = u32::MAX;
+    let mut decompress_workspace = u32::MAX;
+    assert_eq!(
+        rtl_get_compression_workspace_size(
+            FORMAT_LZNT1_MAXIMUM,
+            Some(&mut compress_workspace),
+            Some(&mut decompress_workspace),
+        ),
+        STATUS_SUCCESS,
+        "LZNT1 workspace query should succeed when engine flags are set"
+    );
+    assert_eq!(
+        compress_workspace, 16,
+        "compress workspace should be 16 bytes"
+    );
+    assert_eq!(
+        decompress_workspace, 0x1000,
+        "decompress workspace should be 4 KiB"
+    );
+}
+
+#[test]
+fn test_rtl_get_compression_workspace_size_accepts_missing_outputs() {
+    let mut compress_workspace = u32::MAX;
+    assert_eq!(
+        rtl_get_compression_workspace_size(FORMAT_LZNT1, Some(&mut compress_workspace), None),
+        STATUS_SUCCESS,
+        "a missing decompress output should be allowed"
+    );
+    assert_eq!(
+        compress_workspace, 16,
+        "provided compress output should be written"
+    );
+
+    let mut decompress_workspace = u32::MAX;
+    assert_eq!(
+        rtl_get_compression_workspace_size(FORMAT_LZNT1, None, Some(&mut decompress_workspace)),
+        STATUS_SUCCESS,
+        "a missing compress output should be allowed"
+    );
+    assert_eq!(
+        decompress_workspace, 0x1000,
+        "provided decompress output should be written"
+    );
+
+    assert_eq!(
+        rtl_get_compression_workspace_size(FORMAT_LZNT1, None, None),
+        STATUS_SUCCESS,
+        "both outputs may be absent"
+    );
+}
+
+#[test]
+fn test_rtl_get_compression_workspace_size_errors_preserve_outputs() {
+    for (format, expected_status) in [
+        (FORMAT_NONE, STATUS_INVALID_PARAMETER),
+        (FORMAT_DEFAULT, STATUS_INVALID_PARAMETER),
+        (FORMAT_UNKNOWN, STATUS_UNSUPPORTED_COMPRESSION),
+    ] {
+        let mut compress_workspace = 0xdead_beef;
+        let mut decompress_workspace = 0xdead_beef;
+        assert_eq!(
+            rtl_get_compression_workspace_size(
+                format,
+                Some(&mut compress_workspace),
+                Some(&mut decompress_workspace),
+            ),
+            expected_status,
+            "format {format:#06x} should return its corresponding NTSTATUS"
+        );
+        assert_eq!(
+            compress_workspace, 0xdead_beef,
+            "invalid format must leave compress output unchanged"
+        );
+        assert_eq!(
+            decompress_workspace, 0xdead_beef,
+            "invalid format must leave decompress output unchanged"
+        );
+    }
 }
 
 #[test]

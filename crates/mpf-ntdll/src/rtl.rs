@@ -60,7 +60,7 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
-    STATUS_INVALID_PARAMETER, STATUS_UNSUPPORTED_COMPRESSION,
+    STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNSUPPORTED_COMPRESSION,
 };
 
 const COMPRESSION_FORMAT_MASK: u16 = 0x00ff;
@@ -312,6 +312,33 @@ pub fn get_compression_workspace_size(format: u16) -> Result<(u32, u32), Compres
         }
         _ => Err(CompressionError::UnsupportedCompression),
     }
+}
+
+/// Implements Wine's `RtlGetCompressionWorkSpaceSize` behavior.
+///
+/// `None` represents a null output pointer. For LZNT1, each provided output is
+/// set to its required workspace size; the engine bits in `format` are ignored.
+/// `COMPRESSION_FORMAT_NONE` and `COMPRESSION_FORMAT_DEFAULT` return
+/// [`crate::ntstatus::STATUS_INVALID_PARAMETER`], while unsupported formats
+/// return [`crate::ntstatus::STATUS_UNSUPPORTED_COMPRESSION`]. Errors leave
+/// outputs unchanged.
+#[must_use]
+pub fn rtl_get_compression_workspace_size(
+    format: u16,
+    compress_workspace: Option<&mut u32>,
+    decompress_workspace: Option<&mut u32>,
+) -> NtStatus {
+    let (compress_size, decompress_size) = match get_compression_workspace_size(format) {
+        Ok(workspace_size) => workspace_size,
+        Err(error) => return error.status(),
+    };
+    if let Some(output) = compress_workspace {
+        *output = compress_size;
+    }
+    if let Some(output) = decompress_workspace {
+        *output = decompress_size;
+    }
+    STATUS_SUCCESS
 }
 
 /// Compresses `uncompressed` into `compressed` and returns the number of bytes
