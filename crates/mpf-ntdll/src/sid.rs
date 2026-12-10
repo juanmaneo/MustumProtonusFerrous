@@ -25,8 +25,8 @@
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID,
-    STATUS_NO_MEMORY, STATUS_SUCCESS,
+    NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_INVALID_SID, STATUS_NO_MEMORY, STATUS_SUCCESS,
 };
 
 /// `SID_REVISION`: the only revision Windows defines.
@@ -42,6 +42,10 @@ const SUB_AUTHORITY_LENGTH: usize = 4;
 /// `sizeof(SID)`, which includes one sub-authority.
 const SID_STRUCT_LENGTH: u32 = 12;
 const ALLOCATE_AND_INITIALIZE_MAX_SUB_AUTHORITIES: usize = 8;
+const MAX_U32_DECIMAL_UNITS: usize = 10;
+/// Maximum output for any count byte, including the terminating NUL.
+const MAX_SID_STRING_UNITS: usize =
+    1 + 1 + 3 + 1 + MAX_U32_DECIMAL_UNITS + (u8::MAX as usize) * (1 + MAX_U32_DECIMAL_UNITS) + 1;
 
 /// Failure of a SID routine. Each variant maps to one NTSTATUS code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +266,127 @@ pub fn rtl_allocate_and_initialize_sid(
 #[must_use]
 pub fn rtl_free_sid(sid: Option<Vec<u8>>) -> NtStatus {
     drop(sid);
+    STATUS_SUCCESS
+}
+
+fn append_decimal_utf16(
+    output: &mut [u16; MAX_SID_STRING_UNITS],
+    written_units: &mut usize,
+    value: u32,
+) {
+    let mut reversed_digits = [0u16; MAX_U32_DECIMAL_UNITS];
+    let mut digit_count = 0;
+    let mut remaining = value;
+
+    loop {
+        reversed_digits[digit_count] = u16::from(b'0') + (remaining % 10) as u16;
+        digit_count += 1;
+        remaining /= 10;
+        if remaining == 0 {
+            break;
+        }
+    }
+
+    for digit in reversed_digits[..digit_count].iter().rev() {
+        output[*written_units] = *digit;
+        *written_units += 1;
+    }
+}
+
+/// Converts a SID byte slice to its decimal, NUL-terminated `S-...` form.
+///
+/// Matches Wine `RtlConvertSidToUnicodeString`, including its use of only the
+/// final four identifier-authority bytes and its acceptance of revisions and
+/// count bytes that other SID helpers reject. `output.length` is the text size
+/// in bytes, excluding the NUL. In allocation mode, `maximum_length` includes
+/// the NUL; in caller-buffer mode it is preserved. Wine writes `length` before
+/// reporting `STATUS_BUFFER_OVERFLOW` for an undersized caller buffer.
+///
+/// The safe slice is bounds-checked; a truncated SID returns
+/// [`STATUS_INVALID_SID`] without modifying `output`. Caller-buffer mode also
+/// returns [`STATUS_BUFFER_OVERFLOW`] if the owned Rust vector cannot back the
+/// declared output length.
+#[must_use]
+pub fn rtl_convert_sid_to_unicode_string(
+    sid: &[u8],
+    output: &mut crate::rtlstr::UnicodeString,
+    allocate_string: bool,
+) -> NtStatus {
+    let Some(&revision) = sid.first() else {
+        return STATUS_INVALID_SID;
+    };
+    let Some(&sub_authority_count) = sid.get(1) else {
+        return STATUS_INVALID_SID;
+    };
+    let required_sid_length = length_bytes(sub_authority_count);
+    let Some(sid_bytes) = sid.get(..required_sid_length) else {
+        return STATUS_INVALID_SID;
+    };
+    let identifier_authority = match sid_bytes.get(2..HEADER_LENGTH) {
+        Some(&[_, _, first, second, third, fourth]) => {
+            u32::from_be_bytes([first, second, third, fourth])
+        }
+        _ => return STATUS_INVALID_SID,
+    };
+
+    let mut formatted = [0u16; MAX_SID_STRING_UNITS];
+    let mut written_units = 0;
+    formatted[written_units] = u16::from(b'S');
+    written_units += 1;
+    formatted[written_units] = u16::from(b'-');
+    written_units += 1;
+    append_decimal_utf16(&mut formatted, &mut written_units, u32::from(revision));
+    formatted[written_units] = u16::from(b'-');
+    written_units += 1;
+    append_decimal_utf16(&mut formatted, &mut written_units, identifier_authority);
+
+    for sub_authority_index in 0..usize::from(sub_authority_count) {
+        formatted[written_units] = u16::from(b'-');
+        written_units += 1;
+        let start = HEADER_LENGTH + sub_authority_index * SUB_AUTHORITY_LENGTH;
+        let sub_authority = match sid_bytes.get(start..start + SUB_AUTHORITY_LENGTH) {
+            Some(&[first, second, third, fourth]) => {
+                u32::from_le_bytes([first, second, third, fourth])
+            }
+            _ => return STATUS_INVALID_SID,
+        };
+        append_decimal_utf16(&mut formatted, &mut written_units, sub_authority);
+    }
+
+    let required_units = written_units + 1;
+    formatted[written_units] = 0;
+    let text_length_bytes = match u16::try_from(written_units * std::mem::size_of::<u16>()) {
+        Ok(length) => length,
+        Err(_) => return STATUS_INVALID_SID,
+    };
+    let required_buffer_bytes = match text_length_bytes.checked_add(2) {
+        Some(length) => length,
+        None => return STATUS_INVALID_SID,
+    };
+    output.length = text_length_bytes;
+
+    if allocate_string {
+        output.maximum_length = required_buffer_bytes;
+        output.buffer = None;
+        let mut allocated_buffer = Vec::new();
+        if allocated_buffer.try_reserve_exact(required_units).is_err() {
+            return STATUS_NO_MEMORY;
+        }
+        allocated_buffer.extend_from_slice(&formatted[..required_units]);
+        output.buffer = Some(allocated_buffer);
+        return STATUS_SUCCESS;
+    }
+
+    if required_buffer_bytes > output.maximum_length {
+        return STATUS_BUFFER_OVERFLOW;
+    }
+    let Some(output_buffer) = output.buffer.as_mut() else {
+        return STATUS_BUFFER_OVERFLOW;
+    };
+    if output_buffer.len() < required_units {
+        return STATUS_BUFFER_OVERFLOW;
+    }
+    output_buffer[..required_units].copy_from_slice(&formatted[..required_units]);
     STATUS_SUCCESS
 }
 

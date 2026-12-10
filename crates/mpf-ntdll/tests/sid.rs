@@ -4,13 +4,15 @@
 //! deviations from `dlls/ntdll/sec.c`.
 
 use mpf_ntdll::ntstatus::{
-    STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID, STATUS_SUCCESS,
+    STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SID,
+    STATUS_SUCCESS,
 };
+use mpf_ntdll::rtlstr::UnicodeString;
 use mpf_ntdll::sid::{
-    rtl_allocate_and_initialize_sid, rtl_copy_sid, rtl_equal_prefix_sid, rtl_equal_sid,
-    rtl_free_sid, rtl_identifier_authority_sid, rtl_initialize_sid, rtl_length_required_sid,
-    rtl_length_sid, rtl_sub_authority_count_sid, rtl_sub_authority_sid, rtl_valid_sid, SidError,
-    SID_MAX_SUB_AUTHORITIES, SID_REVISION,
+    rtl_allocate_and_initialize_sid, rtl_convert_sid_to_unicode_string, rtl_copy_sid,
+    rtl_equal_prefix_sid, rtl_equal_sid, rtl_free_sid, rtl_identifier_authority_sid,
+    rtl_initialize_sid, rtl_length_required_sid, rtl_length_sid, rtl_sub_authority_count_sid,
+    rtl_sub_authority_sid, rtl_valid_sid, SidError, SID_MAX_SUB_AUTHORITIES, SID_REVISION,
 };
 
 const NT_AUTHORITY: [u8; 6] = [0, 0, 0, 0, 0, 5];
@@ -28,6 +30,12 @@ fn sid(revision: u8, authority: [u8; 6], subs: &[u32]) -> Vec<u8> {
 
 fn valid_sid(subs: &[u32]) -> Vec<u8> {
     sid(SID_REVISION, NT_AUTHORITY, subs)
+}
+
+fn nul_terminated_utf16(text: &str) -> Vec<u16> {
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    units.push(0);
+    units
 }
 
 #[test]
@@ -439,4 +447,143 @@ fn ours_free_sid_consumes_owned_sid_and_returns_success_for_null() {
         STATUS_SUCCESS,
         "Wine's RtlFreeSid returns success for a null SID pointer"
     );
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_allocates_wine_format() {
+    let sid_bytes = valid_sid(&[21, 500]);
+    let mut output = UnicodeString {
+        length: 0xAAAA,
+        maximum_length: 0xBBBB,
+        buffer: Some(vec![0xCCCC]),
+    };
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut output, true),
+        STATUS_SUCCESS
+    );
+    assert_eq!(output.length, 24, "text length excludes the NUL in bytes");
+    assert_eq!(
+        output.maximum_length, 26,
+        "allocated capacity includes the NUL"
+    );
+    assert_eq!(
+        output.buffer,
+        Some(nul_terminated_utf16("S-1-5-21-500")),
+        "allocated output should contain the decimal SID and a terminating NUL"
+    );
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_writes_caller_buffer_and_preserves_tail() {
+    let sid_bytes = valid_sid(&[21, 500]);
+    let mut output = UnicodeString {
+        length: 0,
+        maximum_length: 30,
+        buffer: Some(vec![0xAAAA; 15]),
+    };
+    let expected_text = nul_terminated_utf16("S-1-5-21-500");
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut output, false),
+        STATUS_SUCCESS
+    );
+    assert_eq!(output.length, 24);
+    assert_eq!(output.maximum_length, 30, "caller capacity is preserved");
+    let output_buffer = output
+        .buffer
+        .as_ref()
+        .expect("caller buffer remains present");
+    assert_eq!(
+        &output_buffer[..expected_text.len()],
+        expected_text.as_slice()
+    );
+    assert!(
+        output_buffer[expected_text.len()..]
+            .iter()
+            .all(|unit| *unit == 0xAAAA),
+        "storage after the terminating NUL should remain untouched"
+    );
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_reports_required_length_on_overflow() {
+    let sid_bytes = valid_sid(&[21, 500]);
+    let mut short_buffer = UnicodeString {
+        length: 0,
+        maximum_length: 24,
+        buffer: Some(vec![0xAAAA; 12]),
+    };
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut short_buffer, false),
+        STATUS_BUFFER_OVERFLOW
+    );
+    assert_eq!(
+        short_buffer.length, 24,
+        "Wine writes Length before the check"
+    );
+    assert_eq!(short_buffer.maximum_length, 24);
+    assert_eq!(short_buffer.buffer, Some(vec![0xAAAA; 12]));
+
+    let mut size_query = UnicodeString::default();
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut size_query, false),
+        STATUS_BUFFER_OVERFLOW
+    );
+    assert_eq!(size_query.length, 24);
+    assert_eq!(size_query.maximum_length, 0);
+    assert_eq!(size_query.buffer, None);
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_rejects_short_safe_backing() {
+    let sid_bytes = valid_sid(&[21, 500]);
+    let mut output = UnicodeString {
+        length: 0,
+        maximum_length: 26,
+        buffer: Some(vec![0xAAAA; 12]),
+    };
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut output, false),
+        STATUS_BUFFER_OVERFLOW
+    );
+    assert_eq!(output.length, 24);
+    assert_eq!(output.maximum_length, 26);
+    assert_eq!(output.buffer, Some(vec![0xAAAA; 12]));
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_preserves_wine_revision_and_authority_quirks() {
+    let sid_bytes = sid(2, [0x12, 0x34, 1, 2, 3, 4], &[7]);
+    let mut output = UnicodeString::default();
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&sid_bytes, &mut output, true),
+        STATUS_SUCCESS
+    );
+    assert_eq!(
+        output.buffer,
+        Some(nul_terminated_utf16("S-2-16909060-7")),
+        "Wine prints nonstandard revisions and only the low 32 authority bits"
+    );
+}
+
+#[test]
+fn ours_rtl_convert_sid_to_unicode_string_rejects_truncation_without_mutation() {
+    let mut truncated_sid = valid_sid(&[21]);
+    truncated_sid.truncate(8);
+    let mut output = UnicodeString {
+        length: 12,
+        maximum_length: 24,
+        buffer: Some(vec![0xAAAA; 12]),
+    };
+    let original_output = output.clone();
+
+    assert_eq!(
+        rtl_convert_sid_to_unicode_string(&truncated_sid, &mut output, true),
+        STATUS_INVALID_SID
+    );
+    assert_eq!(output, original_output);
 }
