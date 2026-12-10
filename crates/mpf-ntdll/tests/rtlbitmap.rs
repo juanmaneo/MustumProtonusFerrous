@@ -8,9 +8,9 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
-    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_set_bits,
-    rtl_find_set_bits_and_clear, rtl_number_of_clear_bits, rtl_number_of_set_bits,
-    rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_next_forward_run_set,
+    rtl_find_set_bits, rtl_find_set_bits_and_clear, rtl_number_of_clear_bits,
+    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -2085,6 +2085,35 @@ fn find_next_forward_run_clear_ignores_padding() {
         bitmap(60, vec![u32::MAX, 0x0FFF_FFFF]).find_next_forward_run_clear(0),
         None,
         "clear padding bits past the size should not form a run"
+    );
+}
+
+#[test]
+fn rtl_find_next_forward_run_set_export_reports_clipped_and_mid_byte_runs() {
+    let bitmap = bitmap(62, vec![0, 0xFF00_0000]);
+    assert_eq!(
+        rtl_find_next_forward_run_set(&bitmap, 0),
+        Some(run(56, 6)),
+        "the exported run should be clipped to the declared bitmap size"
+    );
+
+    let mut bitmap = zeroed(64);
+    bitmap.set_bits(5, 2);
+    let before_search = bitmap.buffer().to_vec();
+    assert_eq!(
+        rtl_find_next_forward_run_set(&bitmap, 3),
+        Some(run(5, 2)),
+        "a run found from an unaligned start should report its true index"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_search.as_slice(),
+        "finding a run should not mutate the bitmap"
+    );
+    assert_eq!(
+        rtl_find_next_forward_run_set(&zeroed(64), 0),
+        None,
+        "a bitmap without set bits should return None"
     );
 }
 

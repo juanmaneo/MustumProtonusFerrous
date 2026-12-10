@@ -524,6 +524,14 @@ pub fn rtl_find_clear_bits_and_set(bitmap: &mut RtlBitMap, count: u32, hint: u32
     bitmap.find_clear_bits_and_set(count, hint)
 }
 
+/// Finds the next set-bit run at or after `start` (`RtlFindNextForwardRunSet`).
+///
+/// Returns `None` when no run is found, matching Wine's zero-length result.
+#[must_use]
+pub fn rtl_find_next_forward_run_set(bitmap: &RtlBitMap, start: u32) -> Option<RtlBitmapRun> {
+    bitmap.find_next_forward_run_set(start)
+}
+
 /// Finds `count` consecutive set bits beginning at or after `hint` (`RtlFindSetBits`).
 ///
 /// Returns `None` when no block fits, corresponding to Wine's `~0U` sentinel.
