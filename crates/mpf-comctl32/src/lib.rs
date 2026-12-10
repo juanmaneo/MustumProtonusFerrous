@@ -14,6 +14,9 @@
 //!   [`dsa_enum_callback`], [`dsa_destroy`], [`dsa_destroy_callback`], [`Dsa`]
 //! - `string.c` pointer helpers: [`str_get_ptr_a`], [`str_set_ptr_a`], [`str_get_ptr_w`],
 //!   [`str_set_ptr_w`]
+//! - `imagelist.c` positive-size DIB metadata: [`ImageListMetadata`], [`ImageRect`],
+//!   [`ImageListMetadataError`]. Explicit count resizing and four-column image rectangles
+//!   are modeled without allocating bitmap storage.
 //! - `comctl32.spec` export table: [`EXPORTS`], [`Export`], [`ExportKind`], [`export_kind`],
 //!   [`export_by_ordinal`]
 //! - `@ stub -noname` exports and the `__wine_spec_unimplemented_stub` record they raise:
@@ -25,13 +28,16 @@
 //! - `DPA_LoadStream` and `DPA_SaveStream`, which read and write an `IStream`.
 //! - `Alloc`, `ReAlloc` and `Free` in `commctrl.c`, which wrap the process heap. Allocation
 //!   goes through the `alloc` callback, and the heap handle is not modelled.
-//! - `FreeMRUList`, `IntlStrEqWorker*`, `DllGetVersion` and the `ImageList_*` exports.
+//! - `FreeMRUList`, `IntlStrEqWorker*`, `DllGetVersion` and the OS-backed `ImageList_*`
+//!   exports. The image-list metadata subset does not model handles, GDI, pixels, flags,
+//!   overlays, zero-size DDB lists, automatic growth, or allocation failures.
 //! - The window, dialog and control exports. They stay in [`EXPORTS`] as
 //!   [`ExportKind::Stdcall`], and their bodies are not ported.
 
 mod dpa;
 mod dsa;
 mod exports;
+mod imagelist;
 mod string;
 mod stub;
 
@@ -47,6 +53,7 @@ pub use dsa::{
     dsa_enum_callback, dsa_get_item, dsa_get_item_ptr, dsa_insert_item, dsa_set_item, Dsa,
 };
 pub use exports::{export_by_ordinal, export_kind, Export, ExportKind, EXPORTS};
+pub use imagelist::{ImageListMetadata, ImageListMetadataError, ImageRect};
 pub use string::{str_get_ptr_a, str_get_ptr_w, str_set_ptr_a, str_set_ptr_w};
 pub use stub::{
     create_page, create_proxy_page, do_reader_mode, sh_get_process_dword,

@@ -6,3 +6,6 @@ license.workspace = true
 description = "comctl32 subset for MPF: DPA and DSA arrays, Str_GetPtr/Str_SetPtr, comctl32.spec export table, @ stub exception records"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
