@@ -1,7 +1,8 @@
 //! Safe model of the pure parts of Wine's thread information handling:
-//! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
-//! `ThreadIdealProcessorEx` queries; `ThreadHideFromDebugger` and
-//! `ThreadPriorityBoost` settings; validation-only setters for
+//! queries for `ThreadBasicInformation`, `ThreadIsIoPending`,
+//! `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and `ThreadIdealProcessorEx`;
+//! `ThreadHideFromDebugger` and `ThreadPriorityBoost` settings; validation-only
+//! setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //! `ThreadPowerThrottlingState`; and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
@@ -11,8 +12,9 @@
 //! and flag bits come from `include/winternl.h`.
 //!
 //! Port notes:
-//! - [`Thread`] holds the debug-hidden and priority-boost-disabled state of
-//!   one thread. Wine stores corresponding values in its thread object.
+//! - [`Thread`] holds the debug-hidden, priority-boost-disabled, and basic
+//!   information state of one thread. Wine stores corresponding values in its
+//!   thread object.
 //! - [`ThreadQueryBuffer`] represents a C output pointer and its `length`.
 //!   [`ThreadQueryBuffer::Data`] uses the slice length;
 //!   [`ThreadQueryBuffer::Null`] carries the length separately.
@@ -22,7 +24,7 @@
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   other than 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
+//!   outside 0, 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
 //!   so that answer is not Wine's for them.
 //! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
 //!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
@@ -84,6 +86,8 @@ const CLASS_IS_IO_PENDING: u32 = 16;
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 /// `ThreadIdealProcessorEx` in `winternl.h`.
 const CLASS_IDEAL_PROCESSOR_EX: u32 = 33;
+/// `ThreadBasicInformation` in `winternl.h`.
+const CLASS_BASIC_INFORMATION: u32 = 0;
 
 /// `THREAD_CREATE_FLAGS_*` bits from `include/winternl.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +156,80 @@ pub enum ThreadSetBuffer<'a> {
     Data(&'a [u8]),
 }
 
+/// The output fields for `ThreadBasicInformation`, in native Windows C ABI
+/// order. Pointer-sized values use `usize` to match the target bitness; the
+/// caller supplies live thread and system-affinity state explicitly. Query
+/// output zeroes C padding rather than exposing uninitialized stack bytes.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ThreadBasicInformation {
+    /// The thread's exit status.
+    pub exit_status: NtStatus,
+    /// The thread's TEB address.
+    pub teb_base_address: usize,
+    /// The process identifier in the thread's `CLIENT_ID`.
+    pub client_process_id: usize,
+    /// The thread identifier in the thread's `CLIENT_ID`.
+    pub client_thread_id: usize,
+    /// The thread affinity after masking to the system affinity.
+    pub affinity_mask: usize,
+    /// The thread's current priority.
+    pub priority: i32,
+    /// The thread's base priority.
+    pub base_priority: i32,
+}
+
+impl ThreadBasicInformation {
+    fn write_to(&self, output: &mut [u8]) -> usize {
+        let written = output.len().min(std::mem::size_of::<Self>());
+        output[..written].fill(0);
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, exit_status),
+            &self.exit_status.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, teb_base_address),
+            &self.teb_base_address.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, client_process_id),
+            &self.client_process_id.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, client_thread_id),
+            &self.client_thread_id.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, affinity_mask),
+            &self.affinity_mask.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, priority),
+            &self.priority.to_ne_bytes(),
+        );
+        Self::write_field(
+            output,
+            std::mem::offset_of!(Self, base_priority),
+            &self.base_priority.to_ne_bytes(),
+        );
+        written
+    }
+
+    fn write_field(output: &mut [u8], offset: usize, value: &[u8]) {
+        let copy_length = value.len().min(output.len().saturating_sub(offset));
+        if copy_length > 0 {
+            let end = offset + copy_length;
+            output[offset..end].copy_from_slice(&value[..copy_length]);
+        }
+    }
+}
+
 /// Why a thread information call failed. [`ThreadError::status`] gives the
 /// status code Wine returns, or the access-violation code raised by a pointer fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,36 +289,48 @@ impl fmt::Display for ThreadError {
 
 impl std::error::Error for ThreadError {}
 
-/// The debug-hidden and priority-boost-disabled state of one thread.
+/// The modeled information state of one thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     hidden_from_debugger: bool,
     priority_boost_disabled: bool,
+    basic_information: ThreadBasicInformation,
 }
 
 impl Thread {
     /// Creates a thread with the given `NtCreateThreadEx` flags. The thread is
     /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set; its
-    /// priority-boost-disabled state starts clear.
+    /// priority-boost-disabled and basic-information states start at zero.
     #[must_use]
     pub fn new(flags: ThreadCreateFlags) -> Self {
         Self {
             hidden_from_debugger: flags.contains(ThreadCreateFlags::HIDE_FROM_DEBUGGER),
             priority_boost_disabled: false,
+            basic_information: ThreadBasicInformation::default(),
         }
+    }
+
+    /// Supplies the live thread fields returned by `ThreadBasicInformation`.
+    /// `affinity_mask` must already be masked to the system affinity, as Wine
+    /// does before writing the result.
+    #[must_use]
+    pub fn with_basic_information(mut self, information: ThreadBasicInformation) -> Self {
+        self.basic_information = information;
+        self
     }
 
     /// Queries an information class, as `NtQueryInformationThread` does.
     /// Returns the value Wine writes to `*ret_len`, which can be nonzero even
     /// when the class accepts a NULL output pointer.
     ///
-    /// Classes 7, 13, 14, 16, 17 and 33 are modelled. Class 14 is
-    /// `ThreadPriorityBoost`; it writes a four-byte `ULONG` containing zero or
-    /// one when an output buffer is present. Class 16 is `ThreadIsIoPending`
-    /// and writes a four-byte `BOOL` set to `FALSE`. Class 17 is
-    /// `ThreadHideFromDebugger` and writes one `BOOLEAN`, `0` or `1`. Class 33
-    /// is `ThreadIdealProcessorEx` and writes a zeroed four-byte
-    /// `PROCESSOR_NUMBER`.
+    /// Classes 0, 14, 16, 17 and 33 are modelled. Class 0 is
+    /// `ThreadBasicInformation`; it copies up to the output length and reports
+    /// the copied byte count. Class 14 is `ThreadPriorityBoost`; it writes a
+    /// four-byte `ULONG` containing zero or one when an output buffer is
+    /// present. Class 16 is `ThreadIsIoPending` and writes a four-byte `BOOL`
+    /// set to `FALSE`. Class 17 is `ThreadHideFromDebugger` and writes one
+    /// `BOOLEAN`, `0` or `1`. Class 33 is `ThreadIdealProcessorEx` and writes a
+    /// zeroed four-byte `PROCESSOR_NUMBER`.
     ///
     /// `ThreadQueryBuffer::Null` retains the C `length` argument so Wine's
     /// length checks run before any NULL-buffer behavior.
@@ -249,7 +339,8 @@ impl Thread {
     ///
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
-    /// - [`ThreadError::NotImplemented`] for every other class.
+    /// - [`ThreadError::NotImplemented`] for classes outside 0, 7, 13, 14, 16,
+    ///   17 and 33.
     /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16 or 33 get a
     ///   length other than four bytes, or class 17 gets a length other than one.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
@@ -262,6 +353,7 @@ impl Thread {
         data: ThreadQueryBuffer<'_>,
     ) -> Result<usize, ThreadError> {
         match class {
+            CLASS_BASIC_INFORMATION => self.query_basic_information(data),
             CLASS_PRIORITY_BOOST => self.query_priority_boost(data),
             CLASS_IS_IO_PENDING => Self::query_is_io_pending(data),
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
@@ -270,6 +362,16 @@ impl Thread {
                 Err(ThreadError::InvalidInfoClass(class))
             }
             _ => Err(ThreadError::NotImplemented(class)),
+        }
+    }
+
+    fn query_basic_information(&self, output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        let information_size = std::mem::size_of::<ThreadBasicInformation>();
+        match output {
+            ThreadQueryBuffer::Null { length } => Ok(length.min(information_size)),
+            ThreadQueryBuffer::Data(output_bytes) => {
+                Ok(self.basic_information.write_to(output_bytes))
+            }
         }
     }
 

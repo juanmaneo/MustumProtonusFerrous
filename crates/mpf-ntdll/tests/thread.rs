@@ -1,7 +1,8 @@
 //! Integration tests for `mpf_ntdll::thread`.
 //!
 //! Tests named `test_nt_thread_*` port one case from Wine's
-//! `dlls/ntdll/tests/thread.c`. Tests named `ours_*` check behaviour of
+//! `dlls/ntdll/tests/thread.c`, except the `ThreadBasicInformation` case from
+//! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
 //! `dlls/ntdll/unix/thread.c` that the Wine test does not reach.
 //!
 //! # Skipped Wine cases
@@ -32,11 +33,15 @@ use std::error::Error;
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
     STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
+    STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::thread::{
-    Thread, ThreadCreateFlags, ThreadError, ThreadQueryBuffer, ThreadSetBuffer,
+    Thread, ThreadBasicInformation, ThreadCreateFlags, ThreadError, ThreadQueryBuffer,
+    ThreadSetBuffer,
 };
 
+/// `ThreadBasicInformation` from `include/winternl.h`.
+const CLASS_BASIC_INFORMATION: u32 = 0;
 /// `ThreadPriorityBoost` from `include/winternl.h`.
 const CLASS_PRIORITY_BOOST: u32 = 14;
 /// `sizeof(ULONG)`/`sizeof(DWORD)` for `ThreadPriorityBoost`.
@@ -705,21 +710,148 @@ fn ours_thread_query_invalid_class_checked_before_buffer() {
 }
 
 #[test]
-fn ours_thread_query_unmodelled_class_not_implemented() {
+fn test_nt_thread_basic_information_query_copies_the_native_layout() {
+    let basic_information = ThreadBasicInformation {
+        exit_status: STATUS_UNSUCCESSFUL,
+        teb_base_address: 0x1234,
+        client_process_id: 0x5678,
+        client_thread_id: 0x9abc,
+        affinity_mask: 0x55,
+        priority: 8,
+        base_priority: 6,
+    };
+    let thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_basic_information(basic_information);
+    let mut output = [0xcc_u8; 64];
+    let written = thread
+        .query_information(
+            CLASS_BASIC_INFORMATION,
+            ThreadQueryBuffer::Data(&mut output),
+        )
+        .expect("ThreadBasicInformation should succeed for a modeled thread");
+    let information_size = std::mem::size_of::<ThreadBasicInformation>();
+    assert_eq!(
+        written, information_size,
+        "the query should report min(buffer length, native structure size)"
+    );
+
+    let exit_status_bytes = basic_information.exit_status.to_ne_bytes();
+    let exit_status_offset = std::mem::offset_of!(ThreadBasicInformation, exit_status);
+    assert_eq!(
+        &output[exit_status_offset..exit_status_offset + exit_status_bytes.len()],
+        &exit_status_bytes,
+        "ExitStatus should match the configured thread status"
+    );
+    let teb_bytes = basic_information.teb_base_address.to_ne_bytes();
+    let teb_offset = std::mem::offset_of!(ThreadBasicInformation, teb_base_address);
+    let exit_status_end = exit_status_offset + exit_status_bytes.len();
+    assert!(
+        output[exit_status_end..teb_offset]
+            .iter()
+            .all(|byte| *byte == 0),
+        "C ABI padding should be zeroed instead of exposing uninitialized bytes"
+    );
+    assert_eq!(
+        &output[teb_offset..teb_offset + teb_bytes.len()],
+        &teb_bytes,
+        "TebBaseAddress should match the configured TEB address"
+    );
+    let process_id_bytes = basic_information.client_process_id.to_ne_bytes();
+    let process_id_offset = std::mem::offset_of!(ThreadBasicInformation, client_process_id);
+    assert_eq!(
+        &output[process_id_offset..process_id_offset + process_id_bytes.len()],
+        &process_id_bytes,
+        "ClientId.UniqueProcess should match the configured process id"
+    );
+    let thread_id_bytes = basic_information.client_thread_id.to_ne_bytes();
+    let thread_id_offset = std::mem::offset_of!(ThreadBasicInformation, client_thread_id);
+    assert_eq!(
+        &output[thread_id_offset..thread_id_offset + thread_id_bytes.len()],
+        &thread_id_bytes,
+        "ClientId.UniqueThread should match the configured thread id"
+    );
+    let affinity_bytes = basic_information.affinity_mask.to_ne_bytes();
+    let affinity_offset = std::mem::offset_of!(ThreadBasicInformation, affinity_mask);
+    assert_eq!(
+        &output[affinity_offset..affinity_offset + affinity_bytes.len()],
+        &affinity_bytes,
+        "AffinityMask should match the supplied system-masked affinity"
+    );
+    let priority_bytes = basic_information.priority.to_ne_bytes();
+    let priority_offset = std::mem::offset_of!(ThreadBasicInformation, priority);
+    assert_eq!(
+        &output[priority_offset..priority_offset + priority_bytes.len()],
+        &priority_bytes,
+        "Priority should match the configured thread priority"
+    );
+    let base_priority_bytes = basic_information.base_priority.to_ne_bytes();
+    let base_priority_offset = std::mem::offset_of!(ThreadBasicInformation, base_priority);
+    assert_eq!(
+        &output[base_priority_offset..base_priority_offset + base_priority_bytes.len()],
+        &base_priority_bytes,
+        "BasePriority should match the configured thread base priority"
+    );
+    assert!(
+        output[information_size..].iter().all(|byte| *byte == 0xcc),
+        "bytes after the native structure should remain untouched"
+    );
+
+    let null_length = thread
+        .query_information(
+            CLASS_BASIC_INFORMATION,
+            ThreadQueryBuffer::Null {
+                length: information_size + 4,
+            },
+        )
+        .expect("a NULL basic-information buffer should still report its copied length");
+    assert_eq!(
+        null_length, information_size,
+        "a NULL buffer should report the lesser of its length and structure size"
+    );
+
+    let mut partial_output = [0xcc_u8; 5];
+    let partial_length = thread
+        .query_information(
+            CLASS_BASIC_INFORMATION,
+            ThreadQueryBuffer::Data(&mut partial_output),
+        )
+        .expect("a short basic-information buffer should receive a partial copy");
+    assert_eq!(
+        partial_length,
+        partial_output.len(),
+        "a short buffer should report the number of bytes copied"
+    );
+    assert_eq!(
+        partial_output,
+        output[..partial_output.len()],
+        "a short buffer should receive the prefix of the native structure"
+    );
+}
+
+#[test]
+fn ours_thread_basic_information_defaults_to_zero() {
     let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
-
-    let mut buf = [0xcc_u8];
+    let mut output = [0xcc_u8; 64];
+    let written = thread
+        .query_information(
+            CLASS_BASIC_INFORMATION,
+            ThreadQueryBuffer::Data(&mut output),
+        )
+        .expect("a new thread should support ThreadBasicInformation queries");
     assert_eq!(
-        thread.query_information(0, ThreadQueryBuffer::Data(&mut buf)),
-        Err(ThreadError::NotImplemented(0)),
-        "ThreadBasicInformation is not modelled here, so it reports NotImplemented"
+        written,
+        std::mem::size_of::<ThreadBasicInformation>(),
+        "the zero-valued basic information should have the native structure size"
     );
-    assert_eq!(
-        buf,
-        [0xcc],
-        "an unmodelled query should not write the buffer"
+    assert!(
+        output[..written].iter().all(|byte| *byte == 0),
+        "a new modeled thread should report zeroed basic information"
     );
+}
 
+#[test]
+fn ours_thread_query_unknown_class_not_implemented() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
     assert_eq!(
         thread.query_information(0x1234, ThreadQueryBuffer::Null { length: 0 }),
         Err(ThreadError::NotImplemented(0x1234)),
