@@ -15,8 +15,8 @@
 //! - Host values are parameters: the clock, the per-CPU counters, the CPU brand,
 //!   the recommended shared-data alignment, the feature bits and the handle
 //!   lists. Nothing is read from the kernel or the wineserver.
-//! - [`module_information`] returns Wine's fixed fake module list rather than
-//!   enumerating modules from the host.
+//! - [`module_information`] and [`module_information_ex`] return Wine's fixed
+//!   fake module list rather than enumerating modules from the host.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
@@ -40,14 +40,13 @@
 //!
 //! # Out of scope
 //!
-//! - Live host state: process and thread lists, the handle table contents, live
-//!   module lists, CPUID data, the time zone, the server start time, the CPU
-//!   count, interrupt counts, firmware tables, logical processor topology, CPU
-//!   sets, NUMA maps and battery data.
+//! - Live host state: process and thread lists, the handle table contents,
+//!   CPUID data, the time zone, the server start time, the CPU count, interrupt
+//!   counts, firmware tables, logical processor topology, CPU sets, NUMA maps
+//!   and battery data.
 //! - Classes whose record Wine fills from the host: `SystemBasicInformation`,
 //!   `SystemCpuInformation`, `SystemPerformanceInformation`,
-//!   `SystemModuleInformationEx`, `SystemInterruptInformation` and the
-//!   logical-processor and CPU-set classes.
+//!   `SystemInterruptInformation` and the logical-processor and CPU-set classes.
 //! - `NtSetSystemInformation`, `NtQueryInformationProcess`,
 //!   `NtQueryInformationThread`, `NtPowerInformation` and the
 //!   `NtQuerySystemInformationEx` variants.
@@ -131,6 +130,18 @@ const MODULE_INFORMATION_ENTRY_LEN: usize = 3 * std::mem::size_of::<u64>()
 /// `offsetof(RTL_PROCESS_MODULES, Modules[3])` for Wine's fixed fake list.
 const MODULE_INFORMATION_LEN: usize =
     MODULE_INFORMATION_HEADER_LEN + FAKE_MODULES.len() * MODULE_INFORMATION_ENTRY_LEN;
+/// `BaseInfo` offset in an x64 `RTL_PROCESS_MODULE_INFORMATION_EX`.
+const MODULE_INFORMATION_EX_BASE_INFO_OFFSET: usize = std::mem::size_of::<u64>();
+/// `sizeof(RTL_PROCESS_MODULE_INFORMATION_EX)` for the x64 layout.
+const MODULE_INFORMATION_EX_ENTRY_LEN: usize = MODULE_INFORMATION_EX_BASE_INFO_OFFSET
+    + MODULE_INFORMATION_ENTRY_LEN
+    + 2 * std::mem::size_of::<u32>()
+    + std::mem::size_of::<u64>();
+/// `NextOffset` written to each extended module record.
+const MODULE_INFORMATION_EX_NEXT_OFFSET: u16 = 320;
+/// Required size for three extended records and the final zero `NextOffset`.
+const MODULE_INFORMATION_EX_LEN: usize =
+    FAKE_MODULES.len() * MODULE_INFORMATION_EX_ENTRY_LEN + std::mem::size_of::<u16>();
 /// Image size Wine assigns to every fake module.
 const FAKE_MODULE_IMAGE_SIZE: u32 = 0x0020_0000;
 
@@ -407,36 +418,61 @@ fn encode_extended_handle_information(
     Ok(out)
 }
 
-/// Encodes Wine's three fake `RTL_PROCESS_MODULE_INFORMATION` records.
+/// Encodes one Wine fake `RTL_PROCESS_MODULE_INFORMATION` record.
+fn encode_fake_module_record(module: &FakeModule) -> [u8; MODULE_INFORMATION_ENTRY_LEN] {
+    let mut out = [0; MODULE_INFORMATION_ENTRY_LEN];
+    let image_base_start = 2 * std::mem::size_of::<u64>();
+    out[image_base_start..image_base_start + std::mem::size_of::<u64>()]
+        .copy_from_slice(&module.image_base_address.to_le_bytes());
+
+    let image_size_start = 3 * std::mem::size_of::<u64>();
+    out[image_size_start..image_size_start + std::mem::size_of::<u32>()]
+        .copy_from_slice(&FAKE_MODULE_IMAGE_SIZE.to_le_bytes());
+
+    let load_order_start = image_size_start + 2 * std::mem::size_of::<u32>();
+    out[load_order_start..load_order_start + std::mem::size_of::<u16>()]
+        .copy_from_slice(&module.load_order_index.to_le_bytes());
+    let load_count_start = load_order_start + 2 * std::mem::size_of::<u16>();
+    out[load_count_start..load_count_start + std::mem::size_of::<u16>()]
+        .copy_from_slice(&1_u16.to_le_bytes());
+    let name_offset_start = load_count_start + std::mem::size_of::<u16>();
+    out[name_offset_start..name_offset_start + std::mem::size_of::<u16>()]
+        .copy_from_slice(&module.name_offset.to_le_bytes());
+
+    let name_start = name_offset_start + std::mem::size_of::<u16>();
+    copy_into(
+        &mut out[name_start..name_start + MODULE_INFORMATION_NAME_LEN],
+        module.path.as_bytes(),
+    );
+    out
+}
+
+/// Encodes Wine's basic fixed fake module list.
 fn encode_module_information() -> Vec<u8> {
     let mut out = vec![0; MODULE_INFORMATION_LEN];
     out[..std::mem::size_of::<u32>()].copy_from_slice(&3_u32.to_le_bytes());
 
     for (index, module) in FAKE_MODULES.iter().enumerate() {
         let entry_start = MODULE_INFORMATION_HEADER_LEN + index * MODULE_INFORMATION_ENTRY_LEN;
-        let image_base_start = entry_start + 2 * std::mem::size_of::<u64>();
-        out[image_base_start..image_base_start + std::mem::size_of::<u64>()]
-            .copy_from_slice(&module.image_base_address.to_le_bytes());
+        out[entry_start..entry_start + MODULE_INFORMATION_ENTRY_LEN]
+            .copy_from_slice(&encode_fake_module_record(module));
+    }
 
-        let image_size_start = entry_start + 3 * std::mem::size_of::<u64>();
-        out[image_size_start..image_size_start + std::mem::size_of::<u32>()]
-            .copy_from_slice(&FAKE_MODULE_IMAGE_SIZE.to_le_bytes());
+    out
+}
 
-        let load_order_start = image_size_start + 2 * std::mem::size_of::<u32>();
-        out[load_order_start..load_order_start + std::mem::size_of::<u16>()]
-            .copy_from_slice(&module.load_order_index.to_le_bytes());
-        let load_count_start = load_order_start + 2 * std::mem::size_of::<u16>();
-        out[load_count_start..load_count_start + std::mem::size_of::<u16>()]
-            .copy_from_slice(&1_u16.to_le_bytes());
-        let name_offset_start = load_count_start + std::mem::size_of::<u16>();
-        out[name_offset_start..name_offset_start + std::mem::size_of::<u16>()]
-            .copy_from_slice(&module.name_offset.to_le_bytes());
+/// Encodes Wine's extended linked list, including its final zero `NextOffset`.
+fn encode_module_information_ex() -> Vec<u8> {
+    let mut out = vec![0; MODULE_INFORMATION_EX_LEN];
 
-        let name_start = name_offset_start + std::mem::size_of::<u16>();
-        copy_into(
-            &mut out[name_start..name_start + MODULE_INFORMATION_NAME_LEN],
-            module.path.as_bytes(),
-        );
+    for (index, module) in FAKE_MODULES.iter().enumerate() {
+        let entry_start = index * MODULE_INFORMATION_EX_ENTRY_LEN;
+        out[entry_start..entry_start + std::mem::size_of::<u16>()]
+            .copy_from_slice(&MODULE_INFORMATION_EX_NEXT_OFFSET.to_le_bytes());
+
+        let base_info_start = entry_start + MODULE_INFORMATION_EX_BASE_INFO_OFFSET;
+        out[base_info_start..base_info_start + MODULE_INFORMATION_ENTRY_LEN]
+            .copy_from_slice(&encode_fake_module_record(module));
     }
 
     out
@@ -539,6 +575,19 @@ pub fn code_integrity_information(buf: QueryBuffer<'_>) -> Result<usize, InfoErr
 /// sufficient length.
 pub fn module_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
     fixed(buf, SizeRule::AtLeast, &encode_module_information())
+}
+
+/// `SystemModuleInformationEx` (class 77). Returns the same fixed fake module
+/// list as [`module_information`], linked by each record's `NextOffset` and
+/// terminated by a final zero `NextOffset` in the x64 layout.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 962 when the
+/// buffer is too small, and [`InfoError::AccessViolation`] for a NULL buffer of
+/// sufficient length.
+pub fn module_information_ex(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &encode_module_information_ex())
 }
 
 /// `SystemKernelDebuggerInformation` (class 35). The record is 2 bytes:

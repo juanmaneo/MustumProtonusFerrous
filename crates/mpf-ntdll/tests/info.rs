@@ -9,8 +9,9 @@
 //! - `test_query_data_alignment` (lines 3750-3774) is covered by
 //!   `test_nt_info_recommended_shared_data_alignment`; the architecture-specific
 //!   value is supplied by the test.
-//! - The `SystemModuleInformation` query in `test_query_module` is covered by
-//!   `test_nt_info_module_information`; Wine returns a fixed fake module list.
+//! - The `SystemModuleInformation` and `SystemModuleInformationEx` queries in
+//!   `test_query_module` are covered by their matching integration tests; Wine
+//!   returns the same fixed fake module list for both.
 //!
 //! # Source-backed Wine behavior without a Wine test
 //!
@@ -27,13 +28,11 @@
 //! - `test_query_performance` (lines 471-497). The counters are host values.
 //! - `test_query_process_info` (lines 544-754). It lists live process and
 //!   thread records.
-//! - The `SystemModuleInformationEx` half of `test_query_module` (lines
-//!   822-882) enumerates live modules; the basic `SystemModuleInformation` half
-//!   is ported.
 //! - `test_query_interrupt` (lines 1100-1124). The counts are random host
 //!   data.
 //! - The logical processor, CPU set, firmware, battery and processor power
 //!   queries (lines 1237-1763). They describe host topology and power state.
+//!
 //! # Remaining tests requiring live state
 //!
 //! - The other process, thread, debug and VM tests in lines 1765-4761 use live
@@ -53,10 +52,11 @@
 use mpf_ntdll::info::{
     code_integrity_information, extended_handle_information, file_cache_information,
     handle_information, kernel_debugger_information, kernel_debugger_information_ex,
-    leap_second_information, module_information, processor_brand_string, processor_features,
-    processor_features_bitmap, processor_performance, recommended_shared_data_alignment,
-    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
-    HandleEntry, InfoError, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    leap_second_information, module_information, module_information_ex, processor_brand_string,
+    processor_features, processor_features_bitmap, processor_performance,
+    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
+    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorPerformance, QueryBuffer,
+    TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -91,6 +91,11 @@ const MODULE_INFORMATION_LEN: usize = 896;
 const MODULE_INFORMATION_HEADER_LEN: usize = 8;
 const MODULE_INFORMATION_ENTRY_LEN: usize = 296;
 const MODULE_INFORMATION_NAME_LEN: usize = 256;
+/// x64 `sizeof(RTL_PROCESS_MODULE_INFORMATION_EX)`, including the 2-byte terminator.
+const MODULE_INFORMATION_EX_LEN: usize = 962;
+const MODULE_INFORMATION_EX_ENTRY_LEN: usize = 320;
+const MODULE_INFORMATION_EX_BASE_INFO_OFFSET: usize = 8;
+const MODULE_INFORMATION_EX_NEXT_OFFSET_LEN: usize = 2;
 
 const HANDLES: [HandleEntry; 2] = [
     HandleEntry {
@@ -510,6 +515,165 @@ fn test_nt_info_module_information() {
             "module {index} should have a NUL-terminated, zero-filled name field"
         );
     }
+}
+
+/// Port of Wine's `SystemModuleInformationEx` query in `test_query_module`.
+#[test]
+fn test_nt_info_module_information_ex() {
+    let mut store = filled(MODULE_INFORMATION_EX_LEN, 0xaa);
+
+    assert_eq!(
+        module_information_ex(null(0)),
+        mismatch(MODULE_INFORMATION_EX_LEN),
+        "Wine should report the required Ex-list size for a NULL size-query buffer"
+    );
+    let mut short = filled(MODULE_INFORMATION_EX_LEN - 1, 0xaa);
+    assert_eq!(
+        module_information_ex(buf(&mut short)),
+        mismatch(MODULE_INFORMATION_EX_LEN),
+        "a short Ex-list buffer should report the complete linked-list size"
+    );
+    assert!(
+        short.iter().all(|&byte| byte == 0xaa),
+        "a short Ex-list buffer should remain untouched"
+    );
+
+    assert_eq!(
+        module_information_ex(buf(&mut store)),
+        Ok(MODULE_INFORMATION_EX_LEN),
+        "Wine should return its linked fake module list when the buffer is large enough"
+    );
+
+    for (index, (load_order, name_offset, image_base, path)) in [
+        (
+            0_u16,
+            21_u16,
+            0x1000_0000_u64,
+            r"\SystemRoot\system32\ntoskrnl.exe",
+        ),
+        (
+            1_u16,
+            21_u16,
+            0x1020_0000_u64,
+            r"\SystemRoot\system32\hal.dll",
+        ),
+        (
+            2_u16,
+            29_u16,
+            0x1040_0000_u64,
+            r"\SystemRoot\system32\drivers\mountmgr.sys",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let entry_start = index * MODULE_INFORMATION_EX_ENTRY_LEN;
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, entry_start)),
+            320,
+            "module {index} NextOffset should skip one extended record"
+        );
+        assert_eq!(
+            &store[entry_start + 2..entry_start + MODULE_INFORMATION_EX_BASE_INFO_OFFSET],
+            &[0; 6],
+            "module {index} alignment padding should be zero"
+        );
+
+        let base_info_start = entry_start + MODULE_INFORMATION_EX_BASE_INFO_OFFSET;
+        assert_eq!(
+            u64::from_le_bytes(bytes_at(&store, base_info_start + 16)),
+            *image_base,
+            "module {index} should have Wine's fixed image base"
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes_at(&store, base_info_start + 24)),
+            0x0020_0000,
+            "module {index} should have Wine's fixed image size"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, base_info_start + 32)),
+            *load_order,
+            "module {index} LoadOrderIndex should be sequential"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, base_info_start + 36)),
+            1,
+            "module {index} should have a nonzero LoadCount"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, base_info_start + 38)),
+            *name_offset,
+            "module {index} NameOffset should point to its file name"
+        );
+        let name_start = base_info_start + 40;
+        assert_eq!(
+            &store[name_start..name_start + path.len()],
+            path.as_bytes(),
+            "module {index} should contain Wine's fixed full path"
+        );
+        assert!(
+            store[name_start + path.len()..name_start + MODULE_INFORMATION_NAME_LEN]
+                .iter()
+                .all(|&byte| byte == 0),
+            "module {index} should have a NUL-terminated, zero-filled name field"
+        );
+
+        let extended_fields_start = base_info_start + MODULE_INFORMATION_ENTRY_LEN;
+        assert_eq!(
+            u32::from_le_bytes(bytes_at(&store, extended_fields_start)),
+            0,
+            "module {index} ImageCheckSum should be zero"
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes_at(&store, extended_fields_start + 4)),
+            0,
+            "module {index} TimeDateStamp should be zero"
+        );
+        assert_eq!(
+            u64::from_le_bytes(bytes_at(&store, extended_fields_start + 8)),
+            0,
+            "module {index} DefaultBase should be zero"
+        );
+    }
+
+    let terminator_start = MODULE_INFORMATION_EX_LEN - MODULE_INFORMATION_EX_NEXT_OFFSET_LEN;
+    assert_eq!(
+        u16::from_le_bytes(bytes_at(&store, terminator_start)),
+        0,
+        "the final NextOffset should terminate the linked module list"
+    );
+}
+
+#[test]
+fn ours_module_information_ex_accepts_oversized_buffers_without_touching_tail() {
+    let mut store = filled(MODULE_INFORMATION_EX_LEN + 8, 0xaa);
+    assert_eq!(
+        module_information_ex(buf(&mut store)),
+        Ok(MODULE_INFORMATION_EX_LEN),
+        "Wine should accept buffers larger than the extended module list"
+    );
+    assert_eq!(
+        &store[MODULE_INFORMATION_EX_LEN..],
+        &[0xaa; 8],
+        "an oversized Ex query should not write after the terminator"
+    );
+}
+
+#[test]
+fn ours_module_information_ex_null_buffer_at_required_size_is_access_violation() {
+    let result = module_information_ex(null(MODULE_INFORMATION_EX_LEN));
+    assert_eq!(
+        result,
+        Err(InfoError::AccessViolation),
+        "Wine's memset of a valid-size NULL Ex buffer should fault"
+    );
+    assert_eq!(
+        result
+            .expect_err("a valid-size NULL Ex buffer should fault")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "a valid-size NULL Ex buffer should map to STATUS_ACCESS_VIOLATION"
+    );
 }
 
 #[test]
