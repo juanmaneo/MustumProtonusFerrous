@@ -30,13 +30,15 @@
 //!
 //! # Out of scope
 //!
-//! - The real file system, handles, and the wineserver. Opening a name and
-//!   the server's reply are replaced by the rules in this module.
+//! - The real file system, handle table, and the wineserver. Opening a name
+//!   and the server's reply are replaced by the rules in this module. The
+//!   class-35 query consumes supplied record data; `None` represents an invalid
+//!   handle rather than a filesystem lookup.
 //! - Path resolution: trailing separators, invalid characters, device names,
 //!   `FILE_OPEN_BY_FILE_ID`. `crate::path` converts DOS names, but file-name
 //!   resolution is not reproduced here.
-//! - Sharing modes (`check_sharing`), reparse points, extended attributes,
-//!   streams, `alloc_size`, and directory enumeration.
+//! - Real reparse-point discovery and creation, sharing modes (`check_sharing`),
+//!   extended attributes, streams, `alloc_size`, and directory enumeration.
 //! - Read and write access checks other than the append-only rule.
 //! - `FileAccessInformation`, `FileModeInformation` queries, and the query of
 //!   class 13 without `DELETE`. The server answers these.
@@ -50,9 +52,10 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_END_OF_FILE,
-    STATUS_FILE_IS_A_DIRECTORY, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
-    STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3, STATUS_NOT_A_DIRECTORY,
-    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
+    STATUS_FILE_IS_A_DIRECTORY, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_HANDLE,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3,
+    STATUS_NOT_A_DIRECTORY, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND,
+    STATUS_SUCCESS,
 };
 
 /// `DELETE` access right.
@@ -114,6 +117,8 @@ const FILE_MAXIMUM_INFORMATION: usize = 77;
 const FILE_NAME_INFORMATION: usize = 9;
 /// `FileAllInformation`.
 const FILE_ALL_INFORMATION: usize = 18;
+/// `FileAttributeTagInformation`.
+const FILE_ATTRIBUTE_TAG_INFORMATION_CLASS: usize = 35;
 /// Size of `FILE_NAME_INFORMATION`'s `FileNameLength` field.
 const NAME_HEADER: usize = 4;
 /// Size of the fixed part of `FILE_ALL_INFORMATION` before its name: Basic 40,
@@ -127,6 +132,8 @@ const ALL_INFO_FIXED: usize = 96;
 pub enum FileError {
     /// An argument is invalid.
     InvalidParameter,
+    /// The query was made with no valid file handle.
+    InvalidHandle,
     /// A set call gave a buffer shorter than its class needs.
     InvalidParameter3,
     /// A query gave a buffer shorter than its class needs.
@@ -151,6 +158,7 @@ impl FileError {
     pub fn status(self) -> NtStatus {
         match self {
             Self::InvalidParameter => STATUS_INVALID_PARAMETER,
+            Self::InvalidHandle => STATUS_INVALID_HANDLE,
             Self::InvalidParameter3 => STATUS_INVALID_PARAMETER_3,
             Self::InfoLengthMismatch => STATUS_INFO_LENGTH_MISMATCH,
             Self::InvalidInfoClass => STATUS_INVALID_INFO_CLASS,
@@ -167,6 +175,7 @@ impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidParameter => write!(f, "invalid parameter"),
+            Self::InvalidHandle => write!(f, "invalid handle"),
             Self::InvalidParameter3 => write!(f, "set buffer shorter than its class"),
             Self::InfoLengthMismatch => write!(f, "query buffer shorter than its class"),
             Self::InvalidInfoClass => write!(f, "information class is not supported"),
@@ -430,7 +439,7 @@ pub fn query_info_size(class: usize) -> Result<Option<usize>, FileError> {
         24 => Some(40),
         26 => Some(24),
         34 => Some(56),
-        35 => Some(8),
+        FILE_ATTRIBUTE_TAG_INFORMATION_CLASS => Some(8),
         59 => Some(24),
         68 => Some(72),
         _ => None,
@@ -447,6 +456,39 @@ pub fn check_query_length(class: usize, len: usize) -> Result<(), FileError> {
     match query_info_size(class)? {
         Some(size) if len < size => Err(FileError::InfoLengthMismatch),
         _ => Ok(()),
+    }
+}
+
+/// The two fields returned by `FileAttributeTagInformation`.
+///
+/// The values are supplied to the model; it does not discover file attributes
+/// or reparse tags from a real file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttributeTagInformation {
+    /// `FILE_ATTRIBUTE_TAG_INFORMATION.FileAttributes`.
+    pub file_attributes: u32,
+    /// `FILE_ATTRIBUTE_TAG_INFORMATION.ReparseTag`.
+    pub reparse_tag: u32,
+}
+
+/// Models a `FileAttributeTagInformation` query from supplied record data.
+///
+/// `Some(record)` represents a valid file object. `None` represents an invalid
+/// handle; neither case opens or inspects a real file.
+///
+/// # Errors
+///
+/// Gives [`FileError::InfoLengthMismatch`] when `len` is below eight bytes.
+/// The length check precedes handle validation, matching Wine. Gives
+/// [`FileError::InvalidHandle`] when `len` is sufficient and `record` is `None`.
+pub fn query_attribute_tag_information(
+    record: Option<AttributeTagInformation>,
+    len: usize,
+) -> Result<AttributeTagInformation, FileError> {
+    check_query_length(FILE_ATTRIBUTE_TAG_INFORMATION_CLASS, len)?;
+    match record {
+        Some(information) => Ok(information),
+        None => Err(FileError::InvalidHandle),
     }
 }
 
@@ -483,11 +525,7 @@ pub fn check_set_info_length(class: SetInfoClass, len: usize) -> Result<(), File
         SetInfoClass::IoPriorityHint => (4, FileError::InfoLengthMismatch),
         SetInfoClass::All => return Err(FileError::InvalidInfoClass),
     };
-    if len < min_len {
-        Err(error)
-    } else {
-        Ok(())
-    }
+    if len < min_len { Err(error) } else { Ok(()) }
 }
 
 /// Checks that `access` allows a disposition change.

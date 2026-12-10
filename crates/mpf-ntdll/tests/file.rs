@@ -38,8 +38,9 @@
 //!   files.
 //! - `test_file_id_information` (4522-4560).
 //! - `test_file_access_information` (4561-4583): the server answers it.
-//! - `test_file_attribute_tag_information` (4584-4629): the real-file rows. The
-//!   length row is ported.
+//! - `test_file_attribute_tag_information` (4584-4629): live-file creation,
+//!   attribute mutation, and real reparse-point setup are out of scope. The
+//!   deterministic record fields, length, and invalid-handle status are ported.
 //! - `test_file_stat_information` (4630-4680).
 //! - `test_dotfile_file_attributes` (4707-4771).
 //! - `test_query_volume_information_file` (4858-4950) and
@@ -69,20 +70,21 @@
 use std::collections::BTreeMap;
 
 use mpf_ntdll::file::{
-    check_create_request, check_disposition_access, check_query_length, check_set_info_length,
-    file_mode, open_object, query_all_information, query_info_size, query_name_information, read,
-    write, CreateDisposition, CreateInformation, FileError, FileState, Object, Offset,
-    PriorityHint, SetInfoClass, Transfer, DELETE, FILE_APPEND_DATA, FILE_ATTRIBUTE_ARCHIVE,
-    FILE_ATTRIBUTE_READONLY, FILE_DELETE_ON_CLOSE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE,
-    FILE_NO_COMPRESSION, FILE_NO_INTERMEDIATE_BUFFERING, FILE_RANDOM_ACCESS, FILE_READ_DATA,
-    FILE_SEQUENTIAL_ONLY, FILE_SYNCHRONOUS_IO_ALERT, FILE_SYNCHRONOUS_IO_NONALERT, FILE_WRITE_DATA,
-    FILE_WRITE_THROUGH, GENERIC_ALL, MAXIMUM_ALLOWED, SYNCHRONIZE,
+    AttributeTagInformation, CreateDisposition, CreateInformation, DELETE, FILE_APPEND_DATA,
+    FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_READONLY, FILE_DELETE_ON_CLOSE, FILE_DIRECTORY_FILE,
+    FILE_NO_COMPRESSION, FILE_NO_INTERMEDIATE_BUFFERING, FILE_NON_DIRECTORY_FILE,
+    FILE_RANDOM_ACCESS, FILE_READ_DATA, FILE_SEQUENTIAL_ONLY, FILE_SYNCHRONOUS_IO_ALERT,
+    FILE_SYNCHRONOUS_IO_NONALERT, FILE_WRITE_DATA, FILE_WRITE_THROUGH, FileError, FileState,
+    GENERIC_ALL, MAXIMUM_ALLOWED, Object, Offset, PriorityHint, SYNCHRONIZE, SetInfoClass,
+    Transfer, check_create_request, check_disposition_access, check_query_length,
+    check_set_info_length, file_mode, open_object, query_all_information,
+    query_attribute_tag_information, query_info_size, query_name_information, read, write,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_END_OF_FILE, STATUS_FILE_IS_A_DIRECTORY,
-    STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER,
-    STATUS_INVALID_PARAMETER_3, STATUS_NOT_A_DIRECTORY, STATUS_OBJECT_NAME_COLLISION,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
+    STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_HANDLE, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3, STATUS_NOT_A_DIRECTORY,
+    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
 };
 
 /// `GENERIC_READ` from `winnt.h`.
@@ -93,6 +95,12 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
 /// `FILE_ATTRIBUTE_TEMPORARY`. It is a settable attribute.
 const FILE_ATTRIBUTE_TEMPORARY: u32 = 0x100;
+/// `FILE_ATTRIBUTE_HIDDEN` from `winnt.h`.
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+/// `FILE_ATTRIBUTE_SYSTEM` from `winnt.h`.
+const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+/// `FILE_ATTRIBUTE_NOT_CONTENT_INDEXED` from `winnt.h`.
+const FILE_ATTRIBUTE_NOT_CONTENT_INDEXED: u32 = 0x2000;
 
 /// Access of a read-write handle.
 const RW: u32 = FILE_READ_DATA | FILE_WRITE_DATA;
@@ -474,21 +482,81 @@ fn test_nt_file_all_information() {
 }
 
 #[test]
-fn test_nt_file_attribute_tag_length() {
+fn test_nt_file_attribute_tag_information() {
     assert_eq!(
         query_info_size(35),
         Ok(Some(8)),
         "FileAttributeTagInformation should be eight bytes"
     );
+    let archive_record = AttributeTagInformation {
+        file_attributes: FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
+        reparse_tag: 0,
+    };
     assert_eq!(
-        check_query_length(35, 7),
-        Err(FileError::InfoLengthMismatch),
-        "a seven-byte AttributeTag query should be too short"
+        query_attribute_tag_information(Some(archive_record), 7).map_err(FileError::status),
+        Err(STATUS_INFO_LENGTH_MISMATCH),
+        "a seven-byte AttributeTag query should return INFO_LENGTH_MISMATCH"
     );
     assert_eq!(
-        check_query_length(35, 8),
-        Ok(()),
-        "an eight-byte AttributeTag query should be accepted"
+        query_attribute_tag_information(None, 7).map_err(FileError::status),
+        Err(STATUS_INFO_LENGTH_MISMATCH),
+        "a short buffer should be rejected before an invalid handle"
+    );
+
+    let rows = [
+        ("archive", archive_record, FILE_ATTRIBUTE_ARCHIVE),
+        (
+            "system",
+            AttributeTagInformation {
+                file_attributes: FILE_ATTRIBUTE_SYSTEM,
+                reparse_tag: 0,
+            },
+            FILE_ATTRIBUTE_SYSTEM,
+        ),
+        (
+            "hidden",
+            AttributeTagInformation {
+                file_attributes: FILE_ATTRIBUTE_HIDDEN,
+                reparse_tag: 0,
+            },
+            FILE_ATTRIBUTE_HIDDEN,
+        ),
+    ];
+    for (name, expected_record, expected_attributes) in rows {
+        let actual_record = query_attribute_tag_information(Some(expected_record), 8)
+            .expect("an eight-byte AttributeTag query should return the record");
+        assert_eq!(
+            actual_record, expected_record,
+            "the {name} query should return both record fields"
+        );
+        assert_eq!(
+            actual_record.file_attributes & !FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
+            expected_attributes,
+            "the {name} attributes should match Wine's expected value"
+        );
+        assert_eq!(
+            actual_record.reparse_tag, 0,
+            "the {name} query should return a zero reparse tag"
+        );
+    }
+
+    assert_eq!(
+        query_attribute_tag_information(None, 8).map_err(FileError::status),
+        Err(STATUS_INVALID_HANDLE),
+        "a full-size query with no valid handle should return INVALID_HANDLE"
+    );
+}
+
+#[test]
+fn ours_attribute_tag_information_preserves_reparse_tag() {
+    let expected_record = AttributeTagInformation {
+        file_attributes: FILE_ATTRIBUTE_ARCHIVE,
+        reparse_tag: 0xA000_000C,
+    };
+    assert_eq!(
+        query_attribute_tag_information(Some(expected_record), 8),
+        Ok(expected_record),
+        "the query should preserve a supplied nonzero reparse tag"
     );
 }
 
@@ -1075,6 +1143,7 @@ fn ours_write_overflow_is_invalid_parameter() {
 fn ours_file_error_status_and_text() {
     let cases = [
         (FileError::InvalidParameter, STATUS_INVALID_PARAMETER),
+        (FileError::InvalidHandle, STATUS_INVALID_HANDLE),
         (FileError::InvalidParameter3, STATUS_INVALID_PARAMETER_3),
         (FileError::InfoLengthMismatch, STATUS_INFO_LENGTH_MISMATCH),
         (FileError::InvalidInfoClass, STATUS_INVALID_INFO_CLASS),
