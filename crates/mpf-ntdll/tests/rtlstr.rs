@@ -2128,54 +2128,174 @@ fn ours_ipv4_address_to_string() {
     );
 }
 
+/// Expected text, scope, host-order port, and segments for one row of Wine's
+/// `test_RtlIpv6AddressToStringEx` table.
+type Ipv6FormatExRow = (&'static str, u32, u16, [u16; 8]);
+
+/// Rows from Wine's `test_RtlIpv6AddressToStringEx`, lines 1817-1868. The
+/// Wine test stores ports with `htons`; the port values here are host-order,
+/// and IPv6 words are swapped to network-order segments.
+#[rustfmt::skip]
+const IPV6_FORMAT_EX_ROWS: &[Ipv6FormatExRow] = &[
+    ("::13.1.68.3", 0, 0, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("::13.1.68.3%1", 1, 0, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("::13.1.68.3%4294949819", 4294949819, 0, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("[::13.1.68.3%4294949819]:65518", 4294949819, 65518, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("[::13.1.68.3%4294949819]:256", 4294949819, 256, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("[::13.1.68.3]:256", 0, 256, [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("::1:d01:4403", 0, 0, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("::1:d01:4403%1", 1, 0, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("::1:d01:4403%4294949819", 4294949819, 0, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("[::1:d01:4403%4294949819]:65518", 4294949819, 65518, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("[::1:d01:4403%4294949819]:256", 4294949819, 256, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("[::1:d01:4403]:256", 0, 256, [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("1111:2222:3333:4444:0:5efe:129.144.52.38", 0, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111:2222:3333:4444:0:5efe:129.144.52.38%1", 1, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111:2222:3333:4444:0:5efe:129.144.52.38%4294949819", 4294949819, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("[1111:2222:3333:4444:0:5efe:129.144.52.38%4294949819]:65518", 4294949819, 65518, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("[1111:2222:3333:4444:0:5efe:129.144.52.38%4294949819]:256", 4294949819, 256, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("[1111:2222:3333:4444:0:5efe:129.144.52.38]:256", 0, 256, [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("::1", 0, 0, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("::1%1", 1, 0, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("::1%4294949819", 4294949819, 0, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("[::1%4294949819]:65518", 4294949819, 65518, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("[::1%4294949819]:256", 4294949819, 256, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("[::1]:256", 0, 256, [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("1111:2222:3333:4444:5555:6666:7b7b:7b7b", 0, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111:2222:3333:4444:5555:6666:7b7b:7b7b%1", 1, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111:2222:3333:4444:5555:6666:7b7b:7b7b%4294949819", 4294949819, 0, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("[1111:2222:3333:4444:5555:6666:7b7b:7b7b%4294949819]:65518", 4294949819, 65518, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("[1111:2222:3333:4444:5555:6666:7b7b:7b7b%4294949819]:256", 4294949819, 256, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("[1111:2222:3333:4444:5555:6666:7b7b:7b7b]:256", 0, 256, [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111::", 0, 0, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("1111::%1", 1, 0, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("1111::%4294949819", 4294949819, 0, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("[1111::%4294949819]:65518", 4294949819, 65518, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("[1111::%4294949819]:256", 4294949819, 256, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("[1111::]:256", 0, 256, [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("2001::ffd3", 0, 0, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+    ("2001::ffd3%1", 1, 0, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+    ("2001::ffd3%4294949819", 4294949819, 0, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+    ("[2001::ffd3%4294949819]:65518", 4294949819, 65518, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+    ("[2001::ffd3%4294949819]:256", 4294949819, 256, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+    ("[2001::ffd3]:256", 0, 256, [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+];
+
+/// Port of Wine's `test_RtlIpv6AddressToStringEx`, lines 1805-1922, over the
+/// `tests` table at lines 1817-1868.
 #[test]
 fn test_rtl_ipv6_address_to_string_ex_a() {
-    let cases = [
-        (Ipv6Addr::from([0_u8; 16]), 0, 0, "::"),
-        (
-            Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0x0d01, 0x4403),
-            0,
-            0,
-            "::13.1.68.3",
-        ),
-        (
-            Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x0102, 0x0304),
-            0xffff_bbbb,
-            65_518,
-            "[::ffff:1.2.3.4%4294949819]:65518",
-        ),
-        (
-            Ipv6Addr::new(0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426),
-            0,
-            0,
-            "1111:2222:3333:4444:0:5efe:129.144.52.38",
-        ),
-    ];
+    let mut buffer = [b'#'; 70];
+    let mut buffer_size = buffer.len();
+    let initial_result = rtl_ipv6_address_to_string_ex_a(
+        &Ipv6Addr::UNSPECIFIED,
+        0,
+        0,
+        &mut buffer,
+        &mut buffer_size,
+    );
+    assert_eq!(
+        initial_result,
+        Ok(()),
+        "the unspecified IPv6 address should format successfully"
+    );
+    assert_eq!(
+        buffer_size, 3,
+        "the unspecified address should report two characters and NUL"
+    );
+    assert_eq!(
+        &buffer[..buffer_size],
+        b"::\0",
+        "the unspecified address should format as \"::\" followed by NUL"
+    );
 
-    for (address, scope, port, expected) in cases {
-        let mut buffer = [b'#'; 70];
-        let mut buffer_size = buffer.len();
+    buffer.fill(b'#');
+    buffer_size = 2;
+    let short_result = rtl_ipv6_address_to_string_ex_a(
+        &Ipv6Addr::UNSPECIFIED,
+        0,
+        0,
+        &mut buffer,
+        &mut buffer_size,
+    );
+    assert_eq!(
+        short_result,
+        Err(RtlStrError::InvalidParameter),
+        "capacity two should be too small for \"::\" and NUL"
+    );
+    assert_eq!(
+        buffer[0], b'#',
+        "an undersized buffer should not be modified"
+    );
+    assert_eq!(
+        buffer_size, 3,
+        "an undersized buffer should report the required size"
+    );
+
+    for &(expected, scope, port, segments) in IPV6_FORMAT_EX_ROWS {
+        buffer.fill(b'#');
+        buffer_size = buffer.len();
+        let address = Ipv6Addr::from(segments);
+        let row_result =
+            rtl_ipv6_address_to_string_ex_a(&address, scope, port, &mut buffer, &mut buffer_size);
         assert_eq!(
-            rtl_ipv6_address_to_string_ex_a(&address, scope, port, &mut buffer, &mut buffer_size,),
+            row_result,
             Ok(()),
-            "Wine IPv6 vector {expected:?} should format"
+            "Wine's IPv6 address {expected:?} should format successfully"
         );
         assert_eq!(
             buffer_size,
             expected.len() + 1,
-            "the required size for {expected:?} should include NUL"
+            "Wine's IPv6 address {expected:?} should report its length including NUL"
         );
         assert_eq!(
             &buffer[..expected.len()],
             expected.as_bytes(),
-            "the IPv6 formatter should match Wine vector {expected:?}"
+            "Wine's IPv6 address should format as {expected:?}"
         );
         assert_eq!(
             buffer[expected.len()],
             0,
-            "the IPv6 formatter should NUL-terminate {expected:?}"
+            "Wine's IPv6 address {expected:?} should be NUL-terminated"
         );
     }
+}
+
+/// Not from Wine: Wine's `test_RtlIpv6AddressToStringEx` does not include this
+/// mapped-IPv4 address with a scope and port.
+#[test]
+fn ours_ipv6_address_to_string_ex_a_formats_mapped_ipv4() {
+    let address = Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x0102, 0x0304);
+    let expected = "[::ffff:1.2.3.4%4294949819]:65518";
+    let mut buffer = [b'#'; 70];
+    let mut buffer_size = buffer.len();
+
+    assert_eq!(
+        rtl_ipv6_address_to_string_ex_a(
+            &address,
+            0xffff_bbbb,
+            65_518,
+            &mut buffer,
+            &mut buffer_size,
+        ),
+        Ok(()),
+        "a mapped IPv4 address with a scope and port should format"
+    );
+    assert_eq!(
+        buffer_size,
+        expected.len() + 1,
+        "the mapped IPv4 address should report its length including NUL"
+    );
+    assert_eq!(
+        &buffer[..expected.len()],
+        expected.as_bytes(),
+        "the mapped IPv4 address should retain its dotted tail, scope, and port"
+    );
+    assert_eq!(
+        buffer[expected.len()],
+        0,
+        "the mapped IPv4 output should be NUL-terminated"
+    );
 }
 
 #[test]
