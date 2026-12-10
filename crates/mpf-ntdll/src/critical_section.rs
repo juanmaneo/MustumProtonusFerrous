@@ -73,6 +73,21 @@ impl CriticalSection {
         }
     }
 
+    /// Reports whether the calling thread currently owns this critical section.
+    ///
+    /// Matches Wine's `RtlIsCriticalSectionLockedByThread`: a nonzero recursion
+    /// count and the current thread as owner are both required.
+    #[must_use]
+    pub fn is_locked_by_current_thread(&self) -> bool {
+        let current_thread = std::thread::current().id();
+        // Poisoning marks unwinding, but does not invalidate this read-only ownership snapshot.
+        let state_guard = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state_guard.owner == Some(current_thread) && state_guard.recursion != 0
+    }
+
     fn leave(&self) -> bool {
         let id = std::thread::current().id();
         let mut state = self.state.lock().unwrap();
