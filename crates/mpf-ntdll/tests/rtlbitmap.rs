@@ -11,8 +11,9 @@ use mpf_ntdll::bitmap::{
     rtl_find_clear_runs, rtl_find_last_backward_run_clear, rtl_find_last_backward_run_set,
     rtl_find_least_significant_bit, rtl_find_longest_run_clear, rtl_find_longest_run_set,
     rtl_find_most_significant_bit, rtl_find_next_forward_run_clear, rtl_find_next_forward_run_set,
-    rtl_find_set_bits, rtl_find_set_bits_and_clear, rtl_find_set_runs, rtl_number_of_clear_bits,
-    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_set_bits, rtl_find_set_bits_and_clear, rtl_find_set_runs, rtl_initialize_bitmap,
+    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -116,6 +117,39 @@ fn initialize_accepts_zero_size_with_empty_buffer() {
         RtlBitMap::initialize(Vec::new(), 0).map(|bm| bm.size()),
         Ok(0),
         "a zero-size bitmap should need no words"
+    );
+}
+
+#[test]
+fn rtl_initialize_bitmap_export_preserves_size_and_buffer_contents() {
+    let mut words = vec![0_u32; 25];
+    words[0] = 77;
+    words[19] = 77;
+    let bitmap = rtl_initialize_bitmap(words, 800).expect("25 words hold 800 bits");
+
+    assert_eq!(bitmap.size(), 800, "size should be the 800 bits requested");
+    assert_eq!(bitmap.buffer().len(), 25, "all buffer words should be kept");
+    assert_eq!(
+        bitmap.buffer()[0],
+        77,
+        "initialization should preserve word 0"
+    );
+    assert_eq!(
+        bitmap.buffer()[19],
+        77,
+        "initialization should preserve word 19"
+    );
+}
+
+#[test]
+fn rtl_initialize_bitmap_export_rejects_undersized_buffer() {
+    assert_eq!(
+        rtl_initialize_bitmap(vec![0], 33).map(|bitmap| bitmap.size()),
+        Err(BitmapError::BufferTooSmall {
+            required_words: 2,
+            provided_words: 1,
+        }),
+        "33 bits need two words, so a one-word buffer should be rejected"
     );
 }
 

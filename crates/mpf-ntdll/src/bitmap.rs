@@ -486,6 +486,22 @@ impl RtlBitMap {
     }
 }
 
+/// Creates a bitmap of `size_in_bits` bits over the owned `buffer` (`RtlInitializeBitMap`).
+///
+/// Unlike Wine's pointer-based export, this safe model takes ownership of the buffer. Existing
+/// buffer contents are preserved.
+///
+/// # Errors
+///
+/// Returns [`BitmapError::BufferTooSmall`] if `buffer` holds fewer than
+/// `ceil(size_in_bits / 32)` words.
+pub fn rtl_initialize_bitmap(
+    buffer: Vec<u32>,
+    size_in_bits: u32,
+) -> Result<RtlBitMap, BitmapError> {
+    RtlBitMap::initialize(buffer, size_in_bits)
+}
+
 /// Clears every bit in the words that cover `bitmap` (`RtlClearAllBits`).
 ///
 /// Bits past the declared size in the final word are cleared, matching Wine.
