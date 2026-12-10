@@ -2,9 +2,16 @@
 //! windows are in-memory records (no X11/Wayland driver yet; that lands
 //! with the graphics phase's native dxvk companion).
 
+#![forbid(unsafe_code)]
+
+mod class;
 mod coordinates;
 mod rect;
 
+pub use class::{
+    get_class_atom, get_class_info, register_class, unregister_class, ClassError, ClassId,
+    ClassInfo,
+};
 pub use coordinates::{map_window_points, CoordinateError};
 pub use rect::{
     equal_rect, inflate_rect, intersect_rect, is_rect_empty, offset_rect, pt_in_rect, set_rect,
@@ -12,7 +19,7 @@ pub use rect::{
 };
 
 use mpf_ntdll::object::ObjectManager;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 /// Window handle (a value from the object table; 0 = NULL).
@@ -34,6 +41,7 @@ pub type Atom = u16;
 #[derive(Debug, Clone)]
 struct Window {
     class: String,
+    class_atom: Option<Atom>,
     title: String,
     style: u32,
     rect: Rect,
@@ -42,7 +50,7 @@ struct Window {
 struct User32State {
     om: ObjectManager,
     atoms: HashMap<String, Atom>,
-    next_atom: u16,
+    classes: BTreeMap<Atom, ClassInfo>,
     windows: HashMap<Hwnd, Window>,
     desktop: Hwnd,
 }
@@ -57,11 +65,12 @@ fn with_state<R>(f: impl FnOnce(&mut User32State) -> R) -> R {
         User32State {
             om,
             atoms: HashMap::new(),
-            next_atom: 0xC000,
+            classes: BTreeMap::new(),
             windows: HashMap::from([(
                 desktop,
                 Window {
                     class: "#Desktop".into(),
+                    class_atom: None,
                     title: String::new(),
                     style: 0,
                     rect: Rect {
@@ -86,25 +95,31 @@ fn wide_to_string(s: &[u16]) -> String {
         .collect()
 }
 
-/// RegisterClassW: registers a class name, returns its atom (0 on failure).
+/// `RegisterClassW`: registers a UTF-16 name, returning 0 on failure.
+///
+/// Uses [`register_class`] and its headless limitations. An optional first NUL
+/// terminates the input. Invalid UTF-16, invalid/overlong names, duplicate
+/// registration, and atom exhaustion return 0 without changing state. This
+/// compatibility entry point does not maintain a Win32 last-error slot; use
+/// [`register_class`] when a typed failure is needed.
+#[must_use]
 pub fn register_class_w(name: &[u16]) -> Atom {
-    let name = wide_to_string(name);
-    if name.is_empty() {
+    let end = name
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(name.len());
+    let Ok(decoded_name) = String::from_utf16(&name[..end]) else {
         return 0;
-    }
-    with_state(|st| {
-        if let Some(atom) = st.atoms.get(&name) {
-            return *atom;
-        }
-        let atom = st.next_atom;
-        st.next_atom = st.next_atom.wrapping_add(1);
-        st.atoms.insert(name, atom);
-        atom
-    })
+    };
+    // The legacy ABI represents all registration failures with zero.
+    register_class(&decoded_name).unwrap_or(0)
 }
 
-/// CreateWindowExW: creates an in-memory window; returns its Hwnd (0 on
-/// failure, e.g. empty class and unknown atom).
+/// `CreateWindowExW`: creates a headless window by registered name.
+///
+/// Delegates to [`create_window`], returning 0 on lookup failure without a
+/// last-error slot. A `#decimal` name must identify a registered integer class;
+/// arbitrary `#...` names no longer bypass registration.
 pub fn create_window_ex_w(
     class: &str,
     title: &[u16],
@@ -114,20 +129,45 @@ pub fn create_window_ex_w(
     w: i32,
     h: i32,
 ) -> Hwnd {
-    let title = wide_to_string(title);
-    if class.is_empty() {
-        return 0;
-    }
-    with_state(|st| {
-        if !st.atoms.contains_key(class) && !class.starts_with('#') {
-            return 0;
-        }
-        let hwnd = st.om.allocate_handle(3);
-        st.windows.insert(
+    // The legacy ABI represents class lookup failures with a NULL HWND.
+    create_window(class, title, style, x, y, w, h).unwrap_or(0)
+}
+
+/// Creates an in-memory window using a registered class name or atom.
+///
+/// This is the primary creation API; [`create_window_ex_w`] is its name-only,
+/// sentinel-returning compatibility wrapper. Class identity is retained until
+/// [`destroy_window`], preventing unregister while any window is alive. Class
+/// lookup and insertion are atomic with respect to unregister. The returned
+/// handle does not imply a native GUI window, callbacks, or message dispatch.
+/// Title decoding and top-level geometry retain the existing headless model.
+///
+/// # Errors
+/// Returns [`ClassError::DoesNotExist`] for an invalid or unregistered class
+/// name or atom, without allocating a handle or changing any windows/classes.
+#[must_use = "window creation can fail"]
+pub fn create_window<'a>(
+    class: impl Into<ClassId<'a>>,
+    title: &[u16],
+    style: u32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> Result<Hwnd, ClassError> {
+    let identity = class.into();
+    let decoded_title = wide_to_string(title);
+    with_state(|state| {
+        let info = class::resolve_class(state, identity)?;
+        let class_name = info.name.clone();
+        let class_atom = info.atom;
+        let hwnd = state.om.allocate_handle(3);
+        state.windows.insert(
             hwnd,
             Window {
-                class: class.to_string(),
-                title,
+                class: class_name,
+                class_atom: Some(class_atom),
+                title: decoded_title,
                 style,
                 rect: Rect {
                     left: x,
@@ -137,7 +177,7 @@ pub fn create_window_ex_w(
                 },
             },
         );
-        hwnd
+        Ok(hwnd)
     })
 }
 
@@ -220,11 +260,11 @@ mod tests {
     }
 
     #[test]
-    fn class_atoms_are_stable_and_unique() {
+    fn class_atoms_are_unique_and_duplicates_fail() {
         let a1 = register_class_w(&w("MyClass"));
         let a2 = register_class_w(&w("MyClass"));
         let b = register_class_w(&w("Other"));
-        assert_eq!(a1, a2);
+        assert_eq!(a2, 0, "duplicate registration should fail with 0");
         assert_ne!(a1, b);
         assert!(a1 >= 0xC000);
         assert_eq!(register_class_w(&w("")), 0);
@@ -232,7 +272,7 @@ mod tests {
 
     #[test]
     fn window_lifecycle() {
-        register_class_w(&w("TestClass"));
+        assert_ne!(register_class_w(&w("TestClass")), 0);
         let hwnd = create_window_ex_w(
             "TestClass",
             &w("hello"),
@@ -260,7 +300,7 @@ mod tests {
 
     #[test]
     fn client_rect_uses_client_coordinates_for_positioned_window() {
-        register_class_w(&w("ClientRectClass"));
+        assert_ne!(register_class_w(&w("ClientRectClass")), 0);
         let hwnd = create_window_ex_w("ClientRectClass", &w(""), 0, -12, 37, 45, 29);
 
         assert_eq!(
@@ -277,7 +317,7 @@ mod tests {
 
     #[test]
     fn window_info_reports_class_title_style() {
-        register_class_w(&w("InfoClass"));
+        assert_ne!(register_class_w(&w("InfoClass")), 0);
         let hwnd = create_window_ex_w("InfoClass", &w("title"), WS_OVERLAPPEDWINDOW, 0, 0, 1, 1);
         let (class, title, style) = window_info(hwnd).unwrap();
         assert_eq!(class, "InfoClass");

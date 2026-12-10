@@ -3,6 +3,37 @@
 Headless user32 subset: window classes and live window records, desktop and
 client rectangles, coordinate mapping, rectangle operations, and basic metrics.
 
+## Window classes
+
+`register_class`, `get_class_info`, `get_class_atom`, `unregister_class`, and
+`create_window` model a single headless class namespace. Names match
+ASCII-insensitively and contain at most 255 UTF-16 units with no NUL. Decimal
+`#1` through `#49151` are integer atoms; other names receive the lowest free
+atom from `0xc001`. Live windows keep their class registered: `unregister_class`
+fails with `HasWindows` until every window of that class is destroyed.
+
+`ClassError` carries `kind()` and `raw_os_error()` (Win32 `ERROR_CLASS_*`
+codes). The legacy `register_class_w` and `create_window_ex_w` wrappers return
+0 on failure and keep no last-error slot.
+
+Oracle: Wine 11.22 `dlls/user32/tests/class.c`, `dlls/win32u/class.c`, and
+`server/atom.c` (`add_atom_entry`, `get_int_atom_value`). Lifecycle cases live in
+`tests/class.rs` and `tests/class_atom_exhaustion.rs`. `oracle/class_probe.c`
+was built with mingw and run under `wine-11.22`; it confirmed duplicate
+registration (1410, case-insensitive, also `#001234` vs. atom 1234), unregister
+with a live window (1412), missing class on unregister and on `CreateWindow`
+(1411), 255 units accepted, 256 rejected (87), empty name (123), and
+lowest-free string atom reuse. Wine's absolute atom values differ (its user
+atom table is pre-populated, so the first class gets `0xc035`). The Rust tests
+themselves are not run against Wine. The isolated registry does not include
+Wine's shared user atoms, module instances, built-in classes, Unicode case
+mapping, `WNDCLASSEX` fields, or window procedures.
+
+```sh
+x86_64-w64-mingw32-gcc -o class_probe.exe crates/mpf-user32/oracle/class_probe.c
+WINEDEBUG=-all wine class_probe.exe
+```
+
 ## Coordinate mapping
 
 `map_window_points(source, destination, &mut points)` translates between the
@@ -48,6 +79,8 @@ Public integration cases live in `tests/coordinates.rs`. Run from the workspace
 root:
 
 ```sh
+cargo test -p mpf-user32 --test class
+cargo test -p mpf-user32 --test class_atom_exhaustion
 cargo test -p mpf-user32 --test coordinates
 cargo test -p mpf-user32
 ```
@@ -55,5 +88,5 @@ cargo test -p mpf-user32
 For formatting without building or touching other crates:
 
 ```sh
-rustfmt --edition 2021 --config skip_children=true --check crates/mpf-user32/src/lib.rs crates/mpf-user32/src/coordinates.rs crates/mpf-user32/tests/coordinates.rs
+rustfmt --edition 2021 --config skip_children=true --check crates/mpf-user32/src/lib.rs crates/mpf-user32/src/class.rs crates/mpf-user32/src/coordinates.rs crates/mpf-user32/tests/class.rs crates/mpf-user32/tests/class_atom_exhaustion.rs crates/mpf-user32/tests/coordinates.rs
 ```
