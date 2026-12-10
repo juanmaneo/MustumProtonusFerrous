@@ -4,9 +4,9 @@ use mpf_ntdll::ntstatus::{STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
-    rtl_map_generic_mask, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
-    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
-    SECURITY_DESCRIPTOR_REVISION,
+    rtl_map_generic_mask, rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes,
+    LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
+    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION,
 };
 
 #[test]
@@ -415,4 +415,39 @@ fn ours_create_security_descriptor_rejects_unknown_revision_without_mutation() {
             "an unsupported revision must leave all descriptor fields unchanged"
         );
     }
+}
+
+#[test]
+fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() {
+    let empty_descriptor = SecurityDescriptor::default();
+    let unsupported_descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION + 1,
+        ..SecurityDescriptor::default()
+    };
+    let mut initialized_descriptor = SecurityDescriptor::default();
+
+    assert!(
+        !rtl_valid_security_descriptor(None),
+        "a null descriptor pointer should be invalid"
+    );
+    assert!(
+        !rtl_valid_security_descriptor(Some(&empty_descriptor)),
+        "a zeroed descriptor has revision 0 and should be invalid"
+    );
+    assert!(
+        !rtl_valid_security_descriptor(Some(&unsupported_descriptor)),
+        "a descriptor with an unsupported revision should be invalid"
+    );
+    assert_eq!(
+        rtl_create_security_descriptor(
+            &mut initialized_descriptor,
+            u32::from(SECURITY_DESCRIPTOR_REVISION)
+        ),
+        STATUS_SUCCESS,
+        "the conformance descriptor should initialize successfully"
+    );
+    assert!(
+        rtl_valid_security_descriptor(Some(&initialized_descriptor)),
+        "a revision-1 descriptor should be valid, even when its components are null"
+    );
 }

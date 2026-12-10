@@ -55,6 +55,17 @@ pub fn rtl_create_security_descriptor(
     STATUS_SUCCESS
 }
 
+/// Reports whether `descriptor` is non-null and has revision 1, as Wine does.
+///
+/// Wine's implementation checks only the descriptor pointer and its revision;
+/// it does not inspect the component pointers or referenced SID/ACL data.
+#[must_use]
+pub fn rtl_valid_security_descriptor(descriptor: Option<&SecurityDescriptor>) -> bool {
+    descriptor.is_some_and(|security_descriptor| {
+        security_descriptor.revision == SECURITY_DESCRIPTOR_REVISION
+    })
+}
+
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;
 /// `GENERIC_WRITE` access-mask bit.
