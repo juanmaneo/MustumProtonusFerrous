@@ -39,11 +39,12 @@ use mpf_ntdll::ntstatus::{
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
     get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
-    rtl_compute_crc32, rtl_decode_pointer, rtl_decompress_buffer, rtl_decompress_fragment,
-    rtl_encode_pointer, rtl_get_compression_workspace_size,
-    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
-    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
-    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
+    rtl_compute_crc32, rtl_convert_device_family_info_to_string, rtl_decode_pointer,
+    rtl_decompress_buffer, rtl_decompress_fragment, rtl_encode_pointer,
+    rtl_get_compression_workspace_size, rtl_query_process_placeholder_compatibility_mode,
+    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
+    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
+    GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -1341,6 +1342,128 @@ fn test_rtl_convert_device_family_info_to_string() {
     assert!(family_full[16..].iter().all(|&unit| unit == 0xffff));
     let unknown: Vec<u16> = "Unknown".encode_utf16().chain(std::iter::once(0)).collect();
     assert_eq!(&form_full[..8], unknown.as_slice());
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string_status_success() {
+    let mut family = [0xffffu16; 18];
+    let mut form = [0xffffu16; 10];
+    let mut family_size = 32;
+    let mut form_size = 16;
+    assert_eq!(
+        rtl_convert_device_family_info_to_string(
+            &mut family_size,
+            &mut form_size,
+            Some(&mut family[..]),
+            Some(&mut form[..]),
+        ),
+        STATUS_SUCCESS,
+        "sufficient byte capacities and slices should succeed"
+    );
+    assert_eq!(family_size, 32, "success should preserve family capacity");
+    assert_eq!(form_size, 16, "success should preserve form capacity");
+
+    let expected_family: Vec<u16> = "Windows.Desktop"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let expected_form: Vec<u16> = "Unknown".encode_utf16().chain(std::iter::once(0)).collect();
+    assert_eq!(&family[..16], expected_family.as_slice());
+    assert_eq!(&form[..8], expected_form.as_slice());
+    assert!(
+        family[16..].iter().all(|&unit| unit == 0xffff),
+        "family buffer tail should remain untouched"
+    );
+    assert!(
+        form[8..].iter().all(|&unit| unit == 0xffff),
+        "form buffer tail should remain untouched"
+    );
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string_small_byte_capacities() {
+    for (family_capacity, form_capacity) in [(30, 16), (32, 14), (30, 14)] {
+        let mut family = [0xffffu16; 18];
+        let mut form = [0xffffu16; 10];
+        let mut family_size = family_capacity;
+        let mut form_size = form_capacity;
+        assert_eq!(
+            rtl_convert_device_family_info_to_string(
+                &mut family_size,
+                &mut form_size,
+                Some(&mut family[..]),
+                Some(&mut form[..]),
+            ),
+            STATUS_BUFFER_TOO_SMALL,
+            "capacities {family_capacity}/{form_capacity} should be rejected in bytes"
+        );
+        assert_eq!(family_size, 32, "family size should report required bytes");
+        assert_eq!(form_size, 16, "form size should report required bytes");
+        assert!(
+            family.iter().all(|&unit| unit == 0xffff),
+            "short declared capacity must not write the family buffer"
+        );
+        assert!(
+            form.iter().all(|&unit| unit == 0xffff),
+            "short declared capacity must not write the form buffer"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string_short_slices() {
+    for (family_units, form_units) in [(15, 8), (16, 7)] {
+        let mut family = vec![0xffffu16; family_units];
+        let mut form = vec![0xffffu16; form_units];
+        let mut family_size = 32;
+        let mut form_size = 16;
+        assert_eq!(
+            rtl_convert_device_family_info_to_string(
+                &mut family_size,
+                &mut form_size,
+                Some(family.as_mut_slice()),
+                Some(form.as_mut_slice()),
+            ),
+            STATUS_BUFFER_TOO_SMALL,
+            "short safe slices must be rejected despite sufficient byte capacities"
+        );
+        assert_eq!(family_size, 32, "family size should report required bytes");
+        assert_eq!(form_size, 16, "form size should report required bytes");
+        assert!(
+            family.iter().all(|&unit| unit == 0xffff),
+            "short family slice must remain untouched"
+        );
+        assert!(
+            form.iter().all(|&unit| unit == 0xffff),
+            "short form slice must remain untouched"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string_null_buffers_with_short_capacities() {
+    let mut family_size = 30;
+    let mut form_size = 14;
+    assert_eq!(
+        rtl_convert_device_family_info_to_string(&mut family_size, &mut form_size, None, None),
+        STATUS_BUFFER_TOO_SMALL,
+        "short byte capacities should be reported before null buffers are inspected"
+    );
+    assert_eq!(family_size, 32, "family size should report required bytes");
+    assert_eq!(form_size, 16, "form size should report required bytes");
+}
+
+#[test]
+fn test_rtl_convert_device_family_info_to_string_null_buffers_with_sufficient_capacities() {
+    let mut family_size = 32;
+    let mut form_size = 16;
+    assert_eq!(
+        rtl_convert_device_family_info_to_string(&mut family_size, &mut form_size, None, None),
+        STATUS_ACCESS_VIOLATION,
+        "sufficient capacities with null output buffers must not dereference null"
+    );
+    assert_eq!(family_size, 32, "failure must preserve family size");
+    assert_eq!(form_size, 16, "failure must preserve form size");
 }
 
 #[test]

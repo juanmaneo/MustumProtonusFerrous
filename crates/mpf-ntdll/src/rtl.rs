@@ -82,6 +82,8 @@ const WINDOWS_DESKTOP: &str = "Windows.Desktop";
 const UNKNOWN_FORM: &str = "Unknown";
 const FAMILY_UNITS: usize = WINDOWS_DESKTOP.len() + 1;
 const FORM_UNITS: usize = UNKNOWN_FORM.len() + 1;
+const FAMILY_BUFFER_SIZE_BYTES: u16 = 32;
+const FORM_BUFFER_SIZE_BYTES: u16 = 16;
 
 /// `PHCM_APPLICATION_DEFAULT` from `target/wine/include/ddk/ntifs.h`.
 const PHCM_APPLICATION_DEFAULT: u8 = 0;
@@ -546,13 +548,51 @@ pub fn convert_device_family_info_to_string(
 ) -> Result<(), DeviceFamilyError> {
     if family.len() < FAMILY_UNITS || form.len() < FORM_UNITS {
         return Err(DeviceFamilyError::BufferTooSmall {
-            family_bytes: FAMILY_UNITS * size_of::<u16>(),
-            form_bytes: FORM_UNITS * size_of::<u16>(),
+            family_bytes: usize::from(FAMILY_BUFFER_SIZE_BYTES),
+            form_bytes: usize::from(FORM_BUFFER_SIZE_BYTES),
         });
     }
     write_nul_terminated(family, WINDOWS_DESKTOP);
     write_nul_terminated(form, UNKNOWN_FORM);
     Ok(())
+}
+
+/// Implements Wine's `RtlConvertDeviceFamilyInfoToString` behavior with safe
+/// UTF-16 slices.
+///
+/// `family_size` and `form_size` are in/out byte capacities. On success, the
+/// strings are written and the size values are unchanged. If either byte
+/// capacity is too small, returns [`crate::ntstatus::STATUS_BUFFER_TOO_SMALL`]
+/// before inspecting the optional buffers and sets both sizes to the required
+/// byte counts (32 and 16). With sufficient capacities, missing buffers return
+/// [`crate::ntstatus::STATUS_ACCESS_VIOLATION`] instead of being dereferenced.
+/// Present but undersized slices return `STATUS_BUFFER_TOO_SMALL`; all failures
+/// leave both strings untouched.
+#[must_use]
+pub fn rtl_convert_device_family_info_to_string(
+    family_size: &mut u32,
+    form_size: &mut u32,
+    family: Option<&mut [u16]>,
+    form: Option<&mut [u16]>,
+) -> NtStatus {
+    let required_family_bytes = u32::from(FAMILY_BUFFER_SIZE_BYTES);
+    let required_form_bytes = u32::from(FORM_BUFFER_SIZE_BYTES);
+    if *family_size < required_family_bytes || *form_size < required_form_bytes {
+        *family_size = required_family_bytes;
+        *form_size = required_form_bytes;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    let (Some(family_buffer), Some(form_buffer)) = (family, form) else {
+        return STATUS_ACCESS_VIOLATION;
+    };
+    match convert_device_family_info_to_string(family_buffer, form_buffer) {
+        Ok(()) => STATUS_SUCCESS,
+        Err(error) => {
+            *family_size = required_family_bytes;
+            *form_size = required_form_bytes;
+            error.status()
+        }
+    }
 }
 
 /// Writes `text` as UTF-16 followed by a NUL. The caller has checked that
