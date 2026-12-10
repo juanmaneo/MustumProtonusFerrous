@@ -573,6 +573,19 @@ pub fn rtl_find_set_bits_and_clear(bitmap: &mut RtlBitMap, count: u32, hint: u32
     bitmap.find_set_bits_and_clear(count, hint)
 }
 
+/// Finds up to `count` runs of set bits (`RtlFindSetRuns`).
+///
+/// Returns `None` for a zero count, corresponding to Wine's `~0U` sentinel. A valid search
+/// with no matching runs returns `Some(vec![])`.
+#[must_use]
+pub fn rtl_find_set_runs(
+    bitmap: &RtlBitMap,
+    count: u32,
+    longest: bool,
+) -> Option<Vec<RtlBitmapRun>> {
+    bitmap.find_set_runs(count, longest)
+}
+
 /// Sets `count` bits starting at `start` in `bitmap` (`RtlSetBits`).
 ///
 /// Does nothing if `count` is zero or the range extends past the bitmap size.
