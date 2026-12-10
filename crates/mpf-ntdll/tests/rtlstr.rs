@@ -33,8 +33,8 @@ use mpf_ntdll::rtlstr::{
     rtl_append_asciiz_to_string, rtl_append_string_to_string, rtl_append_unicode_string_to_string,
     rtl_append_unicode_to_string, rtl_char_to_integer, rtl_compare_string,
     rtl_compare_unicode_string, rtl_compare_unicode_strings, rtl_copy_string,
-    rtl_copy_unicode_string, rtl_duplicate_unicode_string, rtl_equal_computer_name,
-    rtl_equal_domain_name, rtl_equal_string, rtl_erase_unicode_string,
+    rtl_copy_unicode_string, rtl_create_unicode_string, rtl_duplicate_unicode_string,
+    rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string, rtl_erase_unicode_string,
     rtl_find_char_in_unicode_string, rtl_free_unicode_string, rtl_guid_from_string,
     rtl_hash_unicode_string, rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string,
     rtl_init_unicode_string_ex, rtl_integer_to_char, rtl_integer_to_unicode_string,
@@ -874,6 +874,37 @@ fn test_rtl_init_unicode_string_ex() {
     assert_eq!(
         rtl_init_unicode_string_ex(None),
         Ok(UnicodeString::default())
+    );
+}
+
+#[test]
+fn ours_create_unicode_string_stops_at_nul_and_owns_terminator() {
+    let source = [u16::from(b'A'), u16::from(b'B'), 0, u16::from(b'C')];
+    let string = rtl_create_unicode_string(&source).expect("short UTF-16 string fits");
+
+    assert_eq!(
+        string.length, 4,
+        "Length should exclude the terminating NUL"
+    );
+    assert_eq!(
+        string.maximum_length, 6,
+        "MaximumLength should include the NUL"
+    );
+    assert_eq!(
+        string.buffer,
+        Some(vec![u16::from(b'A'), u16::from(b'B'), 0]),
+        "the owned buffer should stop at and include the first NUL"
+    );
+}
+
+#[test]
+fn ours_create_unicode_string_rejects_unrepresentable_length() {
+    let source = vec![u16::from(b'X'); 0x7FFF];
+
+    assert_eq!(
+        rtl_create_unicode_string(&source),
+        Err(RtlStrError::NameTooLong),
+        "a string needing more than u16::MAX bytes should be rejected"
     );
 }
 

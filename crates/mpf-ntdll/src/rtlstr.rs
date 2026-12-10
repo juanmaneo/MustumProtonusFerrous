@@ -72,8 +72,9 @@
 //! - `RtlUpcaseUnicodeStringTo*` and `RtlUpcaseUnicodeChar`,
 //!   `RtlUpcaseUnicodeString`, `RtlDowncaseUnicodeString`. These need the
 //!   locale case tables, which are not in the tree.
-//! - `RtlCreateUnicodeString*` allocates from the process heap. The safe
-//!   [`rtl_free_unicode_string`] drops an owned buffer and zeroes its string.
+//! - `RtlCreateUnicodeStringFromAsciiz` needs the OS codepage tables. The safe
+//!   `RtlCreateUnicodeString` and [`rtl_free_unicode_string`] use owned storage
+//!   instead of the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
@@ -885,6 +886,17 @@ pub fn rtl_init_unicode_string_ex(input: Option<&[u16]>) -> RtlResult<UnicodeStr
         Some(units) if c_len(units).len() > 0x7FFE => Err(RtlStrError::NameTooLong),
         Some(units) => Ok(init_unicode(units)),
     }
+}
+
+/// Creates an owned `UnicodeString` from a NUL-terminated UTF-16 slice
+/// (`RtlCreateUnicodeString`). The returned buffer can be released with
+/// [`rtl_free_unicode_string`].
+///
+/// # Errors
+/// Returns [`RtlStrError::NameTooLong`] if the string exceeds 0x7FFE UTF-16
+/// units, the largest length that fits the 16-bit byte counts in `UNICODE_STRING`.
+pub fn rtl_create_unicode_string(source: &[u16]) -> RtlResult<UnicodeString> {
+    rtl_init_unicode_string_ex(Some(source))
 }
 
 /// Compares two `AnsiString`s byte by byte, folding ASCII case when
