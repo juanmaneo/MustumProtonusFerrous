@@ -8,11 +8,11 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
-    rtl_find_clear_runs, rtl_find_least_significant_bit, rtl_find_longest_run_clear,
-    rtl_find_longest_run_set, rtl_find_most_significant_bit, rtl_find_next_forward_run_clear,
-    rtl_find_next_forward_run_set, rtl_find_set_bits, rtl_find_set_bits_and_clear,
-    rtl_find_set_runs, rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits,
-    rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_clear_runs, rtl_find_last_backward_run_set, rtl_find_least_significant_bit,
+    rtl_find_longest_run_clear, rtl_find_longest_run_set, rtl_find_most_significant_bit,
+    rtl_find_next_forward_run_clear, rtl_find_next_forward_run_set, rtl_find_set_bits,
+    rtl_find_set_bits_and_clear, rtl_find_set_runs, rtl_number_of_clear_bits,
+    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -2248,6 +2248,15 @@ fn find_last_backward_run_set_is_stub_returning_none() {
         filled(64).find_last_backward_run_set(63),
         None,
         "Wine's RtlFindLastBackwardRunSet is a stub that always reports no run"
+    );
+}
+
+#[test]
+fn rtl_find_last_backward_run_set_export_matches_wine_stub() {
+    assert_eq!(
+        rtl_find_last_backward_run_set(&filled(64), 63),
+        None,
+        "the exported operation should preserve Wine's always-empty stub"
     );
 }
 
