@@ -8,8 +8,8 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_bits, rtl_find_least_significant_bit, rtl_find_most_significant_bit,
-    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_bits, BitmapError, RtlBitMap,
-    RtlBitmapRun,
+    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -158,6 +158,28 @@ fn set_all_bits_on_zero_size_writes_nothing() {
     assert_eq!(
         bm.buffer(),
         [0],
+        "a zero-size bitmap should not write any word"
+    );
+}
+
+#[test]
+fn rtl_set_all_bits_export_rounds_size_and_preserves_extra_words() {
+    let mut bitmap = bitmap(33, vec![0; 3]);
+    rtl_set_all_bits(&mut bitmap);
+    assert_eq!(
+        bitmap.buffer(),
+        [u32::MAX, u32::MAX, 0],
+        "the exported operation should round 33 bits to two words without touching the third"
+    );
+}
+
+#[test]
+fn rtl_set_all_bits_export_leaves_zero_size_storage_unchanged() {
+    let mut bitmap = bitmap(0, vec![0xA5A5_A5A5]);
+    rtl_set_all_bits(&mut bitmap);
+    assert_eq!(
+        bitmap.buffer(),
+        [0xA5A5_A5A5],
         "a zero-size bitmap should not write any word"
     );
 }

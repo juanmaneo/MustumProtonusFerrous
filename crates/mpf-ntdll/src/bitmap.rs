@@ -486,6 +486,13 @@ impl RtlBitMap {
     }
 }
 
+/// Sets every bit in the words that cover `bitmap` (`RtlSetAllBits`).
+///
+/// Bits past the declared size in the final word are set, matching Wine.
+pub fn rtl_set_all_bits(bitmap: &mut RtlBitMap) {
+    bitmap.set_all_bits();
+}
+
 /// Clears `count` bits starting at `start` in `bitmap` (`RtlClearBits`).
 ///
 /// Does nothing if `count` is zero or the range extends past the bitmap size.
