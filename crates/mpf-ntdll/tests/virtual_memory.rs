@@ -39,7 +39,7 @@
 //!   checks only that the call fails (line 292).
 //! - A NULL base in `protect` gives `InvalidParameter`. Wine marks that result
 //!   `todo_wine` on win64.
-//! - `PAGE_NOCACHE` and `PAGE_WRITECOMBINE` are accepted and ignored.
+
 //! - A partial release splits the view, so the rest keeps its base.
 
 use mpf_ntdll::ntstatus::{
@@ -53,11 +53,10 @@ use mpf_ntdll::virtual_memory::{
     ALLOCATION_GRANULARITY, MEM_COALESCE_PLACEHOLDERS, MEM_COMMIT, MEM_DECOMMIT, MEM_LARGE_PAGES,
     MEM_PHYSICAL, MEM_PRIVATE, MEM_RELEASE, MEM_RESERVE, MEM_RESET, MEM_TOP_DOWN, MEM_WRITE_WATCH,
     PAGE_EXECUTE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_GUARD, PAGE_NOACCESS,
-    PAGE_READONLY, PAGE_READWRITE, PAGE_SIZE, USER_SPACE_LIMIT,
+    PAGE_NOCACHE, PAGE_READONLY, PAGE_READWRITE, PAGE_SIZE, USER_SPACE_LIMIT,
 };
 
 const PAGE_WRITECOPY: u32 = 0x08;
-const PAGE_NOCACHE: u32 = 0x200;
 const PAGE_WRITECOMBINE: u32 = 0x400;
 const MEM_PRESERVE_PLACEHOLDER: u32 = 0x2;
 const MEM_RESERVE_PLACEHOLDER: u32 = 0x4_0000;
@@ -413,7 +412,15 @@ fn test_nt_virtual_free_after_partial_release() {
 #[test]
 fn ours_partial_release_at_view_end_keeps_the_prefix() {
     let mut space = AddressSpace::default();
-    let allocation = reserve_commit(&mut space, ALLOCATION_GRANULARITY);
+    let allocation = space
+        .allocate(
+            0,
+            0,
+            ALLOCATION_GRANULARITY,
+            MEM_RESERVE | MEM_COMMIT,
+            PAGE_READWRITE | PAGE_NOCACHE,
+        )
+        .expect("a non-cached allocation should succeed");
     let released_range = VmRange {
         base: allocation.end() - PAGE_SIZE,
         size: PAGE_SIZE,
@@ -438,6 +445,16 @@ fn ours_partial_release_at_view_end_keeps_the_prefix() {
         retained_prefix.region_size,
         allocation.size - PAGE_SIZE,
         "the retained prefix should cover every page before the released suffix"
+    );
+    assert_eq!(
+        retained_prefix.protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "the retained prefix should keep PAGE_NOCACHE"
+    );
+    assert_eq!(
+        retained_prefix.allocation_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "the retained prefix should keep its allocation cache attribute"
     );
     assert_eq!(
         basic(&space, released_range.base).state,
@@ -994,21 +1011,75 @@ fn ours_allocate_freed_gap_reused() {
 }
 
 #[test]
-fn ours_allocate_nocache_writecombine_ignored() {
+fn ours_nocache_is_retained_across_reserve_commit_and_protect() {
     let mut space = AddressSpace::default();
-    let base = space
+    let range = space
         .allocate(
             0,
             0,
             PAGE_SIZE,
-            MEM_RESERVE | MEM_COMMIT,
+            MEM_RESERVE,
             PAGE_READWRITE | PAGE_NOCACHE | PAGE_WRITECOMBINE,
         )
-        .expect("the cache attribute bits should be ignored")
-        .base;
-    let info = basic(&space, base);
-    assert_eq!(info.protect, PAGE_READWRITE);
-    assert_eq!(info.allocation_protect, PAGE_READWRITE);
+        .expect("a non-cached reservation should succeed");
+    let reserved = basic(&space, range.base);
+    assert_eq!(
+        reserved.state,
+        MemoryState::Reserved,
+        "the initial allocation should remain reserved"
+    );
+    assert_eq!(
+        reserved.allocation_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "allocation protection should retain PAGE_NOCACHE but ignore PAGE_WRITECOMBINE"
+    );
+
+    let committed_range = space
+        .allocate(range.base, 0, PAGE_SIZE, MEM_COMMIT, PAGE_READWRITE)
+        .expect("the reserved page should commit");
+    assert_eq!(
+        committed_range, range,
+        "the commit should stay in the reservation"
+    );
+    let committed = basic(&space, range.base);
+    assert_eq!(
+        committed.protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "committed protection should include the view's PAGE_NOCACHE attribute"
+    );
+    assert_eq!(
+        committed.allocation_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "committing should not lose the allocation's PAGE_NOCACHE attribute"
+    );
+
+    let changed = space
+        .protect(range.base, PAGE_SIZE, PAGE_READONLY)
+        .expect("the committed page should accept read-only protection");
+    assert_eq!(
+        changed.old_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "the old protection should include the view's PAGE_NOCACHE attribute"
+    );
+    let protected = basic(&space, range.base);
+    assert_eq!(
+        protected.protect,
+        PAGE_READONLY | PAGE_NOCACHE,
+        "changing access should keep the view's PAGE_NOCACHE attribute"
+    );
+    assert_eq!(
+        protected.allocation_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "changing access should not alter the allocation protection"
+    );
+    let region_info = space
+        .query_region(range.base)
+        .expect("the view should still be queryable after protection changes");
+    assert_eq!(
+        region_info.allocation_protect,
+        PAGE_READWRITE | PAGE_NOCACHE,
+        "region information should retain the allocation's PAGE_NOCACHE attribute"
+    );
 }
 
 #[test]

@@ -16,7 +16,8 @@
 //!   high bits. A value of 32 or more is a mask, and its highest set bit gives
 //!   the limit.
 //! - Protection words follow `get_vprot_flags`. The low byte selects the
-//!   access, and `PAGE_GUARD` is kept as a flag.
+//!   access, and `PAGE_GUARD` is kept as a flag. `PAGE_NOCACHE` is stored on its
+//!   view and reported in queries; `PAGE_WRITECOMBINE` is accepted but ignored.
 //! - The NTSTATUS codes come from [`VmError::status`].
 //!
 //! # Deviations
@@ -33,7 +34,7 @@
 //! - [`AddressSpace::protect`] does not write the old protection on failure. C
 //!   writes `PAGE_NOACCESS` to that out-parameter, and here the error is
 //!   returned instead.
-//! - `PAGE_NOCACHE` and `PAGE_WRITECOMBINE` are accepted and ignored.
+
 //! - Placement is decided by this model, not by the host address space, so the
 //!   chosen addresses can differ from Wine's.
 //!
@@ -88,6 +89,8 @@ pub const PAGE_EXECUTE_READ: u32 = 0x20;
 pub const PAGE_EXECUTE_READWRITE: u32 = 0x40;
 /// `PAGE_GUARD`, a flag that can be combined with an access value.
 pub const PAGE_GUARD: u32 = 0x100;
+/// `PAGE_NOCACHE`, retained as a view attribute and reported by protection queries.
+pub const PAGE_NOCACHE: u32 = 0x200;
 
 /// `MEM_COMMIT`.
 pub const MEM_COMMIT: u32 = 0x1000;
@@ -294,8 +297,9 @@ struct PageProtect {
 }
 
 impl PageProtect {
-    /// Reads a Win32 protection word the way `get_vprot_flags` does. The
-    /// copy-on-write values are rejected, as `set_protection` rejects them.
+    /// Reads the access and guard bits of a Win32 protection word as
+    /// `get_vprot_flags` does, rejecting copy-on-write access. `PAGE_NOCACHE` is
+    /// stored by its view.
     fn from_win32(protect: u32) -> Result<Self, VmError> {
         let access = match protect & 0xff {
             PAGE_NOACCESS => Access::Inaccessible,
@@ -343,6 +347,7 @@ struct Run {
 struct View {
     base: Address,
     alloc_protect: PageProtect,
+    no_cache: bool,
     runs: Vec<Run>,
 }
 
@@ -379,7 +384,17 @@ impl View {
         View {
             base: start,
             alloc_protect: self.alloc_protect,
+            no_cache: self.no_cache,
             runs,
+        }
+    }
+
+    fn win32_protection(&self, page_protect: PageProtect) -> u32 {
+        let protection = page_protect.to_win32();
+        if self.no_cache {
+            protection | PAGE_NOCACHE
+        } else {
+            protection
         }
     }
 
@@ -600,22 +615,24 @@ impl AddressSpace {
         let commit = alloc_type & MEM_COMMIT != 0;
         match hinted {
             None => {
-                let protect = PageProtect::from_win32(protect)?;
+                let page_protect = PageProtect::from_win32(protect)?;
+                let no_cache = protect & PAGE_NOCACHE != 0;
                 let size = requested_size.next_multiple_of(PAGE_SIZE);
                 let top_down = alloc_type & MEM_TOP_DOWN != 0;
                 let base = self
                     .place(size, placement_end(zero_bits), top_down)
                     .ok_or(VmError::NoMemory)?;
                 let range = VmRange { base, size };
-                self.insert_view(range, protect, commit);
+                self.insert_view(range, page_protect, no_cache, commit);
                 Ok(range)
             }
             Some(range) if alloc_type & MEM_RESERVE != 0 => {
-                let protect = PageProtect::from_win32(protect)?;
+                let page_protect = PageProtect::from_win32(protect)?;
+                let no_cache = protect & PAGE_NOCACHE != 0;
                 if self.overlaps(range) {
                     return Err(VmError::ConflictingAddresses);
                 }
-                self.insert_view(range, protect, commit);
+                self.insert_view(range, page_protect, no_cache, commit);
                 Ok(range)
             }
             Some(range) if alloc_type & MEM_RESET != 0 => self.check_mapped(range).map(|()| range),
@@ -714,12 +731,10 @@ impl AddressSpace {
             .find(|view| view.covers(range))
             .ok_or(VmError::InvalidParameter)?;
         let old = view.committed_protect(range).ok_or(VmError::NotCommitted)?;
-        let protect = PageProtect::from_win32(new_protect)?;
-        view.set_state(range, Some(protect));
-        Ok(ProtectOutcome {
-            range,
-            old_protect: old.to_win32(),
-        })
+        let old_protect = view.win32_protection(old);
+        let page_protect = PageProtect::from_win32(new_protect)?;
+        view.set_state(range, Some(page_protect));
+        Ok(ProtectOutcome { range, old_protect })
     }
 
     /// Describes the region that contains `addr`, as `NtQueryVirtualMemory`
@@ -738,13 +753,13 @@ impl AddressSpace {
             Some(view) => {
                 let (region_size, run_state) = view.run_at(base);
                 let (state, protect) = match run_state {
-                    Some(committed) => (MemoryState::Committed, committed.to_win32()),
+                    Some(committed) => (MemoryState::Committed, view.win32_protection(committed)),
                     None => (MemoryState::Reserved, 0),
                 };
                 MemoryBasicInfo {
                     base,
                     allocation_base: view.base,
-                    allocation_protect: view.alloc_protect.to_win32(),
+                    allocation_protect: view.win32_protection(view.alloc_protect),
                     region_size,
                     state,
                     protect,
@@ -792,16 +807,17 @@ impl AddressSpace {
             .ok_or(VmError::InvalidAddress)?;
         Ok(MemoryRegionInfo {
             allocation_base: view.base,
-            allocation_protect: view.alloc_protect.to_win32(),
+            allocation_protect: view.win32_protection(view.alloc_protect),
             region_size: view.size(),
             commit_size: view.committed_size(),
         })
     }
 
-    fn insert_view(&mut self, range: VmRange, protect: PageProtect, commit: bool) {
+    fn insert_view(&mut self, range: VmRange, protect: PageProtect, no_cache: bool, commit: bool) {
         let view = View {
             base: range.base,
             alloc_protect: protect,
+            no_cache,
             runs: vec![Run {
                 pages: range.size / PAGE_SIZE,
                 state: commit.then_some(protect),
