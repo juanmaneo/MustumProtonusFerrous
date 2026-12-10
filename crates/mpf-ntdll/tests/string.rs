@@ -3,8 +3,8 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, and `test_wctype`:
-//!   wide behavior not ported yet.
+//! - `test_wctype`: wide character-classification coverage is outside this
+//!   integer-parsing port.
 //! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
 //!   tables.
 //! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
@@ -23,6 +23,8 @@
 //!   msvcrt-specific alternative on marked rows.
 //! - Non-`_s` wide writers return `InvalidParameter` below radix 2 rather than
 //!   exposing C's divide-by-zero or non-terminating behavior.
+//! - Invalid-base `wcstol`/`wcstoul` calls report end index 0; Wine leaves the
+//!   end pointer unset.
 
 use mpf_ntdll::string::{
     atoi, atoi64, atol, crt_tolower, crt_toupper, i64toa, i64toa_s, i64tow, isalnum, isalpha,
@@ -34,7 +36,8 @@ use mpf_ntdll::string::{
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
     tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsicmp, wcslwr,
-    wcsncpy, wcsnicmp, wcsrchr, wcsupr, ScanArg, StringError, TRUNCATE,
+    wcsncpy, wcsnicmp, wcsrchr, wcstol, wcstoul, wcsupr, wtoi, wtoi64, wtol, ScanArg, StringError,
+    TRUNCATE,
 };
 
 const C1_UPPER: u16 = 0x01;
@@ -561,6 +564,40 @@ const STR2LONGLONG_ROWS: &[(&[u8], i128, i32)] = &[
     (b"", 0, 0),
 ];
 
+const WCSTOL_ROWS: &[(&str, i32, u32, i32, usize)] = &[
+    ("9", 9, 9, 10, 1),
+    (" ", 0, 0, 0, 0),
+    ("-1234", -1234, u32::MAX - 1233, 0, 5),
+    ("\t\n\u{000b}\u{000c}\r -123", -123, u32::MAX - 122, 0, 10),
+    ("\u{00a0} +44", 44, 44, 0, 5),
+    ("\u{2002}\u{2003} +55", 0, 0, 0, 0),
+    ("\u{3000} +66", 0, 0, 0, 0),
+    ("\u{3231}", 0, 0, 0, 0),
+    ("\u{4e00}", 0, 0, 0, 0),
+    ("\u{0bef}", 0, 0, 0, 0),
+    ("\u{0e59}", 9, 9, 0, 1),
+    ("\u{ff19}", 9, 9, 0, 1),
+    ("\u{00b9}", 0, 0, 0, 0),
+    ("-\u{0e50}x\u{ff19}1", -0x91, u32::MAX - 0x90, 0, 5),
+    ("+\u{0e50}\u{ff17}1", 57, 57, 0, 4),
+    ("\u{ff19}f\u{0e59}\u{ff46}", 0x9f9, 0x9f9, 16, 3),
+    ("2147483647", i32::MAX, 2147483647, 0, 10),
+    ("2147483648", i32::MAX, 2147483648, 0, 10),
+    ("4294967295", i32::MAX, u32::MAX, 0, 10),
+    ("4294967296", i32::MAX, u32::MAX, 0, 10),
+    ("9223372036854775807", i32::MAX, u32::MAX, 0, 19),
+    ("-2147483647", -2147483647, 2147483649, 0, 11),
+    ("-2147483648", i32::MIN, 2147483648, 0, 11),
+    ("-4294967295", i32::MIN, 1, 0, 11),
+    ("-4294967296", i32::MIN, 1, 0, 11),
+    ("-9223372036854775807", i32::MIN, 1, 0, 20),
+];
+
+const WCSTOL_ZEROES: [u16; 17] = [
+    0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0c66, 0x0ce6, 0x0d66, 0x0e50, 0x0ed0,
+    0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
+];
+
 const CTYPES: [u16; 128] = [
     0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0028, 0x0028, 0x0028,
     0x0028, 0x0028, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020,
@@ -609,6 +646,10 @@ fn assert_buffer(buf: &[u8; LARGE_LEN + 1], text: &str, label: &str) {
 
 fn utf16(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
+}
+
+fn wide_bytes(bytes: &[u8]) -> Vec<u16> {
+    bytes.iter().copied().map(u16::from).collect()
 }
 
 fn wide_dash_buffer() -> [u16; LARGE_LEN + 1] {
@@ -1130,6 +1171,259 @@ fn test_atoi64() {
             );
         }
     }
+}
+
+/// Port of Wine's `test_wtoi`, lines 960-974.
+#[test]
+fn test_wtoi() {
+    for (row, &(input, expected)) in STR2LONG_ROWS.iter().enumerate() {
+        let wide_input = wide_bytes(input);
+        assert_eq!(
+            wtoi(&wide_input),
+            wrap32(expected),
+            "row {row}: _wtoi should match the Wine value"
+        );
+    }
+}
+
+/// Port of Wine's `test_wtol`, lines 1002-1020.
+#[test]
+fn test_wtol() {
+    for (row, &(input, expected)) in STR2LONG_ROWS.iter().enumerate() {
+        let wide_input = wide_bytes(input);
+        assert_eq!(
+            wtol(&wide_input),
+            wrap32(expected),
+            "row {row}: _wtol should match the Wine value"
+        );
+    }
+
+    let wine_spaces = utf16("\t\u{00a0}\n 12");
+    assert_eq!(
+        wtol(&wine_spaces),
+        12,
+        "_wtol should skip Wine whitespace including NBSP"
+    );
+    let unsupported_space = utf16("\u{3000} 12");
+    assert_eq!(
+        wtol(&unsupported_space),
+        0,
+        "_wtol should not skip U+3000 in Wine's fixed whitespace table"
+    );
+}
+
+/// Port of Wine's `test_wtoi64`, lines 1169-1196.
+#[test]
+fn test_wtoi64() {
+    for (row, &(input, expected, overflow)) in STR2LONGLONG_ROWS.iter().enumerate() {
+        let wide_input = wide_bytes(input);
+        let result = wtoi64(&wide_input);
+        let wrapped = wrap64(expected);
+        if overflow == 0 {
+            assert_eq!(
+                result, wrapped,
+                "row {row}: _wtoi64 should match the Wine value"
+            );
+        } else {
+            let saturated = if overflow == -1 { i64::MIN } else { i64::MAX };
+            assert!(
+                result == wrapped || result == saturated,
+                "row {row}: got {result}, expected {wrapped} or {saturated}"
+            );
+        }
+    }
+
+    let wine_spaces = utf16("\t\u{00a0}\n 12");
+    assert_eq!(
+        wtoi64(&wine_spaces),
+        12,
+        "_wtoi64 should skip Wine whitespace including NBSP"
+    );
+    let unsupported_spaces = utf16("\u{2002}\u{2003} 12");
+    assert_eq!(
+        wtoi64(&unsupported_spaces),
+        0,
+        "_wtoi64 should not skip U+2002 or U+2003"
+    );
+}
+
+/// Port of Wine's `test_wcstol`, lines 1198-1262.
+#[test]
+fn test_wcstol() {
+    for (row, &(text, expected_signed, expected_unsigned, base, expected_end)) in
+        WCSTOL_ROWS.iter().enumerate()
+    {
+        let input = utf16(text);
+        let (signed, signed_end) = wcstol(&input, base);
+        let (unsigned, unsigned_end) = wcstoul(&input, base);
+        assert_eq!(
+            signed, expected_signed,
+            "row {row}: wcstol should match the Wine signed value"
+        );
+        assert_eq!(
+            unsigned, expected_unsigned,
+            "row {row}: wcstoul should match the Wine unsigned value"
+        );
+        assert_eq!(
+            signed_end, expected_end,
+            "row {row}: wcstol should report the end of parsed UTF-16 digits"
+        );
+        assert_eq!(
+            unsigned_end, expected_end,
+            "row {row}: wcstoul should report the end of parsed UTF-16 digits"
+        );
+    }
+
+    for zero in WCSTOL_ZEROES {
+        let decimal = [zero + 4, zero, zero + 5, 0];
+        assert_eq!(
+            wcstol(&decimal, 0).0,
+            405,
+            "wcstol should parse Unicode digits after U+{zero:04x}"
+        );
+        assert_eq!(
+            wcstoul(&decimal, 0).0,
+            405,
+            "wcstoul should parse Unicode digits after U+{zero:04x}"
+        );
+
+        let hexadecimal = [zero + 4, zero + 10, zero + 5, 0];
+        assert_eq!(
+            wcstol(&hexadecimal, 16).0,
+            4,
+            "wcstol should stop at the first non-digit after U+{zero:04x}"
+        );
+        assert_eq!(
+            wcstoul(&hexadecimal, 16).0,
+            4,
+            "wcstoul should stop at the first non-digit after U+{zero:04x}"
+        );
+    }
+}
+
+#[test]
+fn ours_wide_atoi_family_ignores_unicode_decimal_digits() {
+    let thai_digit = utf16("\u{0e51}");
+
+    assert_eq!(
+        wtoi(&thai_digit),
+        0,
+        "_wtoi should accept only ASCII digits"
+    );
+    assert_eq!(
+        wtol(&thai_digit),
+        0,
+        "_wtol should accept only ASCII digits"
+    );
+    assert_eq!(
+        wtoi64(&thai_digit),
+        0,
+        "_wtoi64 should accept only ASCII digits"
+    );
+}
+
+#[test]
+fn ours_wide_atoi_family_stops_at_an_embedded_nul() {
+    let input = [u16::from(b'1'), 0, u16::from(b'2')];
+
+    assert_eq!(wtoi(&input), 1, "_wtoi should stop at the first NUL");
+    assert_eq!(wtol(&input), 1, "_wtol should stop at the first NUL");
+    assert_eq!(wtoi64(&input), 1, "_wtoi64 should stop at the first NUL");
+}
+
+#[test]
+fn ours_wcstol_rejects_invalid_bases() {
+    let input = utf16("12");
+
+    for base in [-1, 1, 37] {
+        assert_eq!(
+            wcstol(&input, base),
+            (0, 0),
+            "wcstol should return zero and the initial index for invalid base {base}"
+        );
+        assert_eq!(
+            wcstoul(&input, base),
+            (0, 0),
+            "wcstoul should return zero and the initial index for invalid base {base}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcstol_reports_prefix_and_stop_indices() {
+    let uppercase_prefix = utf16("0X1");
+    assert_eq!(
+        wcstol(&uppercase_prefix, 16),
+        (1, 3),
+        "wcstol should accept an uppercase hexadecimal prefix"
+    );
+    assert_eq!(
+        wcstoul(&uppercase_prefix, 16),
+        (1, 3),
+        "wcstoul should accept an uppercase hexadecimal prefix"
+    );
+
+    let uppercase_digits = utf16("FF");
+    assert_eq!(
+        wcstol(&uppercase_digits, 16),
+        (255, 2),
+        "wcstol should accept uppercase hexadecimal digits"
+    );
+    let base_36_digit = utf16("Z");
+    assert_eq!(
+        wcstol(&base_36_digit, 36),
+        (35, 1),
+        "wcstol should accept uppercase base-36 digits"
+    );
+
+    let decimal_prefix = utf16("0x1");
+    assert_eq!(
+        wcstol(&decimal_prefix, 10),
+        (0, 1),
+        "wcstol should leave x unconsumed for base 10"
+    );
+    let trailing_text = utf16("12x");
+    assert_eq!(
+        wcstol(&trailing_text, 10),
+        (12, 2),
+        "wcstol should stop before the first invalid digit"
+    );
+    let missing_digits = utf16("0x");
+    assert_eq!(
+        wcstol(&missing_digits, 16),
+        (0, 0),
+        "wcstol should report the initial index when a prefix has no digits"
+    );
+}
+
+#[test]
+fn ours_wcstol_stops_at_an_embedded_nul() {
+    let input = [u16::from(b'1'), u16::from(b'2'), 0, u16::from(b'3')];
+
+    assert_eq!(
+        wcstol(&input, 10),
+        (12, 2),
+        "wcstol should stop at the first NUL and return the end index"
+    );
+    assert_eq!(
+        wcstoul(&input, 10),
+        (12, 2),
+        "wcstoul should stop at the first NUL and return the end index"
+    );
+}
+
+#[test]
+fn ours_wcstol_handles_an_empty_slice() {
+    assert_eq!(
+        wcstol(&[], 10),
+        (0, 0),
+        "wcstol should return zero and the initial index for an empty string"
+    );
+    assert_eq!(
+        wcstoul(&[], 10),
+        (0, 0),
+        "wcstoul should return zero and the initial index for an empty string"
+    );
 }
 
 #[test]

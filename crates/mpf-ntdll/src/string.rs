@@ -14,6 +14,7 @@
 //!   models the C NULL checks.
 //! - A count of [`TRUNCATE`] (`_TRUNCATE`) asks for as much output as fits.
 //! - A radix below 2 is rejected with `InvalidParameter`. C divides by zero.
+//! - Wide integer parsing uses Wine's fixed whitespace and digit tables, not the host locale.
 //! - `%p` and `%P` in `sscanf` are 64-bit, as in the 64-bit build.
 //! - `memcpy` cannot overlap in safe Rust, so it takes two slices. `memmove`
 //!   takes one buffer and two offsets.
@@ -24,8 +25,8 @@
 //! # Out of scope
 //! - Wide routines Wine's `string.c` tests do not load (`wcscat`, `wcscmp`,
 //!   `wcsstr`, ...).
-//! - `_wtoi`, `_wtol`, `_wtoi64`, the remaining `wcs*` routines, and
-//!   `iswctype`.
+//! - The remaining wide routines, including `iswctype` and `wcs*` functions
+//!   not exercised by `string.c` tests.
 //! - `_snprintf`, `_snwprintf` and `printf` formatting. They belong to
 //!   `sprintf.c`.
 //! - `qsort` and `bsearch`. They take comparison callbacks and are ported with
@@ -55,6 +56,10 @@ const C1_XDIGIT: u16 = 0x80;
 const LONG_MAX: i64 = 0x7fff_ffff;
 const LONG_MIN: i64 = -0x8000_0000;
 const ULONG_MAX: u64 = 0xffff_ffff;
+const WIDE_ZEROES: [u32; 17] = [
+    0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0c66, 0x0ce6, 0x0d66, 0x0e50, 0x0ed0,
+    0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10,
+];
 
 /// Failure of a bounds-checked or `_s` string routine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,12 +182,29 @@ fn is_space(b: u8) -> bool {
     (class(i32::from(b)) & C1_SPACE) != 0
 }
 
-fn digit_value(b: u8) -> Option<u32> {
-    match b {
-        b'0'..=b'9' => Some(u32::from(b - b'0')),
-        b'a'..=b'z' => Some(u32::from(b - b'a') + 10),
-        b'A'..=b'Z' => Some(u32::from(b - b'A') + 10),
-        _ => None,
+fn wide_is_space(unit: u16) -> bool {
+    matches!(unit, 0x0009..=0x000d | 0x0020 | 0x00a0)
+}
+
+fn digit_value<T: Unit>(unit: T) -> Option<u32> {
+    let code: u32 = unit.into();
+    match code {
+        0x30..=0x39 => Some(code - 0x30),
+        0x61..=0x7a => Some(code - 0x61 + 10),
+        0x41..=0x5a => Some(code - 0x41 + 10),
+        _ => WIDE_ZEROES.iter().find_map(|&zero| {
+            let digit = code.checked_sub(zero)?;
+            (digit <= 9).then_some(digit)
+        }),
+    }
+}
+
+fn ascii_decimal<T: Unit>(unit: T) -> Option<u32> {
+    let code: u32 = unit.into();
+    if (0x30..=0x39).contains(&code) {
+        Some(code - 0x30)
+    } else {
+        None
     }
 }
 
@@ -1012,23 +1034,31 @@ struct Digits {
 }
 
 /// Reads leading whitespace, the sign and the radix prefix. Returns `None` for an invalid base.
-fn parse_prefix(s: &[u8], base: i32) -> Option<Digits> {
+fn parse_prefix<T: Unit>(
+    s: &[T],
+    base: i32,
+    space_predicate: impl Fn(T) -> bool,
+) -> Option<Digits> {
     if base != 0 && !(2..=36).contains(&base) {
         return None;
     }
     let mut pos = 0;
-    while is_space(at(s, pos)) {
+    while space_predicate(at(s, pos)) {
         pos += 1;
     }
-    let negative = at(s, pos) == b'-';
-    if matches!(at(s, pos), b'-' | b'+') {
+    let sign_code: u32 = at(s, pos).into();
+    let negative = sign_code == 0x2d;
+    if matches!(sign_code, 0x2b | 0x2d) {
         pos += 1;
     }
-    let hex = matches!(base, 0 | 16) && at(s, pos) == b'0' && matches!(at(s, pos + 1), b'x' | b'X');
+    let first_digit = digit_value(at(s, pos));
+    let prefix_code: u32 = at(s, pos + 1).into();
+    let hex =
+        matches!(base, 0 | 16) && first_digit == Some(0) && matches!(prefix_code, 0x58 | 0x78);
     let (radix, start) = if hex {
         (16, pos + 2)
     } else if base == 0 {
-        (if at(s, pos) == b'0' { 8 } else { 10 }, pos)
+        (if first_digit == Some(0) { 8 } else { 10 }, pos)
     } else {
         (base.unsigned_abs(), pos)
     };
@@ -1040,36 +1070,33 @@ fn parse_prefix(s: &[u8], base: i32) -> Option<Digits> {
 }
 
 /// Calls `step` for each digit below `radix` from `start`. Returns the index after the last digit.
-fn scan_digits(s: &[u8], start: usize, radix: u32, mut step: impl FnMut(u32)) -> usize {
+fn scan_digits<T: Unit>(s: &[T], start: usize, radix: u32, mut step: impl FnMut(u32)) -> usize {
     let mut pos = start;
-    while let Some(v) = digit_value(at(s, pos)).filter(|&v| v < radix) {
-        step(v);
+    while let Some(value) = digit_value(at(s, pos)).filter(|&value| value < radix) {
+        step(value);
         pos += 1;
     }
     pos
 }
 
-/// Parses a signed 32-bit number as C `strtol`. Returns the value and the index one past the last digit.
-///
-/// The index is 0 when no digits were parsed, as C sets `endptr` to the start of the string. A `base` of 0 selects the radix from the prefix. A `base` outside 0 and 2..=36 gives `(0, 0)`. Out-of-range values clamp to the 32-bit limits.
-pub fn strtol(s: &[u8], base: i32) -> (i32, usize) {
-    let Some(prefix) = parse_prefix(s, base) else {
+fn strtol_with<T: Unit>(s: &[T], base: i32, space_predicate: impl Fn(T) -> bool) -> (i32, usize) {
+    let Some(prefix) = parse_prefix(s, base, space_predicate) else {
         return (0, 0);
     };
     let radix = i64::from(prefix.radix);
     let mut ret: i64 = 0;
-    let stop = scan_digits(s, prefix.pos, prefix.radix, |v| {
-        let d = i64::from(v);
+    let stop = scan_digits(s, prefix.pos, prefix.radix, |value| {
+        let digit = i64::from(value);
         ret = if prefix.negative {
-            if ret < LONG_MIN / radix || ret * radix < LONG_MIN + d {
+            if ret < LONG_MIN / radix || ret * radix < LONG_MIN + digit {
                 LONG_MIN
             } else {
-                ret * radix - d
+                ret * radix - digit
             }
-        } else if ret > LONG_MAX / radix || ret * radix > LONG_MAX - d {
+        } else if ret > LONG_MAX / radix || ret * radix > LONG_MAX - digit {
             LONG_MAX
         } else {
-            ret * radix + d
+            ret * radix + digit
         };
     });
     let end = if stop > prefix.pos { stop } else { 0 };
@@ -1079,31 +1106,56 @@ pub fn strtol(s: &[u8], base: i32) -> (i32, usize) {
     )
 }
 
-/// Parses an unsigned 32-bit number as C `strtoul`. Returns the value and the index one past the last digit.
-///
-/// A leading `-` negates the value at 32 bits, as in C. The index and `base` rules are those of [`strtol`].
-pub fn strtoul(s: &[u8], base: i32) -> (u32, usize) {
-    let Some(prefix) = parse_prefix(s, base) else {
+fn strtoul_with<T: Unit>(s: &[T], base: i32, space_predicate: impl Fn(T) -> bool) -> (u32, usize) {
+    let Some(prefix) = parse_prefix(s, base, space_predicate) else {
         return (0, 0);
     };
     let radix = u64::from(prefix.radix);
     let mut ret: u64 = 0;
-    let stop = scan_digits(s, prefix.pos, prefix.radix, |v| {
-        let d = u64::from(v);
-        ret = if ret > ULONG_MAX / radix || ret * radix > ULONG_MAX - d {
+    let stop = scan_digits(s, prefix.pos, prefix.radix, |value| {
+        let digit = u64::from(value);
+        ret = if ret > ULONG_MAX / radix || ret * radix > ULONG_MAX - digit {
             ULONG_MAX
         } else {
-            ret * radix + d
+            ret * radix + digit
         };
     });
     let end = if stop > prefix.pos { stop } else { 0 };
-    let r32 = u32::try_from(ret).unwrap_or(u32::MAX);
+    let result = u32::try_from(ret).unwrap_or(u32::MAX);
     let value = if prefix.negative {
-        r32.wrapping_neg()
+        result.wrapping_neg()
     } else {
-        r32
+        result
     };
     (value, end)
+}
+
+/// Parses a signed 32-bit number as C `strtol`. Returns the value and the index one past the last digit.
+///
+/// The index is 0 when no digits were parsed, as C sets `endptr` to the start of the string. A `base` of 0 selects the radix from the prefix. A `base` outside 0 and 2..=36 gives `(0, 0)`. Out-of-range values clamp to the 32-bit limits.
+pub fn strtol(s: &[u8], base: i32) -> (i32, usize) {
+    strtol_with(s, base, is_space)
+}
+
+/// Parses an unsigned 32-bit number as C `strtoul`. Returns the value and the index one past the last digit.
+///
+/// A leading `-` negates the value at 32 bits, as in C. The index and `base` rules are those of [`strtol`].
+pub fn strtoul(s: &[u8], base: i32) -> (u32, usize) {
+    strtoul_with(s, base, is_space)
+}
+
+/// Parses a signed 32-bit UTF-16 number as Wine's `wcstol`.
+///
+/// Returns the value and the UTF-16 index one past the last digit. The index is 0 when no digits are parsed or `base` is invalid. A base of 0 selects the radix from the prefix; out-of-range values clamp to the 32-bit limits. The parser accepts Wine's fixed wide-digit table and whitespace set, independent of the host locale.
+pub fn wcstol(s: &[u16], base: i32) -> (i32, usize) {
+    strtol_with(s, base, wide_is_space)
+}
+
+/// Parses an unsigned 32-bit UTF-16 number as Wine's `wcstoul`.
+///
+/// Returns the value and the UTF-16 index one past the last digit. A leading `-` negates the value at 32 bits. The base and index rules are those of [`wcstol`].
+pub fn wcstoul(s: &[u16], base: i32) -> (u32, usize) {
+    strtoul_with(s, base, wide_is_space)
 }
 
 /// Returns the ASCII digits of `magnitude` in `base`, with a leading `-` when `negative`.
@@ -1321,24 +1373,47 @@ pub fn i64toa_s(value: i64, out: Option<&mut [u8]>, radix: i32) -> Result<(), St
     format_checked(out, radix, |base| i64toa_digits(value, base, radix))
 }
 
-/// Parses a decimal `i64` as C `_atoi64`. Skips leading whitespace and an optional sign, then reads digits until one is not a digit. Overflow wraps.
-pub fn atoi64(s: &[u8]) -> i64 {
+fn atoi64_with<T: Unit>(s: &[T], space_predicate: impl Fn(T) -> bool) -> i64 {
     let mut pos = 0;
-    while is_space(at(s, pos)) {
+    while space_predicate(at(s, pos)) {
         pos += 1;
     }
-    let minus = at(s, pos) == b'-';
-    if matches!(at(s, pos), b'+' | b'-') {
+    let sign_code: u32 = at(s, pos).into();
+    let negative = sign_code == 0x2d;
+    if matches!(sign_code, 0x2b | 0x2d) {
         pos += 1;
     }
     let mut total: u64 = 0;
-    while at(s, pos).is_ascii_digit() {
-        total = total
-            .wrapping_mul(10)
-            .wrapping_add(u64::from(at(s, pos) - b'0'));
+    while let Some(digit) = ascii_decimal(at(s, pos)) {
+        total = total.wrapping_mul(10).wrapping_add(u64::from(digit));
         pos += 1;
     }
-    (if minus { total.wrapping_neg() } else { total }).cast_signed()
+    (if negative {
+        total.wrapping_neg()
+    } else {
+        total
+    })
+    .cast_signed()
+}
+
+/// Parses a decimal `i64` as C `_atoi64`. Skips leading whitespace and an optional sign, then reads ASCII digits until one is not a digit. Overflow wraps.
+pub fn atoi64(s: &[u8]) -> i64 {
+    atoi64_with(s, is_space)
+}
+
+/// Parses a decimal `i64` from a UTF-16 string as `_wtoi64`. Skips Wine wide whitespace and an optional sign, then reads ASCII digits. Overflow wraps.
+pub fn wtoi64(s: &[u16]) -> i64 {
+    atoi64_with(s, wide_is_space)
+}
+
+/// Parses a decimal `i32` from a UTF-16 string as `_wtoi`. Overflow keeps the low 32 bits, as in Wine.
+pub fn wtoi(s: &[u16]) -> i32 {
+    truncate_i32(wtoi64(s).cast_unsigned())
+}
+
+/// Parses a decimal `i32` from a UTF-16 string as `_wtol`. This has the same behavior as [`wtoi`].
+pub fn wtol(s: &[u16]) -> i32 {
+    wtoi(s)
 }
 
 /// Parses a decimal `i32` as C `atoi`. Overflow keeps the low 32 bits, as in C.
