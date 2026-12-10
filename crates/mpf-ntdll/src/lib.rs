@@ -17,6 +17,7 @@ pub mod error;
 pub mod exception;
 pub mod file;
 pub mod heap;
+pub mod image;
 pub mod info;
 pub mod large_int;
 pub mod memory;
