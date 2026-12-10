@@ -3,9 +3,9 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, `test_wcschr`,
-//!   `test_wcsrchr`, `test_wcslwrupr`, `test_wcsicmp`, `test_wcsncpy`, and
-//!   `test_wctype`: wide behavior not ported yet.
+//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, `test_wcslwrupr`,
+//!   `test_wcsicmp`, `test_wcsncpy`, and `test_wctype`: wide behavior not
+//!   ported yet.
 //! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
 //!   tables.
 //! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
@@ -16,6 +16,8 @@
 //!
 //! - Wide writer output-pointer identity checks are omitted because Rust
 //!   writers return `Result<(), StringError>` rather than a C pointer.
+//! - Wide search pointer identity checks are represented as indices because
+//!   the Rust APIs return `Option<usize>`.
 //! - `_i64tow` uses the expected ntdll text; Wine's table permits the
 //!   msvcrt-specific alternative on marked rows.
 //! - Non-`_s` wide writers return `InvalidParameter` below radix 2 rather than
@@ -30,8 +32,8 @@ use mpf_ntdll::string::{
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
-    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, ScanArg, StringError,
-    TRUNCATE,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsrchr, ScanArg,
+    StringError, TRUNCATE,
 };
 
 const C1_UPPER: u16 = 0x01;
@@ -700,6 +702,84 @@ fn test_ulonglongtow() {
             assert_wide_buffer(&buf2, text, &format!("row {row}: _ui64tow"));
         }
     }
+}
+
+/// Port of Wine's `test_wcschr`, lines 1264-1274.
+#[test]
+fn test_wcschr() {
+    let mut text = utf16("abracadabra");
+    text.push(0);
+
+    assert_eq!(
+        wcschr(&text, u16::from(b'a')),
+        Some(0),
+        "wcschr should find the first a"
+    );
+    assert_eq!(
+        wcschr(&text, 0),
+        Some(11),
+        "wcschr should find the terminator"
+    );
+    assert_eq!(
+        wcschr(&text, u16::from(b'x')),
+        None,
+        "wcschr should report a missing character"
+    );
+}
+
+/// Port of Wine's `test_wcsrchr`, lines 1276-1286.
+#[test]
+fn test_wcsrchr() {
+    let mut text = utf16("abracadabra");
+    text.push(0);
+
+    assert_eq!(
+        wcsrchr(&text, u16::from(b'a')),
+        Some(10),
+        "wcsrchr should find the last a"
+    );
+    assert_eq!(
+        wcsrchr(&text, 0),
+        Some(11),
+        "wcsrchr should find the terminator"
+    );
+    assert_eq!(
+        wcsrchr(&text, u16::from(b'x')),
+        None,
+        "wcsrchr should report a missing character"
+    );
+}
+
+#[test]
+fn ours_wide_searches_use_slice_end_as_the_terminator() {
+    let text = utf16("aba");
+
+    assert_eq!(
+        wcschr(&text, 0),
+        Some(3),
+        "wcschr should match the implicit NUL at the slice end"
+    );
+    assert_eq!(
+        wcsrchr(&text, 0),
+        Some(3),
+        "wcsrchr should match the implicit NUL at the slice end"
+    );
+}
+
+#[test]
+fn ours_wide_searches_stop_at_the_first_embedded_nul() {
+    let text = [u16::from(b'a'), u16::from(b'b'), 0, u16::from(b'a'), 0];
+
+    assert_eq!(
+        wcschr(&text, u16::from(b'a')),
+        Some(0),
+        "wcschr should ignore matches after the first NUL"
+    );
+    assert_eq!(
+        wcsrchr(&text, u16::from(b'a')),
+        Some(0),
+        "wcsrchr should ignore matches after the first NUL"
+    );
 }
 
 #[test]

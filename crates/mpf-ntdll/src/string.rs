@@ -106,15 +106,22 @@ const CTYPE: [u16; 128] = [
     0x102, 0x102, 0x102, 0x102, 0x102, 0x102, 0x10, 0x10, 0x10, 0x10, 0x20,
 ];
 
-/// Returns the bytes before the first NUL, or the whole slice if there is none.
-fn c_str(s: &[u8]) -> &[u8] {
-    let end = s.iter().position(|&b| b == 0).unwrap_or(s.len());
+trait Unit: Copy + Default + Eq + From<u8> + Into<u32> {}
+
+impl<T: Copy + Default + Eq + From<u8> + Into<u32>> Unit for T {}
+
+/// Returns the units before the first NUL, or the whole slice if there is none.
+fn c_str<T: Unit>(s: &[T]) -> &[T] {
+    let end = s
+        .iter()
+        .position(|unit| *unit == T::default())
+        .unwrap_or(s.len());
     s.get(..end).unwrap_or(s)
 }
 
-/// Returns the byte at `i`, or NUL past the end of the slice.
-fn at(s: &[u8], i: usize) -> u8 {
-    s.get(i).copied().unwrap_or(0)
+/// Returns the unit at `i`, or NUL past the end of the slice.
+fn at<T: Unit>(s: &[T], i: usize) -> T {
+    s.get(i).copied().unwrap_or(T::default())
 }
 
 /// Returns the low byte of `c`, as the C routines convert their `int` argument.
@@ -122,10 +129,6 @@ fn low_byte(c: i32) -> u8 {
     let [low, ..] = c.to_le_bytes();
     low
 }
-
-trait Unit: Copy + Default + Eq + From<u8> + Into<u32> {}
-
-impl<T: Copy + Default + Eq + From<u8> + Into<u32>> Unit for T {}
 
 /// Writes `text` and a NUL terminator into `dst`. Nothing is written if it does not fit.
 fn write_cstr<T: Unit>(dst: &mut [T], text: &[T]) -> Result<(), StringError> {
@@ -498,24 +501,40 @@ pub fn strcat_s(dst: Option<&mut [u8]>, src: Option<&[u8]>) -> Result<(), String
     Err(StringError::Range)
 }
 
-/// Returns the index of the first occurrence of `c` in `s`, where the index of the terminator counts as an occurrence when `c` is 0.
-pub fn strchr(s: &[u8], c: i32) -> Option<usize> {
+fn find_first<T: Unit>(s: &[T], target: T) -> Option<usize> {
     let text = c_str(s);
-    let target = low_byte(c);
-    if target == 0 {
+    if target == T::default() {
         return Some(text.len());
     }
-    text.iter().position(|&b| b == target)
+    text.iter().position(|&unit| unit == target)
+}
+
+fn find_last<T: Unit>(s: &[T], target: T) -> Option<usize> {
+    let text = c_str(s);
+    if target == T::default() {
+        return Some(text.len());
+    }
+    text.iter().rposition(|&unit| unit == target)
+}
+
+/// Returns the index of the first occurrence of `c` in `s`, where the index of the terminator counts as an occurrence when `c` is 0.
+pub fn strchr(s: &[u8], c: i32) -> Option<usize> {
+    find_first(s, low_byte(c))
 }
 
 /// Returns the index of the last occurrence of `c` in `s`, where the index of the terminator counts as an occurrence when `c` is 0.
 pub fn strrchr(s: &[u8], c: i32) -> Option<usize> {
-    let text = c_str(s);
-    let target = low_byte(c);
-    if target == 0 {
-        return Some(text.len());
-    }
-    text.iter().rposition(|&b| b == target)
+    find_last(s, low_byte(c))
+}
+
+/// Returns the index of the first occurrence of UTF-16 unit `c` in `s`. The index of the terminator counts when `c` is 0.
+pub fn wcschr(s: &[u16], c: u16) -> Option<usize> {
+    find_first(s, c)
+}
+
+/// Returns the index of the last occurrence of UTF-16 unit `c` in `s`. The index of the terminator counts when `c` is 0.
+pub fn wcsrchr(s: &[u16], c: u16) -> Option<usize> {
+    find_last(s, c)
 }
 
 /// Compares two NUL-terminated strings. Returns the sign of the first difference: -1, 0 or 1.
