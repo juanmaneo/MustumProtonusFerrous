@@ -1,8 +1,8 @@
 //! Conformance tests for safe ntdll memory helpers.
 
 use mpf_ntdll::memory::{
-    rtl_compare_memory, rtl_compare_memory_ulong, rtl_copy_memory, rtl_fill_memory,
-    rtl_fill_memory_ulong, rtl_move_memory, rtl_zero_memory,
+    rtl_compare_memory, rtl_compare_memory_ulong, rtl_copy_memory, rtl_copy_memory_non_temporal,
+    rtl_fill_memory, rtl_fill_memory_ulong, rtl_move_memory, rtl_zero_memory,
 };
 
 #[test]
@@ -133,6 +133,25 @@ fn rtl_copy_memory_rejects_short_buffers_without_writing() {
     let mut short_destination = [0xAA; 2];
     assert_eq!(
         rtl_copy_memory(&mut short_destination, &source_for_short_destination, 3),
+        None
+    );
+    assert_eq!(short_destination, [0xAA; 2]);
+}
+
+#[test]
+fn rtl_copy_memory_non_temporal_matches_the_copy_memory_alias() {
+    let source = [0x11, 0x22, 0x33, 0x44];
+    let mut destination = [0xAA; 5];
+
+    assert_eq!(
+        rtl_copy_memory_non_temporal(&mut destination, &source, 3),
+        Some(())
+    );
+    assert_eq!(destination, [0x11, 0x22, 0x33, 0xAA, 0xAA]);
+
+    let mut short_destination = [0xAA; 2];
+    assert_eq!(
+        rtl_copy_memory_non_temporal(&mut short_destination, &source, 3),
         None
     );
     assert_eq!(short_destination, [0xAA; 2]);

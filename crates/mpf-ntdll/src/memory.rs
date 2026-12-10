@@ -107,3 +107,16 @@ pub fn rtl_copy_memory(destination: &mut [u8], source: &[u8], length: usize) -> 
     destination_bytes.copy_from_slice(source_bytes);
     Some(())
 }
+
+/// Copies bytes using Wine's `RtlCopyMemoryNonTemporal` alias.
+///
+/// The Wine spec exposes this x86_64 export as an alias of `RtlCopyMemory`.
+/// This safe model preserves that behavior and makes no cache-policy guarantee.
+#[must_use]
+pub fn rtl_copy_memory_non_temporal(
+    destination: &mut [u8],
+    source: &[u8],
+    length: usize,
+) -> Option<()> {
+    rtl_copy_memory(destination, source, length)
+}
