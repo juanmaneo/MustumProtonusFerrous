@@ -4,7 +4,6 @@
 //! backing store is Rust's global allocator; block layouts are tracked so
 //! `RtlFreeHeap` can validate and deallocate safely.
 
-use crate::ntstatus::{NtStatus, STATUS_INVALID_HANDLE, STATUS_SUCCESS};
 use std::alloc::{alloc, dealloc, Layout};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -84,23 +83,15 @@ pub fn rtl_allocate_heap(heap: &Heap, size: usize, zero_memory: bool) -> *mut u8
     heap.allocate(size, zero_memory)
 }
 
-/// Returns STATUS_SUCCESS on success, STATUS_INVALID_HANDLE for unknown
-/// pointers or NULL (freeing NULL is a no-op success in ntdll's heap).
-pub fn rtl_free_heap(heap: &Heap, ptr: *mut u8) -> NtStatus {
-    if ptr.is_null() {
-        return STATUS_SUCCESS;
-    }
-    if heap.free(ptr) {
-        STATUS_SUCCESS
-    } else {
-        STATUS_INVALID_HANDLE
-    }
+/// Returns the 8-bit `BOOLEAN` result used by `RtlFreeHeap`: `1` on success
+/// (including for a null pointer) and `0` for an invalid or unknown pointer.
+pub fn rtl_free_heap(heap: &Heap, ptr: *mut u8) -> u8 {
+    u8::from(ptr.is_null() || heap.free(ptr))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ntstatus::is_success;
 
     #[test]
     fn allocate_zeroes_on_request() {
@@ -153,12 +144,9 @@ mod tests {
         let heap = rtl_process_heap();
         let p = rtl_allocate_heap(heap, 32, true);
         assert!(!p.is_null());
-        assert!(is_success(rtl_free_heap(heap, p)));
-        assert_eq!(
-            rtl_free_heap(heap, 0x1234 as *mut u8),
-            STATUS_INVALID_HANDLE
-        );
-        assert!(is_success(rtl_free_heap(heap, core::ptr::null_mut())));
+        assert_eq!(rtl_free_heap(heap, p), 1_u8);
+        assert_eq!(rtl_free_heap(heap, 0x1234 as *mut u8), 0_u8);
+        assert_eq!(rtl_free_heap(heap, core::ptr::null_mut()), 1_u8);
         assert!(std::ptr::eq(rtl_process_heap(), heap));
     }
 }

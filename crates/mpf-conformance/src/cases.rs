@@ -695,11 +695,7 @@ fn ntdll_heap() {
     assert!(!p.is_null(), "alloc failed");
     let bytes = unsafe { std::slice::from_raw_parts(p, 128) };
     assert!(bytes.iter().all(|&b| b == 0), "not zeroed");
-    assert_eq!(
-        rtl_free_heap(heap, p),
-        mpf_ntdll::ntstatus::STATUS_SUCCESS,
-        "free failed"
-    );
+    assert_eq!(rtl_free_heap(heap, p), 1_u8, "free failed");
 }
 
 fn ntdll_critical_section() {
