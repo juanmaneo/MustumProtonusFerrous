@@ -57,3 +57,42 @@ fn another_thread_is_not_reported_as_the_owner() {
 
     drop(owner_guard);
 }
+
+#[test]
+fn lock_query_tracks_whether_recursion_count_is_nonzero() {
+    let critical_section = CriticalSection::new();
+
+    assert!(
+        !critical_section.is_locked(),
+        "an unlocked section should report no owner"
+    );
+
+    let guard = critical_section.enter();
+    assert!(
+        critical_section.is_locked(),
+        "a held section should report that some thread owns it"
+    );
+
+    drop(guard);
+    assert!(
+        !critical_section.is_locked(),
+        "a released section should report no owner"
+    );
+}
+
+#[test]
+fn lock_query_reports_locked_to_a_non_owner_thread() {
+    let critical_section = Arc::new(CriticalSection::new());
+    let owner_guard = critical_section.enter();
+    let other_section = Arc::clone(&critical_section);
+    let other_thread = std::thread::spawn(move || other_section.is_locked());
+
+    assert!(
+        other_thread
+            .join()
+            .expect("the lock-state query thread should complete"),
+        "RtlIsCriticalSectionLocked should report a lock held by another thread"
+    );
+
+    drop(owner_guard);
+}

@@ -73,6 +73,20 @@ impl CriticalSection {
         }
     }
 
+    /// Reports whether any thread currently owns this critical section.
+    ///
+    /// Matches Wine's `RtlIsCriticalSectionLocked`: the recursion count must be
+    /// nonzero, regardless of which thread calls this method.
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        // Poisoning marks unwinding, but does not invalidate this read-only ownership snapshot.
+        let state_guard = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state_guard.recursion != 0
+    }
+
     /// Reports whether the calling thread currently owns this critical section.
     ///
     /// Matches Wine's `RtlIsCriticalSectionLockedByThread`: a nonzero recursion
