@@ -406,6 +406,16 @@ fn test_nt_query_value_key_basic_information_rejects_unrepresentable_name() {
     );
 }
 
+/// The model error explains which native limit the name exceeded.
+#[test]
+fn ours_reg_key_value_basic_information_error_display() {
+    assert_eq!(
+        KeyValueBasicInformationError::NameTooLong.to_string(),
+        "value name exceeds the UNICODE_STRING length limit",
+        "the name-length error should describe its native limit"
+    );
+}
+
 #[test]
 fn test_nt_reg_query_routine_enumerates_root() {
     let mut registry = FakeRegistry::winetest();
