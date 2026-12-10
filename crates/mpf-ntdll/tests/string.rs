@@ -4,8 +4,7 @@
 //! # Skipped Wine cases
 //!
 //! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, `test_wcslwrupr`,
-//!   `test_wcsicmp`, `test_wcsncpy`, and `test_wctype`: wide behavior not
-//!   ported yet.
+//!   `test_wcsicmp`, and `test_wctype`: wide behavior not ported yet.
 //! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
 //!   tables.
 //! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
@@ -14,8 +13,8 @@
 //!
 //! # Deviations from Wine
 //!
-//! - Wide writer output-pointer identity checks are omitted because Rust
-//!   writers return `Result<(), StringError>` rather than a C pointer.
+//! - Wide writer and copy output-pointer identity checks are omitted because
+//!   Rust APIs return `Result<(), StringError>` rather than a C pointer.
 //! - Wide search pointer identity checks are represented as indices because
 //!   the Rust APIs return `Option<usize>`.
 //! - `_i64tow` uses the expected ntdll text; Wine's table permits the
@@ -32,8 +31,8 @@ use mpf_ntdll::string::{
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
-    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsrchr, ScanArg,
-    StringError, TRUNCATE,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsncpy, wcsrchr,
+    ScanArg, StringError, TRUNCATE,
 };
 
 const C1_UPPER: u16 = 0x01;
@@ -748,6 +747,61 @@ fn test_wcsrchr() {
         None,
         "wcsrchr should report a missing character"
     );
+}
+
+/// Port of Wine's `test_wcsncpy`, lines 2237-2252.
+#[test]
+fn test_wcsncpy() {
+    let mut dst = [0xbbbb_u16; 8];
+    let src = utf16("1234567");
+    wcsncpy(&mut dst, &src, 6).expect("six UTF-16 units should fit");
+
+    let expected = utf16("123456");
+    assert_eq!(
+        &dst[..6],
+        expected.as_slice(),
+        "wcsncpy should copy the requested six units"
+    );
+    assert_eq!(dst[6], 0xbbbb, "wcsncpy should not write past its count");
+
+    let mut dst2 = [0xbbbb_u16; 8];
+    let src2 = utf16("123");
+    wcsncpy(&mut dst2, &src2, 5).expect("five UTF-16 units should fit");
+    assert_eq!(dst2[4], 0, "wcsncpy should pad the output with NUL");
+    assert_eq!(dst2[5], 0xbbbb, "wcsncpy should not write past its count");
+}
+
+#[test]
+fn ours_wcsncpy_pads_after_the_source_nul() {
+    let mut dst = [0xbbbb_u16; 5];
+    let src = utf16("123");
+    wcsncpy(&mut dst, &src, 5).expect("the destination should hold five padded units");
+
+    let mut expected = utf16("123");
+    expected.extend([0, 0]);
+    assert_eq!(dst.as_slice(), expected.as_slice());
+}
+
+#[test]
+fn ours_wcsncpy_rejects_a_short_destination_without_writing() {
+    let mut dst = [0xbbbb_u16; 4];
+    let src = utf16("123");
+    let result = wcsncpy(&mut dst, &src, 5);
+
+    assert_eq!(result, Err(StringError::OutOfBounds));
+    assert_eq!(
+        dst, [0xbbbb; 4],
+        "a short destination should remain unchanged"
+    );
+}
+
+#[test]
+fn ours_wcsncpy_zero_length_is_a_noop() {
+    let mut dst = [0xbbbb_u16; 3];
+    let src = utf16("123");
+    wcsncpy(&mut dst, &src, 0).expect("a zero-length copy should succeed");
+
+    assert_eq!(dst, [0xbbbb; 3], "a zero-length copy should not write");
 }
 
 #[test]

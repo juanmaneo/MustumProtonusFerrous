@@ -722,18 +722,31 @@ pub fn strlwr_s(s: Option<&mut [u8]>) -> Result<(), StringError> {
     Ok(())
 }
 
-/// Copies at most `len` bytes of `src` to `dst`, padding with NUL bytes, as `strncpy`.
-///
-/// # Errors
-///
-/// Returns [`StringError::OutOfBounds`] if `dst` is shorter than `len`.
-pub fn strncpy(dst: &mut [u8], src: &[u8], len: usize) -> Result<(), StringError> {
+fn copy_padded<T: Unit>(dst: &mut [T], src: &[T], len: usize) -> Result<(), StringError> {
     let head = dst.get_mut(..len).ok_or(StringError::OutOfBounds)?;
     let text = c_str(src);
     for (i, slot) in head.iter_mut().enumerate() {
         *slot = at(text, i);
     }
     Ok(())
+}
+
+/// Copies at most `len` bytes of `src` to `dst`, padding with NUL bytes, as `strncpy`.
+///
+/// # Errors
+///
+/// Returns [`StringError::OutOfBounds`] if `dst` is shorter than `len`.
+pub fn strncpy(dst: &mut [u8], src: &[u8], len: usize) -> Result<(), StringError> {
+    copy_padded(dst, src, len)
+}
+
+/// Copies at most `len` UTF-16 units of `src` to `dst`, padding with NUL units, as `wcsncpy`.
+///
+/// # Errors
+///
+/// Returns [`StringError::OutOfBounds`] if `dst` is shorter than `len`.
+pub fn wcsncpy(dst: &mut [u16], src: &[u16], len: usize) -> Result<(), StringError> {
+    copy_padded(dst, src, len)
 }
 
 /// Copies at most `count` bytes of `src` to `dst` with a size check, as `strncpy_s`.
