@@ -171,10 +171,13 @@ fn test_nt_tp_work_scheduler_interleave() {
     }
 
     // C 820-824: neither item blocks the other. With one thread, the lane
-    // alternates between the two items, so both make progress from the start.
+    // alternates between the two items as each callback completes.
     let mut order = Vec::new();
     for _ in 0..20 {
-        order.push(pool.start_next().expect("a queued call should start"));
+        let id = pool.start_next().expect("a queued call should start");
+        order.push(id);
+        pool.complete(id)
+            .expect("the single worker should complete before starting another call");
     }
     assert_eq!(
         order[..4],
@@ -194,17 +197,8 @@ fn test_nt_tp_work_scheduler_interleave() {
     assert_eq!(pool.start_next(), None, "every call should have started");
     assert_eq!(
         pool.busy_count(),
-        20,
-        "each running call should still count as busy"
-    );
-    for id in order {
-        pool.complete(id)
-            .expect("each started call should be completable");
-    }
-    assert_eq!(
-        pool.busy_count(),
         0,
-        "completing every call should clear the busy count"
+        "completed callbacks should no longer count as busy"
     );
 }
 
@@ -532,6 +526,35 @@ fn ours_fifo_within_lane() {
 }
 
 #[test]
+fn ours_start_next_respects_max_workers() {
+    let mut pool = Pool::new();
+    pool.set_max_threads(1);
+    let work = pool.alloc_work(Priority::Normal);
+    for _ in 0..2 {
+        pool.post(work)
+            .expect("posting to a known work item should succeed");
+    }
+
+    let first = pool.start_next().expect("the first callback should start");
+    assert_eq!(pool.running(work), Ok(1), "one callback should be running");
+    assert_eq!(
+        pool.start_next(),
+        None,
+        "a single-worker pool cannot start another callback concurrently"
+    );
+    pool.complete(first)
+        .expect("the first callback should complete");
+    assert_eq!(
+        pool.start_next(),
+        Some(work),
+        "the queued callback should start after the worker becomes free"
+    );
+    pool.complete(work)
+        .expect("the queued callback should complete");
+    assert_eq!(pool.start_next(), None, "no callback should remain queued");
+}
+
+#[test]
 fn ours_repeat_post_counts_pending_then_requeues() {
     let mut pool = Pool::new();
     let work = pool.alloc_work(Priority::Normal);
@@ -549,8 +572,9 @@ fn ours_repeat_post_counts_pending_then_requeues() {
         1,
         "one queued item should count as one busy entry"
     );
+    assert_eq!(pool.worker_count(), 2, "a second post can add a worker");
 
-    assert_eq!(pool.start_next(), Some(work), "the first call should start");
+    let first = pool.start_next().expect("the first call should start");
     assert_eq!(
         pool.pending(work),
         Ok(2),
@@ -564,22 +588,47 @@ fn ours_repeat_post_counts_pending_then_requeues() {
     assert_eq!(
         pool.busy_count(),
         2,
-        "a call that is started while more are pending should requeue the item"
+        "the running call and requeued item should both count as busy"
     );
 
+    let second = pool
+        .start_next()
+        .expect("the second worker should start the next call");
+    assert_eq!(pool.running(work), Ok(2), "both workers should be running");
+    assert_eq!(pool.busy_count(), 3, "the final call should remain queued");
     assert_eq!(
         pool.start_next(),
-        Some(work),
-        "the item should be requeued and run again"
+        None,
+        "the third callback must wait while both workers are running"
     );
-    assert_eq!(
-        pool.start_next(),
-        Some(work),
-        "the last pending call should start"
-    );
+
+    pool.complete(first)
+        .expect("one running callback should complete");
+    let third = pool
+        .start_next()
+        .expect("the final call should start after a worker becomes free");
     assert_eq!(pool.pending(work), Ok(0), "all calls should have started");
-    assert_eq!(pool.running(work), Ok(3), "three calls should be running");
+    assert_eq!(
+        pool.running(work),
+        Ok(2),
+        "two callbacks should still be running"
+    );
     assert_eq!(pool.start_next(), None, "no further call should be queued");
+
+    pool.complete(second)
+        .expect("the second callback should complete");
+    pool.complete(third)
+        .expect("the final callback should complete");
+    assert_eq!(
+        pool.running(work),
+        Ok(0),
+        "all callbacks should be complete"
+    );
+    assert_eq!(
+        pool.busy_count(),
+        0,
+        "completed work should no longer be busy"
+    );
 }
 
 #[test]

@@ -8,8 +8,10 @@
 //! - A work item is in at most one lane at a time. [`Pool::post`] queues it only
 //!   while it has no pending calls. [`Pool::start_next`] moves it to the tail of
 //!   its lane while calls remain pending, so items of one priority take turns.
-//! - `busy` counts lane entries plus running calls. [`Pool::post`] adds a worker
-//!   when every worker is busy, up to the maximum.
+//! - `busy` mirrors `num_busy_workers`: lane entries plus running calls.
+//!   [`Pool::post`] adds a worker when this count reaches the existing worker
+//!   count, up to the maximum. [`Pool::start_next`] limits concurrent calls to
+//!   the workers that exist.
 //! - [`Pool::cancel`] leaves `busy` unchanged, as C leaves `num_busy_workers`
 //!   unchanged when it drops pending calls. The count can therefore stay above
 //!   the number of queued calls.
@@ -150,6 +152,7 @@ pub struct Pool {
     max_workers: u32,
     workers: u32,
     busy: u32,
+    running_workers: u32,
     items: Vec<WorkItem>,
     lanes: [VecDeque<WorkId>; LANE_COUNT],
 }
@@ -169,6 +172,7 @@ impl Pool {
             max_workers: DEFAULT_MAX_THREADS,
             workers: 0,
             busy: 0,
+            running_workers: 0,
             items: Vec::new(),
             lanes: std::array::from_fn(|_| VecDeque::new()),
         }
@@ -222,8 +226,12 @@ impl Pool {
 
     /// Takes the next call to run from the highest-priority lane that has one,
     /// and counts it as running. An item that still has pending calls moves to
-    /// the tail of its lane. Returns `None` when no call is pending.
+    /// the tail of its lane. Returns `None` when no call is pending or all
+    /// existing workers already have a running call.
     pub fn start_next(&mut self) -> Option<WorkId> {
+        if self.running_workers >= self.workers {
+            return None;
+        }
         let id = self.lanes.iter_mut().find_map(VecDeque::pop_front)?;
         // Lane entries are only ever pushed by `enqueue`, which takes ids that
         // `item_index` has checked, so the index is in range.
@@ -231,6 +239,7 @@ impl Pool {
         item.pending = item.pending.saturating_sub(1);
         item.running = item.running.saturating_add(1);
         let has_more = item.pending > 0;
+        self.running_workers = self.running_workers.saturating_add(1);
         if has_more {
             self.enqueue(id);
         }
@@ -251,6 +260,7 @@ impl Pool {
         }
         item.running = item.running.saturating_sub(1);
         self.busy = self.busy.saturating_sub(1);
+        self.running_workers = self.running_workers.saturating_sub(1);
         Ok(())
     }
 
