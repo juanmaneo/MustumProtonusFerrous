@@ -5,9 +5,11 @@
 //! Port notes:
 //! - The C call takes a raw `info` pointer and a `ULONG size`. Here that pair
 //!   is [`QueryBuffer`]: a NULL pointer with a size, or a caller slice.
-//! - The returned length is the `Ok` value, or the `return_length` of
-//!   [`InfoError::InfoLengthMismatch`]. C writes `*ret_size` on every path that
-//!   sets `len`, and skips it on the early returns.
+//! - The returned length is the `Ok` value, the `return_length` of
+//!   [`InfoError::InfoLengthMismatch`], or the zero carried by
+//!   [`InfoError::InvalidParameter`] for extended-query selector errors. C writes
+//!   `*ret_size` on paths that reach the common epilogue and skips it on early
+//!   returns.
 //! - Records are little-endian bytes with the x64 layout. Pointer-sized fields
 //!   take 8 bytes, so the basic handle header is 8 bytes and the extended one
 //!   is 16. Reserved and unfilled fields are zero, as the C structs are after
@@ -20,6 +22,8 @@
 //!   fake module list rather than enumerating modules from the host.
 //! - [`logical_processor_information`] serializes caller-supplied x64 rows for
 //!   `SystemLogicalProcessorInformation`; it does not discover host topology.
+//! - [`logical_processor_information_ex`] filters caller-supplied x64 records for
+//!   `SystemLogicalProcessorInformationEx`; it does not discover host topology.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
@@ -53,14 +57,15 @@
 //!   logical-processor and CPU-set classes.
 //! - `NtSetSystemInformation`, `NtQueryInformationProcess`,
 //!   `NtQueryInformationThread`, `NtPowerInformation` and the
-//!   `NtQuerySystemInformationEx` variants.
+//!   `NtQuerySystemInformationEx` classes other than
+//!   `SystemLogicalProcessorInformationEx`.
 //! - Locks, threads and debug objects.
 
 use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+    STATUS_INVALID_PARAMETER, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
 };
 
 /// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
@@ -75,6 +80,10 @@ const LOWEST_PHYSICAL_PAGE: u32 = 1;
 const SYSTEM_CPU_INFORMATION_LEN: usize = 12;
 /// x64 `sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION)`, including union alignment.
 const LOGICAL_PROCESSOR_INFORMATION_LEN: usize = 32;
+/// The common header size of `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX` records.
+const LOGICAL_PROCESSOR_INFORMATION_EX_HEADER_LEN: usize = 2 * std::mem::size_of::<u32>();
+/// `RelationAll`, the selector for every logical-processor relationship.
+const LOGICAL_PROCESSOR_RELATIONSHIP_ALL: u32 = 0xffff;
 /// `PROCESSOR_ARCHITECTURE_INTEL`.
 const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
 /// `PROCESSOR_ARCHITECTURE_ARM`.
@@ -214,6 +223,12 @@ pub enum InfoError {
         /// The length the caller needs, or `0`.
         return_length: usize,
     },
+    /// `STATUS_INVALID_PARAMETER`: a query is missing/short or a supplied
+    /// logical-processor record sequence is malformed.
+    InvalidParameter {
+        /// The length Wine reports. Invalid extended-query parameters report 0.
+        return_length: usize,
+    },
     /// `STATUS_ACCESS_VIOLATION`: the buffer is NULL and the size is valid.
     AccessViolation,
     /// `STATUS_DATATYPE_MISALIGNMENT`: the buffer address is not 4-byte aligned.
@@ -230,6 +245,7 @@ impl InfoError {
     pub fn status(self) -> NtStatus {
         match self {
             Self::InfoLengthMismatch { .. } => STATUS_INFO_LENGTH_MISMATCH,
+            Self::InvalidParameter { .. } => STATUS_INVALID_PARAMETER,
             Self::AccessViolation => STATUS_ACCESS_VIOLATION,
             Self::DatatypeMisalignment => STATUS_DATATYPE_MISALIGNMENT,
             Self::NotSupported => STATUS_NOT_SUPPORTED,
@@ -245,6 +261,12 @@ impl fmt::Display for InfoError {
                 write!(
                     f,
                     "information length mismatch, return length {return_length}"
+                )
+            }
+            Self::InvalidParameter { return_length } => {
+                write!(
+                    f,
+                    "invalid information parameter, return length {return_length}"
                 )
             }
             Self::AccessViolation => f.write_str("information buffer is NULL"),
@@ -722,6 +744,136 @@ pub fn logical_processor_information(
         encode_logical_processor_record(*record, row_bytes);
     }
     Ok(len)
+}
+
+fn logical_processor_information_ex_record_at(
+    records: &[u8],
+    record_start: usize,
+) -> Result<(u32, usize, usize), InfoError> {
+    let invalid_parameter = InfoError::InvalidParameter { return_length: 0 };
+    let header_end = match record_start.checked_add(LOGICAL_PROCESSOR_INFORMATION_EX_HEADER_LEN) {
+        Some(end) => end,
+        None => return Err(invalid_parameter),
+    };
+    let header = match records.get(record_start..header_end) {
+        Some(bytes) => bytes,
+        None => return Err(invalid_parameter),
+    };
+    let relationship = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let record_size_u32 = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    let record_size = match usize::try_from(record_size_u32) {
+        Ok(size) => size,
+        Err(_) => return Err(invalid_parameter),
+    };
+    if record_size < LOGICAL_PROCESSOR_INFORMATION_EX_HEADER_LEN {
+        return Err(invalid_parameter);
+    }
+    let record_end = match record_start.checked_add(record_size) {
+        Some(end) => end,
+        None => return Err(invalid_parameter),
+    };
+    if records.get(record_start..record_end).is_none() {
+        return Err(invalid_parameter);
+    }
+    Ok((relationship, record_size, record_end))
+}
+
+/// `SystemLogicalProcessorInformationEx` (class 107). `query` is the native
+/// relationship selector as bytes; its first DWORD is read little-endian and
+/// any trailing query bytes are ignored. `records` is a contiguous sequence of
+/// x64 records whose common header is `Relationship`, `Size`, followed by opaque
+/// relationship-specific bytes. The record payloads are copied without change.
+///
+/// Wine returns the sum of selected record sizes. When the output is too small,
+/// it copies only complete records that fit, then returns
+/// [`InfoError::InfoLengthMismatch`] with the full required size. A missing or
+/// short selector returns [`InfoError::InvalidParameter`] with return length 0.
+/// Malformed supplied records are also rejected before writing so the safe
+/// model cannot read outside the caller's record slice. No host topology is
+/// discovered.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InvalidParameter`] for a missing/short query or malformed
+/// record sequence, [`InfoError::InfoLengthMismatch`] when the output is too
+/// small, and [`InfoError::AccessViolation`] when a NULL output would receive a
+/// complete record.
+pub fn logical_processor_information_ex(
+    buf: QueryBuffer<'_>,
+    query: Option<&[u8]>,
+    records: &[u8],
+) -> Result<usize, InfoError> {
+    let query_bytes = match query {
+        Some(bytes) if bytes.len() >= std::mem::size_of::<u32>() => bytes,
+        _ => {
+            return Err(InfoError::InvalidParameter { return_length: 0 });
+        }
+    };
+    let relationship = u32::from_le_bytes([
+        query_bytes[0],
+        query_bytes[1],
+        query_bytes[2],
+        query_bytes[3],
+    ]);
+
+    let invalid_parameter = InfoError::InvalidParameter { return_length: 0 };
+    let mut required_length = 0_usize;
+    let mut record_start = 0_usize;
+    while record_start < records.len() {
+        let (record_relationship, record_size, record_end) =
+            logical_processor_information_ex_record_at(records, record_start)?;
+        if relationship == LOGICAL_PROCESSOR_RELATIONSHIP_ALL || relationship == record_relationship
+        {
+            required_length = match required_length.checked_add(record_size) {
+                Some(length) => length,
+                None => return Err(invalid_parameter),
+            };
+        }
+        record_start = record_end;
+    }
+
+    let buffer_size = buf.size();
+    let mut output = match buf {
+        QueryBuffer::Null { .. } => None,
+        QueryBuffer::Bytes(bytes) => Some(bytes),
+    };
+    let mut source_offset = 0_usize;
+    let mut destination_offset = 0_usize;
+    while source_offset < records.len() {
+        let (record_relationship, record_size, record_end) =
+            logical_processor_information_ex_record_at(records, source_offset)?;
+        if relationship == LOGICAL_PROCESSOR_RELATIONSHIP_ALL || relationship == record_relationship
+        {
+            let destination_end = match destination_offset.checked_add(record_size) {
+                Some(end) => end,
+                None => return Err(invalid_parameter),
+            };
+            if destination_end <= buffer_size {
+                let output_buffer = match output.as_deref_mut() {
+                    Some(bytes) => bytes,
+                    None => return Err(InfoError::AccessViolation),
+                };
+                let destination = match output_buffer.get_mut(destination_offset..destination_end) {
+                    Some(bytes) => bytes,
+                    None => return Err(InfoError::AccessViolation),
+                };
+                let record = match records.get(source_offset..record_end) {
+                    Some(bytes) => bytes,
+                    None => return Err(invalid_parameter),
+                };
+                copy_into(destination, record);
+            }
+            destination_offset = destination_end;
+        }
+        source_offset = record_end;
+    }
+
+    if buffer_size < required_length {
+        return Err(InfoError::InfoLengthMismatch {
+            return_length: required_length,
+        });
+    }
+    Ok(required_length)
 }
 
 /// `SystemRecommendedSharedDataAlignment` (class 58). Wine reports 32 on ARM,

@@ -16,6 +16,9 @@
 //! - The x64 row layout and buffer sizing for `SystemLogicalProcessorInformation`
 //!   (class 73) are tested with a synthetic, caller-supplied core row; this does
 //!   not assert what topology Wine reports on a host.
+//! - Relationship filtering, required sizes and whole-record copying for
+//!   `SystemLogicalProcessorInformationEx` (class 107) are tested with synthetic
+//!   records; host topology contents are not asserted.
 //!
 //! # Source-backed Wine behavior without a Wine test
 //!
@@ -41,9 +44,12 @@
 //!   Wine checks the required length's record-size divisibility and compares
 //!   the core-mask bit count with `GetSystemInfo` for at most 32 CPUs; it has no
 //!   fixed row or mask oracle, so that assertion is not portable.
-//! - `test_query_logicalprocex`, `test_query_cpusetinfo`, `test_query_firmware`,
-//!   `test_query_battery` and `test_query_processor_power_info` (lines 1279-1763)
-//!   depend on host topology, firmware tables or power state.
+//! - The host-specific records in `test_query_logicalprocex` depend on the live
+//!   topology; its selector, filtering and buffer-size behavior is tested with
+//!   synthetic records.
+//! - `test_query_cpusetinfo`, `test_query_firmware`, `test_query_battery` and
+//!   `test_query_processor_power_info` (lines 1501-1763) depend on host topology,
+//!   firmware tables or power state.
 //!
 //! # Remaining tests requiring live state
 //!
@@ -63,16 +69,16 @@ use mpf_ntdll::info::{
     basic_information, code_integrity_information, emulation_processor_information,
     extended_handle_information, file_cache_information, handle_information,
     kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
-    logical_processor_information, module_information, module_information_ex,
-    processor_brand_string, processor_features, processor_features_bitmap, processor_information,
-    processor_performance, recommended_shared_data_alignment, registry_quota_information,
-    time_adjustment_query, time_of_day, BasicInformation, ExtendedHandleEntry, HandleEntry,
-    InfoError, LogicalProcessorInformation, ProcessorInformation, ProcessorPerformance,
-    QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    logical_processor_information, logical_processor_information_ex, module_information,
+    module_information_ex, processor_brand_string, processor_features, processor_features_bitmap,
+    processor_information, processor_performance, recommended_shared_data_alignment,
+    registry_quota_information, time_adjustment_query, time_of_day, BasicInformation,
+    ExtendedHandleEntry, HandleEntry, InfoError, LogicalProcessorInformation, ProcessorInformation,
+    ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+    STATUS_INVALID_PARAMETER, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
 };
 
 const SAMPLE_TIME: TimeOfDay = TimeOfDay {
@@ -119,6 +125,8 @@ const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
 const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
 
 const RELATION_PROCESSOR_CORE: u32 = 0;
+const RELATION_PROCESSOR_CACHE: u32 = 2;
+const RELATION_ALL: u32 = 0xffff;
 const LOGICAL_PROCESSOR_ROWS: [LogicalProcessorInformation; 1] = [LogicalProcessorInformation {
     processor_mask: 0b1010,
     relationship: RELATION_PROCESSOR_CORE,
@@ -208,6 +216,19 @@ fn bytes_at<const N: usize>(store: &[u8], at: usize) -> [u8; N] {
 /// The number of bytes to skip so that `store[n..]` starts on a 4-byte boundary.
 fn align_offset(store: &[u8]) -> usize {
     (4 - store.as_ptr().addr() % 4) % 4
+}
+
+fn processor_information_ex_record(relationship: u32, payload: &[u8]) -> Vec<u8> {
+    let record_length = 8_usize
+        .checked_add(payload.len())
+        .expect("the synthetic record length should be representable");
+    let record_size = u32::try_from(record_length)
+        .expect("the synthetic record size should fit its native DWORD field");
+    let mut record = Vec::with_capacity(record_length);
+    record.extend_from_slice(&relationship.to_le_bytes());
+    record.extend_from_slice(&record_size.to_le_bytes());
+    record.extend_from_slice(payload);
+    record
 }
 
 /// A `cpu_name` buffer holding `text` and a NUL terminator.
@@ -515,6 +536,137 @@ fn test_nt_info_logical_processor_information() {
         Ok(32)
     );
     assert_eq!(&store[32..], &[0xAA; 2]);
+}
+
+#[test]
+fn test_nt_info_logical_processor_information_ex() {
+    let mut core_payload = [0_u8; 40];
+    // The Core payload has a 24-byte fixed prefix before its first GroupMask.
+    core_payload[22..24].copy_from_slice(&1_u16.to_le_bytes());
+    core_payload[24..32].copy_from_slice(&0b1010_u64.to_le_bytes());
+    let core_record = processor_information_ex_record(RELATION_PROCESSOR_CORE, &core_payload);
+
+    let mut cache_payload = [0_u8; 48];
+    // The Cache payload places its first GroupMask after the 32-byte prefix.
+    cache_payload[0] = 2;
+    cache_payload[1] = 0xff;
+    cache_payload[2..4].copy_from_slice(&64_u16.to_le_bytes());
+    cache_payload[4..8].copy_from_slice(&0x1_0000_u32.to_le_bytes());
+    cache_payload[30..32].copy_from_slice(&1_u16.to_le_bytes());
+    cache_payload[32..40].copy_from_slice(&0b1111_u64.to_le_bytes());
+    let cache_record = processor_information_ex_record(RELATION_PROCESSOR_CACHE, &cache_payload);
+
+    let mut second_core_payload = core_payload;
+    second_core_payload[24..32].copy_from_slice(&0b0101_u64.to_le_bytes());
+    let second_core_record =
+        processor_information_ex_record(RELATION_PROCESSOR_CORE, &second_core_payload);
+    let mut records = core_record.clone();
+    records.extend_from_slice(&cache_record);
+    records.extend_from_slice(&second_core_record);
+    let mut core_records = core_record.clone();
+    core_records.extend_from_slice(&second_core_record);
+
+    let all_query = RELATION_ALL.to_le_bytes();
+    assert_eq!(
+        logical_processor_information_ex(null(0), Some(&all_query), &records),
+        mismatch(records.len()),
+        "a NULL size query should report the complete selected record length"
+    );
+
+    let short_capacity = core_record.len() + 4;
+    let mut short_store = filled(short_capacity + 1, 0xaa);
+    assert_eq!(
+        logical_processor_information_ex(
+            buf(&mut short_store[..short_capacity]),
+            Some(&all_query),
+            &records,
+        ),
+        mismatch(records.len()),
+        "an undersized buffer should report the full length"
+    );
+    assert_eq!(
+        &short_store[..core_record.len()],
+        core_record.as_slice(),
+        "a complete first record should be copied when it fits"
+    );
+    assert!(
+        short_store[core_record.len()..]
+            .iter()
+            .all(|byte| *byte == 0xaa),
+        "the next record should not be partially copied"
+    );
+
+    let mut all_store = filled(records.len() + 1, 0xaa);
+    assert_eq!(
+        logical_processor_information_ex(
+            buf(&mut all_store[..records.len()]),
+            Some(&all_query),
+            &records,
+        ),
+        Ok(records.len())
+    );
+    assert_eq!(&all_store[..records.len()], records.as_slice());
+    assert_eq!(all_store[records.len()], 0xaa);
+
+    let mut core_query_with_tail = RELATION_PROCESSOR_CORE.to_le_bytes().to_vec();
+    core_query_with_tail.push(0xff);
+    let mut core_store = filled(core_records.len() + 1, 0xaa);
+    assert_eq!(
+        logical_processor_information_ex(
+            buf(&mut core_store[..core_records.len()]),
+            Some(&core_query_with_tail),
+            &records,
+        ),
+        Ok(core_records.len()),
+        "the selector should use its first DWORD and ignore trailing query bytes"
+    );
+    assert_eq!(&core_store[..core_records.len()], core_records.as_slice());
+    assert_eq!(core_store[core_records.len()], 0xaa);
+
+    let cache_query = RELATION_PROCESSOR_CACHE.to_le_bytes();
+    let mut cache_store = filled(cache_record.len(), 0xaa);
+    assert_eq!(
+        logical_processor_information_ex(buf(&mut cache_store), Some(&cache_query), &records,),
+        Ok(cache_record.len())
+    );
+    assert_eq!(cache_store, cache_record);
+
+    let unknown_query = 0x1234_u32.to_le_bytes();
+    let mut empty_store = filled(4, 0xaa);
+    assert_eq!(
+        logical_processor_information_ex(buf(&mut empty_store), Some(&unknown_query), &records,),
+        Ok(0),
+        "a valid selector with no matching records should succeed with length 0"
+    );
+    assert_eq!(empty_store, [0xaa; 4]);
+}
+
+#[test]
+fn ours_logical_processor_information_ex_rejects_invalid_input_without_writing() {
+    let core_record =
+        processor_information_ex_record(RELATION_PROCESSOR_CORE, &[0x10, 0x11, 0x12, 0x13]);
+    let mut output = filled(core_record.len(), 0xaa);
+
+    assert_eq!(
+        logical_processor_information_ex(buf(&mut output), None, &core_record),
+        Err(InfoError::InvalidParameter { return_length: 0 })
+    );
+    assert_eq!(output, filled(core_record.len(), 0xaa));
+
+    let short_query = [0, 0, 0];
+    assert_eq!(
+        logical_processor_information_ex(buf(&mut output), Some(&short_query), &core_record),
+        Err(InfoError::InvalidParameter { return_length: 0 })
+    );
+    assert_eq!(output, filled(core_record.len(), 0xaa));
+
+    let all_query = RELATION_ALL.to_le_bytes();
+    let malformed_records = [0, 0, 0, 0, 4, 0, 0, 0];
+    assert_eq!(
+        logical_processor_information_ex(buf(&mut output), Some(&all_query), &malformed_records,),
+        Err(InfoError::InvalidParameter { return_length: 0 })
+    );
+    assert_eq!(output, filled(core_record.len(), 0xaa));
 }
 
 /// Port of Wine's kernel debugger query, lines 1176-1217.
@@ -1159,6 +1311,10 @@ fn ours_info_error_status() {
         InfoError::InfoLengthMismatch { return_length: 0 }.status(),
         STATUS_INFO_LENGTH_MISMATCH
     );
+    assert_eq!(
+        InfoError::InvalidParameter { return_length: 0 }.status(),
+        STATUS_INVALID_PARAMETER
+    );
     assert_eq!(InfoError::AccessViolation.status(), STATUS_ACCESS_VIOLATION);
     assert_eq!(
         InfoError::DatatypeMisalignment.status(),
@@ -1173,6 +1329,10 @@ fn ours_info_error_display() {
     assert_eq!(
         InfoError::InfoLengthMismatch { return_length: 16 }.to_string(),
         "information length mismatch, return length 16"
+    );
+    assert_eq!(
+        InfoError::InvalidParameter { return_length: 0 }.to_string(),
+        "invalid information parameter, return length 0"
     );
     assert_eq!(
         InfoError::AccessViolation.to_string(),
