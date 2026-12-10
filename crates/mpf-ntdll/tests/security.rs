@@ -8,11 +8,11 @@ use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
     rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
-    rtl_set_dacl_security_descriptor, rtl_set_owner_security_descriptor,
-    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
-    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
-    SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT, SE_OWNER_DEFAULTED,
-    SE_SELF_RELATIVE,
+    rtl_set_dacl_security_descriptor, rtl_set_group_security_descriptor,
+    rtl_set_owner_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
+    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE,
+    GENERIC_READ, GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
+    SE_GROUP_DEFAULTED, SE_OWNER_DEFAULTED, SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -737,6 +737,80 @@ fn rtl_set_owner_security_descriptor_rejects_unknown_revision_and_relative_descr
     let original_self_relative = self_relative;
     assert_eq!(
         rtl_set_owner_security_descriptor(&mut self_relative, None, false),
+        STATUS_INVALID_SECURITY_DESCR,
+        "a revision-1 self-relative descriptor should be rejected"
+    );
+    assert_eq!(self_relative, original_self_relative);
+}
+
+#[test]
+fn rtl_set_group_security_descriptor_updates_sid_and_defaulted_bit() {
+    let mut descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: 0x0040,
+        ..SecurityDescriptor::default()
+    };
+
+    assert_eq!(
+        rtl_set_group_security_descriptor(
+            &mut descriptor,
+            Some(std::ptr::NonNull::dangling()),
+            true
+        ),
+        STATUS_SUCCESS,
+        "a valid absolute descriptor should accept its group SID and defaulted flag"
+    );
+    assert_eq!(
+        descriptor.group,
+        Some(std::ptr::NonNull::dangling()),
+        "the group SID pointer should be stored"
+    );
+    assert_eq!(
+        descriptor.control,
+        0x0040 | SE_GROUP_DEFAULTED,
+        "setting the defaulted value should preserve other control bits"
+    );
+
+    assert_eq!(
+        rtl_set_group_security_descriptor(&mut descriptor, None, false),
+        STATUS_SUCCESS,
+        "a null group SID pointer should be accepted"
+    );
+    assert_eq!(
+        descriptor.group, None,
+        "the null group pointer should be stored"
+    );
+    assert_eq!(
+        descriptor.control, 0x0040,
+        "a non-defaulted group should clear only GROUP_DEFAULTED"
+    );
+}
+
+#[test]
+fn rtl_set_group_security_descriptor_rejects_unknown_revision_and_relative_descriptor() {
+    let mut unknown_revision = SecurityDescriptor {
+        revision: 2,
+        control: SE_SELF_RELATIVE,
+        group: Some(std::ptr::NonNull::dangling()),
+        ..SecurityDescriptor::default()
+    };
+    let original_unknown_revision = unknown_revision;
+    assert_eq!(
+        rtl_set_group_security_descriptor(&mut unknown_revision, None, false),
+        STATUS_UNKNOWN_REVISION,
+        "revision validation should precede the self-relative check"
+    );
+    assert_eq!(unknown_revision, original_unknown_revision);
+
+    let mut self_relative = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE,
+        group: Some(std::ptr::NonNull::dangling()),
+        ..SecurityDescriptor::default()
+    };
+    let original_self_relative = self_relative;
+    assert_eq!(
+        rtl_set_group_security_descriptor(&mut self_relative, None, false),
         STATUS_INVALID_SECURITY_DESCR,
         "a revision-1 self-relative descriptor should be rejected"
     );
