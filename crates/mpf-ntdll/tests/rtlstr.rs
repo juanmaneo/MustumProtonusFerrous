@@ -15,6 +15,9 @@
 //!   and `size` arguments of the IPv functions, invalid addresses, and odd
 //!   UTF-16 source byte counts for `Rtl*UTF8*N` cannot be represented with safe
 //!   slices and references.
+//! - `broken()` alternatives for Windows XP and 2003, such as a non-NUL
+//!   `buffer[45]` in `test_RtlIpv6AddressToString`. The port asserts the
+//!   Windows 11 result from the table.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
 //! - `IsTextUnicode` `false_positive` case and its 0x70 flags check: Wine marks
 //!   both `todo_wine`.
@@ -1811,6 +1814,94 @@ fn ours_free_ansi_string_leaves_a_null_buffer_string_unchanged() {
     assert_eq!(text.buffer, None, "the buffer should remain NULL");
 }
 
+/// Expected text and segments for one row of Wine's `tests` table in
+/// `test_RtlIpv6AddressToString`.
+type Ipv6FormatRow = (&'static str, [u16; 8]);
+
+/// Rows of Wine's `tests` table in `test_RtlIpv6AddressToString`, lines
+/// 1691-1772. Wine writes each word byte-swapped, so these segments are the
+/// swapped values that `Ipv6Addr::segments` returns.
+#[rustfmt::skip]
+const IPV6_FORMAT_ROWS: &[Ipv6FormatRow] = &[
+    ("::13.1.68.3", [0, 0, 0, 0, 0, 0, 0xd01, 0x4403]),
+    ("::123.123.123.123", [0, 0, 0, 0, 0, 0, 0x7b7b, 0x7b7b]),
+    ("::ffff", [0, 0, 0, 0, 0, 0, 0, 0xffff]),
+    ("::0.1.0.0", [0, 0, 0, 0, 0, 0, 0x1, 0]),
+    ("::ffff:13.1.68.3", [0, 0, 0, 0, 0, 0xffff, 0xd01, 0x4403]),
+    ("::feff:d01:4403", [0, 0, 0, 0, 0, 0xfeff, 0xd01, 0x4403]),
+    ("::fffe:d01:4403", [0, 0, 0, 0, 0, 0xfffe, 0xd01, 0x4403]),
+    ("::100:d01:4403", [0, 0, 0, 0, 0, 0x100, 0xd01, 0x4403]),
+    ("::1:d01:4403", [0, 0, 0, 0, 0, 0x1, 0xd01, 0x4403]),
+    ("::1:0:d01:4403", [0, 0, 0, 0, 0x1, 0, 0xd01, 0x4403]),
+    ("::fffe:d01:4403", [0, 0, 0, 0, 0, 0xfffe, 0xd01, 0x4403]),
+    ("::fffe:0:d01:4403", [0, 0, 0, 0, 0xfffe, 0, 0xd01, 0x4403]),
+    ("::ffff:0:4403", [0, 0, 0, 0, 0, 0xffff, 0, 0x4403]),
+    ("::ffff:0.1.0.0", [0, 0, 0, 0, 0, 0xffff, 0x1, 0]),
+    ("::ffff:13.1.0.0", [0, 0, 0, 0, 0, 0xffff, 0xd01, 0]),
+    ("::ffff:0:0", [0, 0, 0, 0, 0, 0xffff, 0, 0]),
+    ("::ffff:0:ffff", [0, 0, 0, 0, 0, 0xffff, 0, 0xffff]),
+    ("::ffff:0:0.1.0.0", [0, 0, 0, 0, 0xffff, 0, 0x1, 0]),
+    ("::ffff:0:13.1.68.3", [0, 0, 0, 0, 0xffff, 0, 0xd01, 0x4403]),
+    ("::ffff:ffff:d01:4403", [0, 0, 0, 0, 0xffff, 0xffff, 0xd01, 0x4403]),
+    ("::ffff:0:0:d01:4403", [0, 0, 0, 0xffff, 0, 0, 0xd01, 0x4403]),
+    ("::ffff:255.255.255.255", [0, 0, 0, 0, 0, 0xffff, 0xffff, 0xffff]),
+    ("::ffff:129.144.52.38", [0, 0, 0, 0, 0, 0xffff, 0x8190, 0x3426]),
+    ("::5efe:0.0.0.0", [0, 0, 0, 0, 0, 0x5efe, 0, 0]),
+    ("::5efe:129.144.52.38", [0, 0, 0, 0, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111:2222:3333:4444:0:5efe:129.144.52.38", [0x1111, 0x2222, 0x3333, 0x4444, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111:2222:3333::5efe:129.144.52.38", [0x1111, 0x2222, 0x3333, 0, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111:2222::5efe:129.144.52.38", [0x1111, 0x2222, 0, 0, 0, 0x5efe, 0x8190, 0x3426]),
+    ("1111::5efe:129.144.52.38", [0x1111, 0, 0, 0, 0, 0x5efe, 0x8190, 0x3426]),
+    ("::300:5efe:8190:3426", [0, 0, 0, 0, 0x300, 0x5efe, 0x8190, 0x3426]),
+    ("::200:5efe:129.144.52.38", [0, 0, 0, 0, 0x200, 0x5efe, 0x8190, 0x3426]),
+    ("::100:5efe:8190:3426", [0, 0, 0, 0, 0x100, 0x5efe, 0x8190, 0x3426]),
+    ("::1", [0, 0, 0, 0, 0, 0, 0, 0x1]),
+    ("::2", [0, 0, 0, 0, 0, 0, 0, 0x2]),
+    ("0:1:2:3:4:5:6:7", [0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7]),
+    ("1080::8:800:200c:417a", [0x1080, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a]),
+    ("1111:2222:3333:4444:5555:6666:7b7b:7b7b", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111:2222:3333:4444:5555:6666:7777:8888", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888]),
+    ("1111:2222:3333:4444:5555:6666::", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0]),
+    ("1111:2222:3333:4444:5555:6666:0:8888", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0x8888]),
+    ("1111:2222:3333:4444:5555::", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0]),
+    ("1111:2222:3333:4444:5555:0:7b7b:7b7b", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0x7b7b, 0x7b7b]),
+    ("1111:2222:3333:4444:5555:0:7777:8888", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0x7777, 0x8888]),
+    ("1111:2222:3333:4444:5555::8888", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x8888]),
+    ("1111::", [0x1111, 0, 0, 0, 0, 0, 0, 0]),
+    ("1111::7b7b:7b7b", [0x1111, 0, 0, 0, 0, 0, 0x7b7b, 0x7b7b]),
+    ("1111:0:3333:4444:5555:6666:7b7b:7b7b", [0x1111, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111:0:3333:4444:5555:6666:7777:8888", [0x1111, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888]),
+    ("1111::4444:5555:6666:7b7b:7b7b", [0x1111, 0, 0, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111::4444:5555:6666:7777:8888", [0x1111, 0, 0, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888]),
+    ("1111::5555:6666:7b7b:7b7b", [0x1111, 0, 0, 0, 0x5555, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111::5555:6666:7777:8888", [0x1111, 0, 0, 0, 0x5555, 0x6666, 0x7777, 0x8888]),
+    ("1111::6666:7b7b:7b7b", [0x1111, 0, 0, 0, 0, 0x6666, 0x7b7b, 0x7b7b]),
+    ("1111::6666:7777:8888", [0x1111, 0, 0, 0, 0, 0x6666, 0x7777, 0x8888]),
+    ("1111::7777:8888", [0x1111, 0, 0, 0, 0, 0, 0x7777, 0x8888]),
+    ("1111::8888", [0x1111, 0, 0, 0, 0, 0, 0, 0x8888]),
+    ("1:2:3:4:5:6:102:304", [0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x102, 0x304]),
+    ("1:2:3:4:5:6:7:8", [0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8]),
+    ("1:2:3:4:5:6::", [0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0, 0]),
+    ("1:2:3:4:5:6:0:8", [0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0, 0x8]),
+    ("2001:0:1234::c1c0:abcd:876", [0x2001, 0, 0x1234, 0, 0, 0xc1c0, 0xabcd, 0x876]),
+    ("2001:0:4136:e378:8000:63bf:3fff:fdd2", [0x2001, 0, 0x4136, 0xe378, 0x8000, 0x63bf, 0x3fff, 0xfdd2]),
+    ("2001:db8::1428:57ab", [0x2001, 0xdb8, 0, 0, 0, 0, 0x1428, 0x57ab]),
+    ("2001:db8:1234:ffff:ffff:ffff:ffff:ffff", [0x2001, 0xdb8, 0x1234, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff]),
+    ("2001:0:ce49:7601:2cad:dfff:7c94:fffe", [0x2001, 0, 0xce49, 0x7601, 0x2cad, 0xdfff, 0x7c94, 0xfffe]),
+    ("2001:db8:85a3::8a2e:370:7334", [0x2001, 0xdb8, 0x85a3, 0, 0, 0x8a2e, 0x370, 0x7334]),
+    ("3ffe:b00::1:0:0:a", [0x3ffe, 0xb00, 0, 0, 0x1, 0, 0, 0xa]),
+    ("::a:b:c:d:e", [0, 0, 0, 0xa, 0xb, 0xc, 0xd, 0xe]),
+    ("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", [0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff]),
+    ("1111:2222:3333:4444:5555:6666:7777:1", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x1]),
+    ("1111:2222:3333:4444:5555:6666:7777:8888", [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888]),
+    ("1111:2222::", [0x1111, 0x2222, 0, 0, 0, 0, 0, 0]),
+    ("1111::3333:4444:5555:6666:7777", [0x1111, 0, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777]),
+    ("1111:2222::", [0x1111, 0x2222, 0, 0, 0, 0, 0, 0]),
+    ("1111::3333", [0x1111, 0, 0, 0, 0, 0, 0, 0x3333]),
+    ("2001:0:1234::c1c0:abcd:876", [0x2001, 0, 0x1234, 0, 0, 0xc1c0, 0xabcd, 0x876]),
+    ("2001::ffd3", [0x2001, 0, 0, 0, 0, 0, 0, 0xffd3]),
+];
+
 /// Not from Wine.
 #[test]
 fn ours_ipv6_ex_brackets_port() {
@@ -2114,8 +2205,9 @@ fn ours_ipv6_address_to_string_ex_a_reports_required_size_without_writing() {
     );
 }
 
+/// Not from Wine: Wine's `test_RtlIpv6AddressToString` only calls the ANSI formatter.
 #[test]
-fn test_rtl_ipv6_address_to_string_w_returns_terminator_offset() {
+fn ours_ipv6_address_to_string_w_returns_terminator_offset() {
     let mut buffer = [0x23; 47];
     let terminator_offset = rtl_ipv6_address_to_string_w(&Ipv6Addr::LOCALHOST, &mut buffer)
         .expect("the IPv6 address buffer should satisfy Wine's 46-unit contract");
@@ -2145,20 +2237,48 @@ fn ours_ipv6_address_to_string_w_rejects_short_buffer() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv6AddressToString`, lines 1681-1803, over the
+/// `tests` table at lines 1691-1772. The buffer is 50 bytes as in Wine.
 #[test]
 fn test_rtl_ipv6_address_to_string_a_returns_terminator_offset() {
-    let mut buffer = [0x23; 47];
-    let terminator_offset = rtl_ipv6_address_to_string_a(&Ipv6Addr::LOCALHOST, &mut buffer[..46])
-        .expect("the IPv6 address buffer should satisfy Wine's 46-byte contract");
-    let expected = b"::1\0";
-
-    assert_eq!(terminator_offset, 3);
-    assert_eq!(&buffer[..=terminator_offset], expected);
-    assert_eq!(buffer[45], 0, "Wine clears the final address-buffer byte");
+    let mut buffer = [b'#'; 50];
+    buffer[49] = 0;
     assert_eq!(
-        buffer[46], 0x23,
-        "the byte after Wine's address buffer remains untouched"
+        rtl_ipv6_address_to_string_a(&Ipv6Addr::UNSPECIFIED, &mut buffer),
+        Ok(2),
+        "the unspecified address should format as \"::\" with its terminator at offset 2"
     );
+    assert_eq!(
+        &buffer[..=2],
+        b"::\0",
+        "the unspecified address should be followed by NUL"
+    );
+
+    for &(text, segments) in IPV6_FORMAT_ROWS {
+        buffer.fill(b'#');
+        buffer[49] = 0;
+        let terminator_offset =
+            rtl_ipv6_address_to_string_a(&Ipv6Addr::from(segments), &mut buffer)
+                .expect("a 50-byte buffer should hold every Wine IPv6 text");
+        assert_eq!(
+            terminator_offset,
+            text.len(),
+            "the terminator should follow {text:?}"
+        );
+        assert_eq!(
+            &buffer[..=terminator_offset],
+            format!("{text}\0").as_bytes(),
+            "the output should be {text:?} followed by NUL"
+        );
+        assert_eq!(
+            buffer[45], 0,
+            "Wine clears the final address-buffer byte for {text:?}"
+        );
+        assert_eq!(
+            buffer[46], b'#',
+            "the byte after Wine's address buffer should remain untouched for {text:?}"
+        );
+    }
 }
 
 #[test]
