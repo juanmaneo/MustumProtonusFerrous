@@ -8,9 +8,10 @@ use std::fmt;
 use std::ptr::NonNull;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_INVALID_PARAMETER, STATUS_INVALID_SECURITY_DESCR, STATUS_SUCCESS,
-    STATUS_UNKNOWN_REVISION,
+    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_SECURITY_DESCR,
+    STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
 };
+use crate::sid::rtl_length_sid;
 
 /// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
 pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
@@ -85,6 +86,41 @@ pub enum SecurityDescriptorView<'a> {
     Relative(&'a SecurityDescriptorRelative),
 }
 
+/// Header and borrowed component bytes for an absolute security descriptor.
+///
+/// Unlike [`SecurityDescriptor`], this safe view stores no raw component pointers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AbsoluteSecurityDescriptorData<'a> {
+    /// Descriptor revision, preserved without validation as in Wine.
+    pub revision: u8,
+    /// Reserved byte copied to the self-relative header.
+    pub sbz1: u8,
+    /// Control flags. [`SE_SELF_RELATIVE`] is invalid for this absolute view.
+    pub control: u16,
+    /// Owner SID bytes, or `None` for a null owner pointer.
+    pub owner: Option<&'a [u8]>,
+    /// Group SID bytes, or `None` for a null group pointer.
+    pub group: Option<&'a [u8]>,
+    /// SACL bytes, or `None` for a null SACL pointer. A supplied SACL requires
+    /// [`SE_SACL_PRESENT`] in `control`.
+    pub sacl: Option<&'a [u8]>,
+    /// DACL bytes, or `None` for a null DACL pointer. A supplied DACL requires
+    /// [`SE_DACL_PRESENT`] in `control`.
+    pub dacl: Option<&'a [u8]>,
+}
+
+/// Safe input forms accepted by [`rtl_make_self_relative_security_descriptor`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelfRelativeSecurityDescriptorSource<'a> {
+    /// An absolute header with separately borrowed SID and ACL storage.
+    Absolute(AbsoluteSecurityDescriptorData<'a>),
+    /// Serialized self-relative bytes, beginning with a relative descriptor header.
+    Relative(&'a [u8]),
+}
+
+const SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH: u32 = 20;
+
 /// Safe representation of a component pointer returned by a descriptor getter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecurityDescriptorComponent {
@@ -146,6 +182,392 @@ pub fn rtl_valid_relative_security_descriptor(
     _information: u32,
 ) -> bool {
     !rtl_valid_security_descriptor(descriptor)
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SecurityDescriptorComponentData<'a> {
+    bytes: &'a [u8],
+    length: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum SelfRelativeSecurityDescriptorPlan<'a> {
+    Absolute {
+        descriptor: AbsoluteSecurityDescriptorData<'a>,
+        owner_component: Option<SecurityDescriptorComponentData<'a>>,
+        group_component: Option<SecurityDescriptorComponentData<'a>>,
+        sacl_component: Option<SecurityDescriptorComponentData<'a>>,
+        dacl_component: Option<SecurityDescriptorComponentData<'a>>,
+        required_length: u32,
+    },
+    Relative {
+        descriptor_bytes: &'a [u8],
+        required_length: u32,
+    },
+}
+
+impl SelfRelativeSecurityDescriptorPlan<'_> {
+    fn required_length(&self) -> u32 {
+        match self {
+            Self::Absolute {
+                required_length, ..
+            }
+            | Self::Relative {
+                required_length, ..
+            } => *required_length,
+        }
+    }
+}
+
+/// Converts an absolute descriptor or copies a self-relative descriptor into `destination`.
+///
+/// `source` uses borrowed slices for components so this model never dereferences opaque pointers.
+/// When the supplied capacity is too small, writes the required length before returning
+/// [`STATUS_BUFFER_TOO_SMALL`], even if `destination` is `None`. On success, the input length is
+/// preserved, and bytes beyond the descriptor remain untouched. Wine's self-relative input path
+/// copies the computed prefix without rebasing offsets or validating the revision.
+///
+/// A malformed or truncated component returns [`STATUS_INVALID_SECURITY_DESCR`] without writing
+/// the destination. An absolute descriptor with a SACL/DACL slice but no matching PRESENT bit is
+/// also rejected; Wine's size calculation omits that ACL while its copy path still copies it.
+///
+/// # Status
+/// Returns [`STATUS_SUCCESS`], [`STATUS_BUFFER_TOO_SMALL`], [`STATUS_INVALID_PARAMETER`], or
+/// [`STATUS_INVALID_SECURITY_DESCR`].
+#[must_use]
+pub fn rtl_make_self_relative_security_descriptor(
+    source: Option<SelfRelativeSecurityDescriptorSource<'_>>,
+    destination_output: Option<&mut [u8]>,
+    buffer_length: Option<&mut u32>,
+) -> NtStatus {
+    let Some(buffer_length_output) = buffer_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(source_value) = source else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let plan = match self_relative_security_descriptor_plan(source_value) {
+        Ok(plan) => plan,
+        Err(status) => return status,
+    };
+    let required_length = plan.required_length();
+    if *buffer_length_output < required_length {
+        *buffer_length_output = required_length;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    let Some(destination_buffer) = destination_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let required_length_index = nt_length_to_usize(required_length);
+    let Some(destination_prefix) = destination_buffer.get_mut(..required_length_index) else {
+        *buffer_length_output = required_length;
+        return STATUS_BUFFER_TOO_SMALL;
+    };
+
+    match plan {
+        SelfRelativeSecurityDescriptorPlan::Absolute {
+            descriptor,
+            owner_component,
+            group_component,
+            sacl_component,
+            dacl_component,
+            ..
+        } => {
+            let mut next_component_offset = SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH;
+            let owner_offset = copy_absolute_security_descriptor_component(
+                destination_prefix,
+                &mut next_component_offset,
+                owner_component,
+            );
+            let group_offset = copy_absolute_security_descriptor_component(
+                destination_prefix,
+                &mut next_component_offset,
+                group_component,
+            );
+            let sacl_offset = copy_absolute_security_descriptor_component(
+                destination_prefix,
+                &mut next_component_offset,
+                sacl_component,
+            );
+            let dacl_offset = copy_absolute_security_descriptor_component(
+                destination_prefix,
+                &mut next_component_offset,
+                dacl_component,
+            );
+            write_relative_security_descriptor_header(
+                destination_prefix,
+                SecurityDescriptorRelative {
+                    revision: descriptor.revision,
+                    sbz1: descriptor.sbz1,
+                    control: descriptor.control | SE_SELF_RELATIVE,
+                    owner_offset,
+                    group_offset,
+                    sacl_offset,
+                    dacl_offset,
+                },
+            );
+        }
+        SelfRelativeSecurityDescriptorPlan::Relative {
+            descriptor_bytes,
+            required_length,
+        } => {
+            let source_prefix = &descriptor_bytes[..nt_length_to_usize(required_length)];
+            destination_prefix.copy_from_slice(source_prefix);
+        }
+    }
+    STATUS_SUCCESS
+}
+
+fn self_relative_security_descriptor_plan<'a>(
+    source: SelfRelativeSecurityDescriptorSource<'a>,
+) -> Result<SelfRelativeSecurityDescriptorPlan<'a>, NtStatus> {
+    match source {
+        SelfRelativeSecurityDescriptorSource::Absolute(descriptor) => {
+            absolute_security_descriptor_plan(descriptor)
+        }
+        SelfRelativeSecurityDescriptorSource::Relative(descriptor_bytes) => {
+            relative_security_descriptor_plan(descriptor_bytes)
+        }
+    }
+}
+
+fn absolute_security_descriptor_plan<'a>(
+    descriptor: AbsoluteSecurityDescriptorData<'a>,
+) -> Result<SelfRelativeSecurityDescriptorPlan<'a>, NtStatus> {
+    if descriptor.control & SE_SELF_RELATIVE != 0
+        || (descriptor.sacl.is_some() && descriptor.control & SE_SACL_PRESENT == 0)
+        || (descriptor.dacl.is_some() && descriptor.control & SE_DACL_PRESENT == 0)
+    {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+
+    let owner_component = match descriptor.owner {
+        Some(owner_bytes) => Some(security_descriptor_sid_component(owner_bytes)?),
+        None => None,
+    };
+    let group_component = match descriptor.group {
+        Some(group_bytes) => Some(security_descriptor_sid_component(group_bytes)?),
+        None => None,
+    };
+    let sacl_component = match descriptor.sacl {
+        Some(sacl_bytes) => Some(security_descriptor_acl_component(sacl_bytes)?),
+        None => None,
+    };
+    let dacl_component = match descriptor.dacl {
+        Some(dacl_bytes) => Some(security_descriptor_acl_component(dacl_bytes)?),
+        None => None,
+    };
+
+    // SID counts are u8 and ACL sizes are u16, so these component lengths fit in ULONG.
+    let mut required_length = SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH;
+    if let Some(owner_data) = owner_component {
+        required_length += owner_data.length;
+    }
+    if let Some(group_data) = group_component {
+        required_length += group_data.length;
+    }
+    if let Some(sacl_data) = sacl_component {
+        required_length += sacl_data.length;
+    }
+    if let Some(dacl_data) = dacl_component {
+        required_length += dacl_data.length;
+    }
+
+    Ok(SelfRelativeSecurityDescriptorPlan::Absolute {
+        descriptor,
+        owner_component,
+        group_component,
+        sacl_component,
+        dacl_component,
+        required_length,
+    })
+}
+
+fn relative_security_descriptor_plan<'a>(
+    descriptor_bytes: &'a [u8],
+) -> Result<SelfRelativeSecurityDescriptorPlan<'a>, NtStatus> {
+    let relative_header = relative_security_descriptor_header(descriptor_bytes)?;
+    if relative_header.control & SE_SELF_RELATIVE == 0 {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+
+    let owner_component =
+        relative_security_descriptor_sid_component(descriptor_bytes, relative_header.owner_offset)?;
+    let group_component =
+        relative_security_descriptor_sid_component(descriptor_bytes, relative_header.group_offset)?;
+    let sacl_component = if relative_header.control & SE_SACL_PRESENT != 0 {
+        relative_security_descriptor_acl_component(descriptor_bytes, relative_header.sacl_offset)?
+    } else {
+        None
+    };
+    let dacl_component = if relative_header.control & SE_DACL_PRESENT != 0 {
+        relative_security_descriptor_acl_component(descriptor_bytes, relative_header.dacl_offset)?
+    } else {
+        None
+    };
+
+    let mut required_length = SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH;
+    if let Some(owner_data) = owner_component {
+        required_length += owner_data.length;
+    }
+    if let Some(group_data) = group_component {
+        required_length += group_data.length;
+    }
+    if let Some(sacl_data) = sacl_component {
+        required_length += sacl_data.length;
+    }
+    if let Some(dacl_data) = dacl_component {
+        required_length += dacl_data.length;
+    }
+    if descriptor_bytes
+        .get(..nt_length_to_usize(required_length))
+        .is_none()
+    {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+
+    Ok(SelfRelativeSecurityDescriptorPlan::Relative {
+        descriptor_bytes,
+        required_length,
+    })
+}
+
+fn security_descriptor_sid_component(
+    sid_bytes: &[u8],
+) -> Result<SecurityDescriptorComponentData<'_>, NtStatus> {
+    let sid_length = match rtl_length_sid(sid_bytes) {
+        Ok(sid_length) => sid_length,
+        Err(_) => return Err(STATUS_INVALID_SECURITY_DESCR),
+    };
+    if sid_bytes.get(..nt_length_to_usize(sid_length)).is_none() {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    Ok(SecurityDescriptorComponentData {
+        bytes: sid_bytes,
+        length: sid_length,
+    })
+}
+
+fn security_descriptor_acl_component(
+    acl_bytes: &[u8],
+) -> Result<SecurityDescriptorComponentData<'_>, NtStatus> {
+    let Some(size_field) = acl_bytes.get(2..4) else {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    };
+    let acl_size = u16::from_le_bytes([size_field[0], size_field[1]]);
+    if acl_bytes.get(..usize::from(acl_size)).is_none() {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+    Ok(SecurityDescriptorComponentData {
+        bytes: acl_bytes,
+        length: u32::from(acl_size),
+    })
+}
+
+fn relative_security_descriptor_sid_component<'a>(
+    descriptor_bytes: &'a [u8],
+    component_offset: u32,
+) -> Result<Option<SecurityDescriptorComponentData<'a>>, NtStatus> {
+    if component_offset == 0 {
+        return Ok(None);
+    }
+    // Windows' 32-bit minimum pointer width makes NT ULONG offsets lossless for slice indexing.
+    let component_start = nt_length_to_usize(component_offset);
+    let Some(component_bytes) = descriptor_bytes.get(component_start..) else {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    };
+    security_descriptor_sid_component(component_bytes).map(Some)
+}
+
+fn relative_security_descriptor_acl_component<'a>(
+    descriptor_bytes: &'a [u8],
+    component_offset: u32,
+) -> Result<Option<SecurityDescriptorComponentData<'a>>, NtStatus> {
+    if component_offset == 0 {
+        return Ok(None);
+    }
+    let component_start = nt_length_to_usize(component_offset);
+    let Some(component_bytes) = descriptor_bytes.get(component_start..) else {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    };
+    security_descriptor_acl_component(component_bytes).map(Some)
+}
+
+fn relative_security_descriptor_header(
+    descriptor_bytes: &[u8],
+) -> Result<SecurityDescriptorRelative, NtStatus> {
+    let Some(header_bytes) =
+        descriptor_bytes.get(..nt_length_to_usize(SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH))
+    else {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    };
+    Ok(SecurityDescriptorRelative {
+        revision: header_bytes[0],
+        sbz1: header_bytes[1],
+        control: u16::from_le_bytes([header_bytes[2], header_bytes[3]]),
+        owner_offset: u32::from_le_bytes([
+            header_bytes[4],
+            header_bytes[5],
+            header_bytes[6],
+            header_bytes[7],
+        ]),
+        group_offset: u32::from_le_bytes([
+            header_bytes[8],
+            header_bytes[9],
+            header_bytes[10],
+            header_bytes[11],
+        ]),
+        sacl_offset: u32::from_le_bytes([
+            header_bytes[12],
+            header_bytes[13],
+            header_bytes[14],
+            header_bytes[15],
+        ]),
+        dacl_offset: u32::from_le_bytes([
+            header_bytes[16],
+            header_bytes[17],
+            header_bytes[18],
+            header_bytes[19],
+        ]),
+    })
+}
+
+fn copy_absolute_security_descriptor_component(
+    destination: &mut [u8],
+    next_component_offset: &mut u32,
+    component_data: Option<SecurityDescriptorComponentData<'_>>,
+) -> u32 {
+    match component_data {
+        Some(component) => {
+            let component_offset = *next_component_offset;
+            let component_start = nt_length_to_usize(component_offset);
+            let component_length = nt_length_to_usize(component.length);
+            let component_end = component_start + component_length;
+            destination[component_start..component_end]
+                .copy_from_slice(&component.bytes[..component_length]);
+            *next_component_offset += component.length;
+            component_offset
+        }
+        None => 0,
+    }
+}
+
+fn write_relative_security_descriptor_header(
+    destination: &mut [u8],
+    descriptor: SecurityDescriptorRelative,
+) {
+    destination[0] = descriptor.revision;
+    destination[1] = descriptor.sbz1;
+    destination[2..4].copy_from_slice(&descriptor.control.to_le_bytes());
+    destination[4..8].copy_from_slice(&descriptor.owner_offset.to_le_bytes());
+    destination[8..12].copy_from_slice(&descriptor.group_offset.to_le_bytes());
+    destination[12..16].copy_from_slice(&descriptor.sacl_offset.to_le_bytes());
+    destination[16..20].copy_from_slice(&descriptor.dacl_offset.to_le_bytes());
+}
+
+fn nt_length_to_usize(length: u32) -> usize {
+    // Windows targets have at least 32-bit pointers, so NT ULONG values widen losslessly.
+    length as usize
 }
 
 /// Returns the descriptor's control flags and revision, as Wine does.
