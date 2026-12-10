@@ -8,14 +8,15 @@ use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
     rtl_get_control_security_descriptor, rtl_get_dacl_security_descriptor,
-    rtl_get_group_security_descriptor, rtl_get_owner_security_descriptor, rtl_map_generic_mask,
-    rtl_set_control_security_descriptor, rtl_set_dacl_security_descriptor,
-    rtl_set_group_security_descriptor, rtl_set_owner_security_descriptor,
-    rtl_set_sacl_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
-    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, SecurityDescriptorComponent,
-    SecurityDescriptorRelative, SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
-    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
-    SE_GROUP_DEFAULTED, SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
+    rtl_get_group_security_descriptor, rtl_get_owner_security_descriptor,
+    rtl_get_sacl_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
+    rtl_set_dacl_security_descriptor, rtl_set_group_security_descriptor,
+    rtl_set_owner_security_descriptor, rtl_set_sacl_security_descriptor,
+    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
+    SecurityDescriptor, SecurityDescriptorComponent, SecurityDescriptorRelative,
+    SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
+    SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT, SE_GROUP_DEFAULTED,
+    SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -1401,4 +1402,159 @@ fn rtl_get_dacl_security_descriptor_preserves_outputs_for_unknown_revision() {
         SecurityDescriptorComponent::RelativeOffset(Some(0x24))
     );
     assert!(!dacl_defaulted_output);
+}
+
+#[test]
+fn rtl_get_sacl_security_descriptor_returns_absolute_sacl_outputs() {
+    let sacl_pointer: std::ptr::NonNull<std::ffi::c_void> = std::ptr::NonNull::dangling();
+    let absolute_descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SACL_PRESENT | SE_SACL_DEFAULTED,
+        sacl: Some(sacl_pointer),
+        ..SecurityDescriptor::default()
+    };
+    let mut sacl_present_output = false;
+    let mut sacl_output = SecurityDescriptorComponent::RelativeOffset(Some(0x24));
+    let mut sacl_defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_sacl_security_descriptor(
+            SecurityDescriptorView::Absolute(&absolute_descriptor),
+            &mut sacl_present_output,
+            &mut sacl_output,
+            &mut sacl_defaulted_output
+        ),
+        STATUS_SUCCESS,
+        "a revision-1 descriptor should return its SACL outputs"
+    );
+    assert!(
+        sacl_present_output,
+        "SACL_PRESENT should be returned as true"
+    );
+    assert_eq!(
+        sacl_output,
+        SecurityDescriptorComponent::AbsolutePointer(Some(sacl_pointer)),
+        "the absolute SACL pointer should be returned"
+    );
+    assert!(
+        sacl_defaulted_output,
+        "SACL_DEFAULTED should be returned when SACL_PRESENT is set"
+    );
+}
+
+#[test]
+fn rtl_get_sacl_security_descriptor_preserves_pointer_and_defaulted_when_absent() {
+    let sacl_pointer: std::ptr::NonNull<std::ffi::c_void> = std::ptr::NonNull::dangling();
+    let absolute_descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SACL_DEFAULTED,
+        sacl: Some(sacl_pointer),
+        ..SecurityDescriptor::default()
+    };
+    let mut sacl_present_output = true;
+    let initial_sacl_output = SecurityDescriptorComponent::RelativeOffset(Some(0x24));
+    let mut sacl_output = initial_sacl_output;
+    let mut sacl_defaulted_output = true;
+
+    assert_eq!(
+        rtl_get_sacl_security_descriptor(
+            SecurityDescriptorView::Absolute(&absolute_descriptor),
+            &mut sacl_present_output,
+            &mut sacl_output,
+            &mut sacl_defaulted_output
+        ),
+        STATUS_SUCCESS,
+        "an absent SACL is a successful query"
+    );
+    assert!(
+        !sacl_present_output,
+        "SACL_PRESENT should be returned as false"
+    );
+    assert_eq!(
+        sacl_output, initial_sacl_output,
+        "Wine leaves the SACL output untouched when SACL_PRESENT is clear"
+    );
+    assert!(
+        sacl_defaulted_output,
+        "Wine also leaves the defaulted output untouched when SACL_PRESENT is clear"
+    );
+}
+
+#[test]
+fn rtl_get_sacl_security_descriptor_returns_relative_sacl_offset() {
+    let relative_descriptor = SecurityDescriptorRelative {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE | SE_SACL_PRESENT | SE_SACL_DEFAULTED,
+        sacl_offset: 24,
+        ..SecurityDescriptorRelative::default()
+    };
+    let mut sacl_present_output = false;
+    let mut sacl_output = SecurityDescriptorComponent::AbsolutePointer(None);
+    let mut sacl_defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_sacl_security_descriptor(
+            SecurityDescriptorView::Relative(&relative_descriptor),
+            &mut sacl_present_output,
+            &mut sacl_output,
+            &mut sacl_defaulted_output
+        ),
+        STATUS_SUCCESS,
+        "a self-relative descriptor should return its SACL offset"
+    );
+    assert!(sacl_present_output);
+    assert_eq!(
+        sacl_output,
+        SecurityDescriptorComponent::RelativeOffset(Some(24))
+    );
+    assert!(sacl_defaulted_output);
+
+    let relative_descriptor_with_null_sacl = SecurityDescriptorRelative {
+        sacl_offset: 0,
+        ..relative_descriptor
+    };
+    assert_eq!(
+        rtl_get_sacl_security_descriptor(
+            SecurityDescriptorView::Relative(&relative_descriptor_with_null_sacl),
+            &mut sacl_present_output,
+            &mut sacl_output,
+            &mut sacl_defaulted_output
+        ),
+        STATUS_SUCCESS,
+        "a present relative SACL with offset zero should return a null component"
+    );
+    assert!(sacl_present_output);
+    assert_eq!(
+        sacl_output,
+        SecurityDescriptorComponent::RelativeOffset(None)
+    );
+    assert!(sacl_defaulted_output);
+}
+
+#[test]
+fn rtl_get_sacl_security_descriptor_preserves_outputs_for_unknown_revision() {
+    let absolute_descriptor = SecurityDescriptor {
+        revision: 2,
+        control: SE_SACL_PRESENT | SE_SACL_DEFAULTED,
+        sacl: Some(std::ptr::NonNull::dangling()),
+        ..SecurityDescriptor::default()
+    };
+    let mut sacl_present_output = false;
+    let initial_sacl_output = SecurityDescriptorComponent::RelativeOffset(Some(0x24));
+    let mut sacl_output = initial_sacl_output;
+    let mut sacl_defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_sacl_security_descriptor(
+            SecurityDescriptorView::Absolute(&absolute_descriptor),
+            &mut sacl_present_output,
+            &mut sacl_output,
+            &mut sacl_defaulted_output
+        ),
+        STATUS_UNKNOWN_REVISION,
+        "an unsupported revision should return STATUS_UNKNOWN_REVISION"
+    );
+    assert!(!sacl_present_output);
+    assert_eq!(sacl_output, initial_sacl_output);
+    assert!(!sacl_defaulted_output);
 }

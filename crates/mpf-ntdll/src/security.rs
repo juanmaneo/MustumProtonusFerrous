@@ -414,6 +414,47 @@ pub fn rtl_get_dacl_security_descriptor(
     STATUS_SUCCESS
 }
 
+/// Returns the SACL presence flag, component pointer, and defaulted flag.
+///
+/// Matches Wine `RtlGetSaclSecurityDescriptor`: an unsupported revision returns
+/// [`STATUS_UNKNOWN_REVISION`] without writing outputs. If no SACL is present,
+/// Wine writes only the false presence flag and leaves the pointer and defaulted
+/// outputs unchanged. Rust output references are required because Wine
+/// dereferences all three output pointers.
+#[must_use]
+pub fn rtl_get_sacl_security_descriptor(
+    descriptor: SecurityDescriptorView<'_>,
+    sacl_present_output: &mut bool,
+    sacl_output: &mut SecurityDescriptorComponent,
+    sacl_defaulted_output: &mut bool,
+) -> NtStatus {
+    let (revision, control_flags, sacl_component) = match descriptor {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => (
+            absolute_descriptor.revision,
+            absolute_descriptor.control,
+            SecurityDescriptorComponent::AbsolutePointer(absolute_descriptor.sacl),
+        ),
+        SecurityDescriptorView::Relative(relative_descriptor) => (
+            relative_descriptor.revision,
+            relative_descriptor.control,
+            SecurityDescriptorComponent::RelativeOffset(
+                (relative_descriptor.sacl_offset != 0).then_some(relative_descriptor.sacl_offset),
+            ),
+        ),
+    };
+    if revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+
+    let sacl_present = control_flags & SE_SACL_PRESENT != 0;
+    *sacl_present_output = sacl_present;
+    if sacl_present {
+        *sacl_output = sacl_component;
+        *sacl_defaulted_output = control_flags & SE_SACL_DEFAULTED != 0;
+    }
+    STATUS_SUCCESS
+}
+
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;
 /// `GENERIC_WRITE` access-mask bit.
