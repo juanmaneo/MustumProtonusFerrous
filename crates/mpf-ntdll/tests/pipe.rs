@@ -182,6 +182,27 @@ fn test_nt_pipe_create_options_and_sharing_configuration() {
 }
 
 #[test]
+fn test_nt_pipe_create_nonzero_flags_normalize_to_modes() {
+    let creation_options = CreateOptions::new(0x0012_0000, 3, 3, 2, 2, 3, 4)
+        .expect("nonzero pipe selectors select their true modes");
+    let pipe = PipeInstance::new(&creation_options);
+
+    assert_eq!(
+        pipe.query_local_information(Side::Server)
+            .expect("server local information")
+            .pipe_type,
+        PipeType::Message
+    );
+    assert_eq!(
+        pipe.query_pipe_information(Side::Server),
+        Ok(PipeInformation {
+            read_mode: ReadMode::Message,
+            completion_mode: CompletionMode::NonBlocking,
+        })
+    );
+}
+
+#[test]
 fn test_nt_pipe_create_invalid_arguments_status_and_check_order() {
     assert_eq!(
         CreateOptions::new(1, 0, 1, 0, 0, 0, 1),
@@ -189,18 +210,6 @@ fn test_nt_pipe_create_invalid_arguments_status_and_check_order() {
     );
     assert_eq!(
         CreateOptions::new(1, 4, 1, 0, 0, 0, 1),
-        Err(PipeError::InvalidParameter)
-    );
-    assert_eq!(
-        CreateOptions::new(1, 1, 1, 2, 0, 0, 1),
-        Err(PipeError::InvalidParameter)
-    );
-    assert_eq!(
-        CreateOptions::new(1, 1, 1, 0, 2, 0, 1),
-        Err(PipeError::InvalidParameter)
-    );
-    assert_eq!(
-        CreateOptions::new(1, 1, 1, 0, 0, 2, 1),
         Err(PipeError::InvalidParameter)
     );
     assert_eq!(

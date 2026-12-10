@@ -44,7 +44,7 @@ const STATUS_PIPE_BROKEN: NtStatus = 0xC000_014Bu32.cast_signed();
 pub enum PipeError {
     /// The object name does not have the required prefix or has no pipe name.
     InvalidName,
-    /// A sharing, type, read-mode, completion-mode, or option value is invalid.
+    /// A sharing, mode combination, or option value is invalid.
     InvalidParameter,
     /// The requested server access mask is zero.
     AccessDenied,
@@ -254,15 +254,17 @@ pub struct CreateOptions {
 impl CreateOptions {
     /// Validates server creation arguments in Wine's check order.
     ///
-    /// `pipe_type` accepts 0 for byte mode and 1 for message mode; the mode
-    /// fields accept 0 or 1. `sharing` accepts READ=1, WRITE=2, or both=3.
-    /// Inbound and outbound quotas remain unspecified unless supplied with
+    /// Wine treats `pipe_type`, `read_mode`, and `completion_mode` as boolean
+    /// selectors: zero selects byte type, byte reads, and blocking completion;
+    /// any nonzero value selects message type, message reads, and nonblocking
+    /// completion. `sharing` accepts READ=1, WRITE=2, or both=3. Inbound and
+    /// outbound quotas remain unspecified unless supplied with
     /// [`Self::with_quotas`].
     ///
     /// # Errors
     ///
-    /// Returns an error for zero/invalid sharing, illegal read/type
-    /// combinations, zero access, or an unsupported disposition.
+    /// Returns an error for invalid sharing, message reads on byte pipes, zero
+    /// access, or an unsupported disposition.
     pub fn new(
         access: u32,
         sharing: u32,
@@ -273,20 +275,20 @@ impl CreateOptions {
         max_instances: u32,
     ) -> Result<Self, PipeError> {
         let parsed_sharing = Sharing::try_from(sharing)?;
-        let parsed_type = match pipe_type {
-            0 => PipeType::Byte,
-            1 => PipeType::Message,
-            _ => return Err(PipeError::InvalidParameter),
+        let parsed_type = if pipe_type == 0 {
+            PipeType::Byte
+        } else {
+            PipeType::Message
         };
-        let parsed_read_mode = match read_mode {
-            0 => ReadMode::Byte,
-            1 => ReadMode::Message,
-            _ => return Err(PipeError::InvalidParameter),
+        let parsed_read_mode = if read_mode == 0 {
+            ReadMode::Byte
+        } else {
+            ReadMode::Message
         };
-        let parsed_completion = match completion_mode {
-            0 => CompletionMode::Blocking,
-            1 => CompletionMode::NonBlocking,
-            _ => return Err(PipeError::InvalidParameter),
+        let parsed_completion = if completion_mode == 0 {
+            CompletionMode::Blocking
+        } else {
+            CompletionMode::NonBlocking
         };
         if parsed_read_mode == ReadMode::Message && parsed_type != PipeType::Message {
             return Err(PipeError::InvalidParameter);
