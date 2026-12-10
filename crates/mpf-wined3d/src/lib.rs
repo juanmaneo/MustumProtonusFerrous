@@ -1,10 +1,17 @@
-//! Renderer and environment configuration logic from Wine's `wined3d_main.c`.
-//! Adapter initialization, rendering and registry access are not implemented.
+//! Renderer/environment configuration and checked texture storage arithmetic.
+//!
+//! Ports bounded CPU-only operations from Wine 11.22's `wined3d_main.c` and
+//! `utils.c`. Adapter initialization, rendering and registry access are not
+//! implemented. Texture layout calculations do not imply graphics support.
 // Copyright 2002-2003 The wine-d3d team
 // Copyright 2002-2003 Raphael Junqueira
 // Copyright 2004 Jason Edmeades
 // Copyright 2007-2008 Stefan Dösinger for CodeWeavers
 // Copyright 2009 Henri Verbeet for CodeWeavers
+
+mod texture_layout;
+
+pub use texture_layout::{LayoutError, TextureFormat, TextureLayout, calculate_texture_layout};
 
 pub const WINED3D_NO3D: u32 = 2;
 

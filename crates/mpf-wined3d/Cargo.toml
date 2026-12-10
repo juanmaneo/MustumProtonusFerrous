@@ -1,8 +1,11 @@
 [package]
 name = "mpf-wined3d"
 version = "0.1.0"
-edition.workspace = true
+edition = "2024"
 license.workspace = true
-description = "WineD3D renderer selection and configuration parsing"
+description = "WineD3D renderer configuration and checked texture storage layouts"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
