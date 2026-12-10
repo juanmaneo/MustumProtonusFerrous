@@ -4,8 +4,9 @@
 //! `dlls/ntdll/tests/threadpool.c`. Tests named `ours_*` check behaviour of
 //! `dlls/ntdll/threadpool.c` that the Wine test does not reach.
 //!
-//! The model has one clock. Times are 100 ns FILETIME units, and the tests pass
-//! `now` explicitly, so Wine's wall-clock waits become exact due times.
+//! The model maps Wine's separate absolute and relative timer queues onto one
+//! explicit clock. Times are 100 ns FILETIME units, and tests pass `now`
+//! explicitly so wall-clock waits become exact due times.
 //!
 //! # Skipped Wine cases
 //!
@@ -37,8 +38,10 @@
 //! - `test_tp_window_length` (lines 1551-1652). Its semaphore and tick checks
 //!   are wall-clock. Lines 1589-1606, 1608-1625 and 1627-1645 are ported in
 //!   `test_nt_tp_window_length_not_merged`, `test_nt_tp_window_length_merged`
-//!   and `test_nt_tp_window_length_todo_merged`. The last one is `todo_wine` in
-//!   Wine, so it pins the model's merged wake-up (see Deviations).
+//!   and `test_nt_tp_window_length_todo_wine_unmerged`. The final C assertion
+//!   expects the Windows merge and is marked `todo_wine`; this model follows
+//!   Wine 11.22's implementation, where that set order wakes at 100 ms and
+//!   250 ms separately.
 //! - `test_tp_wait` (lines 1673-1907), `test_tp_multi_wait` (lines 1928-2032),
 //!   `test_tp_io` (lines 2061-2268), `test_kernel32_tp_io` (lines 2281-2411)
 //!   and `test_tp_wait_early_closure` (lines 2413-2497). They use wait objects,
@@ -51,18 +54,7 @@
 //!   `STATUS_INVALID_PARAMETER`, and Wine marks it `todo_wine`. The C code reads
 //!   the priority only for version 3, so the port follows the C code and
 //!   accepts it.
-//! - `test_tp_window_length` (lines 1627-1645) expects the two timers to merge,
-//!   and Wine marks it `todo_wine`. Its comment says Windows merges here. Wine
-//!   arms its wake-up only when a timer becomes the head of its queue. Timer1 is
-//!   set first, so Wine wakes at 100 ms for timer1 and again at 250 ms for
-//!   timer2, and the two callbacks do not merge. The model wakes once, at
-//!   250 ms, for both timers, so timer1 runs 150 ms late, still inside its
-//!   200 ms window. Wine merges when timer2 is set first (lines 1608-1625), so
-//!   its result depends on set order, and the model's does not. Adopting
-//!   Wine's armed wake-up would change
-//!   `ours_next_timeout_coalesces_within_window` from 5000 to 1000, which is
-//!   other timer policy, so the model keeps its policy. See
-//!   `TimerQueue::next_timeout`.
+
 //! - A zero timeout is submitted when `fire_due` collects it, not inside
 //!   `TpSetTimer`. Wine's test waits up to 50 ms on the semaphore (line 1462),
 //!   so the port checks the firing at the `fire_due` call that follows `set`.
@@ -406,14 +398,19 @@ fn test_nt_tp_timer_periodic() {
         Ok(false),
         "a cancelled periodic timer should not be set"
     );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(18_000_000),
+        "cancellation should leave Wine's already armed wake in place"
+    );
     assert!(
         timers.fire_due(18_000_000).is_empty(),
-        "a cancelled periodic timer should not fire again"
+        "the stale wake should not fire a cancelled periodic timer"
     );
     assert_eq!(
         timers.next_timeout(),
         None,
-        "no timeout should remain after cancel"
+        "the timer wake should clear the cancelled deadline"
     );
 }
 
@@ -522,11 +519,11 @@ fn test_nt_tp_window_length_merged() {
     );
 }
 
-/// Port of Wine's `test_tp_window_length` case with timers that are merged,
-/// lines 1627-1645. Wine marks this merge `todo_wine` and wakes at 100 ms and
-/// 250 ms, so this pins the model's single merged wake-up (see Deviations).
+/// Port of Wine's `test_tp_window_length` case at lines 1627-1645. The C
+/// assertion expects the Windows merge and is marked `todo_wine`; Wine 11.22
+/// keeps the two callbacks separate when the later timer is not the queue head.
 #[test]
-fn test_nt_tp_window_length_todo_merged() {
+fn test_nt_tp_window_length_todo_wine_unmerged() {
     let mut timers = TimerQueue::default();
     let timer1 = timers.alloc();
     let timer2 = timers.alloc();
@@ -538,23 +535,31 @@ fn test_nt_tp_window_length_todo_merged() {
         Some(1_000_000),
         "the first wake-up should be timer1's due time"
     );
-    // C 1634-1636: after a 50 ms sleep, timer2 is set at 250 ms. It is behind the
-    // head, so Wine does not re-arm and keeps waking at 100 ms. The model moves
-    // the wake-up to 250 ms. `now` is the time after the sleep, but due times are
-    // absolute, so it does not change this result.
+    // C 1634-1636: timer2 is due at 250 ms and is inserted behind timer1. Since
+    // it did not become the head, Wine leaves the armed wake-up at 100 ms.
     assert_eq!(
         timers.set(timer2, Some(2_500_000), 0, 0, 500_000),
         Ok(false)
     );
     assert_eq!(
         timers.next_timeout(),
+        Some(1_000_000),
+        "a non-head insertion should not re-arm timer1's existing wake-up"
+    );
+    assert_eq!(
+        timers.fire_due(1_000_000),
+        vec![timer1],
+        "timer1 should fire at the first wake-up"
+    );
+    assert_eq!(
+        timers.next_timeout(),
         Some(2_500_000),
-        "the wake-up should be timer2's due time, inside timer1's window (Wine keeps 100 ms)"
+        "after timer1 fires, Wine should arm the remaining timer"
     );
     assert_eq!(
         timers.fire_due(2_500_000),
-        vec![timer1, timer2],
-        "both timers should fire at the one wake-up"
+        vec![timer2],
+        "timer2 should fire at its own wake-up"
     );
 }
 
@@ -1117,6 +1122,78 @@ fn ours_relative_and_absolute_due_times() {
 }
 
 #[test]
+fn ours_absolute_and_relative_queues_do_not_coalesce() {
+    let mut timers = TimerQueue::default();
+    let absolute = timers.alloc();
+    let relative = timers.alloc();
+    assert_eq!(timers.set(absolute, Some(1_000_000), 0, 200, 0), Ok(false));
+    assert_eq!(timers.set(relative, Some(-2_500_000), 0, 0, 0), Ok(false));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(1_000_000),
+        "Wine should not merge relative timers into the absolute queue's window"
+    );
+    assert_eq!(
+        timers.fire_due(1_000_000),
+        vec![absolute],
+        "the absolute queue should submit its timer first"
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(2_500_000),
+        "the relative queue should keep its independent deadline"
+    );
+    assert_eq!(
+        timers.fire_due(2_500_000),
+        vec![relative],
+        "the relative queue should submit its timer at its own deadline"
+    );
+}
+
+#[test]
+fn ours_stale_absolute_wake_services_relative_queue() {
+    let mut timers = TimerQueue::default();
+    let early_relative = timers.alloc();
+    let late_relative = timers.alloc();
+    let cancelled_absolute = timers.alloc();
+    assert_eq!(
+        timers.set(early_relative, Some(-10_000), 0, 1, 0),
+        Ok(false)
+    );
+    assert_eq!(timers.set(late_relative, Some(-15_000), 0, 0, 0), Ok(false));
+    assert_eq!(
+        timers.set(cancelled_absolute, Some(12_000), 0, 0, 0),
+        Ok(false)
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(12_000),
+        "the absolute handle should be armed before cancellation"
+    );
+    assert_eq!(timers.set(cancelled_absolute, None, 0, 0, 0), Ok(true));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(12_000),
+        "cancelling the absolute timer should preserve its pending handle wake"
+    );
+    assert_eq!(
+        timers.fire_due(12_000),
+        vec![early_relative],
+        "the stale absolute wake should submit an expired relative timer"
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(15_000),
+        "after the stale wake, Wine should arm the remaining relative timer"
+    );
+    assert_eq!(
+        timers.fire_due(15_000),
+        vec![late_relative],
+        "the remaining relative timer should fire at its due time"
+    );
+}
+
+#[test]
 fn ours_reset_replaces_due() {
     let mut timers = TimerQueue::default();
     let timer = timers.alloc();
@@ -1141,8 +1218,9 @@ fn ours_reset_replaces_due() {
 fn ours_periodic_rearm_skips_past_dues() {
     let mut timers = TimerQueue::default();
     let timer = timers.alloc();
-    // A 10 ms period is 100_000 units.
-    assert_eq!(timers.set(timer, Some(1_000_000), 10, 0, 0), Ok(false));
+    // A 10 ms period is 100_000 units. This relative timer is deliberately
+    // collected late to exercise Wine's skip-ahead fallback.
+    assert_eq!(timers.set(timer, Some(-1_000_000), 10, 0, 0), Ok(false));
 
     assert_eq!(
         timers.fire_due(5_000_000),
@@ -1162,6 +1240,23 @@ fn ours_periodic_rearm_skips_past_dues() {
         timers.fire_due(5_000_001),
         vec![timer],
         "the re-armed timer should fire at now + 1"
+    );
+}
+
+#[test]
+fn ours_absolute_periodic_timer_rebases_to_relative_now() {
+    let mut timers = TimerQueue::default();
+    let timer = timers.alloc();
+    assert_eq!(timers.set(timer, Some(1_000_000), 10, 0, 0), Ok(false));
+    assert_eq!(
+        timers.fire_due(5_000_000),
+        vec![timer],
+        "a late absolute timer should fire once"
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(5_100_000),
+        "Wine should rebase an absolute periodic timer to the relative clock"
     );
 }
 
@@ -1194,16 +1289,35 @@ fn ours_next_timeout_coalesces_within_window() {
     let a = timers.alloc();
     let b = timers.alloc();
     let c = timers.alloc();
-    // A 1 ms window on `a` ends at 11_000 units, so `b` joins its wake-up and
-    // `c` at 20_000 does not.
-    assert_eq!(timers.set(a, Some(1_000), 0, 1, 0), Ok(false));
+    // A 1 ms window on `a` ends at 11_000 units. Set `b` first so inserting
+    // `a` as the new head re-arms the queue and coalesces `b`; `c` stays outside.
     assert_eq!(timers.set(b, Some(5_000), 0, 0, 0), Ok(false));
+    assert_eq!(timers.set(a, Some(1_000), 0, 1, 0), Ok(false));
     assert_eq!(timers.set(c, Some(20_000), 0, 0, 0), Ok(false));
 
     assert_eq!(
         timers.next_timeout(),
         Some(5_000),
         "the wake-up should be the latest due time inside the first window"
+    );
+}
+
+#[test]
+fn ours_next_timeout_uses_max_longlong_window_bound() {
+    let mut timers = TimerQueue::default();
+    let first = timers.alloc();
+    let second = timers.alloc();
+    let boundary = timers.alloc();
+    assert_eq!(timers.set(second, Some(i64::MAX - 100), 0, 1, 0), Ok(false));
+    assert_eq!(
+        timers.set(first, Some(i64::MAX - 20_000), 0, 3, 0),
+        Ok(false)
+    );
+    assert_eq!(timers.set(boundary, Some(i64::MAX), 0, 0, 0), Ok(false));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(i64::MAX.cast_unsigned().wrapping_sub(100)),
+        "Wine's MAXLONGLONG bound should stop the coalescing scan before the boundary timer"
     );
 }
 
@@ -1233,18 +1347,22 @@ fn ours_fire_due_lists_immediate_first() {
 }
 
 #[test]
-fn ours_cancel_removes_immediate_submission() {
+fn ours_cancel_preserves_immediate_submissions() {
     let mut timers = TimerQueue::default();
-    let timer = timers.alloc();
-    assert_eq!(timers.set(timer, Some(0), 0, 0, 0), Ok(false));
+    let cancelled = timers.alloc();
+    let repeated = timers.alloc();
+    assert_eq!(timers.set(cancelled, Some(0), 0, 0, 0), Ok(false));
     assert_eq!(
-        timers.set(timer, None, 0, 0, 0),
+        timers.set(cancelled, None, 0, 0, 0),
         Ok(true),
         "cancelling should report the previous set state"
     );
-    assert!(
-        timers.fire_due(0).is_empty(),
-        "a cancelled immediate submission should not fire"
+    assert_eq!(timers.set(repeated, Some(0), 0, 0, 0), Ok(false));
+    assert_eq!(timers.set(repeated, Some(0), 0, 0, 0), Ok(true));
+    assert_eq!(
+        timers.fire_due(0),
+        vec![cancelled, repeated, repeated],
+        "submitted callbacks should survive cancellation and repeated zero-timeout calls"
     );
 }
 

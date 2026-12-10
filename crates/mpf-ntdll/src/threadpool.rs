@@ -16,28 +16,26 @@
 //!   unchanged when it drops pending calls. The count can therefore stay above
 //!   the number of queued calls.
 //! - Timer due times use 100 ns FILETIME units, as C does. A positive timeout
-//!   is absolute. A negative timeout is relative to `now`. Periods and windows
-//!   are milliseconds, converted to units with sign extension, as C's `LONG`
-//!   is.
-//! - Queued due times stay sorted, and equal due times keep their insertion
-//!   order.
-//! - [`TimerQueue::next_timeout`] ports `get_next_timeout`. It returns the
-//!   latest due time that comes before the window end of every earlier timer,
-//!   so one wake-up serves several timers.
+//!   is absolute; a negative timeout is relative to `now`. Wine keeps these in
+//!   separate sorted queues, and equal due times keep their insertion order.
+//! - Inserting a new queue head re-arms both timer handles. Inserting behind a
+//!   head does not re-arm them; a timer wake recalculates both deadlines.
+//! - [`TimerQueue::next_timeout`] returns the earliest armed deadline. Wine's
+//!   `get_next_timeout` may move a queue's wake-up to a later timer when it fits
+//!   within the preceding timer's window.
 //! - The NTSTATUS codes come from [`ThreadpoolError::status`] and use
 //!   `crate::ntstatus`. No private constant is needed.
 //!
 //! # Deviations
 //!
-//! - `now` is an argument of the calls that need it. C reads the performance
-//!   counter, and the model has one clock.
-//! - Absolute periodic timers are not rebased to the performance counter as C
-//!   does, because the model has one clock.
+//! - `now` is an argument of the calls that need it. C reads system time for
+//!   absolute timers and the performance counter for relative timers; the model
+//!   maps both queues onto one explicit time axis.
 //! - A timer with a zero timeout is submitted on the next
 //!   [`TimerQueue::fire_due`] call, not during [`TimerQueue::set`]. If it also
 //!   has a period, its first period is queued during `set`.
-//! - [`TimerQueue::set`] replaces any pending firing of the timer, including an
-//!   immediate submission that has not been collected yet.
+//! - [`TimerQueue::set`] replaces pending queued firings. Immediate submissions
+//!   already queued by a zero timeout remain pending when the timer is reset.
 //! - [`environment_priority`] ignores the priority field for every version
 //!   except 3, as C does. `TpSimpleTryPost` with version 9999 therefore succeeds
 //!   here. Wine's test expects `STATUS_INVALID_PARAMETER` and marks it
@@ -49,14 +47,6 @@
 //!   by value, so it has no NULL case.
 //! - [`ThreadpoolError::NotRunning`] has no direct C equivalent. The model needs
 //!   it to report a completion that has no running call.
-//! - [`TimerQueue::next_timeout`] is computed from the whole queue on each call,
-//!   as if every timer had been queued when the wake-up was armed. Wine re-arms
-//!   its wake-up only when a timer becomes the head of its queue, so a timer set
-//!   behind the head is not merged into the armed wake-up. The model merges
-//!   it, which is the result Wine's `test_tp_window_length` expects on Windows.
-//! - Absolute and relative timers share one queue here. Wine keeps them in two
-//!   queues with separate wake-ups, so a relative timer never merges with an
-//!   absolute one.
 //!
 //! # Out of scope
 //!
@@ -84,6 +74,8 @@ const LANE_COUNT: usize = 3;
 const ENVIRON_VERSION_WITH_PRIORITY: u32 = 3;
 /// FILETIME units (100 ns) per millisecond.
 const UNITS_PER_MS: u64 = 10_000;
+/// Wine's `MAXLONGLONG` bound for timer-window coalescing.
+const MAX_LONGLONG: u64 = 0x7fff_ffff_ffff_ffff;
 
 /// Callback priority, the model of `TP_CALLBACK_PRIORITY`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,12 +369,23 @@ struct Timer {
     set: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum TimerQueueKind {
+    Absolute,
+    Relative,
+}
+
 /// The timers of one pool, the model of the timer part of `TP_POOL`.
 #[derive(Debug, Clone, Default)]
 pub struct TimerQueue {
     timers: Vec<Timer>,
-    /// Due times in 100 ns units, sorted ascending.
-    queued: Vec<(u64, TimerId)>,
+    /// Absolute due times in 100 ns units, sorted ascending.
+    absolute_queued: Vec<(u64, TimerId)>,
+    /// Relative due times in the model's clock, sorted ascending.
+    relative_queued: Vec<(u64, TimerId)>,
+    /// Currently armed deadlines for Wine's separate timer handles.
+    armed_absolute: Option<u64>,
+    armed_relative: Option<u64>,
     immediate: Vec<TimerId>,
 }
 
@@ -413,8 +416,9 @@ impl TimerQueue {
     ///
     /// `timeout` is in 100 ns units. A positive value is an absolute due time.
     /// A negative value is relative to `now`. Zero means immediate. `None`
-    /// cancels the timer. `period` and `window_length` are milliseconds, and
-    /// they are kept only when `timeout` is `Some`.
+    /// cancels the timer. `period` and `window_length` are milliseconds. An
+    /// immediate callback has already been submitted and is not canceled by a
+    /// later call.
     ///
     /// # Errors
     ///
@@ -429,76 +433,132 @@ impl TimerQueue {
     ) -> Result<bool, ThreadpoolError> {
         let index = self.timer_index(id)?;
         let was_set = std::mem::replace(&mut self.timers[index].set, timeout.is_some());
-        self.queued.retain(|(_, queued)| *queued != id);
-        self.immediate.retain(|queued| *queued != id);
+        self.absolute_queued.retain(|(_, queued)| *queued != id);
+        self.relative_queued.retain(|(_, queued)| *queued != id);
         let Some(time) = timeout else {
             return Ok(was_set);
         };
+        if time == 0 && period == 0 {
+            self.immediate.push(id);
+            return Ok(was_set);
+        }
+
         self.timers[index].period = period;
         self.timers[index].window_length = window_length;
         if time == 0 {
             self.immediate.push(id);
-            if period != 0 {
-                self.insert_queued(now.wrapping_add(ms_to_units(period)), id);
-            }
-        } else {
-            self.insert_queued(due_time(time, now), id);
+        }
+        let (queue_kind, due) = match time.cmp(&0) {
+            std::cmp::Ordering::Less => (TimerQueueKind::Relative, due_time(time, now)),
+            std::cmp::Ordering::Equal => (
+                TimerQueueKind::Relative,
+                now.wrapping_add(ms_to_units(period)),
+            ),
+            std::cmp::Ordering::Greater => (TimerQueueKind::Absolute, due_time(time, now)),
+        };
+        let became_head = self.insert_queued(queue_kind, due, id);
+        if became_head {
+            self.update_timers();
         }
         Ok(was_set)
     }
 
-    /// Returns the timers that fire at `now`. Immediate submissions come first,
-    /// then due timers in due-time order.
+    /// Returns the timer callbacks Wine submits when an armed deadline reaches
+    /// `now`. Immediate submissions come first, then due absolute timers,
+    /// followed by due relative timers.
     ///
-    /// A periodic timer is re-armed one period after its due time. If that is
-    /// still not after `now`, it is re-armed at `now + 1` instead, so a late
-    /// caller does not receive a burst of catch-up firings.
+    /// Relative periodic timers are re-armed one period after their due time.
+    /// Absolute periodic timers move to the relative queue and start their next
+    /// period at `now`. If a re-armed time is not after `now`, it becomes
+    /// `now + 1` to avoid a burst of catch-up firings.
     pub fn fire_due(&mut self, now: u64) -> Vec<TimerId> {
         let mut fired = std::mem::take(&mut self.immediate);
-        let split = self.queued.partition_point(|(due, _)| *due <= now);
-        let expired: Vec<(u64, TimerId)> = self.queued.drain(..split).collect();
+        let armed_timeout_due = self.next_timeout().is_some_and(|timeout| timeout <= now);
+        if !armed_timeout_due {
+            return fired;
+        }
+
+        self.submit_expired(TimerQueueKind::Absolute, now, &mut fired);
+        self.submit_expired(TimerQueueKind::Relative, now, &mut fired);
+        self.update_timers();
+        fired
+    }
+
+    /// Returns the earliest currently armed deadline, or `None` when neither
+    /// timer handle has an armed deadline. Cancelling a queued timer does not
+    /// re-arm Wine's handles, so an old deadline remains until the next wake.
+    pub fn next_timeout(&self) -> Option<u64> {
+        match (self.armed_absolute, self.armed_relative) {
+            (Some(abs), Some(rel)) => Some(abs.min(rel)),
+            (Some(timeout), None) | (None, Some(timeout)) => Some(timeout),
+            (None, None) => None,
+        }
+    }
+
+    /// Inserts `id` after entries due at or before `due`, preserving insertion
+    /// order for equal deadlines. Returns whether it became the queue head.
+    fn insert_queued(&mut self, queue_kind: TimerQueueKind, due: u64, id: TimerId) -> bool {
+        let queue = match queue_kind {
+            TimerQueueKind::Absolute => &mut self.absolute_queued,
+            TimerQueueKind::Relative => &mut self.relative_queued,
+        };
+        let at = queue.partition_point(|(other, _)| *other <= due);
+        queue.insert(at, (due, id));
+        at == 0
+    }
+
+    fn submit_expired(&mut self, queue_kind: TimerQueueKind, now: u64, fired: &mut Vec<TimerId>) {
+        let queue = match queue_kind {
+            TimerQueueKind::Absolute => &mut self.absolute_queued,
+            TimerQueueKind::Relative => &mut self.relative_queued,
+        };
+        let split = queue.partition_point(|(due, _)| *due <= now);
+        let expired: Vec<(u64, TimerId)> = queue.drain(..split).collect();
         for (due, id) in expired {
             fired.push(id);
             // Queued ids were issued by `alloc`, so the index is in range.
             let period = self.timers[id.0].period;
             if period != 0 {
-                let candidate = due.wrapping_add(ms_to_units(period));
+                let period_start = match queue_kind {
+                    TimerQueueKind::Absolute => now,
+                    TimerQueueKind::Relative => due,
+                };
+                let candidate = period_start.wrapping_add(ms_to_units(period));
                 let next = if candidate <= now {
-                    now.saturating_add(1)
+                    now.wrapping_add(1)
                 } else {
                     candidate
                 };
-                self.insert_queued(next, id);
+                self.insert_queued(TimerQueueKind::Relative, next, id);
             }
         }
-        fired
     }
 
-    /// Returns the time to wait until, as `get_next_timeout` does, or `None`
-    /// when no timer is queued.
-    ///
-    /// Due times are scanned in order. The scan stops at the first due time
-    /// that is not before the earliest end of the windows seen so far. The
-    /// result is the last due time before that stop.
-    pub fn next_timeout(&self) -> Option<u64> {
-        let mut lower = None;
-        let mut upper = u64::MAX;
-        for &(due, id) in &self.queued {
+    fn update_timers(&mut self) {
+        self.armed_absolute = self.timeout_for_queue(TimerQueueKind::Absolute);
+        self.armed_relative = self.timeout_for_queue(TimerQueueKind::Relative);
+    }
+
+    fn timeout_for_queue(&self, queue_kind: TimerQueueKind) -> Option<u64> {
+        let queue = match queue_kind {
+            TimerQueueKind::Absolute => &self.absolute_queued,
+            TimerQueueKind::Relative => &self.relative_queued,
+        };
+        if queue.is_empty() {
+            return None;
+        }
+
+        let mut lower = MAX_LONGLONG;
+        let mut upper = MAX_LONGLONG;
+        for &(due, id) in queue {
             if due >= upper {
                 break;
             }
-            lower = Some(due);
+            lower = due;
             let window = ms_to_units(self.timers[id.0].window_length);
             upper = upper.min(due.wrapping_add(window));
         }
-        lower
-    }
-
-    /// Inserts `id` after every entry with a due time at or before `due`, so
-    /// equal due times keep their insertion order.
-    fn insert_queued(&mut self, due: u64, id: TimerId) {
-        let at = self.queued.partition_point(|(other, _)| *other <= due);
-        self.queued.insert(at, (due, id));
+        Some(lower)
     }
 
     fn timer_index(&self, id: TimerId) -> Result<usize, ThreadpoolError> {
