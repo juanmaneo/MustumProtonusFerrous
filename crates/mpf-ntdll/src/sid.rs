@@ -15,9 +15,6 @@
 //!   slice is invalid.
 //! - [`rtl_length_required_sid`] keeps the C unsigned arithmetic. A count of
 //!   0 yields 8, the header length.
-//! - [`rtl_equal_prefix_sid`] returns `false` for a SID with no sub-authorities.
-//!   C computes the prefix length from `count - 1`, which wraps, and then reads
-//!   past the SID.
 //! - [`rtl_allocate_and_initialize_sid`] returns an owned SID. When the
 //!   identifier authority is absent, it zero-initializes those bytes rather
 //!   than exposing uninitialized heap data.
@@ -153,19 +150,21 @@ pub fn rtl_equal_sid(first: &[u8], second: &[u8]) -> bool {
 
 /// Returns whether two valid SIDs match in everything except their last
 /// sub-authority. The compared prefix is `RtlLengthRequiredSid(count - 1)`
-/// bytes. A SID with no sub-authorities compares unequal.
+/// bytes. With zero sub-authorities, Wine's unsigned arithmetic yields a
+/// four-byte prefix of the SID header.
 #[must_use]
 pub fn rtl_equal_prefix_sid(first: &[u8], second: &[u8]) -> bool {
     let (Some(count), Some(other)) = (valid_count(first), valid_count(second)) else {
         return false;
     };
-    let Some(prefix_count) = count.checked_sub(1) else {
-        return false;
-    };
     if count != other {
         return false;
     }
-    let len = length_bytes(prefix_count);
+    let prefix_count = u32::from(count).wrapping_sub(1);
+    let len = match usize::try_from(rtl_length_required_sid(prefix_count)) {
+        Ok(length) => length,
+        Err(_) => return false,
+    };
     match (first.get(..len), second.get(..len)) {
         (Some(a), Some(b)) => a == b,
         _ => false,

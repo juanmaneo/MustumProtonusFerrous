@@ -152,9 +152,16 @@ fn ours_equal_prefix_ignores_only_the_last_sub_authority() {
         rtl_equal_prefix_sid(&valid_sid(&[7]), &valid_sid(&[8])),
         "a single-sub-authority SID should compare its header alone as the prefix"
     );
+    let zero_count_first = sid(SID_REVISION, [1, 2, 3, 4, 5, 6], &[]);
+    let zero_count_same_prefix = sid(SID_REVISION, [1, 2, 9, 8, 7, 6], &[]);
+    let zero_count_different_prefix = sid(SID_REVISION, [1, 9, 3, 4, 5, 6], &[]);
     assert!(
-        !rtl_equal_prefix_sid(&valid_sid(&[]), &valid_sid(&[])),
-        "a SID without sub-authorities has no prefix and should compare unequal"
+        rtl_equal_prefix_sid(&zero_count_first, &zero_count_same_prefix),
+        "Wine's wrapped zero-count length compares the first four SID bytes"
+    );
+    assert!(
+        !rtl_equal_prefix_sid(&zero_count_first, &zero_count_different_prefix),
+        "a difference in the first two identifier-authority bytes breaks the prefix"
     );
     assert!(
         !rtl_equal_prefix_sid(&a, &[SID_REVISION, 2, 0, 0, 0, 0, 0, 5]),
