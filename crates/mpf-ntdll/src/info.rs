@@ -31,10 +31,11 @@
 //!
 //! # Deviations
 //!
-//! - [`InfoError::AccessViolation`] has no return length. For
-//!   `SystemBasicInformation`, [`InfoError::AccessViolationWithReturnLength`]
-//!   carries the 64-byte length: `NtQuerySystemInformation` sets `len` before
-//!   its NULL check and writes it through `ret_size` at the common epilogue.
+//! - [`InfoError::AccessViolation`] has no return length. The
+//!   [`InfoError::AccessViolationWithReturnLength`] variant carries the 64-byte
+//!   length for `SystemBasicInformation` and the requested prefix length for
+//!   `SystemTimeOfDayInformation`; Wine writes both through `ret_size` at the
+//!   common epilogue. Other NULL-buffer errors in this model use the bare variant.
 //! - [`InfoError::TooManyEntries`] is not in Wine. The C `Count` fields are
 //!   `ULONG` (basic) or `ULONG_PTR` (extended), and a list longer than that
 //!   cannot be described. It maps to `STATUS_NO_MEMORY`, the status Wine returns
@@ -604,11 +605,17 @@ fn encode_module_information_ex() -> Vec<u8> {
 /// # Errors
 ///
 /// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 0 when the
-/// size is over 48, and [`InfoError::AccessViolation`] for a NULL buffer.
+/// size is over 48, and [`InfoError::AccessViolationWithReturnLength`] with the
+/// requested size for a NULL buffer.
 pub fn time_of_day(buf: QueryBuffer<'_>, time: TimeOfDay) -> Result<usize, InfoError> {
     let size = buf.size();
     if size > TIME_OF_DAY_LEN {
         return Err(InfoError::InfoLengthMismatch { return_length: 0 });
+    }
+    if matches!(&buf, QueryBuffer::Null { .. }) {
+        return Err(InfoError::AccessViolationWithReturnLength {
+            return_length: size,
+        });
     }
     copy_out(buf, &encode_time_of_day(time))?;
     Ok(size)

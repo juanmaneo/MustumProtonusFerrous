@@ -1441,10 +1441,20 @@ fn ours_time_of_day_layout() {
 
 #[test]
 fn ours_time_of_day_null() {
+    let prefix_error = time_of_day(null(24), SAMPLE_TIME).expect_err("NULL output should fault");
+    assert_eq!(prefix_error.status(), STATUS_ACCESS_VIOLATION);
     assert_eq!(
-        time_of_day(null(24), SAMPLE_TIME),
-        Err(InfoError::AccessViolation)
+        prefix_error,
+        InfoError::AccessViolationWithReturnLength { return_length: 24 }
     );
+
+    let zero_size_error = time_of_day(null(0), SAMPLE_TIME).expect_err("NULL output should fault");
+    assert_eq!(zero_size_error.status(), STATUS_ACCESS_VIOLATION);
+    assert_eq!(
+        zero_size_error,
+        InfoError::AccessViolationWithReturnLength { return_length: 0 }
+    );
+
     assert_eq!(time_of_day(null(49), SAMPLE_TIME), mismatch(0));
 }
 
