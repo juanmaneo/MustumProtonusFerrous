@@ -1,4 +1,4 @@
-# Reference sources (cloned into `../repos`)
+# Reference sources
 
 | Repo | URL | Pinned at | Notes |
 |------|-----|-----------|-------|
@@ -10,6 +10,24 @@
 
 Release pages: https://gitlab.winehq.org/wine/wine/-/releases/wine-11.22
 (mirror: https://www.winehq.org/)
+
+## Disk-light source comparison
+
+Local checkouts under `../repos` are optional for source-level work and may have
+been removed to reclaim disk space. Do not restore a checkout or download a full
+archive merely to inspect a function. Read individual files at the pinned tag,
+for example:
+
+`https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/ntdll/path.c`
+
+Keep exact source references with the port and distinguish implementation-derived
+regressions from tests actually run against a Wine binary. FreeDOS and DOSBox may
+provide useful DOS background, but their shell search, extension, and emulation
+policies do not override the pinned Wine/Proton compatibility contract.
+
+The `xtask compare` commands still require their local reference trees. Live-oracle
+tests still require the artifacts named by each test; remote source inspection is
+not a substitute for those gates and does not establish drop-in compatibility.
 
 ## wine-11.22 highlights (from `ANNOUNCE.md` at the tag)
 

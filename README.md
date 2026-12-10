@@ -25,6 +25,12 @@ cargo xtask coverage
 
 `cargo xtask coverage` needs [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and fails unless **every file** is at 100% of regions, lines and functions, naming each file and metric that falls short.
 
+For disk-constrained development, reuse the existing `target/` directory and start
+with `cargo test -p <touched-crate>` rather than creating another coverage build.
+Individual files from the pinned Wine source can be read remotely without restoring
+a deleted reference checkout; see [SOURCES.md](SOURCES.md#disk-light-source-comparison).
+These focused checks do not replace the full coverage or live-oracle gates.
+
 ## License
 
 MPF is licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (`LGPL-2.1-or-later`). See [LICENSE](LICENSE).
