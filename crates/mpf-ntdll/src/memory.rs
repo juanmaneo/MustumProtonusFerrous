@@ -58,3 +58,15 @@ pub fn rtl_compare_memory_ulong(source: &[u8], length: usize, value: u32) -> Opt
             * ULONG_SIZE,
     )
 }
+
+/// Fills every complete 32-bit word in `destination` with `value`.
+///
+/// Matches Wine `RtlFillMemoryUlong`: the slice length is a byte count, only
+/// complete words are written, and any trailing bytes remain unchanged. Words
+/// are stored little-endian as on Windows.
+pub fn rtl_fill_memory_ulong(destination: &mut [u8], value: u32) {
+    let value_bytes = value.to_le_bytes();
+    for word in destination.as_chunks_mut::<4>().0 {
+        *word = value_bytes;
+    }
+}

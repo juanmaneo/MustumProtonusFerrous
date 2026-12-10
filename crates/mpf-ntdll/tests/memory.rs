@@ -1,7 +1,8 @@
 //! Conformance tests for safe ntdll memory helpers.
 
 use mpf_ntdll::memory::{
-    rtl_compare_memory, rtl_compare_memory_ulong, rtl_fill_memory, rtl_zero_memory,
+    rtl_compare_memory, rtl_compare_memory_ulong, rtl_fill_memory, rtl_fill_memory_ulong,
+    rtl_zero_memory,
 };
 
 #[test]
@@ -58,6 +59,30 @@ fn rtl_compare_memory_ulong_rejects_missing_complete_words_only() {
 
     assert_eq!(rtl_compare_memory_ulong(&source, 5, 0x0123), Some(4));
     assert_eq!(rtl_compare_memory_ulong(&source, 8, 0x0123), None);
+}
+
+#[test]
+fn rtl_fill_memory_ulong_writes_only_complete_words() {
+    let original = *b"This is a test!\\0";
+
+    for (length, bytes_written) in [(0, 0), (1, 0), (3, 0), (4, 4), (5, 4), (8, 8), (9, 8)] {
+        let mut destination = original;
+        let mut expected = original;
+        expected[..bytes_written].fill(b'x');
+
+        rtl_fill_memory_ulong(&mut destination[..length], 0x7878_7878);
+
+        assert_eq!(destination, expected, "length {length}");
+    }
+}
+
+#[test]
+fn rtl_fill_memory_ulong_stores_words_little_endian() {
+    let mut destination = [0; 4];
+
+    rtl_fill_memory_ulong(&mut destination, 0x0102_0304);
+
+    assert_eq!(destination, [0x04, 0x03, 0x02, 0x01]);
 }
 
 #[test]
