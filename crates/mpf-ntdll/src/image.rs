@@ -148,6 +148,23 @@ pub fn rtl_image_rva_to_va(
     Some(file_offset)
 }
 
+/// Returns the file-layout offset of an RVA through the section table.
+///
+/// This is Wine's `RtlAddressInSectionTable`: it delegates to
+/// [`rtl_image_rva_to_va`] without a cached section. `nt_header_offset` is an offset into `image`
+/// supplied by the caller; as in Wine, this helper does not validate the NT-header signature. The
+/// returned offset is not checked against the image length, so callers must bounds-check it before
+/// reading. Missing or truncated section metadata, a missing NT-header offset, or an RVA outside all
+/// sections returns `None`.
+#[must_use]
+pub fn rtl_address_in_section_table(
+    image: Option<&[u8]>,
+    nt_header_offset: Option<usize>,
+    rva: u32,
+) -> Option<usize> {
+    rtl_image_rva_to_va(image, nt_header_offset, rva, None)
+}
+
 /// Returns the image-relative offset of a PE data directory and writes its declared size.
 ///
 /// PE32 and PE32+ optional headers are supported. `MappedImage` returns the directory RVA as an
