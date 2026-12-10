@@ -526,6 +526,14 @@ pub fn rtl_find_most_significant_bit(value: u64) -> Option<u8> {
     find_most_significant_bit(value)
 }
 
+/// Returns the position of the least significant set bit (`RtlFindLeastSignificantBit`).
+///
+/// Returns `None` for zero, matching Wine's `-1` sentinel.
+#[must_use]
+pub fn rtl_find_least_significant_bit(value: u64) -> Option<u8> {
+    find_least_significant_bit(value)
+}
+
 /// Returns the number of words needed for `size` bits.
 fn word_count_for(size: u32) -> usize {
     to_index(size).div_ceil(32)
