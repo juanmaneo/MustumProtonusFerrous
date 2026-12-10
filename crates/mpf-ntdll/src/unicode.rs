@@ -50,12 +50,14 @@ impl WideString {
         self.inner.len() * 2
     }
 
-    /// Mirrors `RtlInitUnicodeString`: Length excludes the NUL terminator.
+    /// Mirrors `RtlInitUnicodeString`: Length excludes the NUL terminator and
+    /// clamps to 0xFFFC bytes so the 16-bit maximum length includes its NUL.
     pub fn rtl_init(&self) -> UnicodeString {
-        let len = self.byte_len() as u16;
+        let byte_len = self.byte_len().min(0xFFFC);
+        let len = u16::try_from(byte_len).expect("the clamped length fits in a USHORT");
         UnicodeString {
             length: len,
-            maximum_length: len.saturating_add(2),
+            maximum_length: len + 2,
             buffer: self.inner.as_ptr() as *mut u16,
         }
     }
@@ -474,11 +476,11 @@ mod tests {
     }
 
     #[test]
-    fn abi_maximum_length_saturates() {
-        let s = WideString::from_slice(&vec![b'x' as u16; 32_767]);
+    fn abi_length_clamps_to_wine_limit() {
+        let s = WideString::from_slice(&vec![u16::from(b'x'); 32_767]);
         let view = s.rtl_init();
-        assert_eq!(view.length, 65_534);
-        assert_eq!(view.maximum_length, u16::MAX);
+        assert_eq!(view.length, 0xFFFC);
+        assert_eq!(view.maximum_length, 0xFFFE);
     }
 
     #[test]

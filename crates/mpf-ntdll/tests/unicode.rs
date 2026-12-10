@@ -9,6 +9,24 @@ use mpf_ntdll::unicode::{
 };
 
 #[test]
+fn wide_string_rtl_init_clamps_lengths_to_wine_limit() {
+    for unit_count in [32_766, 32_767, 32_768] {
+        let units = vec![u16::from(b'x'); unit_count];
+        let source = WideString::from_slice(&units);
+        let view = source.rtl_init();
+
+        assert_eq!(
+            view.length, 0xFFFC,
+            "Length for {unit_count} UTF-16 units should clamp to Wine's maximum"
+        );
+        assert_eq!(
+            view.maximum_length, 0xFFFE,
+            "MaximumLength for {unit_count} UTF-16 units should include the NUL"
+        );
+    }
+}
+
+#[test]
 fn base_zero_uses_decimal_without_a_radix_prefix() {
     let decimal = WideString::from_utf8("123");
     assert_eq!(
