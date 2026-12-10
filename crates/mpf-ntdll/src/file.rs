@@ -101,8 +101,14 @@ pub const FILE_NO_COMPRESSION: u32 = 0x8000;
 
 /// `FILE_ATTRIBUTE_READONLY`.
 pub const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
+/// `FILE_ATTRIBUTE_HIDDEN`.
+pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+/// `FILE_ATTRIBUTE_SYSTEM`.
+pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 /// `FILE_ATTRIBUTE_ARCHIVE`.
 pub const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
+const FILE_ATTRIBUTE_SET_MASK: u32 =
+    FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
 /// `FILE_ATTRIBUTE_VALID_SET_FLAGS`. Only these bits of a requested attribute
 /// set are kept when a file is created or replaced.
 pub const FILE_ATTRIBUTE_VALID_SET_FLAGS: u32 = 0x31a7;
@@ -611,12 +617,15 @@ pub fn query_basic_information(
 /// Applies a `FileBasicInformation` set request to an explicit record.
 ///
 /// Nonzero access and write times other than `-1` replace their current values;
-/// zero and `-1` mean no timestamp update. A nonzero attribute value replaces
-/// the current attributes. Creation and change times are preserved because
-/// this operation does not set them. An `Ok` result represents
-/// `STATUS_SUCCESS` for both the function return and `IoStatus.Status`; the
-/// unasserted `IoStatus.Information` value is not modeled. This model does not
-/// mutate a real file or emulate operating-system timestamp behavior.
+/// zero and `-1` mean no timestamp update. The request replaces the
+/// `READONLY`, `HIDDEN`, and `SYSTEM` attribute bits while preserving other
+/// current bits. Wine's Unix backend derives attributes such as `ARCHIVE` from
+/// the file and does not store `FILE_ATTRIBUTE_NORMAL`. Creation and change
+/// times are preserved because this operation does not set them directly. An
+/// `Ok` result represents `STATUS_SUCCESS` for both the function return and
+/// `IoStatus.Status`; the unasserted `IoStatus.Information` value is not
+/// modeled. This model does not mutate a real file or emulate operating-system
+/// timestamp side effects.
 ///
 /// # Errors
 ///
@@ -633,11 +642,8 @@ pub fn set_basic_information(
         last_access_time: update_basic_time(current.last_access_time, requested.last_access_time),
         last_write_time: update_basic_time(current.last_write_time, requested.last_write_time),
         change_time: current.change_time,
-        file_attributes: if requested.file_attributes == 0 {
-            current.file_attributes
-        } else {
-            requested.file_attributes
-        },
+        file_attributes: (current.file_attributes & !FILE_ATTRIBUTE_SET_MASK)
+            | (requested.file_attributes & FILE_ATTRIBUTE_SET_MASK),
     })
 }
 

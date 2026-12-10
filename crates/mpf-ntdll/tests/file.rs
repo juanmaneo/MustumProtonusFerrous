@@ -561,9 +561,38 @@ fn test_nt_file_basic_information() {
     .expect("setting NORMAL should return SUCCESS");
     let normal_query = basic_information_query(normal_set);
     assert_eq!(
-        normal_query.record.file_attributes & basic_attribute_mask,
-        FILE_ATTRIBUTE_NORMAL,
-        "the NORMAL query should clear the other masked attributes"
+        normal_query.record.file_attributes, FILE_ATTRIBUTE_ARCHIVE,
+        "Wine should preserve the derived ARCHIVE bit and not store NORMAL"
+    );
+
+    let readonly_set = set_basic_information(
+        initial_record,
+        basic_request(0, 0, FILE_ATTRIBUTE_READONLY),
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting READONLY should return SUCCESS");
+    assert_eq!(
+        readonly_set.file_attributes,
+        FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_READONLY,
+        "setting READONLY should replace its bit and preserve ARCHIVE"
+    );
+
+    let attributes_to_clear = BasicInformation {
+        file_attributes: FILE_ATTRIBUTE_ARCHIVE
+            | FILE_ATTRIBUTE_READONLY
+            | FILE_ATTRIBUTE_HIDDEN
+            | FILE_ATTRIBUTE_SYSTEM,
+        ..initial_record
+    };
+    let cleared_attributes = set_basic_information(
+        attributes_to_clear,
+        basic_request(0, 0, 0),
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting zero attributes should return SUCCESS");
+    assert_eq!(
+        cleared_attributes.file_attributes, FILE_ATTRIBUTE_ARCHIVE,
+        "a zero request should clear stored flags while preserving ARCHIVE"
     );
 }
 
