@@ -15,8 +15,8 @@
 //! - `string.c` pointer helpers: [`str_get_ptr_a`], [`str_set_ptr_a`], [`str_get_ptr_w`],
 //!   [`str_set_ptr_w`]
 //! - `imagelist.c` positive-size DIB metadata: [`ImageListMetadata`], [`ImageRect`],
-//!   [`ImageListMetadataError`]. Explicit count resizing and four-column image rectangles
-//!   are modeled without allocating bitmap storage.
+//!   [`ImageListMetadataError`]. Explicit count resizing, append growth, removal, and
+//!   four-column image rectangles are modeled without allocating bitmap storage.
 //! - `comctl32.spec` export table: [`EXPORTS`], [`Export`], [`ExportKind`], [`export_kind`],
 //!   [`export_by_ordinal`]
 //! - `@ stub -noname` exports and the `__wine_spec_unimplemented_stub` record they raise:
@@ -30,7 +30,7 @@
 //!   goes through the `alloc` callback, and the heap handle is not modelled.
 //! - `FreeMRUList`, `IntlStrEqWorker*`, `DllGetVersion` and the OS-backed `ImageList_*`
 //!   exports. The image-list metadata subset does not model handles, GDI, pixels, flags,
-//!   overlays, zero-size DDB lists, automatic growth, or allocation failures.
+//!   overlays, zero-size DDB lists, or allocation failures.
 //! - The window, dialog and control exports. They stay in [`EXPORTS`] as
 //!   [`ExportKind::Stdcall`], and their bodies are not ported.
 

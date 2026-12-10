@@ -1,16 +1,17 @@
 //! Allocation-free image-list metadata from Wine 11.22's `dlls/comctl32/imagelist.c`.
 //!
 //! This models positive-size DIB lists only, not bitmap storage, rendering, flags,
-//! overlays, handles, or GDI failures. Initial reservation is capped at `USHRT_MAX`,
-//! as in `ImageListImpl_Initialize`. Resizing follows `ImageList_SetImageCount`,
-//! including its extra reserved slot and shrinking behavior. Rectangles follow
-//! `imagelist_point_from_index` and `ImageList_GetImageInfo`'s four-column layout.
+//! overlays, handles, or GDI failures. Initial reservation and grow normalization
+//! follow `ImageListImpl_Initialize`. Explicit resizing, automatic append growth,
+//! and removal follow `ImageList_SetImageCount`, `IMAGELIST_InternalExpandBitmaps`,
+//! and `ImageList_Remove`. Rectangles follow `imagelist_point_from_index` and
+//! `ImageList_GetImageInfo`'s four-column layout.
 
 use std::fmt;
 
 const TILE_COUNT: i32 = 4;
 
-/// A failure to create, resize, or query image-list metadata.
+/// A failure to create, change, or query image-list metadata.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ImageListMetadataError {
@@ -26,7 +27,19 @@ pub enum ImageListMetadataError {
         /// Requested live image count.
         count: u32,
     },
-    /// The index is negative or outside the live image count, regardless of capacity.
+    /// Grow rounding would overflow Wine's signed `INT` before its `WORD` conversion.
+    GrowIncrementTooLarge {
+        /// Requested grow increment before normalization.
+        grow: i32,
+    },
+    /// Automatic growth would exceed Wine's signed `INT` capacity field.
+    CapacityTooLarge {
+        /// Capacity required by Wine's growth formula.
+        capacity: u64,
+    },
+    /// The index is invalid for the operation, regardless of reserved capacity.
+    ///
+    /// Rectangle queries reject all negative indices; removal accepts `-1` to clear.
     InvalidImageIndex {
         /// Requested image index.
         index: i32,
@@ -53,6 +66,18 @@ impl fmt::Display for ImageListMetadataError {
                 write!(
                     formatter,
                     "image count {count} plus its reserved slot exceeds INT_MAX"
+                )
+            }
+            Self::GrowIncrementTooLarge { grow } => {
+                write!(
+                    formatter,
+                    "grow increment {grow} plus rounding exceeds INT_MAX"
+                )
+            }
+            Self::CapacityTooLarge { capacity } => {
+                write!(
+                    formatter,
+                    "automatic growth capacity {capacity} exceeds INT_MAX"
                 )
             }
             Self::InvalidImageIndex { index, count } => {
@@ -90,18 +115,19 @@ pub struct ImageRect {
 ///
 /// This owns no image pixels or OS resources. A successful operation describes the
 /// metadata transition only; it does not claim a corresponding bitmap can be allocated.
-/// Grow increments are not needed: Wine's explicit `ImageList_SetImageCount` always
-/// replaces capacity with `count + 1`, independently of the initial reservation or grow.
+/// Append growth uses Wine's normalized grow increment. Explicit count resizing
+/// replaces capacity with `count + 1`, independently of that increment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageListMetadata {
     width: i32,
     height: i32,
     image_count: u32,
     capacity: u32,
+    grow_increment: u32,
 }
 
 impl ImageListMetadata {
-    /// Creates an empty list, reserving `min(initial, 65535) + 1` image slots.
+    /// Creates an empty list with `min(initial, 65535) + 1` slots and grow increment four.
     ///
     /// This is the positive-size DIB subset of `ImageListImpl_Initialize`.
     /// Unlike Wine's signed initial-count parameter, `initial` cannot be negative.
@@ -112,14 +138,42 @@ impl ImageListMetadata {
     /// is zero or negative. No bitmap geometry or memory allocation is attempted.
     #[must_use = "creation can reject invalid image dimensions"]
     pub fn new(width: i32, height: i32, initial: u32) -> Result<Self, ImageListMetadataError> {
+        Self::with_growth(width, height, initial, 4)
+    }
+
+    /// Creates an empty list with a configurable Wine grow increment.
+    ///
+    /// Like [`Self::new`], this reserves `min(initial, 65535) + 1` slots. Wine
+    /// normalizes `grow` by taking at least one, rounding up to a multiple of four,
+    /// retaining the low `WORD`, then limiting to 256. The order matters: for
+    /// example, 65533 rounds to 65536, whose low word is zero, not 256.
+    /// No backing bitmap is allocated or checked.
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::InvalidDimensions`] for nonpositive sizes,
+    /// or [`ImageListMetadataError::GrowIncrementTooLarge`] if adding three for
+    /// rounding would overflow Wine's signed `INT`. C signed overflow is not modeled.
+    #[must_use = "creation can reject invalid dimensions or grow rounding"]
+    pub fn with_growth(
+        width: i32,
+        height: i32,
+        initial: u32,
+        grow: i32,
+    ) -> Result<Self, ImageListMetadataError> {
         if width <= 0 || height <= 0 {
             return Err(ImageListMetadataError::InvalidDimensions { width, height });
         }
+        let rounded_grow = grow
+            .max(1)
+            .checked_add(3)
+            .ok_or(ImageListMetadataError::GrowIncrementTooLarge { grow })?;
+        let grow_increment = (rounded_grow.unsigned_abs() & !3 & u32::from(u16::MAX)).min(256);
         Ok(Self {
             width,
             height,
             image_count: 0,
             capacity: initial.min(u32::from(u16::MAX)) + 1,
+            grow_increment,
         })
     }
 
@@ -135,12 +189,20 @@ impl ImageListMetadata {
         self.image_count
     }
 
-    /// Returns Wine's `cMaxImage` slot count, including its extra reserved slot.
+    /// Returns Wine's `cMaxImage` slot count, including any reserved slots.
     ///
     /// This is logical capacity, not an allocation size or a `Vec` capacity.
+    /// It need not equal `image_count + 1`: append growth retains spare slots,
+    /// and clearing a nonempty list resets capacity to the grow increment.
     #[must_use]
     pub fn capacity(&self) -> u32 {
         self.capacity
+    }
+
+    /// Returns Wine's normalized `cGrow`, preserved across all count changes.
+    #[must_use]
+    pub fn grow_increment(&self) -> u32 {
+        self.grow_increment
     }
 
     /// Sets the live count and replaces capacity with `count + 1`, even when shrinking.
@@ -161,6 +223,82 @@ impl ImageListMetadata {
         self.capacity = count + 1;
         self.image_count = count;
         Ok(())
+    }
+
+    /// Appends `count` logical images, returning the previous live count.
+    ///
+    /// The caller supplies the whole-image count that `ImageList_Add` obtains from
+    /// bitmap width divided by image width; this method validates no bitmap or icon.
+    /// `add_images(1)` also models the count/capacity transition of a successful
+    /// `ImageList_ReplaceIcon` append (`index == -1`), not icon-copy success.
+    ///
+    /// When `image_count + count >= capacity`, capacity becomes
+    /// `capacity + max(count, grow_increment) + 1`. Equality triggers growth.
+    /// A zero count returns the current count without creating a live image, but
+    /// still grows a zero-capacity list, as Wine's expansion helper does.
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::CapacityTooLarge`] if the new capacity
+    /// exceeds Wine's signed `INT`. Errors preserve all metadata. Success makes
+    /// no claim about resource allocation, copying, pixels, or per-image flags.
+    #[must_use = "append may reject unrepresentable growth and returns the first index"]
+    pub fn add_images(&mut self, count: u32) -> Result<u32, ImageListMetadataError> {
+        let requested_count = u64::from(self.image_count) + u64::from(count);
+        let requested_capacity = if requested_count >= u64::from(self.capacity) {
+            u64::from(self.capacity) + u64::from(count.max(self.grow_increment)) + 1
+        } else {
+            u64::from(self.capacity)
+        };
+        let signed_capacity = i32::try_from(requested_capacity).map_err(|_conversion_error| {
+            ImageListMetadataError::CapacityTooLarge {
+                capacity: requested_capacity,
+            }
+        })?;
+        let first_index = self.image_count;
+        self.capacity = signed_capacity.unsigned_abs();
+        // The validated capacity strictly exceeds the requested count, so this fits.
+        self.image_count += count;
+        Ok(first_index)
+    }
+
+    /// Removes one live image, or all live images when `index == -1`.
+    ///
+    /// Single removal compacts later images to the preceding indices and preserves
+    /// capacity, even when removing the last image. Rectangles remain index-based;
+    /// no pixels or image identities are stored. `-1` delegates to [`Self::clear`].
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::InvalidImageIndex`] for `index < -1` or
+    /// `index >= image_count`, including reserved but non-live slots. An error
+    /// preserves all metadata; bitmap reallocation failures are not modeled.
+    #[must_use = "removal can reject an index without changing metadata"]
+    pub fn remove(&mut self, index: i32) -> Result<(), ImageListMetadataError> {
+        if index == -1 {
+            self.clear();
+            return Ok(());
+        }
+        if index < 0 || index.unsigned_abs() >= self.image_count {
+            return Err(ImageListMetadataError::InvalidImageIndex {
+                index,
+                count: self.image_count,
+            });
+        }
+        self.image_count -= 1;
+        Ok(())
+    }
+
+    /// Clears a nonempty list and resets capacity to the normalized grow increment.
+    ///
+    /// This is the metadata transition of `ImageList_Remove(-1)`, not
+    /// `set_image_count(0)`. An already-empty list is left entirely unchanged,
+    /// including its reservation. The reset may shrink or increase capacity and
+    /// can yield zero when grow normalization wrapped to zero. No resource
+    /// operation is attempted or reported as successful.
+    pub fn clear(&mut self) {
+        if self.image_count != 0 {
+            self.image_count = 0;
+            self.capacity = self.grow_increment;
+        }
     }
 
     /// Returns the live image's rectangle in Wine's four-column tile layout.

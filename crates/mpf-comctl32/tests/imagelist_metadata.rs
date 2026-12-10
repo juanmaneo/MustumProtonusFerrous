@@ -350,6 +350,289 @@ fn coordinates_at_int_max_remain_valid() {
 }
 
 #[test]
+fn wine_storage_bulk_add_sequence() {
+    let mut metadata =
+        ImageListMetadata::with_growth(48, 48, 4, 4).expect("Wine storage fixture should be valid");
+    for (first, live, capacity) in [(0, 9, 15), (9, 18, 25)] {
+        assert_eq!(
+            metadata.add_images(9),
+            Ok(first),
+            "bulk add should return the first index"
+        );
+        assert_eq!(
+            metadata.image_count(),
+            live,
+            "bulk add should update the live count"
+        );
+        assert_eq!(
+            metadata.capacity(),
+            capacity,
+            "bulk add should match Wine storage capacity"
+        );
+    }
+}
+
+#[test]
+fn wine_storage_icon_growth_and_clear_sequence() {
+    let mut metadata = ImageListMetadata::with_growth(48, 48, 2, 99)
+        .expect("Wine icon storage fixture should be valid");
+    for (first, capacity) in [(0, 3), (1, 3), (2, 104)] {
+        assert_eq!(
+            metadata.add_images(1),
+            Ok(first),
+            "icon append should return its index"
+        );
+        assert_eq!(
+            metadata.capacity(),
+            capacity,
+            "icon append should match Wine storage capacity"
+        );
+    }
+    metadata
+        .remove(-1)
+        .expect("removing all images should succeed");
+    assert_eq!(
+        metadata.image_count(),
+        0,
+        "remove all should empty the list"
+    );
+    assert_eq!(
+        metadata.capacity(),
+        100,
+        "remove all should reset capacity to normalized grow"
+    );
+}
+
+#[test]
+fn grow_increment_is_normalized_like_imagelist_initialize() {
+    for (grow, normalized) in [
+        (-5, 4),
+        (0, 4),
+        (1, 4),
+        (4, 4),
+        (5, 8),
+        (256, 256),
+        (257, 256),
+        (65_533, 0),
+        (2_147_483_644, 256),
+    ] {
+        let metadata = ImageListMetadata::with_growth(16, 16, 0, grow)
+            .expect("grow normalization accepts every representable grow value");
+        assert_eq!(
+            metadata.grow_increment(),
+            normalized,
+            "grow {grow} must normalize to {normalized} as in ImageListImpl_Initialize"
+        );
+    }
+}
+
+#[test]
+fn grow_rounding_overflow_is_rejected_without_wrapping() {
+    assert_eq!(
+        ImageListMetadata::with_growth(16, 16, 0, i32::MAX),
+        Err(ImageListMetadataError::GrowIncrementTooLarge { grow: i32::MAX }),
+        "rounding i32::MAX up by three must not wrap"
+    );
+}
+
+#[test]
+fn grow_increment_survives_explicit_count_changes() {
+    let mut metadata =
+        ImageListMetadata::with_growth(16, 16, 0, 8).expect("grow eight is a valid fixture");
+    metadata
+        .set_image_count(5)
+        .expect("explicit count change succeeds");
+
+    assert_eq!(
+        metadata.grow_increment(),
+        8,
+        "explicit resizing must not change the normalized grow increment"
+    );
+}
+
+#[test]
+fn growth_reserves_one_extra_slot_after_each_grow_increment() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+
+    assert_eq!(
+        metadata.add_images(1),
+        Ok(0),
+        "the first append returns the previous live count"
+    );
+    assert_eq!(
+        metadata.capacity(),
+        6,
+        "growing a one-slot reservation adds max(1, grow) + 1 slots"
+    );
+
+    for first_index in 1..5 {
+        assert_eq!(
+            metadata.add_images(1),
+            Ok(first_index),
+            "appends fill the existing reservation in order"
+        );
+        assert_eq!(
+            metadata.capacity(),
+            6,
+            "an append below capacity must not grow the reservation"
+        );
+    }
+
+    assert_eq!(
+        metadata.add_images(1),
+        Ok(5),
+        "the append that reaches capacity returns the next index"
+    );
+    assert_eq!(metadata.image_count(), 6, "all six appends are live");
+    assert_eq!(
+        metadata.capacity(),
+        11,
+        "reaching capacity triggers another max(1, grow) + 1 growth"
+    );
+}
+
+#[test]
+fn bulk_append_grows_by_the_larger_of_count_and_grow_increment() {
+    let mut metadata =
+        ImageListMetadata::with_growth(16, 16, 0, 4).expect("grow four is a valid fixture");
+
+    assert_eq!(metadata.add_images(10), Ok(0), "bulk append starts at zero");
+    assert_eq!(
+        metadata.capacity(),
+        12,
+        "a count above the grow increment grows by count + 1"
+    );
+
+    assert_eq!(
+        metadata.add_images(2),
+        Ok(10),
+        "next append starts after ten"
+    );
+    assert_eq!(
+        metadata.capacity(),
+        17,
+        "a count below the grow increment grows by grow + 1 from the old capacity"
+    );
+}
+
+#[test]
+fn zero_capacity_growth_comes_from_wrapped_grow_normalization() {
+    let mut metadata = ImageListMetadata::with_growth(16, 16, 0, 65_533)
+        .expect("wrapping grow normalization is a valid fixture");
+    assert_eq!(metadata.grow_increment(), 0, "65533 normalizes to zero");
+
+    assert_eq!(metadata.add_images(1), Ok(0), "one image is appended");
+    assert_eq!(
+        metadata.capacity(),
+        3,
+        "growth from one slot adds max(1, 0) + 1 slots"
+    );
+
+    metadata.clear();
+    assert_eq!(
+        metadata.capacity(),
+        0,
+        "clearing resets capacity to the zero grow increment"
+    );
+    assert_eq!(
+        metadata.add_images(0),
+        Ok(0),
+        "a zero append on a zero-capacity list still grows"
+    );
+    assert_eq!(metadata.capacity(), 1, "zero growth adds one spare slot");
+    assert_eq!(metadata.image_count(), 0, "a zero append creates no images");
+}
+
+#[test]
+fn automatic_growth_past_int_max_leaves_metadata_unchanged() {
+    let mut metadata = ImageListMetadata::new(1, 1, 0).expect("unit image size is valid");
+    metadata
+        .set_image_count(2_147_483_646)
+        .expect("INT_MAX minus one is a valid explicit count");
+    let before = metadata.clone();
+
+    assert_eq!(
+        metadata.add_images(1),
+        Err(ImageListMetadataError::CapacityTooLarge {
+            capacity: 2_147_483_652
+        }),
+        "growth whose capacity exceeds INT_MAX must be rejected"
+    );
+    assert_eq!(
+        metadata, before,
+        "a rejected append must preserve count and capacity"
+    );
+}
+
+#[test]
+fn single_removal_compacts_images_and_preserves_capacity() {
+    let mut metadata = ImageListMetadata::new(10, 20, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(3).expect("fixture count is valid");
+
+    metadata.remove(1).expect("index one is live");
+    assert_eq!(metadata.image_count(), 2, "removal drops one live image");
+    assert_eq!(metadata.capacity(), 4, "removal keeps the reserved slots");
+
+    metadata.remove(1).expect("index one is still live");
+    metadata.remove(0).expect("index zero is live");
+    assert_eq!(metadata.image_count(), 0, "all single removals succeed");
+    assert_eq!(
+        metadata.capacity(),
+        4,
+        "removing the last live image keeps capacity, unlike set_image_count(0)"
+    );
+}
+
+#[test]
+fn removal_rejects_indices_outside_live_images_without_changes() {
+    let mut metadata = ImageListMetadata::new(16, 16, 9).expect("fixture dimensions are valid");
+    metadata.set_image_count(2).expect("fixture count is valid");
+    let before = metadata.clone();
+
+    for index in [i32::MIN, -2, 2, i32::MAX] {
+        assert_eq!(
+            metadata.remove(index),
+            Err(ImageListMetadataError::InvalidImageIndex { index, count: 2 }),
+            "only -1 or a live index may be removed"
+        );
+        assert_eq!(
+            metadata, before,
+            "a rejected removal must preserve metadata"
+        );
+    }
+}
+
+#[test]
+fn removing_all_images_resets_capacity_to_grow_increment() {
+    let mut metadata =
+        ImageListMetadata::with_growth(16, 16, 100, 8).expect("grow eight is a valid fixture");
+    metadata
+        .set_image_count(20)
+        .expect("fixture count is valid");
+
+    metadata.remove(-1).expect("-1 clears a nonempty list");
+    assert_eq!(metadata.image_count(), 0, "all live images are removed");
+    assert_eq!(
+        metadata.capacity(),
+        8,
+        "clearing resets capacity to the grow increment, not count + 1"
+    );
+}
+
+#[test]
+fn clearing_an_empty_list_keeps_its_reservation() {
+    let mut metadata = ImageListMetadata::new(16, 16, 100).expect("reserved empty list is valid");
+
+    metadata.clear();
+
+    assert_eq!(
+        metadata.capacity(),
+        101,
+        "clearing an already-empty list must leave its reservation unchanged"
+    );
+}
+
+#[test]
 fn metadata_errors_preserve_context_in_their_display_messages() {
     let cases = [
         (
@@ -373,6 +656,16 @@ fn metadata_errors_preserve_context_in_their_display_messages() {
         (
             ImageListMetadataError::CoordinateOverflow { index: 4 },
             "rectangle for image 4 exceeds signed 32-bit coordinates",
+        ),
+        (
+            ImageListMetadataError::GrowIncrementTooLarge { grow: i32::MAX },
+            "grow increment 2147483647 plus rounding exceeds INT_MAX",
+        ),
+        (
+            ImageListMetadataError::CapacityTooLarge {
+                capacity: 2_147_483_652,
+            },
+            "automatic growth capacity 2147483652 exceeds INT_MAX",
         ),
     ];
 

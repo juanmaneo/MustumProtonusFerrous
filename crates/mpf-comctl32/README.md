@@ -4,7 +4,7 @@ Portable comctl32 array and string helpers, export metadata, stub exception reco
 and a resource-free image-list metadata model. The existing array/string APIs use
 allocation callbacks; `ImageListMetadata` performs no allocation.
 
-## Image-list count and rectangle metadata
+## Image-list count, growth, removal, and rectangle metadata
 
 `ImageListMetadata::new(width, height, initial)` creates an empty positive-size DIB
 image list with `min(initial, 65535) + 1` reserved slots. Initial reservation never
@@ -15,6 +15,22 @@ logical state.
 `count + 1`, including when shrinking, clearing, or setting the same live count.
 It does not round to a grow increment or retain previous reservation.
 
+`ImageListMetadata::with_growth(width, height, initial, grow)` also normalizes
+`grow` as `ImageListImpl_Initialize` does: `max(grow, 1) + 3`, rounded down to a
+multiple of four, truncated to a `WORD`, then limited to 256. The order is observable:
+`65533` becomes `0`, not `256`. `new` uses grow four. `grow_increment()` exposes the
+result; rounding that overflows `INT` is rejected rather than wrapped.
+
+`add_images(count)` models the metadata of `ImageList_Add` (the caller supplies the
+whole-image count) and of an appending `ImageList_ReplaceIcon`. Following
+`IMAGELIST_InternalExpandBitmaps`, when `image_count + count >= capacity`, capacity
+becomes `capacity + max(count, grow) + 1`. It returns the previous live count; a
+rejected growth beyond `INT_MAX` leaves metadata unchanged.
+
+`remove(index)` follows `ImageList_Remove`: a live index drops one image and keeps
+capacity; `-1` calls `clear()`, which does nothing to an empty list and otherwise
+resets the count to zero and capacity to `grow_increment()`; any other index fails.
+
 `image_rect(index)` only accepts live images. It computes half-open signed 32-bit
 rectangles in Wine's four-column bitmap layout:
 
@@ -22,8 +38,9 @@ rectangles in Wine's four-column bitmap layout:
 - `right = left + width`, `bottom = top + height`.
 
 Failures use `ImageListMetadataError`, implementing `std::error::Error`:
-nonpositive dimensions, a count whose extra slot exceeds `INT_MAX`, an invalid
-live index, or coordinate overflow. Rejected resizing leaves all metadata intact.
+nonpositive dimensions, a count whose extra slot exceeds `INT_MAX`, grow rounding or
+automatic growth exceeding `INT_MAX`, an invalid live index, or coordinate overflow.
+Rejected changes leave all metadata intact.
 
 ### Exact Wine 11.22 evidence
 
@@ -50,20 +67,27 @@ Upstream test evidence:
 - `test_imagelist_storage`, lines 1286-1288: initial reservation four produces
   zero live images and five reserved slots. Lines 1399-1404 assert live/capacity
   pairs `(22, 23)`, `(0, 1)`, `(42, 43)` after explicit count changes.
+- `test_imagelist_storage`: bulk additions reach `(9, 15)` and `(18, 25)`;
+  appending three icons with grow 99 reaches capacity 104, then clearing resets it to 100.
 - `test_create_destroy`, lines 2213-2227: zero/negative DIB dimensions fail.
   Lines 2269-2279 exercise a very large initial reservation (`0xc0c0c0`).
 
-The public integration tests in `tests/imagelist_metadata.rs` reproduce these
+Growth, removal, and clearing follow `ImageListImpl_Initialize`,
+`IMAGELIST_InternalExpandBitmaps`, `ImageList_Add`, `ImageList_ReplaceIcon`, and
+`ImageList_Remove` in the same file.
+
+The public integration tests in `tests/imagelist_metadata.rs` reproduce the upstream
 metadata cases. Exact four-column rectangles, reservation truncation boundaries,
-unchanged-count resizing, and arithmetic-limit cases are derived from the cited
-production code; they are not claimed as upstream test vectors. Overflow errors
+unchanged-count resizing, and additional grow normalization, append growth, removal,
+and arithmetic-limit cases are derived from the cited production code; they are not
+claimed as upstream test vectors. Overflow errors
 are deliberate safe-Rust boundaries, not claims about Wine's overflow behavior.
 
 ### Limitations
 
 This is a metadata component, not an implementation of the OS-backed `ImageList_*`
 exports. It has no bitmap pixels, handles, GDI operations/failures, masks, flags,
-overlays, per-image flags, automatic growth, add/remove operations, or serialization.
+overlays, per-image flags, or serialization.
 It does not validate whether a backing bitmap could actually be allocated. Wine's
 resource-copying and allocation-failure behavior is not simulated, and no allocator
 callback or testing hook is added.
