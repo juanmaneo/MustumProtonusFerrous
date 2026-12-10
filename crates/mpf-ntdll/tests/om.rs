@@ -11,8 +11,8 @@
 //! `STATUS_OBJECT_NAME_EXISTS` for `OBJ_OPENIF` (Wine accepts that or success
 //! across Windows versions). Link privilege/security checks, pointer and handle
 //! faults, OS-version-dependent nameless-create behavior, OS-backed `\DosDevices`,
-//! `\??\`, and `NUL` resolution, recursive links, wineserver handle lifetime,
-//! and concurrent namespace operations remain unmodelled.
+//! `\??\`, and `NUL` resolution, wineserver handle lifetime, and concurrent
+//! namespace operations remain unmodelled.
 //!
 //! `test_query_directory` covers an empty directory and two direct `MUTANT`
 //! entries, preserving stored name casing and kind, Wine's flexible first-entry
@@ -89,6 +89,37 @@ fn open_at(
     let name_units = utf16(name);
     let attrs = ObjectAttributes::new(Some(name_of(&name_units)), root_units.as_deref(), flags);
     ns.open(Some(&attrs), kind)
+}
+
+fn create_symbolic_link_at(
+    ns: &mut Namespace,
+    name: &[u16],
+    target: &[u16],
+) -> Result<CreateOutcome, ObjectError> {
+    let attrs = ObjectAttributes::new(Some(name_of(name)), None, 0);
+    ns.create_symbolic_link(Some(&attrs), target)
+}
+
+fn create_link_chain(ns: &mut Namespace, prefix: &str, link_count: usize) -> Vec<u16> {
+    let link_paths: Vec<Vec<u16>> = (0..link_count)
+        .map(|path_index| utf16(&format!(r"\Links\{prefix}{path_index}")))
+        .collect();
+    let base_target = utf16(r"\BaseNamedObjects");
+    for (link_index, link_path) in link_paths.iter().enumerate() {
+        let link_target = match link_paths.get(link_index + 1) {
+            Some(next_path) => next_path,
+            None => &base_target,
+        };
+        assert_eq!(
+            create_symbolic_link_at(ns, link_path, link_target),
+            Ok(CreateOutcome::Created(link_path.to_vec())),
+            "link {link_index} in a {link_count}-link chain should be created"
+        );
+    }
+    link_paths
+        .first()
+        .expect("a link chain contains at least one link")
+        .to_vec()
 }
 
 fn make_dir(ns: &mut Namespace, path: &str) {
@@ -367,7 +398,7 @@ fn test_model_openlink_stops_final_symbolic_link_resolution() {
 }
 
 #[test]
-fn test_model_symboliclink_resolution_stops_after_one_link() {
+fn test_model_symboliclink_resolution_follows_nested_links_and_stops_cycles() {
     let mut ns = base_namespace();
     make_dir(&mut ns, r"\Links");
 
@@ -375,19 +406,172 @@ fn test_model_symboliclink_resolution_stops_after_one_link() {
     let first_link_name = utf16(first_link_path);
     let first_link_attrs = ObjectAttributes::new(Some(name_of(&first_link_name)), None, 0);
     let first_link_target = utf16(r"\BaseNamedObjects");
-    ns.create_symbolic_link(Some(&first_link_attrs), &first_link_target)
-        .expect("creating the first link should succeed");
+    assert_eq!(
+        ns.create_symbolic_link(Some(&first_link_attrs), &first_link_target),
+        Ok(CreateOutcome::Created(utf16(first_link_path))),
+        "the first named link should be created"
+    );
 
     let second_link_path = r"\Links\second";
     let second_link_name = utf16(second_link_path);
     let second_link_attrs = ObjectAttributes::new(Some(name_of(&second_link_name)), None, 0);
-    ns.create_symbolic_link(Some(&second_link_attrs), &first_link_name)
-        .expect("creating a link whose target is another link should succeed");
+    assert_eq!(
+        ns.create_symbolic_link(Some(&second_link_attrs), &first_link_name),
+        Ok(CreateOutcome::Created(utf16(second_link_path))),
+        "a link can target another symbolic link"
+    );
+    assert_eq!(
+        open_at(&ns, None, second_link_path, DIR, 0),
+        Ok(utf16(r"\BaseNamedObjects")),
+        "Wine resolves nested absolute symbolic-link targets"
+    );
 
-    let second_link_open_error = open_at(&ns, None, second_link_path, DIR, 0)
-        .expect_err("the in-memory model must not recursively expand the target link");
-    assert_eq!(second_link_open_error, ObjectError::TypeMismatch);
-    assert_eq!(second_link_open_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+    let cycle_link_path = r"\Links\cycle";
+    let cycle_link_name = utf16(cycle_link_path);
+    let cycle_link_attrs = ObjectAttributes::new(Some(name_of(&cycle_link_name)), None, 0);
+    let cycle_target = utf16(cycle_link_path);
+    assert_eq!(
+        ns.create_symbolic_link(Some(&cycle_link_attrs), &cycle_target),
+        Ok(CreateOutcome::Created(utf16(cycle_link_path))),
+        "the namespace can store a self-referential symbolic link"
+    );
+    let cycle_error = open_at(&ns, None, cycle_link_path, DIR, 0)
+        .expect_err("Wine's link-depth guard rejects a cyclic target chain");
+    assert_eq!(cycle_error, ObjectError::InvalidParameter);
+    assert_eq!(cycle_error.status(), STATUS_INVALID_PARAMETER);
+}
+
+#[test]
+fn test_model_openlink_applies_to_nested_target_before_suffix_lookup() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+    make_dir(&mut ns, r"\BaseNamedObjects\nested_target");
+    make_dir(&mut ns, r"\BaseNamedObjects\nested_target\subdir");
+
+    let target_child = r"\BaseNamedObjects\nested_target\child";
+    assert_eq!(
+        create_at(&mut ns, None, target_child, MUTANT, 0),
+        Ok(CreateOutcome::Created(utf16(target_child)))
+    );
+    let nested_target_child = r"\BaseNamedObjects\nested_target\subdir\leaf";
+    assert_eq!(
+        create_at(&mut ns, None, nested_target_child, MUTANT, 0),
+        Ok(CreateOutcome::Created(utf16(nested_target_child)))
+    );
+
+    let inner_link_path = utf16(r"\Links\inner");
+    let inner_target = utf16(r"\BaseNamedObjects\nested_target");
+    assert_eq!(
+        create_symbolic_link_at(&mut ns, &inner_link_path, &inner_target),
+        Ok(CreateOutcome::Created(inner_link_path.clone()))
+    );
+    let outer_link_path = utf16(r"\Links\outer");
+    assert_eq!(
+        create_symbolic_link_at(&mut ns, &outer_link_path, &inner_link_path),
+        Ok(CreateOutcome::Created(outer_link_path))
+    );
+
+    assert_eq!(
+        open_at(&ns, None, r"\Links\outer\child", MUTANT, OBJ_OPENLINK),
+        Ok(utf16(target_child)),
+        "OBJ_OPENLINK leaves the target's final link intact until the original suffix resumes"
+    );
+
+    let outer_intermediate_target_path = utf16(r"\Links\outer_intermediate_target");
+    let outer_intermediate_target = utf16(r"\Links\inner\subdir");
+    assert_eq!(
+        create_symbolic_link_at(
+            &mut ns,
+            &outer_intermediate_target_path,
+            &outer_intermediate_target,
+        ),
+        Ok(CreateOutcome::Created(outer_intermediate_target_path))
+    );
+    assert_eq!(
+        open_at(
+            &ns,
+            None,
+            r"\Links\outer_intermediate_target\leaf",
+            MUTANT,
+            OBJ_OPENLINK,
+        ),
+        Ok(utf16(nested_target_child)),
+        "OBJ_OPENLINK does not block an intermediate link in the separately resolved target"
+    );
+}
+
+#[test]
+fn test_model_symboliclink_resolution_matches_wine_link_limit() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let accepted_chain = create_link_chain(&mut ns, "accepted_", 32);
+    let accepted_attrs = ObjectAttributes::new(Some(name_of(&accepted_chain)), None, 0);
+    assert_eq!(
+        ns.open(Some(&accepted_attrs), DIR),
+        Ok(utf16(r"\BaseNamedObjects")),
+        "Wine accepts a chain of exactly 32 symbolic-link expansions"
+    );
+
+    let rejected_chain = create_link_chain(&mut ns, "rejected_", 33);
+    let rejected_attrs = ObjectAttributes::new(Some(name_of(&rejected_chain)), None, 0);
+    let depth_error = ns
+        .open(Some(&rejected_attrs), DIR)
+        .expect_err("Wine rejects the 33rd nested symbolic-link expansion");
+    assert_eq!(depth_error, ObjectError::InvalidParameter);
+    assert_eq!(depth_error.status(), STATUS_INVALID_PARAMETER);
+}
+
+#[test]
+fn test_model_symboliclink_dangling_final_target_is_path_not_found() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let dangling_link_path = r"\Links\dangling";
+    let dangling_link_name = utf16(dangling_link_path);
+    let dangling_target_path = r"\BaseNamedObjects\missing_target";
+    let dangling_target = utf16(dangling_target_path);
+    assert_eq!(
+        create_symbolic_link_at(&mut ns, &dangling_link_name, &dangling_target),
+        Ok(CreateOutcome::Created(dangling_link_name))
+    );
+
+    let open_error = open_at(&ns, None, dangling_link_path, DIR, 0)
+        .expect_err("opening a link with an unresolved final target must report PATH_NOT_FOUND");
+    assert_eq!(open_error, ObjectError::PathNotFound);
+    assert_eq!(open_error.status(), STATUS_OBJECT_PATH_NOT_FOUND);
+
+    let create_error = create_at(&mut ns, None, dangling_link_path, EVENT, 0)
+        .expect_err("creating through a dangling final link must not create its target");
+    assert_eq!(create_error, ObjectError::PathNotFound);
+    assert_eq!(create_error.status(), STATUS_OBJECT_PATH_NOT_FOUND);
+    assert_eq!(
+        open_at(&ns, None, dangling_target_path, EVENT, 0),
+        Err(ObjectError::NameNotFound),
+        "a failed create through the link must leave its target absent"
+    );
+    assert_eq!(
+        create_at(&mut ns, None, r"\Links\dangling\child", EVENT, 0),
+        Err(ObjectError::PathNotFound),
+        "Wine rejects an unresolved target before continuing the original suffix"
+    );
+}
+
+#[test]
+fn test_model_symboliclink_relative_target_is_path_syntax_bad() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let relative_link_path = utf16(r"\Links\relative");
+    let relative_target = utf16("BaseNamedObjects");
+    assert_eq!(
+        create_symbolic_link_at(&mut ns, &relative_link_path, &relative_target),
+        Ok(CreateOutcome::Created(relative_link_path.clone()))
+    );
+    let target_error = open_at(&ns, None, r"\Links\relative", DIR, 0)
+        .expect_err("Wine resolves symbolic-link targets from the namespace root");
+    assert_eq!(target_error, ObjectError::PathSyntaxBad);
+    assert_eq!(target_error.status(), STATUS_OBJECT_PATH_SYNTAX_BAD);
 }
 
 #[test]

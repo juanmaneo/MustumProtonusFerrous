@@ -8,8 +8,9 @@
 //!   `OBJECT_ATTRIBUTES` length, and a root directory without a name.
 //! - `server/request.c`, `get_object_attributes`: odd name lengths, the 65534
 //!   byte limit, and a root directory that is ignored when the name is empty.
-//! - `server/object.c`, `lookup_named_object` and `create_object_with_name`:
-//!   path syntax, the walk, and the create and open outcomes.
+//! - `server/object.c`, `lookup_named_object` and `create_object_with_name`, and
+//!   `server/symlink.c`, `symlink_lookup_name`: path syntax, recursive
+//!   symbolic-link expansion and its depth limit, and create/open outcomes.
 //! - `server/directory.c`, `directory_lookup_name`: per-element lookup,
 //!   including the trailing-separator and double-separator rules.
 //! - `server/handle.c`, `open_object`: opening a parent with an empty name.
@@ -17,7 +18,9 @@
 //!   `OBJECT_ATTRIBUTES`.
 //!
 //! Lookup is exact unless `OBJ_CASE_INSENSITIVE` is set. Then the newest
-//! matching entry wins, as the server's hash lookup does.
+//! matching entry wins, as the server's hash lookup does. Symbolic-link targets
+//! resolve independently before an original path suffix is resumed; target paths
+//! must be absolute, so relative targets fail with `STATUS_OBJECT_PATH_SYNTAX_BAD`.
 //!
 //! # Deviations from Wine
 //!
@@ -41,11 +44,10 @@
 //! - Live kernel objects, handle allocation, handle lifetime, close, and
 //!   deletion. These need the server's handle and object lifecycle. The handle
 //!   table is `crate::object`.
-//! - Symbolic-link resolution beyond one in-memory expansion. The model stores
-//!   UTF-16 targets and follows one absolute link target; recursive traversal,
-//!   relative targets, and the server's 32-level recursion guard are not
-//!   modelled. `\??\`, `\DosDevices\`, and `\GLOBAL??\` are ordinary names,
-//!   not aliases to an OS namespace.
+//! - Relative symbolic-link targets are rejected with
+//!   `STATUS_OBJECT_PATH_SYNTAX_BAD`; resolving relative targets is not modelled.
+//!   `\??\`, `\DosDevices\`, and `\GLOBAL??\` are ordinary names, not aliases
+//!   to an OS namespace.
 //! - Security descriptors (`sd_len`, `default_set_sd`). They need the OS
 //!   security model.
 //! - Pointer validation and alignment (`STATUS_DATATYPE_MISALIGNMENT`). Slices
@@ -76,6 +78,8 @@ pub const DIRECTORY_BASIC_INFORMATION_SIZE: usize = 32;
 const WCHAR_SIZE: usize = std::mem::size_of::<u16>();
 // `ntstatus` does not expose this success status, which directory queries use for partial pages.
 const STATUS_MORE_ENTRIES: NtStatus = 0x0000_0105;
+/// Wine's `lookup_named_object` rejects symbolic-link expansion past this depth.
+const SYMBOLIC_LINK_RECURSION_LIMIT: usize = 32;
 
 /// `OBJ_PERMANENT` from `include/winternl.h:3522`.
 pub const OBJ_PERMANENT: u32 = 0x0000_0010;
@@ -99,8 +103,9 @@ const ROOT: &[u16] = &[BACKSLASH];
 /// Errors from the name rules. Each maps to one NTSTATUS via [`ObjectError::status`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObjectError {
-    /// The attributes pointer is absent, `Length` is not `OBJECT_ATTRIBUTES_SIZE`, or a
-    /// symbolic-link target is empty or omitted.
+    /// The attributes pointer is absent, `Length` is not `OBJECT_ATTRIBUTES_SIZE`, a
+    /// symbolic-link target is empty or omitted, or resolution exceeds Wine's
+    /// 32-link limit.
     InvalidParameter,
     /// The name has an odd length, reaches the length limit, or is a root
     /// directory without a name. Also a double or trailing separator.
@@ -109,7 +114,7 @@ pub enum ObjectError {
     /// must start with `\`. A symbolic-link target used for resolution must also
     /// be absolute.
     PathSyntaxBad,
-    /// An intermediate element of the path does not exist.
+    /// An intermediate element or a symbolic-link target does not resolve.
     PathNotFound,
     /// The final element of an open does not exist.
     NameNotFound,
@@ -300,9 +305,10 @@ pub struct DirectoryQueryResult {
 ///
 /// Entries are stored by canonical parent path and leaf name. Lookups scan
 /// newest first. Opening a final symbolic link as [`EntryKind::SymbolicLink`]
-/// or with [`OBJ_OPENLINK`] returns the link itself; otherwise it follows at
-/// most one link target. Directory queries enumerate direct stored children in
-/// newest-first order and do not follow child symbolic links.
+/// or with [`OBJ_OPENLINK`] returns the link itself; otherwise it follows link
+/// targets recursively, up to Wine's recursion limit. Directory queries enumerate
+/// direct stored children in newest-first order and do not follow child symbolic
+/// links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     entries: Vec<Entry>,
@@ -360,12 +366,14 @@ impl Namespace {
     /// root directory is ignored. `OBJ_OPENIF` returns the existing entry when
     /// it has the same kind. `OBJ_CASE_INSENSITIVE` makes the lookup fold case.
     /// Final symbolic links are followed unless `OBJ_OPENLINK` is set. Use
-    /// [`Namespace::create_symbolic_link`] to create a link with a target.
+    /// [`Namespace::create_symbolic_link`] to create a link with a target. Link
+    /// targets are recursively resolved up to Wine's 32-link recursion limit.
     ///
     /// # Errors
     ///
     /// Returns [`ObjectError::InvalidParameter`] when `kind` is
-    /// [`EntryKind::SymbolicLink`], because this method has no target argument.
+    /// [`EntryKind::SymbolicLink`], because this method has no target argument,
+    /// or when symbolic-link resolution exceeds Wine's recursion limit.
     /// Also returns the validation errors of [`validate_object_attributes`],
     /// [`ObjectError::InvalidHandle`] and [`ObjectError::PathSyntaxBad`] from the
     /// walk, [`ObjectError::TypeMismatch`] when a relative name uses a
@@ -390,14 +398,16 @@ impl Namespace {
     /// Creates a symbolic link whose target is a UTF-16 object path.
     ///
     /// The target need not exist when the link is created. Resolution follows
-    /// at most one link and requires the target path to be absolute. With no root
-    /// directory, an absent or zero-length object name has the same anonymous
-    /// outcome as [`Namespace::create`]. `OBJ_OPENIF` returns an existing
+    /// link chains recursively, up to Wine's 32-link limit, and requires an
+    /// absolute target path. With no root directory, an absent or zero-length
+    /// object name has the same anonymous outcome as [`Namespace::create`].
+    /// `OBJ_OPENIF` returns an existing
     /// symbolic link without replacing its target.
     ///
     /// # Errors
     ///
-    /// Returns [`ObjectError::InvalidParameter`] for an empty target. Otherwise
+    /// Returns [`ObjectError::InvalidParameter`] for an empty target or when
+    /// symbolic-link resolution exceeds Wine's recursion limit. Otherwise
     /// returns the validation and walk errors documented by [`Namespace::create`],
     /// except that this method creates a link and does not follow a final link
     /// already present at the requested name.
@@ -434,11 +444,12 @@ impl Namespace {
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
         let should_follow_final_link =
             follow_final_link_by_default && (parts.attributes & OBJ_OPENLINK == 0);
-        let resolved = self.walk_resolving_one_symbolic_link(
+        let resolved = self.walk_resolving_symbolic_links(
             parts.root,
             parts.name,
             case_insensitive,
             should_follow_final_link,
+            0,
         )?;
         let requested_kind = data.kind();
 
@@ -475,15 +486,16 @@ impl Namespace {
     /// the whole name must resolve. Returns the canonical path of the entry.
     /// A final symbolic link is opened directly when `kind` is
     /// [`EntryKind::SymbolicLink`] or `OBJ_OPENLINK` is set; otherwise it
-    /// follows at most one link target. A symbolic link supplied as the root
-    /// directory is never followed.
+    /// follows link chains recursively, up to Wine's recursion limit. A
+    /// symbolic link supplied as the root directory is never followed.
     ///
     /// # Errors
     ///
-    /// Returns [`ObjectError::InvalidParameter`] when `attrs` is `None`, and
-    /// the validation errors of [`validate_object_attributes`]. Returns the
-    /// walk errors of [`Namespace::create`]. Returns
-    /// [`ObjectError::NameNotFound`] when the final element does not exist, or
+    /// Returns [`ObjectError::InvalidParameter`] when `attrs` is `None` or
+    /// symbolic-link resolution exceeds Wine's recursion limit, and the
+    /// validation errors of [`validate_object_attributes`]. Returns the walk
+    /// errors of [`Namespace::create`], including [`ObjectError::NameNotFound`]
+    /// when the final element does not exist, or
     /// [`ObjectError::TypeMismatch`] when the root is not a directory or the
     /// entry has a different kind.
     pub fn open(
@@ -495,11 +507,12 @@ impl Namespace {
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
         let should_follow_final_link =
             kind != EntryKind::SymbolicLink && (parts.attributes & OBJ_OPENLINK == 0);
-        let resolved = self.walk_resolving_one_symbolic_link(
+        let resolved = self.walk_resolving_symbolic_links(
             parts.root,
             parts.name,
             case_insensitive,
             should_follow_final_link,
+            0,
         )?;
 
         if !resolved.left.is_empty() {
@@ -644,13 +657,14 @@ impl Namespace {
         })
     }
 
-    /// Expands at most one link, without resolving a link reached in its target.
-    fn walk_resolving_one_symbolic_link(
+    /// Resolves each link target independently before resuming its original suffix.
+    fn walk_resolving_symbolic_links(
         &self,
         root: Option<&[u16]>,
         name: &[u16],
         case_insensitive: bool,
         follow_final_link: bool,
+        recursion_depth: usize,
     ) -> Result<Walk, ObjectError> {
         let initial_walk = self.walk(root, name, case_insensitive)?;
         let root_is_symbolic_link = match root {
@@ -661,21 +675,40 @@ impl Namespace {
             None => false,
         };
         let has_suffix = !initial_walk.left.is_empty();
-        let follow_link = matches!(&initial_walk.data, EntryData::SymbolicLink { .. })
+        let should_follow_link = matches!(&initial_walk.data, EntryData::SymbolicLink { .. })
             && !root_is_symbolic_link
             && (has_suffix || follow_final_link);
 
-        if follow_link {
-            if let EntryData::SymbolicLink { target } = &initial_walk.data {
-                let mut expanded_name = target.clone();
-                if has_suffix {
-                    if expanded_name.last() != Some(&BACKSLASH) {
-                        expanded_name.push(BACKSLASH);
-                    }
-                    expanded_name.extend_from_slice(&initial_walk.left);
-                }
-                return self.walk(None, &expanded_name, case_insensitive);
+        if !should_follow_link {
+            return Ok(initial_walk);
+        }
+        if recursion_depth >= SYMBOLIC_LINK_RECURSION_LIMIT {
+            return Err(ObjectError::InvalidParameter);
+        }
+        if let EntryData::SymbolicLink { target } = &initial_walk.data {
+            let next_recursion_depth = recursion_depth + 1;
+            let resolved_target = self.walk_resolving_symbolic_links(
+                None,
+                target,
+                case_insensitive,
+                follow_final_link,
+                next_recursion_depth,
+            )?;
+            if !resolved_target.left.is_empty() {
+                return Err(ObjectError::PathNotFound);
             }
+            if has_suffix {
+                let expanded_name = child_path(&resolved_target.reached, &initial_walk.left);
+                // The nested target lookup has returned, so the original suffix resumes at this depth.
+                return self.walk_resolving_symbolic_links(
+                    None,
+                    &expanded_name,
+                    case_insensitive,
+                    follow_final_link,
+                    recursion_depth,
+                );
+            }
+            return Ok(resolved_target);
         }
         Ok(initial_walk)
     }
