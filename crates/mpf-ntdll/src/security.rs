@@ -133,20 +133,29 @@ pub fn rtl_valid_security_descriptor(descriptor: Option<SecurityDescriptorView<'
 
 /// Returns the descriptor's control flags and revision, as Wine does.
 ///
-/// `revision_output` is always written first. If the descriptor revision is
-/// unsupported, the function returns [`STATUS_UNKNOWN_REVISION`] and leaves
-/// `control_output` unchanged.
+/// Accepts either absolute or self-relative storage. `revision_output` is
+/// always written first. If the descriptor revision is unsupported, the
+/// function returns [`STATUS_UNKNOWN_REVISION`] and leaves `control_output`
+/// unchanged.
 #[must_use]
 pub fn rtl_get_control_security_descriptor(
-    descriptor: &SecurityDescriptor,
+    descriptor: SecurityDescriptorView<'_>,
     control_output: &mut u16,
     revision_output: &mut u32,
 ) -> NtStatus {
-    *revision_output = u32::from(descriptor.revision);
-    if descriptor.revision != SECURITY_DESCRIPTOR_REVISION {
+    let (descriptor_revision, descriptor_control) = match descriptor {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => {
+            (absolute_descriptor.revision, absolute_descriptor.control)
+        }
+        SecurityDescriptorView::Relative(relative_descriptor) => {
+            (relative_descriptor.revision, relative_descriptor.control)
+        }
+    };
+    *revision_output = u32::from(descriptor_revision);
+    if descriptor_revision != SECURITY_DESCRIPTOR_REVISION {
         return STATUS_UNKNOWN_REVISION;
     }
-    *control_output = descriptor.control;
+    *control_output = descriptor_control;
     STATUS_SUCCESS
 }
 

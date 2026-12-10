@@ -497,7 +497,11 @@ fn rtl_get_control_security_descriptor_returns_outputs_in_wine_order() {
     let mut revision_output = u32::MAX;
 
     assert_eq!(
-        rtl_get_control_security_descriptor(&descriptor, &mut control_output, &mut revision_output),
+        rtl_get_control_security_descriptor(
+            SecurityDescriptorView::Absolute(&descriptor),
+            &mut control_output,
+            &mut revision_output,
+        ),
         STATUS_SUCCESS,
         "revision 1 should return the descriptor control successfully"
     );
@@ -523,7 +527,11 @@ fn rtl_get_control_security_descriptor_writes_revision_before_rejecting_it() {
     let mut revision_output = u32::MAX;
 
     assert_eq!(
-        rtl_get_control_security_descriptor(&descriptor, &mut control_output, &mut revision_output),
+        rtl_get_control_security_descriptor(
+            SecurityDescriptorView::Absolute(&descriptor),
+            &mut control_output,
+            &mut revision_output,
+        ),
         STATUS_UNKNOWN_REVISION,
         "an unsupported revision should return STATUS_UNKNOWN_REVISION"
     );
@@ -534,6 +542,66 @@ fn rtl_get_control_security_descriptor_writes_revision_before_rejecting_it() {
     assert_eq!(
         control_output, 0xFFFF,
         "Wine leaves the control output unchanged for an unsupported revision"
+    );
+}
+
+#[test]
+fn rtl_get_control_security_descriptor_returns_relative_outputs_in_wine_order() {
+    let descriptor = SecurityDescriptorRelative {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE | 0x055A,
+        ..SecurityDescriptorRelative::default()
+    };
+    let mut control_output = 0xFFFF;
+    let mut revision_output = u32::MAX;
+
+    assert_eq!(
+        rtl_get_control_security_descriptor(
+            SecurityDescriptorView::Relative(&descriptor),
+            &mut control_output,
+            &mut revision_output,
+        ),
+        STATUS_SUCCESS,
+        "revision 1 should return the relative descriptor control successfully"
+    );
+    assert_eq!(
+        control_output,
+        SE_SELF_RELATIVE | 0x055A,
+        "the relative descriptor control should be returned unchanged"
+    );
+    assert_eq!(
+        revision_output,
+        u32::from(SECURITY_DESCRIPTOR_REVISION),
+        "the relative descriptor revision should be returned as a DWORD"
+    );
+}
+
+#[test]
+fn rtl_get_control_security_descriptor_writes_relative_revision_before_rejecting_it() {
+    let descriptor = SecurityDescriptorRelative {
+        revision: 2,
+        control: SE_SELF_RELATIVE | 0x055A,
+        ..SecurityDescriptorRelative::default()
+    };
+    let mut control_output = 0xFFFF;
+    let mut revision_output = u32::MAX;
+
+    assert_eq!(
+        rtl_get_control_security_descriptor(
+            SecurityDescriptorView::Relative(&descriptor),
+            &mut control_output,
+            &mut revision_output,
+        ),
+        STATUS_UNKNOWN_REVISION,
+        "an unsupported relative revision should return STATUS_UNKNOWN_REVISION"
+    );
+    assert_eq!(
+        revision_output, 2,
+        "Wine writes the relative revision before validation"
+    );
+    assert_eq!(
+        control_output, 0xFFFF,
+        "Wine leaves the control output unchanged for an unsupported relative revision"
     );
 }
 
