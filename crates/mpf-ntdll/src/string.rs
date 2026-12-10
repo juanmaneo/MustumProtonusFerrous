@@ -23,10 +23,8 @@
 //!   in its loop, which is a typo. The port uses the intended ASCII mapping.
 //!
 //! # Out of scope
-//! - Wide routines Wine's `string.c` tests do not load (`wcscat`, `wcscmp`,
-//!   `wcsstr`, ...).
-//! - The remaining wide routines, including `wcs*` functions that `string.c`
-//!   tests do not exercise.
+//! - Remaining wide mutation, tokenization, and codepage-conversion routines,
+//!   including `wcscat`, `wcscpy`, and their `_s` variants.
 //! - `_snprintf`, `_snwprintf` and `printf` formatting. They belong to
 //!   `sprintf.c`.
 //! - `qsort` and `bsearch`. They take comparison callbacks and are ported with
@@ -531,6 +529,24 @@ pub fn strnlen(s: &[u8], len: usize) -> usize {
     c_str(s).len().min(len)
 }
 
+/// Returns the number of UTF-16 code units before the first NUL, as Wine's `wcslen`.
+///
+/// A slice without NUL ends at its length; an empty slice has length zero.
+/// Units are not decoded, so surrogate pairs count as two and unpaired surrogates are accepted.
+#[must_use]
+pub fn wcslen(s: &[u16]) -> usize {
+    c_str(s).len()
+}
+
+/// Returns the number of UTF-16 code units before NUL, at most `len`, as Wine's `wcsnlen`.
+///
+/// Examines at most `min(len, s.len())` units. A slice end is an implicit NUL;
+/// a zero limit returns zero without examining any units. No UTF-16 decoding is performed.
+#[must_use]
+pub fn wcsnlen(s: &[u16], len: usize) -> usize {
+    s.iter().take(len).take_while(|&&unit| unit != 0).count()
+}
+
 /// Appends the string in `src` to the string in `dst`.
 ///
 /// # Errors
@@ -626,6 +642,26 @@ pub fn strncmp(a: &[u8], b: &[u8], n: usize) -> i32 {
     0
 }
 
+/// Compares two NUL-terminated wide strings, as Wine's `wcscmp`.
+///
+/// Returns the exact difference of the first differing unsigned `u16` units, not
+/// merely its sign. Comparison is case-sensitive and does not decode UTF-16.
+/// The first NUL or slice end terminates each string; equal strings return zero.
+#[must_use]
+pub fn wcscmp(a: &[u16], b: &[u16]) -> i32 {
+    wcsncmp(a, b, usize::MAX)
+}
+
+/// Compares at most `n` UTF-16 code units, as Wine's `wcsncmp`.
+///
+/// Returns the exact difference of the first differing unsigned `u16` units, or
+/// zero if the prefixes are equal. The first NUL or slice end terminates each
+/// string. Comparison is case-sensitive, without decoding; a zero count reads nothing.
+#[must_use]
+pub fn wcsncmp(a: &[u16], b: &[u16], n: usize) -> i32 {
+    compare_folded(a, b, n, std::convert::identity)
+}
+
 /// Copies the NUL-terminated string in `src` to `dst`.
 ///
 /// # Errors
@@ -682,6 +718,46 @@ pub fn strpbrk(s: &[u8], accept: &[u8]) -> Option<usize> {
     let text = c_str(s);
     let set = c_str(accept);
     text.iter().position(|b| set.contains(b))
+}
+
+/// Returns the length of the initial wide-string prefix containing no unit from `reject`.
+///
+/// As in Wine's `wcscspn`, both slices end at their first NUL or slice end. Units
+/// are compared literally, without UTF-16 decoding; NUL is not a set member.
+/// An empty reject set returns the whole string length, and an empty string returns zero.
+#[must_use]
+pub fn wcscspn(s: &[u16], reject: &[u16]) -> usize {
+    let text = c_str(s);
+    let set = c_str(reject);
+    text.iter()
+        .position(|unit| set.contains(unit))
+        .unwrap_or(text.len())
+}
+
+/// Returns the length of the initial wide-string prefix made only of units from `accept`.
+///
+/// As in Wine's `wcsspn`, both slices end at their first NUL or slice end. Units
+/// are compared literally, without UTF-16 decoding; NUL is not a set member.
+/// An empty string or accept set returns zero.
+#[must_use]
+pub fn wcsspn(s: &[u16], accept: &[u16]) -> usize {
+    let text = c_str(s);
+    let set = c_str(accept);
+    text.iter()
+        .position(|unit| !set.contains(unit))
+        .unwrap_or(text.len())
+}
+
+/// Returns the first code-unit index in `s` belonging to `accept`, as Wine's `wcspbrk`.
+///
+/// Both slices end at their first NUL or slice end. Units are compared literally,
+/// without UTF-16 decoding; NUL never matches. Returns `None` if either string
+/// is empty or no accepted unit occurs.
+#[must_use]
+pub fn wcspbrk(s: &[u16], accept: &[u16]) -> Option<usize> {
+    let text = c_str(s);
+    let set = c_str(accept);
+    text.iter().position(|unit| set.contains(unit))
 }
 
 /// Appends at most `len` bytes of `src` to `dst` and a NUL terminator.
@@ -745,6 +821,20 @@ pub fn strncat_s(
 ///
 /// An empty `sub` matches at index 0 of a non-empty `s`. An empty `s` never matches, as in C.
 pub fn strstr(s: &[u8], sub: &[u8]) -> Option<usize> {
+    let hay = c_str(s);
+    let needle = c_str(sub);
+    (0..hay.len()).find(|&i| hay.get(i..).is_some_and(|rest| rest.starts_with(needle)))
+}
+
+/// Returns the first code-unit index of wide substring `sub` in `s`, as Wine's `wcsstr`.
+///
+/// Both slices end at their first NUL or slice end. Matching is case-sensitive
+/// and compares literal `u16` units, including unpaired surrogates, without decoding.
+/// An empty `sub` matches at index zero only if `s` is nonempty. An empty `s`
+/// returns `None` even for an empty `sub`, matching Wine 11.22's outer `while (*str)`
+/// loop rather than the standard C empty-needle rule. Missing substrings return `None`.
+#[must_use]
+pub fn wcsstr(s: &[u16], sub: &[u16]) -> Option<usize> {
     let hay = c_str(s);
     let needle = c_str(sub);
     (0..hay.len()).find(|&i| hay.get(i..).is_some_and(|rest| rest.starts_with(needle)))

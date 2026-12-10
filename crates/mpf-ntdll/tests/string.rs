@@ -34,9 +34,9 @@ use mpf_ntdll::string::{
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
-    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsicmp, wcslwr,
-    wcsncpy, wcsnicmp, wcsrchr, wcstol, wcstoul, wcsupr, wtoi, wtoi64, wtol, ScanArg, StringError,
-    TRUNCATE,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcscmp, wcscspn,
+    wcsicmp, wcslen, wcslwr, wcsncmp, wcsncpy, wcsnicmp, wcsnlen, wcspbrk, wcsrchr, wcsspn, wcsstr,
+    wcstol, wcstoul, wcsupr, wtoi, wtoi64, wtol, ScanArg, StringError, TRUNCATE,
 };
 
 const C1_ALPHA: u16 = 0x0100;
@@ -1080,6 +1080,224 @@ fn ours_wide_searches_stop_at_the_first_embedded_nul() {
         Some(0),
         "wcsrchr should ignore matches after the first NUL"
     );
+}
+
+// These read-only wide cases are derived from Wine 11.22's `dlls/ntdll/wcstring.c`
+// bodies, not additional cases from `dlls/ntdll/tests/string.c`, which directly
+// tests only wcschr/wcsrchr among these searches. Slice-end cases test our bounded contract.
+#[test]
+fn ours_wcslen_counts_units_until_nul_or_slice_end() {
+    let cases: &[(&[u16], usize)] = &[
+        (&[], 0),
+        (&[0], 0),
+        (&[0, 0xffff], 0),
+        (&[0x0100, 0], 1),
+        (&[0x0100, 0, 0xffff], 1),
+        (&[0x0100], 1),
+        (&[0xd83d, 0xde00, 0], 2),
+        (&[0xd800, 0xffff], 2),
+    ];
+
+    for &(text, expected) in cases {
+        assert_eq!(
+            wcslen(text),
+            expected,
+            "wcslen should count raw units before the first NUL or slice end: {text:x?}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcsnlen_respects_count_nul_and_slice_bounds() {
+    let cases: &[(&[u16], usize, usize)] = &[
+        (&[], 0, 0),
+        (&[], usize::MAX, 0),
+        (&[0, 0xffff], usize::MAX, 0),
+        (&[0x0100, 0xd800, 0, 0xffff], 0, 0),
+        (&[0x0100, 0xd800, 0, 0xffff], 1, 1),
+        (&[0x0100, 0xd800, 0, 0xffff], 2, 2),
+        (&[0x0100, 0xd800, 0, 0xffff], 3, 2),
+        (&[0x0100, 0xd800, 0, 0xffff], usize::MAX, 2),
+        (&[0xd83d, 0xde00], 0, 0),
+        (&[0xd83d, 0xde00], 1, 1),
+        (&[0xd83d, 0xde00], 2, 2),
+        (&[0xd83d, 0xde00], 3, 2),
+        (&[0xd83d, 0xde00], usize::MAX, 2),
+    ];
+
+    for &(text, count, expected) in cases {
+        assert_eq!(
+            wcsnlen(text, count),
+            expected,
+            "wcsnlen should stop at its count, the first NUL, or slice end: {text:x?}, {count}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcscmp_and_unlimited_wcsncmp_return_exact_unsigned_unit_differences() {
+    let cases: &[(&[u16], &[u16], i32)] = &[
+        (&[], &[], 0),
+        (&[], &[0, 0xffff], 0),
+        (&[0, 0xffff], &[0, 1], 0),
+        (&[0x0041], &[0x0061], -32),
+        (&[0xffff, 0], &[1, 0], 65534),
+        (&[1, 0], &[0xffff, 0], -65534),
+        (&[0xffff], &[], 65535),
+        (&[], &[0xffff], -65535),
+        (&[0xd800], &[0xe000], -2048),
+        (&[0x1234], &[0x1234, 0], 0),
+        (&[0x1234], &[0x1234, 0xffff], -65535),
+        (&[0x1234, 0xffff], &[0x1234], 65535),
+        (&[0x0041, 0, 0xffff], &[0x0041, 0, 1], 0),
+        (&[0x0041, 0x0100, 0], &[0x0041, 0x0300, 0], -512),
+    ];
+
+    for &(left, right, expected) in cases {
+        assert_eq!(
+            wcscmp(left, right),
+            expected,
+            "wcscmp should return the exact first unit difference, stopping at NUL or slice end: {left:x?}, {right:x?}"
+        );
+        assert_eq!(
+            wcsncmp(left, right, usize::MAX),
+            expected,
+            "unlimited wcsncmp should preserve the exact bounded comparison result: {left:x?}, {right:x?}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcsncmp_ignores_units_outside_its_count() {
+    let cases: &[(&[u16], &[u16], usize, i32)] = &[
+        (&[0xffff], &[1], 0, 0),
+        (&[], &[0xffff], 0, 0),
+        (&[0xffff], &[], 0, 0),
+        (&[], &[], 0, 0),
+        (&[0x0100, 0x0041], &[0x0100, 0x0061], 1, 0),
+        (&[0x0100, 0x0041], &[0x0100, 0x0061], 2, -32),
+        (&[0x0100], &[0x0100, 0xffff], 1, 0),
+        (&[0x0100], &[0x0100, 0xffff], 2, -65535),
+        (&[0x0100, 0, 0xffff], &[0x0100, 0, 1], 3, 0),
+        (&[0x0100, 0], &[0x0100], 3, 0),
+    ];
+
+    for &(left, right, count, expected) in cases {
+        assert_eq!(
+            wcsncmp(left, right, count),
+            expected,
+            "wcsncmp should compare at most {count} units and stop at the first NUL or slice end: {left:x?}, {right:x?}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcsstr_finds_the_first_complete_case_sensitive_match() {
+    let cases = [
+        ("ababa\0", "aba\0", Some(0)),
+        ("aaab\0", "aab\0", Some(1)),
+        ("abc\0", "abc\0", Some(0)),
+        ("abc", "bc", Some(1)),
+        ("abc", "c", Some(2)),
+        ("abc", "d", None),
+        ("abc", "abcd", None),
+        ("ab", "ac", None),
+        ("Aa", "aa", None),
+        ("a😀xy", "xy", Some(3)),
+    ];
+
+    for (text, needle, expected) in cases {
+        assert_eq!(
+            wcsstr(&utf16(text), &utf16(needle)),
+            expected,
+            "wcsstr should return the first complete match in code-unit indices: {text:?}, {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcsstr_respects_nul_and_slice_ends_including_wines_empty_haystack_rule() {
+    let cases = [
+        ("", "", None),
+        ("", "a", None),
+        ("\0ignored", "", None),
+        ("\0ignored", "\0ignored", None),
+        ("a", "", Some(0)),
+        ("a", "\0ignored", Some(0)),
+        ("a\0match", "match", None),
+        ("a\0b", "ab", None),
+        ("abc\0ignored", "bc\0different", Some(1)),
+        ("a", "a\0tail", Some(0)),
+    ];
+
+    for (text, needle, expected) in cases {
+        assert_eq!(
+            wcsstr(&utf16(text), &utf16(needle)),
+            expected,
+            "wcsstr should stop both strings at NUL or slice end and never match an empty haystack: {text:?}, {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn ours_wcsstr_matches_raw_units_without_decoding_surrogates() {
+    let text = [0xd83d, 0xde00, 0xd800, 0xffff, 0];
+
+    assert_eq!(
+        wcsstr(&text, &[0xde00, 0xd800, 0xffff]),
+        Some(1),
+        "wcsstr should permit a match starting inside a surrogate pair and ending at NUL"
+    );
+    assert_eq!(
+        wcsstr(&text, &[0xd800, 0x00ff]),
+        None,
+        "wcsstr should compare all sixteen bits of each unit"
+    );
+}
+
+#[test]
+fn ours_wide_span_family_respects_sets_nul_and_slice_bounds() {
+    let empty: &[u16] = &[];
+    let cases = [
+        (empty, empty, 0, 0, None),
+        (&[], &[0xffff], 0, 0, None),
+        (&[0, 0xffff], &[0, 0xffff], 0, 0, None),
+        (&[0x0100, 0x0200, 0], &[], 0, 2, None),
+        (&[0x0100, 0x0200, 0], &[0xffff, 0], 0, 2, None),
+        (&[0x0100, 0x0200, 0], &[0x0200, 0], 0, 1, Some(1)),
+        (&[0x0100, 0x0200], &[0x0200, 0x0100], 2, 0, Some(0)),
+        (
+            &[0x0100, 0x0200, 0x0100, 0x0300, 0],
+            &[0x0100, 0x0200, 0],
+            3,
+            0,
+            Some(0),
+        ),
+        (&[0xffff, 0, 0x0100], &[0, 0xffff], 0, 1, None),
+        (&[0x0100, 0, 0xffff], &[0xffff], 0, 1, None),
+        (&[0x0100, 0, 0xffff], &[0x0100, 0, 0xffff], 1, 0, Some(0)),
+        (&[0x0100, 0x0200], &[0x0200, 0, 0x0100], 0, 1, Some(1)),
+        (&[0xd800, 0xffff, 0], &[0xffff, 0xd800], 2, 0, Some(0)),
+        (&[0x0100, 0xffff, 0], &[0x00ff], 0, 2, None),
+    ];
+
+    for (text, set, accepted, rejected, first) in cases {
+        assert_eq!(
+            wcsspn(text, set),
+            accepted,
+            "wcsspn should count only the accepted initial raw units: {text:x?}, {set:x?}"
+        );
+        assert_eq!(
+            wcscspn(text, set),
+            rejected,
+            "wcscspn should stop at the first rejected unit, NUL, or slice end: {text:x?}, {set:x?}"
+        );
+        assert_eq!(
+            wcspbrk(text, set),
+            first,
+            "wcspbrk should return the first accepted code-unit index, never NUL or post-NUL units: {text:x?}, {set:x?}"
+        );
+    }
 }
 
 #[test]
