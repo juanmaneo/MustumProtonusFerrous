@@ -589,15 +589,17 @@ fn compacted_offset(compaction: u64, config: &XStateConfig, feature_index: usize
 /// `xstate_get_size`: the standard-format size needed for `mask`. An empty mask
 /// needs only the XSAVE header.
 fn standard_size(mask: u64, config: &XStateConfig) -> usize {
-    config
+    match config
         .features
         .iter()
         .enumerate()
         .skip(FIRST_EXTENDED_FEATURE)
-        .filter(|(index, _)| (mask & bit(*index)) != 0)
-        .fold(usize::from(XSAVE_HEADER_SIZE), |end, (_, feature)| {
-            end.max(standard_offset(feature) + widen(feature.size))
-        })
+        .rev()
+        .find(|(index, _)| (mask & bit(*index)) != 0)
+    {
+        Some((_, feature)) => standard_offset(feature) + widen(feature.size),
+        None => usize::from(XSAVE_HEADER_SIZE),
+    }
 }
 
 /// `xstate_get_compacted_size`: the compacted size needed for `mask`. The

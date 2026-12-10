@@ -449,6 +449,33 @@ fn test_nt_exception_extended_context_length2() {
 }
 
 #[test]
+fn ours_standard_xstate_size_uses_highest_selected_feature() {
+    let cfg = config_from(
+        0xC,
+        XStateLayout::Standard,
+        0,
+        &[(2, feat(1000, 400)), (3, feat(576, 64))],
+    );
+    for arch in &ARCHES {
+        let flags = arch.flag | XSTATE_FLAG;
+        let expected_length = xstate_length(arch, 128);
+        assert_eq!(
+            extended_context_length(flags, 0xC, &cfg),
+            Ok(expected_length),
+            "standard XSTATE size should use the highest selected feature for {:#x}",
+            arch.flag
+        );
+        let buf = initialized(flags, 0xC, &cfg, BUF_LEN);
+        assert_eq!(
+            read_context_ex(&buf, flags).map(|context| context.xstate.length),
+            Ok(128),
+            "initialized XState.Length should use the highest selected feature for {:#x}",
+            arch.flag
+        );
+    }
+}
+
+#[test]
 fn test_nt_exception_extended_context_xstate() {
     let cfg = synthetic_config();
     for arch in &ARCHES {
