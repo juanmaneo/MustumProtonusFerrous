@@ -486,6 +486,13 @@ impl RtlBitMap {
     }
 }
 
+/// Clears every bit in the words that cover `bitmap` (`RtlClearAllBits`).
+///
+/// Bits past the declared size in the final word are cleared, matching Wine.
+pub fn rtl_clear_all_bits(bitmap: &mut RtlBitMap) {
+    bitmap.clear_all_bits();
+}
+
 /// Sets every bit in the words that cover `bitmap` (`RtlSetAllBits`).
 ///
 /// Bits past the declared size in the final word are set, matching Wine.
