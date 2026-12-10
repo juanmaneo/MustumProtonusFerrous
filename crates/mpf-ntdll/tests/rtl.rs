@@ -41,9 +41,9 @@ use mpf_ntdll::rtl::{
     get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
     rtl_compute_crc32, rtl_convert_device_family_info_to_string, rtl_decode_pointer,
     rtl_decompress_buffer, rtl_decompress_fragment, rtl_encode_pointer,
-    rtl_get_compression_workspace_size, rtl_get_device_family_info_enum,
-    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
-    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
+    rtl_get_compression_workspace_size, rtl_get_current_transaction,
+    rtl_get_device_family_info_enum, rtl_query_process_placeholder_compatibility_mode, rtl_random,
+    rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
     CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
 };
 
@@ -1527,6 +1527,16 @@ fn test_pointer_encoding() {
         }
     }
     assert_eq!(rtl_query_process_placeholder_compatibility_mode(), 0);
+}
+
+/// Not from Wine.
+#[test]
+fn ours_rtl_get_current_transaction_matches_wine_stub() {
+    assert_eq!(
+        rtl_get_current_transaction(),
+        None,
+        "Wine's current-transaction stub should return a null handle"
+    );
 }
 
 #[test]
