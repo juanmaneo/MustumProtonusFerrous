@@ -19,6 +19,7 @@ pub mod file;
 pub mod heap;
 pub mod info;
 pub mod large_int;
+pub mod memory;
 pub mod ntstatus;
 pub mod object;
 pub mod om;
