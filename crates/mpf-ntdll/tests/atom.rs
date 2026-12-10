@@ -280,10 +280,19 @@ fn test_nt_atom_query_zero_length_buffer_too_small() {
         .expect("add first name");
     assert_eq!(
         table.query(atom1, Some(&mut [])),
-        Err(AtomError::BufferTooSmall { required_len: 22 })
+        Err(AtomError::BufferTooSmall {
+            required_len: 22,
+            ref_count: 1,
+            pin_count: 0,
+        })
     );
     assert_eq!(
-        AtomError::BufferTooSmall { required_len: 22 }.status(),
+        AtomError::BufferTooSmall {
+            required_len: 22,
+            ref_count: 1,
+            pin_count: 0,
+        }
+        .status(),
         STATUS_BUFFER_TOO_SMALL
     );
 }
@@ -322,10 +331,19 @@ fn test_nt_atom_pinned_delete_was_locked() {
         .add(AtomName::Str(&wide(TEST_ATOM_1)))
         .expect("add first name");
     assert_eq!(
-        table.query(atom1, Some(&mut [])),
-        Err(AtomError::BufferTooSmall { required_len: 22 })
+        table.add(AtomName::Str(&wide(TEST_ATOM_1))),
+        Ok(atom1),
+        "adding the same name should increment its reference count"
     );
     table.pin(atom1);
+    assert_eq!(
+        table.query(atom1, Some(&mut [])),
+        Err(AtomError::BufferTooSmall {
+            required_len: 22,
+            ref_count: 2,
+            pin_count: 1,
+        })
+    );
     assert_eq!(table.lookup(AtomName::Str(&wide(TEST_ATOM_1))), Ok(atom1));
 
     let err = table
@@ -791,7 +809,12 @@ fn ours_error_status_values() {
     assert_eq!(AtomError::WasLocked.status(), STATUS_WAS_LOCKED);
     assert_eq!(AtomError::NoMemory.status(), STATUS_NO_MEMORY);
     assert_eq!(
-        AtomError::BufferTooSmall { required_len: 22 }.status(),
+        AtomError::BufferTooSmall {
+            required_len: 22,
+            ref_count: 1,
+            pin_count: 0,
+        }
+        .status(),
         STATUS_BUFFER_TOO_SMALL
     );
 
@@ -802,7 +825,11 @@ fn ours_error_status_values() {
         Box::new(AtomError::InvalidHandle),
         Box::new(AtomError::WasLocked),
         Box::new(AtomError::NoMemory),
-        Box::new(AtomError::BufferTooSmall { required_len: 22 }),
+        Box::new(AtomError::BufferTooSmall {
+            required_len: 22,
+            ref_count: 1,
+            pin_count: 0,
+        }),
     ];
     for error in errors {
         assert!(!error.to_string().is_empty());

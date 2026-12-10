@@ -17,6 +17,8 @@
 //! - Names are compared and hashed with a case fold. The fold is Rust's simple
 //!   upper-case mapping, kept only when it round-trips to the input. This
 //!   approximates the Wine upcase table without the locale data.
+//! - [`AtomTable::query`] preserves the reference and pin counts that C writes
+//!   even when an empty name buffer returns `STATUS_BUFFER_TOO_SMALL`.
 //! - The NTSTATUS codes come from [`AtomError::status`].
 //!
 //! # Deviations
@@ -26,8 +28,6 @@
 //!   length of its own.
 //! - Buffer sizes are counted in UTF-16 units. [`AtomInfo::name_len`] and
 //!   [`AtomError::BufferTooSmall`] are counted in bytes, as C's `Len` is.
-//! - [`AtomTable::query`] returns `BufferTooSmall` without the reference and
-//!   pin counts. C writes them before it returns that status.
 //! - `name_len` is `0` when no buffer is given. C leaves `Len` unchanged when
 //!   its `len` pointer is NULL.
 //! - Integer-atom names are truncated by buffer units. C compares a byte count
@@ -115,6 +115,7 @@ pub enum AtomTableEmptyMode {
 /// Failure of an atom table call. [`AtomError::status`] gives the NTSTATUS
 /// that Wine returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AtomError {
     /// `STATUS_INVALID_PARAMETER`: an integer atom or `#` number outside
     /// `1..MAXINTATOM`, or a string longer than 255 units.
@@ -130,8 +131,14 @@ pub enum AtomError {
     /// `STATUS_NO_MEMORY`: all 0x4000 string atoms are in use.
     NoMemory,
     /// `STATUS_BUFFER_TOO_SMALL`: the buffer has no room for the NUL.
-    /// `required_len` is the name size in bytes, not counting the NUL.
-    BufferTooSmall { required_len: usize },
+    BufferTooSmall {
+        /// Name size in bytes, not counting the NUL.
+        required_len: usize,
+        /// Reference count written by Wine before the buffer error.
+        ref_count: u32,
+        /// Pin count written by Wine before the buffer error.
+        pin_count: u32,
+    },
 }
 
 impl AtomError {
@@ -158,7 +165,7 @@ impl fmt::Display for AtomError {
             Self::InvalidHandle => f.write_str("invalid atom handle"),
             Self::WasLocked => f.write_str("atom is pinned"),
             Self::NoMemory => f.write_str("atom table is full"),
-            Self::BufferTooSmall { required_len } => {
+            Self::BufferTooSmall { required_len, .. } => {
                 write!(f, "buffer too small, {required_len} bytes required")
             }
         }
@@ -276,7 +283,8 @@ impl AtomTable {
     /// # Errors
     ///
     /// Returns `InvalidParameter` for atom zero and `InvalidHandle` for an
-    /// atom that is not in use. Returns `BufferTooSmall` when `buffer` is empty.
+    /// atom that is not in use. Returns `BufferTooSmall` with the counts and
+    /// required name length when `buffer` is empty.
     pub fn query(&self, atom: RtlAtom, buffer: Option<&mut [u16]>) -> Result<AtomInfo, AtomError> {
         if atom == 0 {
             return Err(AtomError::InvalidParameter);
@@ -292,7 +300,7 @@ impl AtomTable {
             )
         };
         let name_len = match buffer {
-            Some(units) => copy_name(&name, units)?,
+            Some(units) => copy_name(&name, units, ref_count, pin_count)?,
             None => 0,
         };
         Ok(AtomInfo {
@@ -506,10 +514,17 @@ fn integral_name(atom: RtlAtom) -> Vec<u16> {
 
 /// Copies `units` into `buffer` and adds a NUL. A name that does not fit is cut
 /// to the buffer. Returns the number of bytes copied, not counting the NUL.
-fn copy_name(units: &[u16], buffer: &mut [u16]) -> Result<usize, AtomError> {
+fn copy_name(
+    units: &[u16],
+    buffer: &mut [u16],
+    ref_count: u32,
+    pin_count: u32,
+) -> Result<usize, AtomError> {
     let Some(room) = buffer.len().checked_sub(1) else {
         return Err(AtomError::BufferTooSmall {
             required_len: 2 * units.len(),
+            ref_count,
+            pin_count,
         });
     };
     let copied = units.len().min(room);
