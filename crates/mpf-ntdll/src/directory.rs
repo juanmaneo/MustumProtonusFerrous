@@ -443,15 +443,8 @@ impl DirectoryError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum IoStatusBlockOutput {
-    /// The query left both `Status` and `Information` unchanged.
+    /// Wine's class-29 rejection leaves both `Status` and `Information` unchanged.
     Unchanged,
-    /// The query wrote both `Status` and `Information`.
-    Updated {
-        /// NTSTATUS stored in `IO_STATUS_BLOCK.Status`.
-        status: NtStatus,
-        /// Value stored in `IO_STATUS_BLOCK.Information`.
-        information: usize,
-    },
 }
 
 /// The status and output effects of a raw query that produced no entries.
@@ -461,8 +454,7 @@ pub struct RawQueryStatus {
     pub status: NtStatus,
     /// Number of bytes written to the caller's output buffer.
     pub bytes_written: usize,
-    /// Result of updating the caller's status block, including its return
-    /// information when updated.
+    /// Whether Wine left the caller's status block unchanged.
     pub io_status_block: IoStatusBlockOutput,
 }
 

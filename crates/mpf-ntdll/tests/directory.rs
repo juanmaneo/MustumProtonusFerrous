@@ -776,27 +776,11 @@ fn ours_directory_file_object_id_length_status() {
         query_status.bytes_written, 0,
         "the class-29 rejection should not write directory data"
     );
-    assert!(
-        matches!(
-            query_status.io_status_block,
-            IoStatusBlockOutput::Unchanged | IoStatusBlockOutput::Updated { .. }
-        ),
-        "the output should be one of Wine's permitted status-block results"
+    assert_eq!(
+        query_status.io_status_block,
+        IoStatusBlockOutput::Unchanged,
+        "Wine 11.22 leaves the status block unchanged on the class-29 rejection"
     );
-    if let IoStatusBlockOutput::Updated {
-        status: io_status,
-        information,
-    } = query_status.io_status_block
-    {
-        assert_eq!(
-            io_status, query_status.status,
-            "Wine permits the status block to copy the returned status"
-        );
-        assert_eq!(
-            information, 0,
-            "Wine permits return information to be zero when the status block is updated"
-        );
-    }
     assert_eq!(
         &output_buffer[..std::mem::size_of::<u32>()],
         &[0x55; std::mem::size_of::<u32>()],
