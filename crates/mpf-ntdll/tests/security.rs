@@ -7,14 +7,15 @@ use mpf_ntdll::ntstatus::{
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
-    rtl_get_control_security_descriptor, rtl_get_owner_security_descriptor, rtl_map_generic_mask,
-    rtl_set_control_security_descriptor, rtl_set_dacl_security_descriptor,
-    rtl_set_group_security_descriptor, rtl_set_owner_security_descriptor,
-    rtl_set_sacl_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
-    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, SecurityDescriptorComponent,
-    SecurityDescriptorRelative, SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
-    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
-    SE_GROUP_DEFAULTED, SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
+    rtl_get_control_security_descriptor, rtl_get_group_security_descriptor,
+    rtl_get_owner_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
+    rtl_set_dacl_security_descriptor, rtl_set_group_security_descriptor,
+    rtl_set_owner_security_descriptor, rtl_set_sacl_security_descriptor,
+    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
+    SecurityDescriptor, SecurityDescriptorComponent, SecurityDescriptorRelative,
+    SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
+    SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT, SE_GROUP_DEFAULTED,
+    SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -1091,5 +1092,158 @@ fn rtl_get_owner_security_descriptor_rejects_null_arguments_without_writes() {
         "a null defaulted output should be rejected"
     );
     assert_eq!(owner_output, initial_owner_output);
+    assert!(defaulted_output);
+}
+
+#[test]
+fn rtl_get_group_security_descriptor_returns_absolute_pointer_and_defaulted_flag() {
+    let group_pointer: std::ptr::NonNull<std::ffi::c_void> = std::ptr::NonNull::dangling();
+    let absolute_descriptor = SecurityDescriptor {
+        revision: 0,
+        control: SE_GROUP_DEFAULTED,
+        group: Some(group_pointer),
+        ..SecurityDescriptor::default()
+    };
+    let mut group_output = SecurityDescriptorComponent::RelativeOffset(Some(0x24));
+    let mut defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            Some(&mut group_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "Wine does not validate the descriptor revision in this getter"
+    );
+    assert_eq!(
+        group_output,
+        SecurityDescriptorComponent::AbsolutePointer(Some(group_pointer)),
+        "an absolute descriptor should return its opaque group pointer"
+    );
+    assert!(
+        defaulted_output,
+        "the group defaulted flag should come from the control field"
+    );
+
+    let null_group_descriptor = SecurityDescriptor::default();
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&null_group_descriptor)),
+            Some(&mut group_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a null group pointer is a valid getter result"
+    );
+    assert_eq!(
+        group_output,
+        SecurityDescriptorComponent::AbsolutePointer(None),
+        "a null absolute group pointer should be preserved"
+    );
+    assert!(
+        !defaulted_output,
+        "a descriptor without GROUP_DEFAULTED should return false"
+    );
+}
+
+#[test]
+fn rtl_get_group_security_descriptor_returns_self_relative_offset() {
+    let relative_descriptor = SecurityDescriptorRelative {
+        revision: 0,
+        control: SE_SELF_RELATIVE | SE_GROUP_DEFAULTED,
+        group_offset: 24,
+        ..SecurityDescriptorRelative::default()
+    };
+    let mut group_output = SecurityDescriptorComponent::AbsolutePointer(None);
+    let mut defaulted_output = false;
+
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Relative(&relative_descriptor)),
+            Some(&mut group_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a relative descriptor should return its group offset without dereferencing it"
+    );
+    assert_eq!(
+        group_output,
+        SecurityDescriptorComponent::RelativeOffset(Some(24)),
+        "the group output should retain the byte offset from the descriptor base"
+    );
+    assert!(
+        defaulted_output,
+        "the group defaulted flag should be returned"
+    );
+
+    let relative_descriptor_without_group = SecurityDescriptorRelative {
+        control: SE_SELF_RELATIVE,
+        group_offset: 0,
+        ..relative_descriptor
+    };
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Relative(
+                &relative_descriptor_without_group
+            )),
+            Some(&mut group_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_SUCCESS,
+        "a zero relative offset should represent a null group pointer"
+    );
+    assert_eq!(
+        group_output,
+        SecurityDescriptorComponent::RelativeOffset(None)
+    );
+    assert!(
+        !defaulted_output,
+        "the updated control flags should clear GROUP_DEFAULTED"
+    );
+}
+
+#[test]
+fn rtl_get_group_security_descriptor_rejects_null_arguments_without_writes() {
+    let absolute_descriptor = SecurityDescriptor::default();
+    let initial_group_output =
+        SecurityDescriptorComponent::AbsolutePointer(Some(std::ptr::NonNull::dangling()));
+    let mut group_output = initial_group_output;
+    let mut defaulted_output = true;
+
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            None,
+            Some(&mut group_output),
+            Some(&mut defaulted_output)
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null descriptor pointer should be rejected"
+    );
+    assert_eq!(group_output, initial_group_output);
+    assert!(defaulted_output);
+
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            None,
+            Some(&mut defaulted_output)
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null group output should be rejected"
+    );
+    assert_eq!(group_output, initial_group_output);
+    assert!(defaulted_output);
+
+    assert_eq!(
+        rtl_get_group_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(&absolute_descriptor)),
+            Some(&mut group_output),
+            None
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a null defaulted output should be rejected"
+    );
+    assert_eq!(group_output, initial_group_output);
     assert!(defaulted_output);
 }

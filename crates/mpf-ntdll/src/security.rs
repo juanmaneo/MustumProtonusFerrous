@@ -330,6 +330,46 @@ pub fn rtl_get_owner_security_descriptor(
     STATUS_SUCCESS
 }
 
+/// Returns the primary group SID pointer and defaulted flag.
+///
+/// Matches Wine `RtlGetGroupSecurityDescriptor`: the descriptor and both output
+/// pointers must be present, but the revision is not validated. Output failure
+/// returns [`STATUS_INVALID_PARAMETER`] without modifying either output. For a
+/// self-relative view, the component is returned as an offset rather than a
+/// dereferenceable pointer.
+#[must_use]
+pub fn rtl_get_group_security_descriptor(
+    descriptor: Option<SecurityDescriptorView<'_>>,
+    group_output: Option<&mut SecurityDescriptorComponent>,
+    group_defaulted_output: Option<&mut bool>,
+) -> NtStatus {
+    let Some(security_descriptor_view) = descriptor else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(group_result) = group_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(group_defaulted_result) = group_defaulted_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    let (group_component, control_flags) = match security_descriptor_view {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => (
+            SecurityDescriptorComponent::AbsolutePointer(absolute_descriptor.group),
+            absolute_descriptor.control,
+        ),
+        SecurityDescriptorView::Relative(relative_descriptor) => (
+            SecurityDescriptorComponent::RelativeOffset(
+                (relative_descriptor.group_offset != 0).then_some(relative_descriptor.group_offset),
+            ),
+            relative_descriptor.control,
+        ),
+    };
+    *group_defaulted_result = control_flags & SE_GROUP_DEFAULTED != 0;
+    *group_result = group_component;
+    STATUS_SUCCESS
+}
+
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;
 /// `GENERIC_WRITE` access-mask bit.
