@@ -14,26 +14,36 @@
 //! `\??\`, and `NUL` resolution, recursive links, wineserver handle lifetime,
 //! and concurrent namespace operations remain unmodelled.
 //!
+//! `test_query_directory` covers an empty directory and two direct `MUTANT`
+//! entries, preserving stored name casing and kind, Wine's flexible first-entry
+//! ordering, restart/single/all-entry cursor behavior, and the deterministic x64
+//! buffer rows. The model uses newest-first order and keeps it stable across
+//! queries. Null-handle/context-pointer faults, a null return-length pointer,
+//! WoW64-dependent sizes/statuses, live handles, and native type-name strings
+//! are not represented by this safe API.
+//!
 //! Other cases are not ported, because they need live kernel objects, handles,
 //! or the OS: `test_namespace_pipe` and the `\??\PIPE\om.c-mutant` row of
 //! `test_name_collisions` (`\??\` is not modelled), `test_all_kernel_objects`,
 //! `test_query_object`, `test_null_device`, `test_process`, `test_token`,
 //! `test_duplicate_object`, `test_object_types`, `test_get_next_*`,
-//! `test_globalroot`, `test_object_identity`, `test_query_directory`,
-//! `test_object_permanence`, `test_zero_access`, `test_NtAllocateReserveObject`,
-//! the handle-level `test_type_mismatch`, the pointer-misalignment rows
-//! (`0xdeadbeef`, `DATATYPE_MISALIGNMENT`), and the checks that a name
-//! disappears after its handle closes.
+//! `test_globalroot`, `test_object_identity`, `test_object_permanence`,
+//! `test_zero_access`, `test_NtAllocateReserveObject`, the handle-level
+//! `test_type_mismatch`, the pointer-misalignment rows (`0xdeadbeef`,
+//! `DATATYPE_MISALIGNMENT`), and the checks that a name disappears after its
+//! handle closes.
 
 use mpf_ntdll::ntstatus::{
-    STATUS_ACCESS_VIOLATION, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
-    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_EXISTS, STATUS_OBJECT_NAME_INVALID,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD,
-    STATUS_OBJECT_TYPE_MISMATCH, STATUS_SUCCESS,
+    STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE,
+    STATUS_INVALID_PARAMETER, STATUS_NO_MORE_ENTRIES, STATUS_OBJECT_NAME_COLLISION,
+    STATUS_OBJECT_NAME_EXISTS, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND,
+    STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD, STATUS_OBJECT_TYPE_MISMATCH,
+    STATUS_SUCCESS,
 };
 use mpf_ntdll::om::{
-    names_equal, validate_object_attributes, CreateOutcome, EntryKind, Namespace, ObjectAttributes,
-    ObjectError, ObjectName, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
+    names_equal, validate_object_attributes, CreateOutcome, DirectoryQueryMode, DirectoryQueryScan,
+    DirectoryQueryStatus, EntryKind, Namespace, ObjectAttributes, ObjectError, ObjectName,
+    DIRECTORY_BASIC_INFORMATION_SIZE, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
     OBJ_CASE_INSENSITIVE, OBJ_OPENIF,
 };
 
@@ -41,6 +51,8 @@ const DIR: EntryKind = EntryKind::Directory;
 const MUTANT: EntryKind = EntryKind::Object(1);
 const SYMBOLIC_LINK: EntryKind = EntryKind::SymbolicLink;
 const EVENT: EntryKind = EntryKind::Object(2);
+const DEAD_CONTEXT: usize = 0xdead_beef;
+const QUERY_BUFFER_LENGTH: usize = 200;
 
 fn utf16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
@@ -331,6 +343,349 @@ fn test_model_symboliclink_missing_target_intermediate_is_path_not_found() {
         .expect_err("a missing intermediate target element should fail resolution");
     assert_eq!(missing_target_error, ObjectError::PathNotFound);
     assert_eq!(missing_target_error.status(), STATUS_OBJECT_PATH_NOT_FOUND);
+}
+
+#[test]
+fn test_query_directory() {
+    let mut ns = base_namespace();
+    let directory_path = r"\BaseNamedObjects\winetest";
+    make_dir(&mut ns, directory_path);
+    let directory_units = utf16(directory_path);
+
+    for (mode, empty_buffer_length) in [
+        (DirectoryQueryMode::SingleEntry, 0),
+        (DirectoryQueryMode::AllEntries, 0),
+        (DirectoryQueryMode::SingleEntry, QUERY_BUFFER_LENGTH),
+        (DirectoryQueryMode::AllEntries, QUERY_BUFFER_LENGTH),
+    ] {
+        let empty_result = ns
+            .query_directory(
+                &directory_units,
+                DEAD_CONTEXT,
+                DirectoryQueryScan::Restart,
+                mode,
+                empty_buffer_length,
+            )
+            .expect("querying an empty directory should return a status result");
+        assert_eq!(
+            empty_result.status,
+            DirectoryQueryStatus::NoMoreEntries,
+            "an empty directory has no entries for {mode:?} with {empty_buffer_length} bytes"
+        );
+        assert_eq!(empty_result.status.status(), STATUS_NO_MORE_ENTRIES);
+        assert_eq!(
+            empty_result.context, DEAD_CONTEXT,
+            "an empty query must preserve the caller's context"
+        );
+        assert_eq!(
+            empty_result.return_length, DIRECTORY_BASIC_INFORMATION_SIZE,
+            "an empty query reports the terminator record size"
+        );
+        assert!(
+            empty_result.entries.is_empty(),
+            "an empty directory query must not return entries"
+        );
+    }
+
+    let telamon_path = r"\BaseNamedObjects\winetest\Telamon";
+    let oileus_path = r"\BaseNamedObjects\winetest\Oileus";
+    let created_telamon = create_at(&mut ns, None, telamon_path, MUTANT, 0)
+        .expect("creating the first directory child should succeed");
+    assert_eq!(created_telamon, CreateOutcome::Created(utf16(telamon_path)));
+    let created_oileus = create_at(&mut ns, None, oileus_path, MUTANT, 0)
+        .expect("creating the second directory child should succeed");
+    assert_eq!(created_oileus, CreateOutcome::Created(utf16(oileus_path)));
+
+    let first_single = ns
+        .query_directory(
+            &directory_units,
+            DEAD_CONTEXT,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("a single-entry query should return the first child");
+    assert_eq!(first_single.status, DirectoryQueryStatus::Success);
+    assert_eq!(first_single.status.status(), STATUS_SUCCESS);
+    assert_eq!(first_single.context, 1);
+    assert_eq!(first_single.entries.len(), 1);
+    let first_record = first_single
+        .entries
+        .first()
+        .expect("the successful single-entry result has one record");
+    assert_eq!(first_record.kind, MUTANT);
+    let oileus_name = utf16("Oileus");
+    let telamon_name = utf16("Telamon");
+    assert!(
+        first_record.name == oileus_name || first_record.name == telamon_name,
+        "the first result must preserve one of Wine's accepted stored names"
+    );
+    let first_name = first_record.name.clone();
+    let second_name = if first_name == oileus_name {
+        telamon_name
+    } else {
+        oileus_name
+    };
+    assert!(
+        first_single.return_length > DIRECTORY_BASIC_INFORMATION_SIZE
+            && first_single.return_length < QUERY_BUFFER_LENGTH,
+        "the first record and terminator fit in the supplied buffer"
+    );
+
+    let second_single = ns
+        .query_directory(
+            &directory_units,
+            first_single.context,
+            DirectoryQueryScan::Continue,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("continuing a single-entry query should return the second child");
+    assert_eq!(second_single.status, DirectoryQueryStatus::Success);
+    assert_eq!(second_single.context, 2);
+    assert_eq!(second_single.entries.len(), 1);
+    let second_record = second_single
+        .entries
+        .first()
+        .expect("the continued query has one record");
+    assert_eq!(second_record.name, second_name);
+    assert_eq!(second_record.kind, MUTANT);
+
+    let exhausted_single = ns
+        .query_directory(
+            &directory_units,
+            second_single.context,
+            DirectoryQueryScan::Continue,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("querying after the final child should return no-more-entries");
+    assert_eq!(exhausted_single.status, DirectoryQueryStatus::NoMoreEntries);
+    assert_eq!(exhausted_single.context, second_single.context);
+    assert_eq!(
+        exhausted_single.return_length,
+        DIRECTORY_BASIC_INFORMATION_SIZE
+    );
+
+    let restarted_single = ns
+        .query_directory(
+            &directory_units,
+            second_single.context,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("restart should return the first child again");
+    assert_eq!(restarted_single.status, DirectoryQueryStatus::Success);
+    assert_eq!(restarted_single.context, 1);
+    assert_eq!(
+        restarted_single
+            .entries
+            .first()
+            .expect("restart returns one record")
+            .name,
+        first_name
+    );
+    let one_entry_required = restarted_single.return_length;
+
+    for single_buffer_length in [0, one_entry_required - 1] {
+        let single_too_small = ns
+            .query_directory(
+                &directory_units,
+                DEAD_CONTEXT,
+                DirectoryQueryScan::Restart,
+                DirectoryQueryMode::SingleEntry,
+                single_buffer_length,
+            )
+            .expect("an undersized single-entry query returns a status result");
+        assert_eq!(
+            single_too_small.status,
+            DirectoryQueryStatus::BufferTooSmall
+        );
+        assert_eq!(single_too_small.status.status(), STATUS_BUFFER_TOO_SMALL);
+        assert_eq!(single_too_small.context, DEAD_CONTEXT);
+        assert_eq!(single_too_small.return_length, one_entry_required);
+        assert!(
+            single_too_small.entries.is_empty(),
+            "an incomplete single record must not be returned"
+        );
+    }
+
+    let all_entries = ns
+        .query_directory(
+            &directory_units,
+            DEAD_CONTEXT,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::AllEntries,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("a large all-entry buffer should return both children");
+    assert_eq!(all_entries.status, DirectoryQueryStatus::Success);
+    assert_eq!(all_entries.context, 2);
+    assert_eq!(all_entries.entries.len(), 2);
+    let first_all_record = all_entries
+        .entries
+        .first()
+        .expect("the all-entry result starts with the first observed name");
+    let second_all_record = all_entries
+        .entries
+        .get(1)
+        .expect("the all-entry result contains the second name");
+    assert_eq!(first_all_record.name, first_name);
+    assert_eq!(first_all_record.kind, MUTANT);
+    assert_eq!(second_all_record.name, second_name);
+    assert_eq!(second_all_record.kind, MUTANT);
+    let all_entries_required = all_entries.return_length;
+    assert!(
+        all_entries_required > one_entry_required && all_entries_required < QUERY_BUFFER_LENGTH,
+        "both complete records fit, but require more space than one record"
+    );
+
+    let partial_page = ns
+        .query_directory(
+            &directory_units,
+            DEAD_CONTEXT,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::AllEntries,
+            all_entries_required - 1,
+        )
+        .expect("a buffer that fits only the first record returns a partial page");
+    assert_eq!(partial_page.status, DirectoryQueryStatus::MoreEntries);
+    assert_eq!(partial_page.status.status(), 0x0000_0105_i32);
+    assert_eq!(partial_page.context, 1);
+    assert!(
+        partial_page.return_length > 0 && partial_page.return_length < all_entries_required,
+        "a partial page reports the bytes used by its complete record"
+    );
+    assert_eq!(partial_page.entries.len(), 1);
+    assert_eq!(
+        partial_page
+            .entries
+            .first()
+            .expect("the partial page contains its first complete entry")
+            .name,
+        first_name
+    );
+
+    for multiple_buffer_length in [DIRECTORY_BASIC_INFORMATION_SIZE, 0] {
+        let no_record_fits = ns
+            .query_directory(
+                &directory_units,
+                DEAD_CONTEXT,
+                DirectoryQueryScan::Restart,
+                DirectoryQueryMode::AllEntries,
+                multiple_buffer_length,
+            )
+            .expect("an undersized all-entry query returns a partial status");
+        assert_eq!(no_record_fits.status, DirectoryQueryStatus::MoreEntries);
+        assert_eq!(no_record_fits.status.status(), 0x0000_0105_i32);
+        assert_eq!(no_record_fits.context, 0);
+        assert_eq!(
+            no_record_fits.return_length,
+            DIRECTORY_BASIC_INFORMATION_SIZE
+        );
+        assert!(
+            no_record_fits.entries.is_empty(),
+            "no incomplete record is included in a partial page"
+        );
+    }
+
+    let continued_all = ns
+        .query_directory(
+            &directory_units,
+            1,
+            DirectoryQueryScan::Continue,
+            DirectoryQueryMode::AllEntries,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("an all-entry continuation should return the remaining child");
+    assert_eq!(continued_all.status, DirectoryQueryStatus::Success);
+    assert_eq!(continued_all.context, 2);
+    assert_eq!(continued_all.entries.len(), 1);
+    assert_eq!(
+        continued_all
+            .entries
+            .first()
+            .expect("the continuation has one remaining record")
+            .name,
+        second_name
+    );
+}
+
+#[test]
+fn test_model_query_directory_rejects_missing_and_non_directory_paths() {
+    let mut ns = base_namespace();
+    let missing_path = utf16(r"\BaseNamedObjects\missing");
+    let missing_error = ns
+        .query_directory(
+            &missing_path,
+            0,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect_err("querying a missing directory path should report an invalid handle");
+    assert_eq!(missing_error, ObjectError::InvalidHandle);
+    assert_eq!(missing_error.status(), STATUS_INVALID_HANDLE);
+
+    let object_path = r"\BaseNamedObjects\object";
+    create_at(&mut ns, None, object_path, MUTANT, 0)
+        .expect("creating an object for a non-directory query should succeed");
+    let object_path_units = utf16(object_path);
+    let non_directory_error = ns
+        .query_directory(
+            &object_path_units,
+            0,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::SingleEntry,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect_err("an object cannot be enumerated as a directory");
+    assert_eq!(non_directory_error, ObjectError::TypeMismatch);
+    assert_eq!(non_directory_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+}
+
+#[test]
+fn test_model_query_directory_reports_direct_symbolic_links() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let link_path = r"\Links\target";
+    let link_path_units = utf16(link_path);
+    let link_attrs = ObjectAttributes::new(Some(name_of(&link_path_units)), None, 0);
+    let link_target = utf16(r"\BaseNamedObjects");
+    ns.create_symbolic_link(Some(&link_attrs), &link_target)
+        .expect("creating a child link should succeed");
+
+    let links_directory = utf16(r"\Links");
+    let direct_entry_result = ns
+        .query_directory(
+            &links_directory,
+            0,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::AllEntries,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect("enumerating the parent should report its stored link");
+    assert_eq!(direct_entry_result.status, DirectoryQueryStatus::Success);
+    let direct_link_entry = direct_entry_result
+        .entries
+        .first()
+        .expect("the parent contains one direct symbolic-link entry");
+    assert_eq!(direct_link_entry.name, utf16("target"));
+    assert_eq!(direct_link_entry.kind, SYMBOLIC_LINK);
+
+    let link_directory_error = ns
+        .query_directory(
+            &link_path_units,
+            0,
+            DirectoryQueryScan::Restart,
+            DirectoryQueryMode::AllEntries,
+            QUERY_BUFFER_LENGTH,
+        )
+        .expect_err("querying a symbolic link as a directory must not follow its target");
+    assert_eq!(link_directory_error, ObjectError::TypeMismatch);
+    assert_eq!(link_directory_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
 }
 
 #[test]

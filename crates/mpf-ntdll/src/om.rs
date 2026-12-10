@@ -55,10 +55,11 @@
 //! - Syscalls and Win32 wrappers.
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
-    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_EXISTS, STATUS_OBJECT_NAME_INVALID,
-    STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD,
-    STATUS_OBJECT_TYPE_MISMATCH, STATUS_SUCCESS,
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE,
+    STATUS_INVALID_PARAMETER, STATUS_NO_MORE_ENTRIES, STATUS_OBJECT_NAME_COLLISION,
+    STATUS_OBJECT_NAME_EXISTS, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND,
+    STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD, STATUS_OBJECT_TYPE_MISMATCH,
+    STATUS_SUCCESS,
 };
 use crate::unicode::rtl_upcase_unicode_char;
 use std::fmt;
@@ -68,6 +69,13 @@ pub const OBJECT_ATTRIBUTES_SIZE: u32 = 48;
 
 /// Name lengths in bytes at or above this value are rejected (`server/request.c`).
 pub const OBJECT_NAME_LENGTH_LIMIT: u16 = 65534;
+
+/// The x64 size of Wine's `DIRECTORY_BASIC_INFORMATION` record.
+pub const DIRECTORY_BASIC_INFORMATION_SIZE: usize = 32;
+
+const WCHAR_SIZE: usize = std::mem::size_of::<u16>();
+// `ntstatus` does not expose this success status, which directory queries use for partial pages.
+const STATUS_MORE_ENTRIES: NtStatus = 0x0000_0105;
 
 /// `OBJ_PERMANENT` from `include/winternl.h:3522`.
 pub const OBJ_PERMANENT: u32 = 0x0000_0010;
@@ -221,11 +229,80 @@ impl CreateOutcome {
     }
 }
 
+/// Whether a directory query returns one entry or every entry that fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryQueryMode {
+    /// Return at most one entry. An undersized buffer produces `STATUS_BUFFER_TOO_SMALL`.
+    SingleEntry,
+    /// Return all complete entries that fit. A partial page produces `STATUS_MORE_ENTRIES`.
+    AllEntries,
+}
+
+/// Whether a query starts at the beginning or continues at its supplied context.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryQueryScan {
+    /// Continue at the zero-based entry offset in `context`.
+    Continue,
+    /// Start at the first entry, ignoring `context` for this query.
+    Restart,
+}
+
+/// The result status of a directory query.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryQueryStatus {
+    /// At least one complete entry was returned.
+    Success,
+    /// A multi-entry query's buffer could not fit all remaining entries.
+    MoreEntries,
+    /// A single-entry query could not fit its next entry.
+    BufferTooSmall,
+    /// No entries remain at the requested context.
+    NoMoreEntries,
+}
+
+impl DirectoryQueryStatus {
+    /// The NTSTATUS corresponding to this query status.
+    pub fn status(self) -> NtStatus {
+        match self {
+            Self::Success => STATUS_SUCCESS,
+            Self::MoreEntries => STATUS_MORE_ENTRIES,
+            Self::BufferTooSmall => STATUS_BUFFER_TOO_SMALL,
+            Self::NoMoreEntries => STATUS_NO_MORE_ENTRIES,
+        }
+    }
+}
+
+/// A direct child returned by [`Namespace::query_directory`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryQueryEntry {
+    /// The stored leaf name, in UTF-16 and with its original casing.
+    pub name: Vec<u16>,
+    /// The stored object kind. Symbolic links are reported without following them.
+    pub kind: EntryKind,
+}
+
+/// A safe in-memory result for a directory enumeration request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryQueryResult {
+    /// The complete entries returned by the query; no raw output buffer is exposed.
+    pub entries: Vec<DirectoryQueryEntry>,
+    /// The updated zero-based context. It is unchanged for `NoMoreEntries` and
+    /// `BufferTooSmall`; a restarted multi-entry query that fits no records sets it to zero.
+    pub context: usize,
+    /// Bytes used or required using the modeled x64 directory-information layout.
+    pub return_length: usize,
+    /// The result status, including buffer and pagination outcomes.
+    pub status: DirectoryQueryStatus,
+}
+
 /// An in-memory object namespace. The root `\` always exists as a directory.
 ///
 /// Entries are stored by canonical parent path and leaf name. Lookups scan
 /// newest first. Opening an entry as [`EntryKind::SymbolicLink`] returns the
-/// link itself; opening another kind follows at most one link target.
+/// link itself; opening another kind follows at most one link target. Directory
+/// queries enumerate direct stored children in newest-first order and do not
+/// follow child symbolic links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     entries: Vec<Entry>,
@@ -434,6 +511,110 @@ impl Namespace {
         Ok(resolved.reached)
     }
 
+    /// Enumerates the direct children of an exact canonical directory path.
+    ///
+    /// Entries use the namespace's newest-first lookup order and retain their
+    /// stored leaf-name casing. A child symbolic link is reported as a link;
+    /// neither the directory path nor its children are followed through links.
+    /// `context` is a zero-based entry offset. `Restart` ignores it to choose the
+    /// first entry, while a result of `Success` or `MoreEntries` updates it to
+    /// the next offset.
+    ///
+    /// `buffer_length` is measured against the modeled x64
+    /// [`DIRECTORY_BASIC_INFORMATION_SIZE`] layout. The returned entries are
+    /// typed Rust values, not an ABI byte buffer. Object-type tags are opaque;
+    /// size accounting reserves six UTF-16 units for their type-name slot, which
+    /// matches Wine's `Mutant` rows used by this in-memory subset.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ObjectError::InvalidHandle`] when `directory` does not name an
+    /// existing entry, or [`ObjectError::TypeMismatch`] when it names a
+    /// non-directory entry.
+    pub fn query_directory(
+        &self,
+        directory: &[u16],
+        context: usize,
+        scan: DirectoryQueryScan,
+        mode: DirectoryQueryMode,
+        buffer_length: usize,
+    ) -> Result<DirectoryQueryResult, ObjectError> {
+        let directory_kind = self.kind_of(directory).ok_or(ObjectError::InvalidHandle)?;
+        if directory_kind != EntryKind::Directory {
+            return Err(ObjectError::TypeMismatch);
+        }
+
+        let starting_context = match scan {
+            DirectoryQueryScan::Continue => context,
+            DirectoryQueryScan::Restart => 0,
+        };
+        let mut remaining_entries = self
+            .entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.parent.as_slice() == directory)
+            .skip(starting_context);
+        let first_entry = match remaining_entries.next() {
+            Some(entry) => entry,
+            None => {
+                return Ok(DirectoryQueryResult {
+                    entries: Vec::new(),
+                    context,
+                    return_length: DIRECTORY_BASIC_INFORMATION_SIZE,
+                    status: DirectoryQueryStatus::NoMoreEntries,
+                });
+            }
+        };
+
+        match mode {
+            DirectoryQueryMode::SingleEntry => {
+                let required_length =
+                    DIRECTORY_BASIC_INFORMATION_SIZE + directory_query_entry_size(first_entry);
+                if buffer_length < required_length {
+                    return Ok(DirectoryQueryResult {
+                        entries: Vec::new(),
+                        context,
+                        return_length: required_length,
+                        status: DirectoryQueryStatus::BufferTooSmall,
+                    });
+                }
+                Ok(DirectoryQueryResult {
+                    entries: vec![DirectoryQueryEntry {
+                        name: first_entry.name.clone(),
+                        kind: first_entry.data.kind(),
+                    }],
+                    context: starting_context + 1,
+                    return_length: required_length,
+                    status: DirectoryQueryStatus::Success,
+                })
+            }
+            DirectoryQueryMode::AllEntries => {
+                let mut returned_entries = Vec::new();
+                let mut return_length = DIRECTORY_BASIC_INFORMATION_SIZE;
+                let mut query_status = DirectoryQueryStatus::Success;
+                for entry in std::iter::once(first_entry).chain(remaining_entries) {
+                    let entry_size = directory_query_entry_size(entry);
+                    if return_length > buffer_length || entry_size > buffer_length - return_length {
+                        query_status = DirectoryQueryStatus::MoreEntries;
+                        break;
+                    }
+                    return_length += entry_size;
+                    returned_entries.push(DirectoryQueryEntry {
+                        name: entry.name.clone(),
+                        kind: entry.data.kind(),
+                    });
+                }
+                let next_context = starting_context + returned_entries.len();
+                Ok(DirectoryQueryResult {
+                    entries: returned_entries,
+                    context: next_context,
+                    return_length,
+                    status: query_status,
+                })
+            }
+        }
+    }
+
     /// The canonical path's entry data, or `None` if no entry has that path.
     fn entry_data_of(&self, path: &[u16]) -> Option<EntryData> {
         if path == ROOT {
@@ -551,6 +732,18 @@ impl Namespace {
             left: rest.unwrap_or(&[]).to_vec(),
         })
     }
+}
+
+fn directory_query_entry_size(entry: &Entry) -> usize {
+    let type_name_units = match entry.data.kind() {
+        EntryKind::Directory => "Directory".encode_utf16().count(),
+        EntryKind::Object(_) => "Object".encode_utf16().count(),
+        EntryKind::SymbolicLink => "SymbolicLink".encode_utf16().count(),
+    };
+    DIRECTORY_BASIC_INFORMATION_SIZE
+        + entry.name.len() * WCHAR_SIZE
+        + type_name_units * WCHAR_SIZE
+        + 2 * WCHAR_SIZE
 }
 
 /// Checks the attributes that Wine validates before a name is used.
