@@ -41,6 +41,10 @@ const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
 /// `ThreadIsIoPending` from `include/winternl.h`.
 const CLASS_IS_IO_PENDING: u32 = 16;
+/// `ThreadIdealProcessorEx` from `include/winternl.h`.
+const CLASS_IDEAL_PROCESSOR_EX: u32 = 33;
+/// `sizeof(PROCESSOR_NUMBER)` from `include/winnt.h`.
+const PROCESSOR_NUMBER_LEN: usize = 4;
 /// `ThreadEnableAlignmentFaultFixup` from `include/winternl.h`.
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
 
@@ -235,12 +239,81 @@ fn ours_thread_io_pending_null_buffer_is_access_denied() {
 }
 
 #[test]
+fn ours_thread_ideal_processor_ex_returns_zeroed_processor_number() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let mut buffer = [0xcc_u8; PROCESSOR_NUMBER_LEN];
+
+    let written = thread
+        .query_information(
+            CLASS_IDEAL_PROCESSOR_EX,
+            ThreadQueryBuffer::Data(&mut buffer),
+        )
+        .expect("ThreadIdealProcessorEx should succeed with a four-byte buffer");
+
+    assert_eq!(
+        written, PROCESSOR_NUMBER_LEN,
+        "ThreadIdealProcessorEx should write one PROCESSOR_NUMBER"
+    );
+    assert_eq!(
+        buffer, [0_u8; PROCESSOR_NUMBER_LEN],
+        "Wine's ThreadIdealProcessorEx stub should zero the PROCESSOR_NUMBER"
+    );
+}
+
+#[test]
+fn ours_thread_ideal_processor_ex_rejects_wrong_lengths_without_writing() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    for length in [0_usize, 3, 5, 8] {
+        let mut buffer = vec![0xcc_u8; length];
+        let result = thread.query_information(
+            CLASS_IDEAL_PROCESSOR_EX,
+            ThreadQueryBuffer::Data(&mut buffer),
+        );
+        assert_eq!(
+            result,
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte ThreadIdealProcessorEx buffer should be rejected"
+        );
+        assert!(
+            buffer.iter().all(|&byte| byte == 0xcc),
+            "a rejected {length}-byte ThreadIdealProcessorEx buffer should remain untouched"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_ideal_processor_ex_null_buffer_is_access_violation() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let result = thread.query_information(
+        CLASS_IDEAL_PROCESSOR_EX,
+        ThreadQueryBuffer::Null {
+            length: PROCESSOR_NUMBER_LEN,
+        },
+    );
+
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "Wine's zero-fill through a NULL PROCESSOR_NUMBER pointer should fault"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL ThreadIdealProcessorEx buffer should fail")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "the NULL PROCESSOR_NUMBER write should be reported as an access violation"
+    );
+}
+
+#[test]
 fn ours_thread_query_null_buffer_checks_length_before_pointer() {
     let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
 
     for (class, length) in [
         (CLASS_HIDE_FROM_DEBUGGER, 0_usize),
         (CLASS_IS_IO_PENDING, std::mem::size_of::<i32>() - 1),
+        (CLASS_IDEAL_PROCESSOR_EX, PROCESSOR_NUMBER_LEN + 1),
     ] {
         assert_eq!(
             thread.query_information(class, ThreadQueryBuffer::Null { length }),

@@ -1,6 +1,6 @@
 //! Safe model of the pure parts of Wine's thread information handling:
-//! `ThreadIsIoPending` and `ThreadHideFromDebugger` queries,
-//! `ThreadHideFromDebugger` setting, and the `THREAD_CREATE_FLAGS_*` bits that
+//! `ThreadIsIoPending`, `ThreadHideFromDebugger`, and `ThreadIdealProcessorEx`
+//! queries, `ThreadHideFromDebugger` setting, and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
@@ -19,8 +19,8 @@
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   other than 7, 13, 16 and 17. Wine implements several of the others, so
-//!   that answer is not Wine's for them.
+//!   other than 7, 13, 16, 17 and 33. Wine implements several of the others,
+//!   so that answer is not Wine's for them.
 //! - Only `ThreadHideFromDebugger` is settable. Wine's set path for other
 //!   classes is not modelled, and [`Thread::set_hide_from_debugger`] is the
 //!   only setter.
@@ -59,6 +59,8 @@ use crate::ntstatus::{
 const BOOLEAN_LEN: usize = 1;
 /// `sizeof(BOOL)`, the only buffer length `ThreadIsIoPending` accepts.
 const BOOL_LEN: usize = std::mem::size_of::<i32>();
+/// `sizeof(PROCESSOR_NUMBER)`, the only buffer length `ThreadIdealProcessorEx` accepts.
+const PROCESSOR_NUMBER_LEN: usize = 4;
 
 /// `ThreadEnableAlignmentFaultFixup` in `winternl.h`.
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
@@ -68,6 +70,8 @@ const CLASS_IDEAL_PROCESSOR: u32 = 13;
 const CLASS_IS_IO_PENDING: u32 = 16;
 /// `ThreadHideFromDebugger` in `winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
+/// `ThreadIdealProcessorEx` in `winternl.h`.
+const CLASS_IDEAL_PROCESSOR_EX: u32 = 33;
 
 /// `THREAD_CREATE_FLAGS_*` bits from `include/winternl.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +127,7 @@ pub enum ThreadQueryBuffer<'a> {
 }
 
 /// Why a thread information call failed. [`ThreadError::status`] gives the
-/// NTSTATUS that Wine returns for each case.
+/// status code Wine returns, or the access-violation code raised by a pointer fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ThreadError {
@@ -140,7 +144,7 @@ pub enum ThreadError {
 }
 
 impl ThreadError {
-    /// The NTSTATUS that Wine returns for this error.
+    /// The status code Wine returns or raises for this error.
     #[must_use]
     pub fn status(self) -> NtStatus {
         match self {
@@ -195,23 +199,24 @@ impl Thread {
     /// Queries an information class into `data`, as `NtQueryInformationThread`
     /// does. Returns the number of bytes written.
     ///
-    /// Only classes 7, 13, 16 and 17 are modelled. Class 16 is
+    /// Only classes 7, 13, 16, 17 and 33 are modelled. Class 16 is
     /// `ThreadIsIoPending` and writes a four-byte `BOOL` set to `FALSE`. Class
     /// 17 is `ThreadHideFromDebugger` and writes one `BOOLEAN`, `0` or `1`.
-    /// `ThreadQueryBuffer::Null` retains the C `length` argument so each class's
-    /// length check runs before its NULL-buffer check.
+    /// Class 33 is `ThreadIdealProcessorEx` and writes a zeroed four-byte
+    /// `PROCESSOR_NUMBER`. `ThreadQueryBuffer::Null` retains the C `length`
+    /// argument so each class's length check runs before its NULL-buffer check.
     ///
     /// # Errors
     ///
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
     /// - [`ThreadError::NotImplemented`] for every other class.
-    /// - [`ThreadError::InfoLengthMismatch`] when class 16 or 17 gets a length
-    ///   other than four or one byte, respectively.
+    /// - [`ThreadError::InfoLengthMismatch`] when classes 16 or 33 get a length
+    ///   other than four bytes, or class 17 gets a length other than one byte.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
     ///   four-byte length and a NULL buffer.
     /// - [`ThreadError::NullBuffer`] for class 17 with a one-byte length and a
-    ///   NULL buffer.
+    ///   NULL buffer, or class 33 when its zero-fill faults on a NULL buffer.
     pub fn query_information(
         &self,
         class: u32,
@@ -220,6 +225,7 @@ impl Thread {
         match class {
             CLASS_IS_IO_PENDING => Self::query_is_io_pending(data),
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
+            CLASS_IDEAL_PROCESSOR_EX => Self::query_ideal_processor_ex(data),
             CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP | CLASS_IDEAL_PROCESSOR => {
                 Err(ThreadError::InvalidInfoClass(class))
             }
@@ -254,6 +260,22 @@ impl Thread {
             ThreadQueryBuffer::Data(output_bytes) => {
                 output_bytes.fill(0);
                 Ok(BOOL_LEN)
+            }
+        }
+    }
+
+    fn query_ideal_processor_ex(output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        match output {
+            ThreadQueryBuffer::Null {
+                length: actual_length,
+            } if actual_length != PROCESSOR_NUMBER_LEN => Err(ThreadError::InfoLengthMismatch),
+            ThreadQueryBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadQueryBuffer::Data(buffer) if buffer.len() != PROCESSOR_NUMBER_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadQueryBuffer::Data(output_bytes) => {
+                output_bytes.fill(0);
+                Ok(PROCESSOR_NUMBER_LEN)
             }
         }
     }
