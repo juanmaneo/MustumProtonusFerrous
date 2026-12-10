@@ -133,7 +133,8 @@ pub fn rtl_enlarged_unsigned_multiply(a: u32, b: u32) -> u64 {
 ///
 /// Returns [`LargeIntError::DivideByZero`] if `b` is zero, and
 /// [`LargeIntError::QuotientOverflow`] if the quotient does not fit in 32
-/// bits. Both cases raise a fault on i386, where this operation is `divl`.
+/// bits. On 32-bit non-x86 targets, the quotient is truncated to 32 bits
+/// instead. On i386, quotient overflow raises a fault in the `divl` operation.
 pub fn rtl_enlarged_unsigned_divide(
     a: u64,
     b: u32,
@@ -141,7 +142,16 @@ pub fn rtl_enlarged_unsigned_divide(
 ) -> Result<u32, LargeIntError> {
     let divisor = u64::from(b);
     let quotient = a.checked_div(divisor).ok_or(LargeIntError::DivideByZero)?;
-    let ret = u32::try_from(quotient).map_err(|_| LargeIntError::QuotientOverflow)?;
+    let ret = {
+        #[cfg(all(target_pointer_width = "32", not(target_arch = "x86")))]
+        {
+            quotient as u32
+        }
+        #[cfg(not(all(target_pointer_width = "32", not(target_arch = "x86"))))]
+        {
+            u32::try_from(quotient).map_err(|_| LargeIntError::QuotientOverflow)?
+        }
+    };
     if let Some(out) = remptr {
         *out = low_word(a % divisor);
     }

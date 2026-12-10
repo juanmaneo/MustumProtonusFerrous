@@ -829,6 +829,7 @@ fn enlarged_unsigned_divide_by_zero_is_error() {
     );
 }
 
+#[cfg(not(all(target_pointer_width = "32", not(target_arch = "x86"))))]
 #[test]
 fn enlarged_unsigned_divide_quotient_overflow_is_error() {
     let mut rem = 5;
@@ -840,6 +841,21 @@ fn enlarged_unsigned_divide_quotient_overflow_is_error() {
     assert_eq!(
         rem, 5,
         "RtlEnlargedUnsignedDivide(u64::MAX, 1) should not write the remainder"
+    );
+}
+
+#[cfg(all(target_pointer_width = "32", not(target_arch = "x86")))]
+#[test]
+fn enlarged_unsigned_divide_truncates_quotient_to_32_bits() {
+    let mut rem = 5;
+    assert_eq!(
+        rtl_enlarged_unsigned_divide(u64::MAX, 2, Some(&mut rem)),
+        Ok(u32::MAX),
+        "RtlEnlargedUnsignedDivide(u64::MAX, 2) should truncate the quotient to 32 bits"
+    );
+    assert_eq!(
+        rem, 1,
+        "RtlEnlargedUnsignedDivide(u64::MAX, 2) should set remainder 1"
     );
 }
 
