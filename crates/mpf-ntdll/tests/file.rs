@@ -22,8 +22,9 @@
 //! - `test_set_io_completion` (997-1185), `test_file_io_completion` (1186-1380)
 //!   and `test_set_io_completion_ex` (7386-7441): I/O completion ports.
 //! - `test_file_full_size_information` (1381-1505), `test_file_basic_information`
-//!   (1506-1606) and `test_file_all_information` (1607-1676): queries on real
-//!   files.
+//!   (1506-1605), and `test_file_all_information` (1607-1676): real-file
+//!   creation, mutation, and OS timestamp behavior are skipped. The deterministic
+//!   basic-record, layout, buffer, and attribute rows are ported.
 //! - `test_file_rename_information` (1691-2364) and
 //!   `test_file_rename_information_ex` (2365-2462): renames.
 //! - `test_file_link_information` (2463-3221) and
@@ -72,9 +73,10 @@ use std::collections::BTreeMap;
 use mpf_ntdll::file::{
     check_create_request, check_disposition_access, check_query_length, check_set_info_length,
     file_mode, open_object, query_all_information, query_attribute_tag_information,
-    query_info_size, query_name_information, read, write, AttributeTagInformation,
-    CreateDisposition, CreateInformation, FileError, FileState, Object, Offset, PriorityHint,
-    SetInfoClass, Transfer, DELETE, FILE_APPEND_DATA, FILE_ATTRIBUTE_ARCHIVE,
+    query_basic_information, query_info_size, query_name_information, read, set_basic_information,
+    write, AttributeTagInformation, BasicInformation, BasicInformationQuery, CreateDisposition,
+    CreateInformation, FileError, FileState, Object, Offset, PriorityHint, SetInfoClass, Transfer,
+    BASIC_INFORMATION_SIZE, DELETE, FILE_APPEND_DATA, FILE_ATTRIBUTE_ARCHIVE,
     FILE_ATTRIBUTE_READONLY, FILE_DELETE_ON_CLOSE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE,
     FILE_NO_COMPRESSION, FILE_NO_INTERMEDIATE_BUFFERING, FILE_RANDOM_ACCESS, FILE_READ_DATA,
     FILE_SEQUENTIAL_ONLY, FILE_SYNCHRONOUS_IO_ALERT, FILE_SYNCHRONOUS_IO_NONALERT, FILE_WRITE_DATA,
@@ -99,6 +101,8 @@ const FILE_ATTRIBUTE_TEMPORARY: u32 = 0x100;
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 /// `FILE_ATTRIBUTE_SYSTEM` from `winnt.h`.
 const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+/// `FILE_ATTRIBUTE_NORMAL` from `winnt.h`.
+const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 /// `FILE_ATTRIBUTE_NOT_CONTENT_INDEXED` from `winnt.h`.
 const FILE_ATTRIBUTE_NOT_CONTENT_INDEXED: u32 = 0x2000;
 
@@ -122,6 +126,34 @@ const RW_FILE: Object = Object::File {
 /// The UTF-16 units of `text`, without a NUL.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
+}
+
+fn basic_request(
+    last_access_time: i64,
+    last_write_time: i64,
+    file_attributes: u32,
+) -> BasicInformation {
+    BasicInformation {
+        creation_time: 0,
+        last_access_time,
+        last_write_time,
+        change_time: 0,
+        file_attributes,
+    }
+}
+
+fn basic_information_query(record: BasicInformation) -> BasicInformationQuery {
+    let query = query_basic_information(record, BASIC_INFORMATION_SIZE)
+        .expect("a full-size basic-information buffer should be accepted");
+    assert_eq!(
+        query.status, STATUS_SUCCESS,
+        "a full-size basic-information query should return SUCCESS"
+    );
+    assert_eq!(
+        query.information, BASIC_INFORMATION_SIZE,
+        "a successful basic-information query should return exactly 40 bytes"
+    );
+    query
 }
 
 /// An in-memory namespace that maps names to objects. It stands in for the
@@ -408,6 +440,150 @@ fn test_nt_file_disposition_access() {
         check_disposition_access(FILE_READ_DATA | DELETE),
         Ok(()),
         "a disposition change with DELETE should be accepted"
+    );
+}
+
+#[test]
+fn test_nt_file_basic_information() {
+    let initial_record = BasicInformation {
+        creation_time: 100,
+        last_access_time: 200,
+        last_write_time: 300,
+        change_time: 400,
+        file_attributes: FILE_ATTRIBUTE_ARCHIVE,
+    };
+
+    assert_eq!(
+        query_basic_information(initial_record, BASIC_INFORMATION_SIZE - 1)
+            .map_err(FileError::status),
+        Err(STATUS_INFO_LENGTH_MISMATCH),
+        "a short basic-information query should return INFO_LENGTH_MISMATCH"
+    );
+    let default_query = basic_information_query(initial_record);
+    assert_eq!(
+        default_query.record.file_attributes & FILE_ATTRIBUTE_ARCHIVE,
+        FILE_ATTRIBUTE_ARCHIVE,
+        "the default basic record should include ARCHIVE"
+    );
+
+    let oversized_query = query_basic_information(initial_record, BASIC_INFORMATION_SIZE + 8)
+        .expect("a larger basic-information buffer should be accepted");
+    assert_eq!(
+        oversized_query.status, STATUS_SUCCESS,
+        "a larger basic-information query should return SUCCESS"
+    );
+    assert_eq!(
+        oversized_query.information, BASIC_INFORMATION_SIZE,
+        "a larger buffer should still report exactly the record size"
+    );
+
+    assert_eq!(
+        set_basic_information(
+            initial_record,
+            basic_request(0, 0, 0),
+            BASIC_INFORMATION_SIZE - 1,
+        )
+        .map_err(FileError::status),
+        Err(STATUS_INVALID_PARAMETER_3),
+        "a short basic-information set should return INVALID_PARAMETER_3"
+    );
+
+    let ignore_write_time = basic_request(0, -1, 0);
+    let after_minus_one_write = set_basic_information(
+        default_query.record,
+        ignore_write_time,
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting a minus-one write time should return SUCCESS");
+
+    let requested_access_time = 0x0200_dead_cafe_beef;
+    let access_update = basic_request(requested_access_time, 0, 0);
+    let after_access_set =
+        set_basic_information(after_minus_one_write, access_update, BASIC_INFORMATION_SIZE)
+            .expect("setting the access time should return SUCCESS");
+    let after_access_query = basic_information_query(after_access_set);
+    assert_eq!(
+        after_access_query.record.last_access_time, requested_access_time,
+        "the query should return the requested access time"
+    );
+    let repeated_query = basic_information_query(after_access_set);
+    assert_eq!(
+        repeated_query.record.last_write_time, after_access_query.record.last_write_time,
+        "a query should return the same write time as the preceding query"
+    );
+
+    let no_change_request = basic_request(0, 0, 0);
+    let after_noop_set = set_basic_information(
+        after_access_query.record,
+        no_change_request,
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting zero times and attributes should return SUCCESS");
+    let after_noop_query = basic_information_query(after_noop_set);
+    assert_eq!(
+        after_noop_query.record.last_write_time, after_access_query.record.last_write_time,
+        "a no-op set should preserve the write time"
+    );
+
+    let basic_attribute_mask =
+        FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NORMAL;
+    let system_set = set_basic_information(
+        after_noop_query.record,
+        basic_request(0, 0, FILE_ATTRIBUTE_SYSTEM),
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting SYSTEM should return SUCCESS");
+    let system_query = basic_information_query(system_set);
+    assert_eq!(
+        system_query.record.file_attributes & basic_attribute_mask,
+        FILE_ATTRIBUTE_SYSTEM,
+        "the SYSTEM query should return the expected attribute mask"
+    );
+
+    let hidden_set = set_basic_information(
+        system_query.record,
+        basic_request(0, 0, FILE_ATTRIBUTE_HIDDEN),
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting HIDDEN should return SUCCESS");
+    let hidden_query = basic_information_query(hidden_set);
+    assert_eq!(
+        hidden_query.record.file_attributes & basic_attribute_mask,
+        FILE_ATTRIBUTE_HIDDEN,
+        "the HIDDEN query should return the expected attribute mask"
+    );
+
+    let normal_set = set_basic_information(
+        hidden_query.record,
+        basic_request(0, 0, FILE_ATTRIBUTE_NORMAL),
+        BASIC_INFORMATION_SIZE,
+    )
+    .expect("setting NORMAL should return SUCCESS");
+    let normal_query = basic_information_query(normal_set);
+    assert_eq!(
+        normal_query.record.file_attributes & basic_attribute_mask,
+        FILE_ATTRIBUTE_NORMAL,
+        "the NORMAL query should clear the other masked attributes"
+    );
+}
+
+#[test]
+fn ours_basic_information_layout() {
+    let record = BasicInformation {
+        creation_time: 0x0807_0605_0403_0201,
+        last_access_time: 0x1817_1615_1413_1211,
+        last_write_time: 0x2827_2625_2423_2221,
+        change_time: 0x3837_3635_3433_3231,
+        file_attributes: 0x4443_4241,
+    };
+    assert_eq!(
+        record.to_le_bytes(),
+        [
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16,
+            0x17, 0x18, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x31, 0x32, 0x33, 0x34,
+            0x35, 0x36, 0x37, 0x38, 0x41, 0x42, 0x43, 0x44, 0x00, 0x00, 0x00, 0x00,
+        ],
+        "basic information bytes should follow the Windows little-endian layout"
     );
 }
 

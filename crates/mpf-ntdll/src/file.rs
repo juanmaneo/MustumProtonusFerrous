@@ -12,6 +12,8 @@
 //! - [`query_info_size`] is the size table of `NtQueryInformationFile`.
 //!   Rename, Names and Stream subtract the trailing `WCHAR` that their C
 //!   structs count, so the size is `sizeof - 2`.
+//! - [`BasicInformation`] uses the 40-byte little-endian Windows record layout;
+//!   its times and attributes are supplied values, not filesystem metadata.
 //! - The NTSTATUS codes come from [`FileError::status`].
 //!
 //! # Deviations
@@ -33,7 +35,9 @@
 //! - The real file system, handle table, and the wineserver. Opening a name
 //!   and the server's reply are replaced by the rules in this module. The
 //!   class-35 query consumes supplied record data; `None` represents an invalid
-//!   handle rather than a filesystem lookup.
+//!   handle rather than a filesystem lookup. Basic-information timestamps are
+//!   explicit values; OS timestamp generation, conversion and rounding, and
+//!   real file mutations are out of scope.
 //! - Path resolution: trailing separators, invalid characters, device names,
 //!   `FILE_OPEN_BY_FILE_ID`. `crate::path` converts DOS names, but file-name
 //!   resolution is not reproduced here.
@@ -113,6 +117,10 @@ const MODE_MASK: u32 = FILE_WRITE_THROUGH
 
 /// `FILE_MAXIMUM_INFORMATION`: the first class number past the table.
 const FILE_MAXIMUM_INFORMATION: usize = 77;
+/// `FileBasicInformation`.
+const FILE_BASIC_INFORMATION_CLASS: usize = 4;
+/// Size in bytes of the Windows `FILE_BASIC_INFORMATION` record.
+pub const BASIC_INFORMATION_SIZE: usize = 40;
 /// `FileNameInformation`.
 const FILE_NAME_INFORMATION: usize = 9;
 /// `FileAllInformation`.
@@ -420,7 +428,7 @@ pub fn query_info_size(class: usize) -> Result<Option<usize>, FileError> {
     Ok(match class {
         1 | 2 => Some(72),
         3 => Some(96),
-        4 => Some(40),
+        FILE_BASIC_INFORMATION_CLASS => Some(BASIC_INFORMATION_SIZE),
         5 => Some(24),
         6 => Some(8),
         7 => Some(4),
@@ -518,7 +526,7 @@ pub enum SetInfoClass {
 /// `IoPriorityHint`, which gives [`FileError::InfoLengthMismatch`].
 pub fn check_set_info_length(class: SetInfoClass, len: usize) -> Result<(), FileError> {
     let (min_len, error) = match class {
-        SetInfoClass::Basic => (40, FileError::InvalidParameter3),
+        SetInfoClass::Basic => (BASIC_INFORMATION_SIZE, FileError::InvalidParameter3),
         SetInfoClass::Position => (8, FileError::InvalidParameter3),
         SetInfoClass::Disposition => (1, FileError::InvalidParameter3),
         SetInfoClass::DispositionEx => (4, FileError::InvalidParameter3),
@@ -529,6 +537,115 @@ pub fn check_set_info_length(class: SetInfoClass, len: usize) -> Result<(), File
         Err(error)
     } else {
         Ok(())
+    }
+}
+
+/// The explicit values in a `FILE_BASIC_INFORMATION` record.
+///
+/// Times use the signed 100-nanosecond units of `LARGE_INTEGER`. The model
+/// never obtains or converts timestamps through the operating system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BasicInformation {
+    /// `CreationTime` in the Windows record.
+    pub creation_time: i64,
+    /// `LastAccessTime` in the Windows record.
+    pub last_access_time: i64,
+    /// `LastWriteTime` in the Windows record.
+    pub last_write_time: i64,
+    /// `ChangeTime` in the Windows record.
+    pub change_time: i64,
+    /// `FileAttributes` in the Windows record.
+    pub file_attributes: u32,
+}
+
+impl BasicInformation {
+    /// Encodes the record in the 40-byte little-endian Windows layout.
+    ///
+    /// The four times occupy bytes 0 through 31, attributes occupy bytes 32
+    /// through 35, and the four trailing ABI padding bytes are zero.
+    #[must_use]
+    pub fn to_le_bytes(self) -> [u8; BASIC_INFORMATION_SIZE] {
+        let mut bytes = [0; BASIC_INFORMATION_SIZE];
+        bytes[0..8].copy_from_slice(&self.creation_time.to_le_bytes());
+        bytes[8..16].copy_from_slice(&self.last_access_time.to_le_bytes());
+        bytes[16..24].copy_from_slice(&self.last_write_time.to_le_bytes());
+        bytes[24..32].copy_from_slice(&self.change_time.to_le_bytes());
+        bytes[32..36].copy_from_slice(&self.file_attributes.to_le_bytes());
+        bytes
+    }
+}
+
+/// The successful result of a `FileBasicInformation` query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BasicInformationQuery {
+    /// The explicit record returned by the query.
+    pub record: BasicInformation,
+    /// The `IoStatus.Information` byte count. It is always 40 on success.
+    pub information: usize,
+    /// The function status and `IoStatus.Status`; both are `STATUS_SUCCESS`.
+    pub status: NtStatus,
+}
+
+/// Models `FileBasicInformation` from an explicit record and buffer length.
+///
+/// A buffer larger than the record is accepted, but the successful byte count
+/// remains [`BASIC_INFORMATION_SIZE`]. The result status is both the function
+/// status and `IoStatus.Status`. No filesystem lookup is performed.
+///
+/// # Errors
+///
+/// Gives [`FileError::InfoLengthMismatch`] when `len` is shorter than the
+/// record.
+pub fn query_basic_information(
+    record: BasicInformation,
+    len: usize,
+) -> Result<BasicInformationQuery, FileError> {
+    check_query_length(FILE_BASIC_INFORMATION_CLASS, len)?;
+    Ok(BasicInformationQuery {
+        record,
+        information: BASIC_INFORMATION_SIZE,
+        status: STATUS_SUCCESS,
+    })
+}
+
+/// Applies a `FileBasicInformation` set request to an explicit record.
+///
+/// Nonzero access and write times other than `-1` replace their current values;
+/// zero and `-1` mean no timestamp update. A nonzero attribute value replaces
+/// the current attributes. Creation and change times are preserved because
+/// this operation does not set them. An `Ok` result represents
+/// `STATUS_SUCCESS` for both the function return and `IoStatus.Status`; the
+/// unasserted `IoStatus.Information` value is not modeled. This model does not
+/// mutate a real file or emulate operating-system timestamp behavior.
+///
+/// # Errors
+///
+/// Gives [`FileError::InvalidParameter3`] when `len` is shorter than the
+/// record.
+pub fn set_basic_information(
+    current: BasicInformation,
+    requested: BasicInformation,
+    len: usize,
+) -> Result<BasicInformation, FileError> {
+    check_set_info_length(SetInfoClass::Basic, len)?;
+    Ok(BasicInformation {
+        creation_time: current.creation_time,
+        last_access_time: update_basic_time(current.last_access_time, requested.last_access_time),
+        last_write_time: update_basic_time(current.last_write_time, requested.last_write_time),
+        change_time: current.change_time,
+        file_attributes: if requested.file_attributes == 0 {
+            current.file_attributes
+        } else {
+            requested.file_attributes
+        },
+    })
+}
+
+/// Applies a nonzero, non-sentinel timestamp from a set request.
+fn update_basic_time(current: i64, requested: i64) -> i64 {
+    match requested {
+        0 | -1 => current,
+        time => time,
     }
 }
 
