@@ -8,10 +8,10 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
-    rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_find_next_forward_run_clear,
-    rtl_find_next_forward_run_set, rtl_find_set_bits, rtl_find_set_bits_and_clear,
-    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
-    RtlBitMap, RtlBitmapRun,
+    rtl_find_least_significant_bit, rtl_find_longest_run_set, rtl_find_most_significant_bit,
+    rtl_find_next_forward_run_clear, rtl_find_next_forward_run_set, rtl_find_set_bits,
+    rtl_find_set_bits_and_clear, rtl_number_of_clear_bits, rtl_number_of_set_bits,
+    rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -1842,6 +1842,25 @@ fn find_longest_run_set_none_when_no_set_bits() {
         zeroed(WINE_BITS).find_longest_run_set(),
         None,
         "a bitmap with no set bits should have no longest run"
+    );
+}
+
+#[test]
+fn rtl_find_longest_run_set_export_matches_wine_sequence() {
+    let bitmap = three_set_runs();
+    assert_eq!(
+        rtl_find_longest_run_set(&bitmap),
+        Some(run(1877, 33)),
+        "the exported longest run should start at 1877 and contain 33 set bits"
+    );
+}
+
+#[test]
+fn rtl_find_longest_run_set_export_returns_none_when_empty() {
+    assert_eq!(
+        rtl_find_longest_run_set(&zeroed(WINE_BITS)),
+        None,
+        "a bitmap without set bits should map Wine's zero-length result to None"
     );
 }
 

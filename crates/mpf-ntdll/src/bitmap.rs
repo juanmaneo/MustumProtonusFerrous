@@ -524,6 +524,14 @@ pub fn rtl_find_clear_bits_and_set(bitmap: &mut RtlBitMap, count: u32, hint: u32
     bitmap.find_clear_bits_and_set(count, hint)
 }
 
+/// Finds the longest set-bit run (`RtlFindLongestRunSet`).
+///
+/// Returns `None` when no set run is found, matching Wine's zero-length result.
+#[must_use]
+pub fn rtl_find_longest_run_set(bitmap: &RtlBitMap) -> Option<RtlBitmapRun> {
+    bitmap.find_longest_run_set()
+}
+
 /// Finds the next clear-bit run at or after `start` (`RtlFindNextForwardRunClear`).
 ///
 /// Returns `None` when no run is found, matching Wine's zero-length result.
