@@ -486,6 +486,13 @@ impl RtlBitMap {
     }
 }
 
+/// Sets `count` bits starting at `start` in `bitmap` (`RtlSetBits`).
+///
+/// Does nothing if `count` is zero or the range extends past the bitmap size.
+pub fn rtl_set_bits(bitmap: &mut RtlBitMap, start: u32, count: u32) {
+    bitmap.set_bits(start, count);
+}
+
 /// Returns whether all `count` bits from `start` are set in `bitmap` (`RtlAreBitsSet`).
 ///
 /// Returns `false` for a zero count or a range outside the bitmap. The bitmap is not modified.

@@ -8,7 +8,7 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_find_least_significant_bit, rtl_find_most_significant_bit, rtl_number_of_clear_bits,
-    rtl_number_of_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_number_of_set_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -321,6 +321,32 @@ fn set_bits_range_past_size_writes_nothing() {
         bm.buffer(),
         [0, 0],
         "set_bits whose range passes the size should write nothing, not even the in-range bits"
+    );
+}
+
+#[test]
+fn rtl_set_bits_export_sets_exact_cross_word_span() {
+    let mut bitmap = zeroed(96);
+    rtl_set_bits(&mut bitmap, 30, 35);
+    assert_eq!(
+        bitmap.buffer(),
+        [0xC000_0000, u32::MAX, 1],
+        "the exported operation should set exactly bits 30 through 64"
+    );
+}
+
+#[test]
+fn rtl_set_bits_export_ignores_zero_and_out_of_range_spans() {
+    let mut bitmap = zeroed(64);
+    let original = bitmap.buffer().to_vec();
+    rtl_set_bits(&mut bitmap, 5, 0);
+    rtl_set_bits(&mut bitmap, 64, 1);
+    rtl_set_bits(&mut bitmap, 60, 5);
+    rtl_set_bits(&mut bitmap, u32::MAX, 1);
+    assert_eq!(
+        bitmap.buffer(),
+        original.as_slice(),
+        "invalid or empty spans should not mutate the bitmap"
     );
 }
 
