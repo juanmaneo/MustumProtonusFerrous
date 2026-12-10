@@ -486,6 +486,13 @@ impl RtlBitMap {
     }
 }
 
+/// Clears `count` bits starting at `start` in `bitmap` (`RtlClearBits`).
+///
+/// Does nothing if `count` is zero or the range extends past the bitmap size.
+pub fn rtl_clear_bits(bitmap: &mut RtlBitMap, start: u32, count: u32) {
+    bitmap.clear_bits(start, count);
+}
+
 /// Sets `count` bits starting at `start` in `bitmap` (`RtlSetBits`).
 ///
 /// Does nothing if `count` is zero or the range extends past the bitmap size.
