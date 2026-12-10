@@ -326,8 +326,22 @@ fn test_nt_virtual_free_decommit_size_zero_at_base() {
         space.free(base + PAGE_SIZE - 2, 0, MEM_DECOMMIT),
         Ok(VmRange { base, size: 0 })
     );
-    assert_eq!(basic(&space, base).state, MemoryState::Committed);
-    check_region_size(&space, base, ALLOCATION_GRANULARITY);
+
+    let decommitted = basic(&space, base);
+    assert_eq!(decommitted.state, MemoryState::Reserved);
+    assert_eq!(decommitted.region_size, ALLOCATION_GRANULARITY);
+    let region_info = space
+        .query_region(base)
+        .expect("query_region should find the decommitted view");
+    assert_eq!(region_info.commit_size, 0);
+
+    assert_eq!(
+        space.free(base + PAGE_SIZE + 1, 0, MEM_DECOMMIT),
+        Err(VmError::FreeVmNotAtBase)
+    );
+    let retained = basic(&space, base);
+    assert_eq!(retained.state, MemoryState::Reserved);
+    assert_eq!(retained.region_size, ALLOCATION_GRANULARITY);
 }
 
 #[test]

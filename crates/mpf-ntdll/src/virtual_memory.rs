@@ -648,7 +648,8 @@ impl AddressSpace {
     /// Releases or decommits memory, as `NtFreeVirtualMemory` does for the
     /// current process. The address is rounded down to a page, and the size
     /// is rounded up from that address. A size of `0` is valid only at the
-    /// base of a view, and then it means the whole view for `MEM_RELEASE`.
+    /// base of a view; it releases the whole view for `MEM_RELEASE` and
+    /// decommits the whole view for `MEM_DECOMMIT` while keeping the result size at zero.
     ///
     /// # Errors
     ///
@@ -683,12 +684,20 @@ impl AddressSpace {
         }
         match free_type {
             MEM_DECOMMIT => {
-                let range = VmRange {
+                let decommit_range = VmRange {
+                    base,
+                    size: if requested == 0 {
+                        view_end - view_base
+                    } else {
+                        requested
+                    },
+                };
+                let result_range = VmRange {
                     base,
                     size: requested,
                 };
-                self.views[index].set_state(range, None);
-                Ok(range)
+                self.views[index].set_state(decommit_range, None);
+                Ok(result_range)
             }
             MEM_RELEASE => {
                 let size = if requested == 0 {
