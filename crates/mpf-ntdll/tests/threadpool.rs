@@ -35,10 +35,10 @@
 //!   the `pTpWaitForTimer` calls, and the `GetTickCount` check at lines
 //!   1495-1503, which measures wall-clock time.
 //! - `test_tp_window_length` (lines 1551-1652). Its semaphore and tick checks
-//!   are wall-clock. Lines 1589-1606 and 1608-1625 are ported in
-//!   `test_nt_tp_window_length_not_merged` and
-//!   `test_nt_tp_window_length_merged`. Lines 1627-1645 are not ported, because
-//!   Wine marks the merge `todo_wine` (see Deviations).
+//!   are wall-clock. Lines 1589-1606, 1608-1625 and 1627-1645 are ported in
+//!   `test_nt_tp_window_length_not_merged`, `test_nt_tp_window_length_merged`
+//!   and `test_nt_tp_window_length_todo_merged`. The last one is `todo_wine` in
+//!   Wine, so it pins the model's merged wake-up (see Deviations).
 //! - `test_tp_wait` (lines 1673-1907), `test_tp_multi_wait` (lines 1928-2032),
 //!   `test_tp_io` (lines 2061-2268), `test_kernel32_tp_io` (lines 2281-2411)
 //!   and `test_tp_wait_early_closure` (lines 2413-2497). They use wait objects,
@@ -52,9 +52,16 @@
 //!   the priority only for version 3, so the port follows the C code and
 //!   accepts it.
 //! - `test_tp_window_length` (lines 1627-1645) expects the two timers to merge,
-//!   and Wine marks it `todo_wine`. Wine re-arms its wake-up only when a timer
-//!   becomes the head of its queue, so a timer set behind the head does not
-//!   merge into the armed wake-up. The model merges it. See
+//!   and Wine marks it `todo_wine`. Its comment says Windows merges here. Wine
+//!   arms its wake-up only when a timer becomes the head of its queue. Timer1 is
+//!   set first, so Wine wakes at 100 ms for timer1 and again at 250 ms for
+//!   timer2, and the two callbacks do not merge. The model wakes once, at
+//!   250 ms, for both timers, so timer1 runs 150 ms late, still inside its
+//!   200 ms window. Wine merges when timer2 is set first (lines 1608-1625), so
+//!   its result depends on set order, and the model's does not. Adopting
+//!   Wine's armed wake-up would change
+//!   `ours_next_timeout_coalesces_within_window` from 5000 to 1000, which is
+//!   other timer policy, so the model keeps its policy. See
 //!   `TimerQueue::next_timeout`.
 //! - A zero timeout is submitted when `fire_due` collects it, not inside
 //!   `TpSetTimer`. Wine's test waits up to 50 ms on the semaphore (line 1462),
@@ -507,6 +514,42 @@ fn test_nt_tp_window_length_merged() {
         timers.next_timeout(),
         Some(2_500_000),
         "the wake-up should be timer2's due time, which is inside timer1's window"
+    );
+    assert_eq!(
+        timers.fire_due(2_500_000),
+        vec![timer1, timer2],
+        "both timers should fire at the one wake-up"
+    );
+}
+
+/// Port of Wine's `test_tp_window_length` case with timers that are merged,
+/// lines 1627-1645. Wine marks this merge `todo_wine` and wakes at 100 ms and
+/// 250 ms, so this pins the model's single merged wake-up (see Deviations).
+#[test]
+fn test_nt_tp_window_length_todo_merged() {
+    let mut timers = TimerQueue::default();
+    let timer1 = timers.alloc();
+    let timer2 = timers.alloc();
+    // C 1631-1633: timer1 is due at 100 ms with a 200 ms window. It is the only
+    // timer, so Wine arms its wake-up at 100 ms.
+    assert_eq!(timers.set(timer1, Some(1_000_000), 0, 200, 0), Ok(false));
+    assert_eq!(
+        timers.next_timeout(),
+        Some(1_000_000),
+        "the first wake-up should be timer1's due time"
+    );
+    // C 1634-1636: after a 50 ms sleep, timer2 is set at 250 ms. It is behind the
+    // head, so Wine does not re-arm and keeps waking at 100 ms. The model moves
+    // the wake-up to 250 ms. `now` is the time after the sleep, but due times are
+    // absolute, so it does not change this result.
+    assert_eq!(
+        timers.set(timer2, Some(2_500_000), 0, 0, 500_000),
+        Ok(false)
+    );
+    assert_eq!(
+        timers.next_timeout(),
+        Some(2_500_000),
+        "the wake-up should be timer2's due time, inside timer1's window (Wine keeps 100 ms)"
     );
     assert_eq!(
         timers.fire_due(2_500_000),
