@@ -2,9 +2,11 @@
 //!
 //! Tests named `test_nt_reg_query_*` port one case from the
 //! `RtlQueryRegistryValues` part of Wine's `dlls/ntdll/tests/reg.c`
-//! (lines 2624-3155). Tests named `test_nt_query_value_key_basic_information_*`
-//! port the `KeyValueBasicInformation` rows of `test_NtQueryValueKey`
+//! (lines 2624-3155). Tests named `test_nt_query_value_key_basic_information_*` port
+//! the `KeyValueBasicInformation` rows of `test_NtQueryValueKey`
 //! (lines 661-677) using explicit name/value inputs. Tests named
+//! `test_nt_query_value_key_full_information_*` port the
+//! `KeyValueFullInformation` assertions at lines 735-757. Tests named
 //! `test_nt_query_value_key_partial_information_*` port the partial-information
 //! assertions at lines 680-697, 762-786, and 795-799 with explicit values.
 //! Tests named `ours_reg_*` check behaviour of `dlls/ntdll/reg.c` that no Wine
@@ -22,9 +24,10 @@
 //! - `reg.c:575-585`, `643-660`, `759-761`, and `791-793`: registry setup,
 //!   key/name construction, and the `NtSetValueKey` mutation are replaced by
 //!   explicit input values and names.
-//! - `reg.c:699-758`: `KeyValuePartialInformationAlign64` and
-//!   `KeyValueFullInformation` are outside this one-class port.
-//! - No `KeyValueBasicInformation` assertions at lines 661-677 or
+//! - `reg.c:699-734`: `KeyValuePartialInformationAlign64` remains outside this
+//!   port.
+//! - No `KeyValueBasicInformation` assertions at lines 661-677,
+//!   `KeyValueFullInformation` assertions at lines 735-757, or
 //!   `KeyValuePartialInformation` assertions at lines 680-697, 762-786, and
 //!   795-799 are skipped.
 //! - Lines 2790-2794, 2805-2809 and 2932-2937: commented-out cases. They are
@@ -56,10 +59,12 @@ use mpf_ntdll::ntstatus::{
     STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::reg::{
-    query_registry_values, query_value_key_basic_information, query_value_key_partial_information,
-    DefaultValue, KeyValueBasicInformationError, KeyValuePartialInformationError, QueryEntry,
-    QueryFlags, RegError, RegString, RegType, RegValue, RegistrySource, Target,
-    KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
+    query_registry_values, query_value_key_basic_information, query_value_key_full_information,
+    query_value_key_partial_information, DefaultValue, KeyValueBasicInformationError,
+    KeyValueFullInformationError, KeyValuePartialInformationError, QueryEntry, QueryFlags,
+    RegError, RegString, RegType, RegValue, RegistrySource, Target,
+    KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KEY_VALUE_FULL_INFORMATION_HEADER_SIZE,
+    KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE,
 };
 
 const WINETEST: &str = "\\WineTest";
@@ -298,6 +303,8 @@ fn env_overflow() -> RegError {
 
 const DELETETEST_BASIC_HEADER: [u8; KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0];
+const DELETETEST_FULL_HEADER: [u8; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE] =
+    [0, 0, 0, 0, 4, 0, 0, 0, 40, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0];
 const DELETETEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
     [0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0];
 const STRINGTEST_PARTIAL_HEADER: [u8; KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE] =
@@ -395,6 +402,171 @@ fn test_nt_query_value_key_basic_information_full_buffer_succeeds() {
     assert_eq!(
         buffer, expected,
         "the full record should match the Wine header and UTF-16LE name layout"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_empty_and_short_buffers() {
+    let (name, value) = basic_information_value();
+
+    for capacity in [0, 1, KEY_VALUE_FULL_INFORMATION_HEADER_SIZE - 1] {
+        let mut buffer = vec![0xbd; capacity];
+        let result = query_value_key_full_information(&name, &value, &mut buffer)
+            .expect("the Wine value name and data should fit native length fields");
+        assert_eq!(
+            result.status, STATUS_BUFFER_TOO_SMALL,
+            "a buffer shorter than the fixed header should be too small"
+        );
+        assert_eq!(
+            result.return_length, 44,
+            "short buffers should report header, name, and data length"
+        );
+        assert_eq!(
+            buffer.as_slice(),
+            &DELETETEST_FULL_HEADER[..capacity],
+            "only the available prefix of the fixed header should be written"
+        );
+    }
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_header_only_overflows() {
+    let (name, value) = basic_information_value();
+    let mut buffer = [0xbd; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE];
+    let result = query_value_key_full_information(&name, &value, &mut buffer)
+        .expect("the Wine value name and data should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a header-sized buffer should report the missing name and data"
+    );
+    assert_eq!(result.return_length, 44);
+    assert_eq!(
+        buffer, DELETETEST_FULL_HEADER,
+        "the header should contain offset 40, four data bytes, and a 20-byte name"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_partial_name_overflows() {
+    let (name, value) = basic_information_value();
+    let name_bytes = units_bytes(&name);
+    let copied_name_bytes = 3;
+    let mut expected = DELETETEST_FULL_HEADER.to_vec();
+    expected.extend_from_slice(&name_bytes[..copied_name_bytes]);
+    let mut buffer = vec![0xbd; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE + name_bytes.len() + 5];
+    let result = query_value_key_full_information(&name, &value, &mut buffer[..expected.len()])
+        .expect("the Wine value name and data should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a buffer with only part of the name should report overflow"
+    );
+    assert_eq!(result.return_length, 44);
+    assert_eq!(
+        &buffer[..expected.len()],
+        expected.as_slice(),
+        "the available prefix should contain the header and partial UTF-16LE name"
+    );
+    assert!(
+        buffer[expected.len()..].iter().all(|byte| *byte == 0xbd),
+        "bytes beyond the supplied buffer length should retain the sentinel"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_partial_data_overflows() {
+    let (name, value) = basic_information_value();
+    let name_bytes = units_bytes(&name);
+    let copied_data_bytes = 2;
+    let supplied_length =
+        KEY_VALUE_FULL_INFORMATION_HEADER_SIZE + name_bytes.len() + copied_data_bytes;
+    let mut expected = DELETETEST_FULL_HEADER.to_vec();
+    expected.extend_from_slice(&name_bytes);
+    expected.extend_from_slice(&value.data[..copied_data_bytes]);
+    let mut buffer = vec![0xbd; supplied_length + 1];
+    let result = query_value_key_full_information(&name, &value, &mut buffer[..supplied_length])
+        .expect("the Wine value name and data should fit native length fields");
+
+    assert_eq!(
+        result.status, STATUS_BUFFER_OVERFLOW,
+        "a buffer ending partway through data should report overflow"
+    );
+    assert_eq!(result.return_length, 44);
+    assert_eq!(
+        &buffer[..supplied_length],
+        expected.as_slice(),
+        "the name should be followed immediately by the available data prefix"
+    );
+    assert_eq!(
+        buffer[supplied_length], 0xbd,
+        "the byte after the supplied buffer should retain the sentinel"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_full_buffer_succeeds() {
+    let (name, value) = basic_information_value();
+    let name_bytes = units_bytes(&name);
+    let mut expected = DELETETEST_FULL_HEADER.to_vec();
+    expected.extend_from_slice(&name_bytes);
+    expected.extend_from_slice(&value.data);
+    let mut buffer = vec![0xbd; expected.len() + 1];
+    let result = query_value_key_full_information(&name, &value, &mut buffer[..expected.len()])
+        .expect("the Wine value name and data should fit native length fields");
+
+    assert_eq!(result.status, STATUS_SUCCESS);
+    assert_eq!(result.return_length, 44);
+    assert_eq!(
+        &buffer[..expected.len()],
+        expected.as_slice(),
+        "the complete record should match Wine's full-information layout"
+    );
+    assert_eq!(
+        buffer[expected.len()],
+        0xbd,
+        "the byte after the complete record should retain the sentinel"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_data_offset_is_not_aligned() {
+    let name = utf16("x");
+    let value = regvalue(RegType::DWORD, dword(711));
+    let mut expected = vec![0; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE];
+    expected[4..8].copy_from_slice(&RegType::DWORD.raw().to_le_bytes());
+    expected[8..12].copy_from_slice(&22_u32.to_le_bytes());
+    expected[12..16].copy_from_slice(&4_u32.to_le_bytes());
+    expected[16..20].copy_from_slice(&2_u32.to_le_bytes());
+    expected.extend_from_slice(&units_bytes(&name));
+    expected.extend_from_slice(&value.data);
+    let mut buffer = vec![0xbd; expected.len()];
+    let result = query_value_key_full_information(&name, &value, &mut buffer)
+        .expect("the one-unit value name and DWORD should fit native length fields");
+
+    assert_eq!(result.status, STATUS_SUCCESS);
+    assert_eq!(result.return_length, 26);
+    assert_eq!(
+        buffer, expected,
+        "DataOffset should be 20 plus the two-byte name, with no alignment padding"
+    );
+}
+
+#[test]
+fn test_nt_query_value_key_full_information_rejects_unrepresentable_name() {
+    let name = vec![0; usize::from(u16::MAX) / std::mem::size_of::<u16>() + 1];
+    let value = regvalue(RegType::DWORD, dword(711));
+    let mut buffer = [0xbd; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE];
+    let result = query_value_key_full_information(&name, &value, &mut buffer);
+
+    assert_eq!(
+        result,
+        Err(KeyValueFullInformationError::NameTooLong),
+        "a name longer than UNICODE_STRING.Length can represent should fail"
+    );
+    assert_eq!(
+        buffer, [0xbd; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE],
+        "an unrepresentable name should not modify the output buffer"
     );
 }
 
@@ -563,6 +735,18 @@ fn test_nt_query_value_key_partial_information_empty_data_keeps_raw_type() {
         &buffer[KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE..],
         &[0xbd; 4],
         "an empty data field should leave the trailing buffer bytes unchanged"
+    );
+}
+
+#[test]
+fn ours_reg_key_value_full_information_error_display() {
+    assert_eq!(
+        KeyValueFullInformationError::NameTooLong.to_string(),
+        "value name exceeds the UNICODE_STRING length limit"
+    );
+    assert_eq!(
+        KeyValueFullInformationError::ValueTooLarge.to_string(),
+        "value data, data offset, or record length exceeds the native 32-bit limit"
     );
 }
 

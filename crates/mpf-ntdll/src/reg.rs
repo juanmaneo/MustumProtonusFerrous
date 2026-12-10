@@ -1,11 +1,11 @@
 //! Safe model of pure record behavior from Wine `dlls/ntdll/reg.c`: the
-//! `KeyValueBasicInformation` and `KeyValuePartialInformation` results of
-//! `NtQueryValueKey`, and the value-type rules and query-table walk of
-//! `RtlQueryRegistryValues`.
+//! `KeyValueBasicInformation`, `KeyValueFullInformation`, and
+//! `KeyValuePartialInformation` results of `NtQueryValueKey`, plus the value-type
+//! rules and query-table walk of `RtlQueryRegistryValues`.
 //!
-//! The basic-information record is encoded from a supplied [`RegValue`] and
-//! UTF-16 name. The partial-information record uses an explicit [`RegValue`]
-//! and its raw data bytes. The `RtlQueryRegistryValues` walk reads through
+//! The basic- and full-information records are encoded from a supplied
+//! [`RegValue`] and UTF-16 name. The partial-information record uses a supplied
+//! [`RegValue`] and its raw data bytes. `RtlQueryRegistryValues` reads through
 //! [`RegistrySource`], so it runs against any store that answers key and value
 //! queries. The walk follows the C code entry by entry. The current key persists
 //! between entries until a `TOPKEY` or `SUBKEY` entry changes it.
@@ -46,10 +46,10 @@
 //!
 //! # Out of scope
 //!
-//! - The remaining `NtQueryValueKey` classes: `KeyValuePartialInformationAlign64`
-//!   and `KeyValueFullInformation`.
+//! - The remaining `NtQueryValueKey` class: `KeyValuePartialInformationAlign64`.
 //! - Live registry state: `NtOpenKey`, value lookup and enumeration, and the
-//!   hive store. The Basic and Partial Information encoders use explicit inputs.
+//!   hive store. The Basic, Full, and Partial Information encoders use explicit
+//!   inputs.
 //! - The process environment that C reads. Callers pass an [`Environment`].
 //! - `RtlCheckRegistryKey`, `RtlOpenCurrentUser`, `RtlFormatCurrentUserKeyPath`,
 //!   `RtlWriteRegistryValue`, `RtlCreateRegistryKey` and `RelativeTo` bases.
@@ -181,6 +181,9 @@ const KEY_VALUE_INFORMATION_HEADER_SIZE: usize = 3 * size_of::<u32>();
 /// Offset of the `Name` field in `KEY_VALUE_BASIC_INFORMATION`.
 pub const KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE: usize = KEY_VALUE_INFORMATION_HEADER_SIZE;
 
+/// Offset of the `Name` field in `KEY_VALUE_FULL_INFORMATION`.
+pub const KEY_VALUE_FULL_INFORMATION_HEADER_SIZE: usize = 5 * size_of::<u32>();
+
 /// Offset of the `Data` field in `KEY_VALUE_PARTIAL_INFORMATION`.
 pub const KEY_VALUE_PARTIAL_INFORMATION_HEADER_SIZE: usize = KEY_VALUE_INFORMATION_HEADER_SIZE;
 
@@ -201,6 +204,29 @@ impl fmt::Display for KeyValueBasicInformationError {
 }
 
 impl std::error::Error for KeyValueBasicInformationError {}
+
+/// A full value-information record cannot represent the supplied name or value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyValueFullInformationError {
+    /// The UTF-16 name byte length does not fit `UNICODE_STRING.Length`.
+    NameTooLong,
+    /// A value field or complete record length does not fit a native 32-bit field.
+    ValueTooLarge,
+}
+
+impl fmt::Display for KeyValueFullInformationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NameTooLong => f.write_str("value name exceeds the UNICODE_STRING length limit"),
+            Self::ValueTooLarge => f.write_str(
+                "value data, data offset, or record length exceeds the native 32-bit limit",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for KeyValueFullInformationError {}
 
 /// A partial value-information record cannot represent the supplied value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +257,15 @@ pub struct KeyValueBasicInformationQueryResult {
     pub return_length: u32,
 }
 
+/// The status and required size returned by a full value-information query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyValueFullInformationQueryResult {
+    /// The query status: success, buffer too small, or buffer overflow.
+    pub status: NtStatus,
+    /// The complete record length in bytes, even when the buffer is short.
+    pub return_length: u32,
+}
+
 /// The status and required size returned by a partial value-information query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyValuePartialInformationQueryResult {
@@ -247,6 +282,27 @@ fn write_value_information_header(buffer: &mut [u8], value_type: RegType, field_
     header[..type_offset].copy_from_slice(&0_u32.to_le_bytes());
     header[type_offset..field_length_offset].copy_from_slice(&value_type.raw().to_le_bytes());
     header[field_length_offset..].copy_from_slice(&field_length.to_le_bytes());
+    let header_bytes_to_copy = buffer.len().min(header.len());
+    buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
+}
+
+fn write_full_value_information_header(
+    buffer: &mut [u8],
+    value_type: RegType,
+    data_offset: u32,
+    data_length: u32,
+    name_length: u32,
+) {
+    let type_offset = size_of::<u32>();
+    let data_offset_offset = 2 * size_of::<u32>();
+    let data_length_offset = 3 * size_of::<u32>();
+    let name_length_offset = 4 * size_of::<u32>();
+    let mut header = [0_u8; KEY_VALUE_FULL_INFORMATION_HEADER_SIZE];
+    header[..type_offset].copy_from_slice(&0_u32.to_le_bytes());
+    header[type_offset..data_offset_offset].copy_from_slice(&value_type.raw().to_le_bytes());
+    header[data_offset_offset..data_length_offset].copy_from_slice(&data_offset.to_le_bytes());
+    header[data_length_offset..name_length_offset].copy_from_slice(&data_length.to_le_bytes());
+    header[name_length_offset..].copy_from_slice(&name_length.to_le_bytes());
     let header_bytes_to_copy = buffer.len().min(header.len());
     buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
 }
@@ -310,6 +366,93 @@ pub fn query_value_key_basic_information(
         STATUS_SUCCESS
     };
     Ok(KeyValueBasicInformationQueryResult {
+        status,
+        return_length,
+    })
+}
+
+/// Writes the `KeyValueFullInformation` record for `name` and `value`.
+///
+/// The record contains a zero title index, the value type, a data offset, the
+/// byte lengths of the data and UTF-16 name, then the name and raw data bytes.
+/// `DataOffset` is the header size plus the full name length, without padding.
+/// Available bytes of the fixed header, name, and data are written, while bytes
+/// beyond the record remain unchanged.
+///
+/// The returned status is `STATUS_BUFFER_TOO_SMALL` when `buffer` is shorter
+/// than the fixed header, `STATUS_BUFFER_OVERFLOW` when the complete record does
+/// not fit, and `STATUS_SUCCESS` when it does. `return_length` always reports
+/// the full required length.
+///
+/// # Errors
+///
+/// Returns [`KeyValueFullInformationError::NameTooLong`] if the UTF-16 name
+/// length cannot fit the native `UNICODE_STRING.Length` field, or
+/// [`KeyValueFullInformationError::ValueTooLarge`] if a native 32-bit value or
+/// record length cannot represent the data. The buffer is unchanged on error.
+#[must_use = "check the NTSTATUS and required output length"]
+pub fn query_value_key_full_information(
+    name: &[u16],
+    value: &RegValue,
+    buffer: &mut [u8],
+) -> Result<KeyValueFullInformationQueryResult, KeyValueFullInformationError> {
+    let name_byte_length = match name.len().checked_mul(size_of::<u16>()) {
+        Some(byte_length) => byte_length,
+        None => return Err(KeyValueFullInformationError::NameTooLong),
+    };
+    let name_length_u16 = match u16::try_from(name_byte_length) {
+        Ok(converted_name_length) => converted_name_length,
+        Err(_) => return Err(KeyValueFullInformationError::NameTooLong),
+    };
+    let data_offset = match KEY_VALUE_FULL_INFORMATION_HEADER_SIZE.checked_add(name_byte_length) {
+        Some(offset) => offset,
+        None => return Err(KeyValueFullInformationError::ValueTooLarge),
+    };
+    let data_offset_u32 = match u32::try_from(data_offset) {
+        Ok(converted_offset) => converted_offset,
+        Err(_) => return Err(KeyValueFullInformationError::ValueTooLarge),
+    };
+    let data_length_u32 = match u32::try_from(value.data.len()) {
+        Ok(converted_data_length) => converted_data_length,
+        Err(_) => return Err(KeyValueFullInformationError::ValueTooLarge),
+    };
+    let required_length = match data_offset.checked_add(value.data.len()) {
+        Some(total_length) => total_length,
+        None => return Err(KeyValueFullInformationError::ValueTooLarge),
+    };
+    let return_length = match u32::try_from(required_length) {
+        Ok(converted_return_length) => converted_return_length,
+        Err(_) => return Err(KeyValueFullInformationError::ValueTooLarge),
+    };
+
+    write_full_value_information_header(
+        buffer,
+        value.value_type,
+        data_offset_u32,
+        data_length_u32,
+        u32::from(name_length_u16),
+    );
+    if let Some(name_buffer) = buffer.get_mut(KEY_VALUE_FULL_INFORMATION_HEADER_SIZE..) {
+        for (destination, source) in name_buffer
+            .iter_mut()
+            .zip(name.iter().flat_map(|unit| unit.to_le_bytes()))
+        {
+            *destination = source;
+        }
+    }
+    if let Some(data_buffer) = buffer.get_mut(data_offset..) {
+        let data_bytes_to_copy = data_buffer.len().min(value.data.len());
+        data_buffer[..data_bytes_to_copy].copy_from_slice(&value.data[..data_bytes_to_copy]);
+    }
+
+    let status = if buffer.len() < KEY_VALUE_FULL_INFORMATION_HEADER_SIZE {
+        STATUS_BUFFER_TOO_SMALL
+    } else if buffer.len() < required_length {
+        STATUS_BUFFER_OVERFLOW
+    } else {
+        STATUS_SUCCESS
+    };
+    Ok(KeyValueFullInformationQueryResult {
         status,
         return_length,
     })
