@@ -927,11 +927,12 @@ fn enumerate<S: RegistrySource>(
     if values.is_empty() && entry.flags.contains(QueryFlags::REQUIRED) {
         return Err(RegError::ObjectNameNotFound);
     }
+    let callback_name = entry.name;
     for (value_name, value) in values {
         let normalised = normalise(value);
         tolerate(report(
             entry,
-            Some(value_name.as_str()),
+            callback_name,
             normalised.value_type,
             &normalised.data,
             environment,

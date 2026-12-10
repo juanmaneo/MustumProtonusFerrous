@@ -909,14 +909,39 @@ fn test_nt_reg_query_routine_enumerates_root() {
     assert_eq!(
         calls.into_inner(),
         vec![
-            call(Some("WindowsDrive"), RegType::SZ, wide_nul("C:")),
-            call(Some("CapitalsOfEurope"), RegType::SZ, wide_nul("Brussels")),
-            call(Some("CapitalsOfEurope"), RegType::SZ, wide_nul("Paris")),
-            call(Some("CapitalsOfEurope"), RegType::SZ, wide_nul("%PATH%")),
-            call(Some("MeaningOfLife32"), RegType::DWORD, dword(0x2a)),
-            call(Some("MeaningOfLife64"), RegType::QWORD, qword(0x2a)),
+            call(None, RegType::SZ, wide_nul("C:")),
+            call(None, RegType::SZ, wide_nul("Brussels")),
+            call(None, RegType::SZ, wide_nul("Paris")),
+            call(None, RegType::SZ, wide_nul("%PATH%")),
+            call(None, RegType::DWORD, dword(0x2a)),
+            call(None, RegType::QWORD, qword(0x2a)),
         ],
-        "the root should be enumerated in insertion order, with EXPAND_SZ and MULTI_SZ split"
+        "an unnamed query entry should pass no callback name while enumerating values"
+    );
+}
+
+#[test]
+fn test_nt_reg_query_unnamed_enumeration_callback_name_for_named_value() {
+    let mut registry = FakeRegistry {
+        keys: BTreeMap::from([(
+            "WineTest".to_owned(),
+            vec![(
+                "NamedValue".to_owned(),
+                regvalue(RegType::SZ, wide_nul("value")),
+            )],
+        )]),
+    };
+    let calls = RefCell::new(Vec::new());
+    let result = {
+        let mut routine = recorder(&calls, STATUS_SUCCESS);
+        let mut table = [QueryEntry::new(None).with_routine(&mut routine)];
+        query_registry_values(&mut registry, WINETEST, &mut table, &environment())
+    };
+    assert_eq!(result, Ok(()), "enumerating a named value should succeed");
+    assert_eq!(
+        calls.into_inner(),
+        vec![call(None, RegType::SZ, wide_nul("value"))],
+        "the callback should receive the unnamed query entry's name, not the registry value name"
     );
 }
 
@@ -1018,8 +1043,8 @@ fn test_nt_reg_query_subkey_routine() {
     );
     assert_eq!(
         calls.into_inner(),
-        vec![call(Some("Color"), RegType::SZ, wide_nul("Yellow"))],
-        "the subkey's values should be enumerated"
+        vec![call(Some("subkey"), RegType::SZ, wide_nul("Yellow"))],
+        "the callback should receive the query entry name, not the subkey value name"
     );
 }
 
@@ -2635,9 +2660,9 @@ fn ours_reg_path_trailing_backslash_trimmed() {
     };
     assert_eq!(result, Ok(()), "a trailing backslash should be ignored");
     assert_eq!(
-        calls.borrow().first().map(|first| first.name.clone()),
-        Some(Some("WindowsDrive".to_owned())),
-        "the path should name the same root"
+        calls.borrow().first().map(|first| first.data.clone()),
+        Some(wide_nul("C:")),
+        "the path should read the same root value"
     );
     assert_eq!(
         calls.borrow().len(),
