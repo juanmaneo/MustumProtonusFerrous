@@ -17,6 +17,7 @@
 use mpf_ntdll::error::{
     rtl_get_last_nt_status, rtl_get_last_win32_error, rtl_nt_status_to_dos_error,
     rtl_nt_status_to_dos_error_no_teb, rtl_restore_last_win32_error, rtl_set_last_win32_error,
+    rtl_set_last_win32_error_and_nt_status_from_nt_status,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_BREAKPOINT, STATUS_BUFFER_OVERFLOW,
@@ -8359,6 +8360,27 @@ fn rtl_get_last_win32_error_export_returns_current_last_error() {
         rtl_get_last_win32_error(&last_error),
         ERROR_NOACCESS,
         "the export should return the caller's current LastErrorValue"
+    );
+}
+
+#[test]
+fn rtl_set_last_win32_error_and_nt_status_from_nt_status_updates_both_slots() {
+    let mut last_status = STATUS_SUCCESS;
+    let mut last_error = ERROR_MR_MID_NOT_FOUND;
+
+    rtl_set_last_win32_error_and_nt_status_from_nt_status(
+        STATUS_ACCESS_VIOLATION,
+        &mut last_status,
+        &mut last_error,
+    );
+
+    assert_eq!(
+        last_status, STATUS_ACCESS_VIOLATION,
+        "the export should record the supplied LastStatusValue"
+    );
+    assert_eq!(
+        last_error, ERROR_NOACCESS,
+        "the export should map and record the supplied LastErrorValue"
     );
 }
 
