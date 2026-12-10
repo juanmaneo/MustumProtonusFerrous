@@ -20,8 +20,8 @@
 //!   the counts depend on timing. Lines 753-765 are ported as exact counts in
 //!   `test_nt_tp_work_max_threads_one`.
 //! - `test_tp_work_scheduler` (lines 772-813 and 825-841). Lines 814-824 are
-//!   ported in `test_nt_tp_work_scheduler_interleave`. The rest uses cleanup
-//!   groups, which the model does not have.
+//!   ported as an exact run order in `test_nt_tp_work_scheduler_interleave`.
+//!   The rest uses cleanup groups, which the model does not have.
 //! - `test_tp_group_wait` (lines 875-951) and `test_tp_group_cancel`
 //!   (lines 1033-1184). They use cleanup groups and worker threads.
 //!   `simple_group_cancel_cb` (lines 955-973) calls `TpCallbackMayRunLong`,
@@ -56,6 +56,9 @@
 //!   becomes the head of its queue, so a timer set behind the head does not
 //!   merge into the armed wake-up. The model merges it. See
 //!   `TimerQueue::next_timeout`.
+//! - A zero timeout is submitted when `fire_due` collects it, not inside
+//!   `TpSetTimer`. Wine's test waits up to 50 ms on the semaphore (line 1462),
+//!   so the port checks the firing at the `fire_due` call that follows `set`.
 
 use mpf_ntdll::ntstatus::{STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER};
 use mpf_ntdll::threadpool::{

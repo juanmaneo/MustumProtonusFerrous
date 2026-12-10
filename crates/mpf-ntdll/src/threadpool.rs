@@ -33,9 +33,9 @@
 //!   counter, and the model has one clock.
 //! - Absolute periodic timers are not rebased to the performance counter as C
 //!   does, because the model has one clock.
-//! - A timer with a zero timeout and a non-zero period is submitted on the next
-//!   [`TimerQueue::fire_due`] call, not during [`TimerQueue::set`]. Its first
-//!   period is queued during `set`.
+//! - A timer with a zero timeout is submitted on the next
+//!   [`TimerQueue::fire_due`] call, not during [`TimerQueue::set`]. If it also
+//!   has a period, its first period is queued during `set`.
 //! - [`TimerQueue::set`] replaces any pending firing of the timer, including an
 //!   immediate submission that has not been collected yet.
 //! - [`environment_priority`] ignores the priority field for every version
