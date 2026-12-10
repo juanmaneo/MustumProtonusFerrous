@@ -131,6 +131,23 @@ pub fn rtl_valid_security_descriptor(descriptor: Option<SecurityDescriptorView<'
     })
 }
 
+/// Returns Wine 11.22's result for `RtlValidRelativeSecurityDescriptor`.
+///
+/// Wine's current implementation is a semi-stub: it ignores `length` and
+/// `information`, delegates to [`rtl_valid_security_descriptor`], then compares
+/// that boolean result to `STATUS_SUCCESS` (zero). Consequently, it returns
+/// false for a revision-1 descriptor and true for a null descriptor or an
+/// unsupported revision. It does not validate the relative flag, offsets, or
+/// component data.
+#[must_use]
+pub fn rtl_valid_relative_security_descriptor(
+    descriptor: Option<SecurityDescriptorView<'_>>,
+    _length: u32,
+    _information: u32,
+) -> bool {
+    !rtl_valid_security_descriptor(descriptor)
+}
+
 /// Returns the descriptor's control flags and revision, as Wine does.
 ///
 /// Accepts either absolute or self-relative storage. `revision_output` is

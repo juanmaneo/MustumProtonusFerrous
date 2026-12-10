@@ -12,11 +12,11 @@ use mpf_ntdll::security::{
     rtl_get_sacl_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
     rtl_set_dacl_security_descriptor, rtl_set_group_security_descriptor,
     rtl_set_owner_security_descriptor, rtl_set_sacl_security_descriptor,
-    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
-    SecurityDescriptor, SecurityDescriptorComponent, SecurityDescriptorRelative,
-    SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
-    SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT, SE_GROUP_DEFAULTED,
-    SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
+    rtl_valid_relative_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
+    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, SecurityDescriptorComponent,
+    SecurityDescriptorRelative, SecurityDescriptorView, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
+    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
+    SE_GROUP_DEFAULTED, SE_OWNER_DEFAULTED, SE_SACL_DEFAULTED, SE_SACL_PRESENT, SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -483,6 +483,42 @@ fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() 
             &initialized_descriptor,
         ))),
         "a revision-1 descriptor should be valid, even when its components are null"
+    );
+}
+
+#[test]
+fn rtl_valid_relative_security_descriptor_matches_wine_semistub_quirks() {
+    let valid_relative_descriptor = SecurityDescriptorRelative {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE,
+        ..SecurityDescriptorRelative::default()
+    };
+    let invalid_absolute_descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION + 1,
+        ..SecurityDescriptor::default()
+    };
+
+    assert!(
+        rtl_valid_relative_security_descriptor(None, 0, 0),
+        "Wine's comparison to STATUS_SUCCESS reports a null descriptor as valid"
+    );
+    assert!(
+        !rtl_valid_relative_security_descriptor(
+            Some(SecurityDescriptorView::Relative(&valid_relative_descriptor)),
+            0,
+            u32::MAX,
+        ),
+        "Wine rejects the revision-1 boolean result and ignores length/information"
+    );
+    assert!(
+        rtl_valid_relative_security_descriptor(
+            Some(SecurityDescriptorView::Absolute(
+                &invalid_absolute_descriptor
+            )),
+            u32::MAX,
+            0,
+        ),
+        "Wine accepts the false result for an unsupported revision"
     );
 }
 
