@@ -418,12 +418,12 @@ pub struct PipeInformation {
     pub completion_mode: CompletionMode,
 }
 
-/// Host-independent fields modeled from `FILE_PIPE_LOCAL_INFORMATION`.
+/// Modeled fields from `FILE_PIPE_LOCAL_INFORMATION`.
 ///
-/// The model omits `CurrentInstances`, `ReadDataAvailable`, and
-/// `WriteQuotaAvailable`: the first depends on named-object lifetime, while
-/// the latter two require native queue and quota accounting not derived from
-/// this model's message queues.
+/// The model omits `CurrentInstances`, which depends on named-object lifetime.
+/// `ReadDataAvailable` counts unread payload bytes in the queried endpoint's
+/// inbox. `WriteQuotaAvailable` uses payload-byte accounting and does not model
+/// native buffer-allocation overhead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PipeLocalInformation {
     /// Pipe write framing type (`NamedPipeType`).
@@ -436,6 +436,13 @@ pub struct PipeLocalInformation {
     pub inbound_quota: Option<u32>,
     /// Explicit outbound quota, or `None` when it was not supplied to the model.
     pub outbound_quota: Option<u32>,
+    /// Unread payload bytes in the queried endpoint's inbox.
+    pub read_data_available: usize,
+    /// Remaining configured quota for writes from this endpoint.
+    ///
+    /// The model charges unread payload bytes in the peer inbox one-for-one;
+    /// returns `None` when the corresponding quota was not supplied.
+    pub write_quota_available: Option<u32>,
     /// Current modeled pipe state (`NamedPipeState`).
     pub state: PipeState,
     /// Endpoint represented by the query (`NamedPipeEnd`).
@@ -472,6 +479,12 @@ impl MessageQueue {
 
     fn is_empty(&self) -> bool {
         self.messages.is_empty()
+    }
+
+    fn remaining_bytes(&self) -> usize {
+        self.messages.iter().fold(0usize, |total, message| {
+            total.saturating_add(message.bytes.len().saturating_sub(message.offset))
+        })
     }
 
     fn read(&mut self, out_len: usize, mode: ReadMode) -> ReadOutcome {
@@ -609,6 +622,16 @@ impl PipeInstance {
         }
     }
 
+    fn available_write_quota(quota: u32, queued_bytes: usize) -> u32 {
+        match u32::try_from(queued_bytes) {
+            Ok(queued_bytes_u32) => quota.saturating_sub(queued_bytes_u32),
+            Err(_) => {
+                // More queued payload than u32 can represent exceeds every u32 quota.
+                0
+            }
+        }
+    }
+
     /// Returns the modeled host-independent local information for one endpoint.
     ///
     /// Queue- and handle-lifetime-dependent fields are intentionally omitted
@@ -620,12 +643,20 @@ impl PipeInstance {
     /// client endpoint.
     pub fn query_local_information(&self, side: Side) -> Result<PipeLocalInformation, PipeError> {
         self.validate_information_query(side)?;
+        let (read_queue, write_queue, write_quota) = match side {
+            Side::Server => (&self.server.inbox, &self.client.inbox, self.outbound_quota),
+            Side::Client => (&self.client.inbox, &self.server.inbox, self.inbound_quota),
+        };
+        let write_quota_available = write_quota
+            .map(|quota| Self::available_write_quota(quota, write_queue.remaining_bytes()));
         Ok(PipeLocalInformation {
             pipe_type: self.pipe_type,
             configuration: self.configuration,
             maximum_instances: self.maximum_instances,
             inbound_quota: self.inbound_quota,
             outbound_quota: self.outbound_quota,
+            read_data_available: read_queue.remaining_bytes(),
+            write_quota_available,
             state: self.state,
             end: side,
         })

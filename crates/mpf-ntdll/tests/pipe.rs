@@ -22,11 +22,15 @@
 //! - `test_volume_info`, `test_file_info`, and `test_security_info`: filesystem,
 //!   security, and real-handle behavior.
 //! - `test_pipe_local_info` (lines 2332-2435) is partially ported: configured
-//!   type, configuration, maximum instances, explicit quotas, state/end, and
-//!   read/completion modes are checked. `CurrentInstances` and incompatible-
-//!   instance creation require named-object/handle-lifetime tracking;
-//!   `ReadDataAvailable` and `WriteQuotaAvailable` require native queue/quota
-//!   accounting that the in-memory model does not query.
+//!   type, configuration, maximum instances, explicit quotas, empty-queue
+//!   availability, state/end, and read/completion modes are checked.
+//!   `CurrentInstances` and incompatible-instance creation require named-object
+//!   and handle-lifetime tracking.
+//! - `ReadDataAvailable` is derived from unread payload bytes in the endpoint's
+//!   queue. Non-empty `WriteQuotaAvailable` subtracts unread peer-inbox payload
+//!   bytes from the explicit quota; native buffer-allocation and quota
+//!   accounting remain unmodeled, so that formula is not claimed as a Wine
+//!   assertion.
 //! - Async-close cancellation (lines 3031-3142): live handle and cancellation
 //!   behavior.
 //! - `test_empty_name` (lines 2759-2948): object-directory and wait operations.
@@ -94,12 +98,18 @@ fn wine_local_info_options() -> CreateOptions {
 }
 
 fn assert_wine_local_information(pipe: &PipeInstance, side: Side, expected_state: PipeState) {
+    let expected_write_quota_available = match side {
+        Side::Server => Some(200),
+        Side::Client => Some(100),
+    };
     let expected_local_information = PipeLocalInformation {
         pipe_type: PipeType::Message,
         configuration: PipeConfiguration::Outbound,
         maximum_instances: 1,
         inbound_quota: Some(100),
         outbound_quota: Some(200),
+        read_data_available: 0,
+        write_quota_available: expected_write_quota_available,
         state: expected_state,
         end: side,
     };
@@ -521,6 +531,169 @@ fn test_nt_pipe_local_information_matches_wine_configuration_and_states() {
         "closing the server leaves the client in Wine's closing state"
     );
     assert_wine_local_information(&server_closed_pipe, Side::Client, PipeState::Closing);
+}
+
+#[test]
+fn test_nt_pipe_local_information_tracks_queue_bytes_and_quota() {
+    let creation_options = wine_local_info_options();
+    let mut pipe = PipeInstance::new(&creation_options);
+    assert_eq!(
+        pipe.listen(Side::Server),
+        Ok(Request::Pending),
+        "the server listens before queue-local information is queried"
+    );
+    assert_eq!(
+        pipe.connect(),
+        Ok(()),
+        "the server connects before either endpoint writes"
+    );
+
+    let first_client_payload = [0; 6];
+    let second_client_payload = [0; 4];
+    let server_payload = [0; 10];
+    assert_eq!(
+        pipe.write(Side::Client, &first_client_payload),
+        Ok(()),
+        "the first client payload is queued in the server inbox"
+    );
+    assert_eq!(
+        pipe.write(Side::Client, &second_client_payload),
+        Ok(()),
+        "the second client payload is queued in the server inbox"
+    );
+    assert_eq!(
+        pipe.write(Side::Server, &server_payload),
+        Ok(()),
+        "server payload is queued in the client inbox"
+    );
+
+    let server_info_after_writes = pipe
+        .query_local_information(Side::Server)
+        .expect("server local information is available while connected");
+    assert_eq!(
+        server_info_after_writes.read_data_available, 10,
+        "server read availability counts client payload"
+    );
+    assert_eq!(
+        server_info_after_writes.write_quota_available,
+        Some(190),
+        "server outbound quota accounts for queued client-readable payload"
+    );
+
+    let client_info_after_writes = pipe
+        .query_local_information(Side::Client)
+        .expect("client local information is available while connected");
+    assert_eq!(
+        client_info_after_writes.read_data_available, 10,
+        "client read availability counts server payload"
+    );
+    assert_eq!(
+        client_info_after_writes.write_quota_available,
+        Some(90),
+        "client inbound quota accounts for queued server-readable payload"
+    );
+
+    let server_read = pipe
+        .read(Side::Server, 4)
+        .expect("server reads a prefix of the client payload");
+    let Request::Complete(server_read_outcome) = server_read else {
+        panic!("queued client data completes the server read");
+    };
+    assert_eq!(
+        server_read_outcome.data(),
+        &[0; 4],
+        "server read consumes the requested client payload prefix"
+    );
+    let server_info_after_partial_read = pipe
+        .query_local_information(Side::Server)
+        .expect("server local information remains available after a partial read");
+    assert_eq!(
+        server_info_after_partial_read.read_data_available, 6,
+        "server read availability excludes the consumed prefix"
+    );
+    let client_info_after_partial_read = pipe
+        .query_local_information(Side::Client)
+        .expect("client local information remains available after a partial read");
+    assert_eq!(
+        client_info_after_partial_read.write_quota_available,
+        Some(94),
+        "client quota increases by the bytes consumed from the server inbox"
+    );
+
+    let client_read = pipe
+        .read(Side::Client, 10)
+        .expect("client reads all queued server payload");
+    let Request::Complete(client_read_outcome) = client_read else {
+        panic!("queued server data completes the client read");
+    };
+    assert_eq!(
+        client_read_outcome.data(),
+        &server_payload,
+        "client read consumes the queued server payload"
+    );
+    let client_info_after_read = pipe
+        .query_local_information(Side::Client)
+        .expect("client local information reflects the emptied client inbox");
+    assert_eq!(
+        client_info_after_read.read_data_available, 0,
+        "client read availability is zero after consuming all server payload"
+    );
+    assert_eq!(
+        client_info_after_read.write_quota_available,
+        Some(94),
+        "client quota still accounts for unread client payload in the server inbox"
+    );
+    let server_info_after_client_read = pipe
+        .query_local_information(Side::Server)
+        .expect("server local information reflects the emptied client inbox");
+    assert_eq!(
+        server_info_after_client_read.write_quota_available,
+        Some(200),
+        "server outbound quota is restored after the client consumes its payload"
+    );
+
+    let remaining_server_read = pipe
+        .read(Side::Server, 6)
+        .expect("server reads the remaining client payload");
+    let Request::Complete(remaining_server_read_outcome) = remaining_server_read else {
+        panic!("remaining queued client data completes the server read");
+    };
+    assert_eq!(
+        remaining_server_read_outcome.data(),
+        &[0; 6],
+        "server read consumes the remaining client payload"
+    );
+    let server_info_after_full_read = pipe
+        .query_local_information(Side::Server)
+        .expect("server local information reflects the emptied server inbox");
+    assert_eq!(
+        server_info_after_full_read.read_data_available, 0,
+        "server read availability is zero after consuming all client payload"
+    );
+    let client_info_after_full_server_read = pipe
+        .query_local_information(Side::Client)
+        .expect("client local information reflects the emptied server inbox");
+    assert_eq!(
+        client_info_after_full_server_read.write_quota_available,
+        Some(100),
+        "client inbound quota is restored after the server consumes its payload"
+    );
+}
+
+#[test]
+fn ours_local_information_keeps_unconfigured_write_quota_unknown() {
+    let pipe = connected_pipe(0, 0, 0);
+    let local_information = pipe
+        .query_local_information(Side::Server)
+        .expect("server local information is available while connected");
+    assert_eq!(
+        local_information.read_data_available, 0,
+        "an empty server inbox has no readable bytes"
+    );
+    assert_eq!(
+        local_information.write_quota_available, None,
+        "the model does not invent a write quota that was not configured"
+    );
 }
 
 #[test]
