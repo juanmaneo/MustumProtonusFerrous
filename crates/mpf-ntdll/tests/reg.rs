@@ -53,9 +53,9 @@ use mpf_ntdll::ntstatus::{
     STATUS_INVALID_PARAMETER, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::reg::{
-    DefaultValue, KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE, KeyValueBasicInformationError,
-    QueryEntry, QueryFlags, RegError, RegString, RegType, RegValue, RegistrySource, Target,
-    query_registry_values, query_value_key_basic_information,
+    query_registry_values, query_value_key_basic_information, DefaultValue,
+    KeyValueBasicInformationError, QueryEntry, QueryFlags, RegError, RegString, RegType, RegValue,
+    RegistrySource, Target, KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE,
 };
 
 const WINETEST: &str = "\\WineTest";

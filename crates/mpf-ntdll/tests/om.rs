@@ -32,9 +32,9 @@ use mpf_ntdll::ntstatus::{
     STATUS_OBJECT_TYPE_MISMATCH, STATUS_SUCCESS,
 };
 use mpf_ntdll::om::{
-    CreateOutcome, EntryKind, Namespace, OBJ_CASE_INSENSITIVE, OBJ_OPENIF, OBJECT_ATTRIBUTES_SIZE,
-    OBJECT_NAME_LENGTH_LIMIT, ObjectAttributes, ObjectError, ObjectName, names_equal,
-    validate_object_attributes,
+    names_equal, validate_object_attributes, CreateOutcome, EntryKind, Namespace, ObjectAttributes,
+    ObjectError, ObjectName, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
+    OBJ_CASE_INSENSITIVE, OBJ_OPENIF,
 };
 
 const DIR: EntryKind = EntryKind::Directory;

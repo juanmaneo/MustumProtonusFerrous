@@ -525,7 +525,11 @@ pub fn check_set_info_length(class: SetInfoClass, len: usize) -> Result<(), File
         SetInfoClass::IoPriorityHint => (4, FileError::InfoLengthMismatch),
         SetInfoClass::All => return Err(FileError::InvalidInfoClass),
     };
-    if len < min_len { Err(error) } else { Ok(()) }
+    if len < min_len {
+        Err(error)
+    } else {
+        Ok(())
+    }
 }
 
 /// Checks that `access` allows a disposition change.
