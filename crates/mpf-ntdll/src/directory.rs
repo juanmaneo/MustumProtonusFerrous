@@ -19,6 +19,8 @@
 //!   case, because Wine's `is_case_sensitive` is a constant `FALSE`.
 //! - The case fold approximates Wine's locale table with
 //!   `char::to_uppercase` and `char::to_lowercase`.
+//! - Class 29 (`FileObjectIdInformation`) has a safe, status-only output model
+//!   through [`DirCache::query_raw_file_object_id`].
 //!
 //! # Deviations
 //!
@@ -32,12 +34,14 @@
 //!
 //! - Opening directories, reading their entries, and handle duplication. These
 //!   are the `unix/file.c` file-system code and the server requests.
-//! - The `NtQueryDirectoryFile` syscall, its `IO_STATUS_BLOCK`, and the
-//!   wineserver handle state.
+//! - The `NtQueryDirectoryFile` syscall and wineserver handle state. The
+//!   class-29 wrapper models only the observed response values, not a real
+//!   `IO_STATUS_BLOCK` or an OS handle.
 //! - Reparse points, redirection, and `NtSetEaFile`.
-//! - Classes 29 (`FileObjectIdInformation`), 32 (`FileQuotaInformation`) and
-//!   33 (`FileReparsePointInformation`) are modelled only for their length-first
-//!   invalid-class statuses; their data is not a directory entry.
+//! - Classes 32 (`FileQuotaInformation`) and 33
+//!   (`FileReparsePointInformation`) are modelled only for their length-first
+//!   invalid-class statuses. Class 29 additionally models the status-only
+//!   output observed by Wine; none of these classes produces a directory entry.
 //! - Directory classes that Wine implements and this model does not (see
 //!   Deviations).
 
@@ -274,6 +278,38 @@ impl DirCache {
         self.query(source, mask, class, buffer_len, single_entry, restart_scan)
     }
 
+    /// Runs the raw class-29 query with a caller-owned output buffer.
+    ///
+    /// This uses [`DirCache::query_raw`] for the size-first status check. Its
+    /// status-only response records the returned status, bytes written, and
+    /// the modeled `IO_STATUS_BLOCK` update without modeling a pointer or
+    /// handle. The buffer is left unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RawQueryStatus`] for a class-29 response that produces no
+    /// directory entries. The current model rejects class 29 at every length.
+    pub fn query_raw_file_object_id(
+        &mut self,
+        output_buffer: &mut [u8],
+    ) -> Result<DirQuery, RawQueryStatus> {
+        match self.query_raw(
+            &[],
+            None,
+            FILE_OBJECT_ID_CLASS,
+            output_buffer.len(),
+            false,
+            true,
+        ) {
+            Ok(query) => Ok(query),
+            Err(error) => Err(RawQueryStatus {
+                status: error.status(),
+                bytes_written: 0,
+                io_status_block: IoStatusBlockOutput::Unchanged,
+            }),
+        }
+    }
+
     /// Runs one `NtQueryDirectoryFile` step against this cache.
     ///
     /// `source` holds the directory's names without `.` and `..`, which the
@@ -401,6 +437,33 @@ impl DirectoryError {
             Self::BufferTooLarge => STATUS_INVALID_PARAMETER,
         }
     }
+}
+
+/// What a raw query did to the caller's `IO_STATUS_BLOCK` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum IoStatusBlockOutput {
+    /// The query left both `Status` and `Information` unchanged.
+    Unchanged,
+    /// The query wrote both `Status` and `Information`.
+    Updated {
+        /// NTSTATUS stored in `IO_STATUS_BLOCK.Status`.
+        status: NtStatus,
+        /// Value stored in `IO_STATUS_BLOCK.Information`.
+        information: usize,
+    },
+}
+
+/// The status and output effects of a raw query that produced no entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawQueryStatus {
+    /// NTSTATUS returned by the query.
+    pub status: NtStatus,
+    /// Number of bytes written to the caller's output buffer.
+    pub bytes_written: usize,
+    /// Result of updating the caller's status block, including its return
+    /// information when updated.
+    pub io_status_block: IoStatusBlockOutput,
 }
 
 impl fmt::Display for DirectoryError {

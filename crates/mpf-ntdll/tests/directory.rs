@@ -22,12 +22,12 @@
 //!   the 8.3 names and the file positions of a real file system.
 //! - `test_directory_sort` on a real system directory (the `sysdir` open at
 //!   lines 290-300). Its order check is ported with a fixed name list.
-//! - `test_NtQueryDirectoryFile_classes` (lines 348-468). It runs one real
-//!   syscall per class. The port checks supported directory classes through the
-//!   model; the `ours_directory_file_object_id_length_status`,
-//!   `ours_directory_file_quota_length_status` and
-//!   `ours_directory_file_reparse_point_length_status` tests cover the
-//!   size-first invalid-class results for classes 29, 32 and 33.
+//! - `test_NtQueryDirectoryFile_classes` (lines 348-468) runs one real syscall
+//!   per class. Supported directory classes are checked through the model. The
+//!   class-29 status-block alternatives and first-ULONG sentinel check from the
+//!   shared loop (lines 397-412), along with its exact status/size row (454-457),
+//!   are ported in `ours_directory_file_object_id_length_status`. Classes 32 and
+//!   33 are covered only for their size-first invalid-class results.
 //! - `test_redirection` (lines 1228-1362), `test_info_classes` (lines
 //!   1394-1711), `init_reparse_custom` and `NtSetEaFile`. They need real
 //!   reparse points, redirection and extended attributes.
@@ -39,9 +39,13 @@
 //!   row's comment says so.
 //! - The 8.3 mask at line 686 is replaced by `longfilename.tmp`, because the
 //!   test names are fixed and have no 8.3 short names.
-//! - The size-first invalid-class results for classes 29, 32 and 33 are ported.
+//! - The size-first invalid-class statuses for classes 29, 32 and 33 are
+//!   ported. Class 29 also checks the shared output behavior, limited to the
+//!   first ULONG that Wine asserts.
 
-use mpf_ntdll::directory::{Case, DirCache, DirEntry, DirInfoClass, DirQuery, DirectoryError};
+use mpf_ntdll::directory::{
+    Case, DirCache, DirEntry, DirInfoClass, DirQuery, DirectoryError, IoStatusBlockOutput,
+};
 use mpf_ntdll::ntstatus::{
     NtStatus, STATUS_BUFFER_OVERFLOW, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
     STATUS_INVALID_PARAMETER, STATUS_NO_MORE_FILES, STATUS_NO_SUCH_FILE, STATUS_SUCCESS,
@@ -760,25 +764,43 @@ fn ours_directory_file_object_id_length_status() {
         );
     }
 
-    let result = cache.query_raw(
-        &[],
-        None,
-        FILE_OBJECT_ID_CLASS,
-        FILE_OBJECT_ID_INFORMATION_SIZE,
-        false,
-        true,
-    );
+    let mut output_buffer = [0x55; FILE_OBJECT_ID_INFORMATION_SIZE];
+    let query_status = cache
+        .query_raw_file_object_id(&mut output_buffer)
+        .expect_err("class 29 is not a supported directory output");
     assert_eq!(
-        result,
-        Err(DirectoryError::InvalidInfoClass),
-        "an exact-size class-29 query should then be rejected as non-directory information"
-    );
-    assert_eq!(
-        result
-            .expect_err("class 29 is not a supported directory output")
-            .status(),
-        STATUS_INVALID_INFO_CLASS,
+        query_status.status, STATUS_INVALID_INFO_CLASS,
         "Wine returns STATUS_INVALID_INFO_CLASS at the exact structure size"
+    );
+    assert_eq!(
+        query_status.bytes_written, 0,
+        "the class-29 rejection should not write directory data"
+    );
+    assert!(
+        matches!(
+            query_status.io_status_block,
+            IoStatusBlockOutput::Unchanged | IoStatusBlockOutput::Updated { .. }
+        ),
+        "the output should be one of Wine's permitted status-block results"
+    );
+    if let IoStatusBlockOutput::Updated {
+        status: io_status,
+        information,
+    } = query_status.io_status_block
+    {
+        assert_eq!(
+            io_status, query_status.status,
+            "Wine permits the status block to copy the returned status"
+        );
+        assert_eq!(
+            information, 0,
+            "Wine permits return information to be zero when the status block is updated"
+        );
+    }
+    assert_eq!(
+        &output_buffer[..std::mem::size_of::<u32>()],
+        &[0x55; std::mem::size_of::<u32>()],
+        "Wine leaves data[0] at its sentinel for the class-29 rejection"
     );
 }
 
