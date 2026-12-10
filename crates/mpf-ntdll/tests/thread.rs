@@ -42,6 +42,10 @@ use mpf_ntdll::thread::{
 
 /// `ThreadBasicInformation` from `include/winternl.h`.
 const CLASS_BASIC_INFORMATION: u32 = 0;
+/// `ThreadAffinityMask` from `include/winternl.h`.
+const CLASS_AFFINITY_MASK: u32 = 4;
+/// Native `ULONG_PTR` width for `ThreadAffinityMask`.
+const AFFINITY_MASK_LEN: usize = std::mem::size_of::<usize>();
 /// `ThreadPriorityBoost` from `include/winternl.h`.
 const CLASS_PRIORITY_BOOST: u32 = 14;
 /// `sizeof(ULONG)`/`sizeof(DWORD)` for `ThreadPriorityBoost`.
@@ -826,6 +830,70 @@ fn test_nt_thread_basic_information_query_copies_the_native_layout() {
         output[..partial_output.len()],
         "a short buffer should receive the prefix of the native structure"
     );
+}
+
+#[test]
+fn ours_thread_affinity_mask_query_matches_wine_pointer_width_and_partial_writes() {
+    let affinity_mask = usize::MAX - 0x1234;
+    let basic_information = ThreadBasicInformation {
+        affinity_mask,
+        ..ThreadBasicInformation::default()
+    };
+    let thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_basic_information(basic_information);
+    let expected_bytes = affinity_mask.to_ne_bytes();
+
+    let mut full_output = [0xcc_u8; AFFINITY_MASK_LEN + 2];
+    let full_written = thread
+        .query_information(
+            CLASS_AFFINITY_MASK,
+            ThreadQueryBuffer::Data(&mut full_output),
+        )
+        .expect("ThreadAffinityMask should accept an output larger than ULONG_PTR");
+    assert_eq!(
+        full_written, AFFINITY_MASK_LEN,
+        "the query should report the native pointer-width byte count"
+    );
+    assert_eq!(
+        &full_output[..AFFINITY_MASK_LEN],
+        &expected_bytes,
+        "the query should copy the native-endian system-masked affinity"
+    );
+    assert!(
+        full_output[AFFINITY_MASK_LEN..]
+            .iter()
+            .all(|byte| *byte == 0xcc),
+        "bytes beyond the native pointer width should remain untouched"
+    );
+
+    let mut partial_output = [0xcc_u8; AFFINITY_MASK_LEN - 1];
+    let partial_written = thread
+        .query_information(
+            CLASS_AFFINITY_MASK,
+            ThreadQueryBuffer::Data(&mut partial_output),
+        )
+        .expect("ThreadAffinityMask should accept a short output");
+    assert_eq!(
+        partial_written,
+        AFFINITY_MASK_LEN - 1,
+        "a short output should report the number of bytes copied"
+    );
+    assert_eq!(
+        &partial_output,
+        &expected_bytes[..partial_output.len()],
+        "a short output should receive the native-endian affinity prefix"
+    );
+
+    for length in [0_usize, AFFINITY_MASK_LEN - 1, AFFINITY_MASK_LEN + 1] {
+        let reported_length = thread
+            .query_information(CLASS_AFFINITY_MASK, ThreadQueryBuffer::Null { length })
+            .expect("ThreadAffinityMask should accept a NULL output at any length");
+        assert_eq!(
+            reported_length,
+            length.min(AFFINITY_MASK_LEN),
+            "a NULL output should report min(length, sizeof(ULONG_PTR))"
+        );
+    }
 }
 
 #[test]

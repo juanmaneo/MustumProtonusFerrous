@@ -1,6 +1,7 @@
 //! Safe model of the pure parts of Wine's thread information handling:
-//! queries for `ThreadBasicInformation`, `ThreadIsIoPending`,
-//! `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and `ThreadIdealProcessorEx`;
+//! queries for `ThreadBasicInformation`, `ThreadAffinityMask`,
+//! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
+//! `ThreadIdealProcessorEx`;
 //! `ThreadHideFromDebugger` and `ThreadPriorityBoost` settings; validation-only
 //! setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
@@ -24,8 +25,8 @@
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   outside 0, 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
-//!   so that answer is not Wine's for them.
+//!   outside 0, 4, 7, 13, 14, 16, 17 and 33. Wine implements several of the
+//!   others, so that answer is not Wine's for them.
 //! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
 //!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //!   `ThreadPowerThrottlingState` are modelled only as validation-only setters;
@@ -49,8 +50,8 @@
 //! - `BYPASS_PROCESS_FREEZE` and `NtSuspendProcess`.
 //! - `SKIP_THREAD_ATTACH` and `SKIP_LOADER_INIT`: their effect on DLL attach
 //!   and on the TEB flags.
-//! - `ThreadPriority`, `ThreadBasePriority`, affinity masks, actual ideal
-//!   processor selection, and stack-size rounding.
+//! - `ThreadPriority`, `ThreadBasePriority`, setting affinity masks, actual
+//!   ideal processor selection, and stack-size rounding.
 //! - `ret_len` being NULL, and the `FIXME` logging.
 
 use std::fmt;
@@ -88,6 +89,8 @@ const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 const CLASS_IDEAL_PROCESSOR_EX: u32 = 33;
 /// `ThreadBasicInformation` in `winternl.h`.
 const CLASS_BASIC_INFORMATION: u32 = 0;
+/// `ThreadAffinityMask` in `winternl.h`.
+const CLASS_AFFINITY_MASK: u32 = 4;
 
 /// `THREAD_CREATE_FLAGS_*` bits from `include/winternl.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,9 +326,11 @@ impl Thread {
     /// Returns the value Wine writes to `*ret_len`, which can be nonzero even
     /// when the class accepts a NULL output pointer.
     ///
-    /// Classes 0, 14, 16, 17 and 33 are modelled. Class 0 is
+    /// Classes 0, 4, 14, 16, 17 and 33 are modelled. Class 0 is
     /// `ThreadBasicInformation`; it copies up to the output length and reports
-    /// the copied byte count. Class 14 is `ThreadPriorityBoost`; it writes a
+    /// the copied byte count. Class 4 is `ThreadAffinityMask`; it copies the
+    /// system-masked affinity up to the native pointer width and reports the
+    /// copied byte count. Class 14 is `ThreadPriorityBoost`; it writes a
     /// four-byte `ULONG` containing zero or one when an output buffer is
     /// present. Class 16 is `ThreadIsIoPending` and writes a four-byte `BOOL`
     /// set to `FALSE`. Class 17 is `ThreadHideFromDebugger` and writes one
@@ -339,8 +344,8 @@ impl Thread {
     ///
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
-    /// - [`ThreadError::NotImplemented`] for classes outside 0, 7, 13, 14, 16,
-    ///   17 and 33.
+    /// - [`ThreadError::NotImplemented`] for classes outside 0, 4, 7, 13, 14,
+    ///   16, 17 and 33.
     /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16 or 33 get a
     ///   length other than four bytes, or class 17 gets a length other than one.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
@@ -354,6 +359,7 @@ impl Thread {
     ) -> Result<usize, ThreadError> {
         match class {
             CLASS_BASIC_INFORMATION => self.query_basic_information(data),
+            CLASS_AFFINITY_MASK => self.query_affinity_mask(data),
             CLASS_PRIORITY_BOOST => self.query_priority_boost(data),
             CLASS_IS_IO_PENDING => Self::query_is_io_pending(data),
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
@@ -371,6 +377,18 @@ impl Thread {
             ThreadQueryBuffer::Null { length } => Ok(length.min(information_size)),
             ThreadQueryBuffer::Data(output_bytes) => {
                 Ok(self.basic_information.write_to(output_bytes))
+            }
+        }
+    }
+
+    fn query_affinity_mask(&self, output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        let affinity_bytes = self.basic_information.affinity_mask.to_ne_bytes();
+        match output {
+            ThreadQueryBuffer::Null { length } => Ok(length.min(affinity_bytes.len())),
+            ThreadQueryBuffer::Data(output_bytes) => {
+                let bytes_written = output_bytes.len().min(affinity_bytes.len());
+                output_bytes[..bytes_written].copy_from_slice(&affinity_bytes[..bytes_written]);
+                Ok(bytes_written)
             }
         }
     }
