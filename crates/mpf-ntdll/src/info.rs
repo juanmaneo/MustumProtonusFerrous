@@ -64,6 +64,14 @@ use crate::ntstatus::{
 const TIME_OF_DAY_LEN: usize = 48;
 /// `sizeof(SYSTEM_CPU_INFORMATION)`.
 const SYSTEM_CPU_INFORMATION_LEN: usize = 12;
+/// `PROCESSOR_ARCHITECTURE_INTEL`.
+const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
+/// `PROCESSOR_ARCHITECTURE_ARM`.
+const PROCESSOR_ARCHITECTURE_ARM: u16 = 5;
+/// `PROCESSOR_ARCHITECTURE_AMD64`.
+const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
+/// `PROCESSOR_ARCHITECTURE_ARM64`.
+const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
 /// `sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)`.
 const PROCESSOR_PERFORMANCE_LEN: usize = 48;
 /// `sizeof(SYSTEM_PROCESSOR_FEATURES_INFORMATION)`.
@@ -534,6 +542,30 @@ pub fn processor_information(
     record.extend_from_slice(&info.maximum_processors.to_le_bytes());
     record.extend_from_slice(&info.processor_feature_bits.to_le_bytes());
     fixed(buf, SizeRule::AtLeast, &record)
+}
+
+/// `SystemEmulationProcessorInformation` (class 63). Wine maps the native
+/// architecture to its 32-bit emulation architecture in a 64-bit process:
+/// AMD64 to Intel and ARM64 to ARM. `is_win64` is supplied by the caller using
+/// Wine's process-width check; it is not inferred from the host target.
+///
+/// # Errors
+///
+/// Returns the same size and NULL-buffer errors as [`processor_information`].
+pub fn emulation_processor_information(
+    buf: QueryBuffer<'_>,
+    cpu: ProcessorInformation,
+    is_win64: bool,
+) -> Result<usize, InfoError> {
+    let mut emulated_cpu = cpu;
+    if is_win64 {
+        emulated_cpu.processor_architecture = match cpu.processor_architecture {
+            PROCESSOR_ARCHITECTURE_AMD64 => PROCESSOR_ARCHITECTURE_INTEL,
+            PROCESSOR_ARCHITECTURE_ARM64 => PROCESSOR_ARCHITECTURE_ARM,
+            architecture => architecture,
+        };
+    }
+    processor_information(buf, emulated_cpu)
 }
 
 /// `SystemProcessorPerformanceInformation` (class 8). The buffer holds

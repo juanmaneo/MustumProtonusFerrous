@@ -23,9 +23,10 @@
 //! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
 //!   host page size, CPU count and memory limits.
 //! - The host CPU checks in `test_query_cpu` (lines 330-401 and 468-470) depend
-//!   on Wine's host CPU detection. The fixed `SYSTEM_CPU_INFORMATION` layout is
-//!   tested with supplied fields; the feature, bitmap and brand-string cases in
-//!   lines 402-467 are ported. Wine supports brand strings only on x86 and x86_64.
+//!   on Wine's host CPU detection. The fixed `SYSTEM_CPU_INFORMATION` layout and
+//!   emulation architecture mapping are tested with supplied fields; the feature,
+//!   bitmap and brand-string cases in lines 402-467 are ported. Wine supports
+//!   brand strings only on x86 and x86_64.
 //! - `test_query_performance` (lines 471-497). The counters are host values.
 //! - `test_query_process_info` (lines 544-754). It lists live process and
 //!   thread records.
@@ -51,13 +52,14 @@
 //!   check the host.
 
 use mpf_ntdll::info::{
-    code_integrity_information, extended_handle_information, file_cache_information,
-    handle_information, kernel_debugger_information, kernel_debugger_information_ex,
-    leap_second_information, module_information, module_information_ex, processor_brand_string,
-    processor_features, processor_features_bitmap, processor_information, processor_performance,
-    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
-    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorInformation,
-    ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    code_integrity_information, emulation_processor_information, extended_handle_information,
+    file_cache_information, handle_information, kernel_debugger_information,
+    kernel_debugger_information_ex, leap_second_information, module_information,
+    module_information_ex, processor_brand_string, processor_features, processor_features_bitmap,
+    processor_information, processor_performance, recommended_shared_data_alignment,
+    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
+    HandleEntry, InfoError, ProcessorInformation, ProcessorPerformance, QueryBuffer, TimeOfDay,
+    CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -91,6 +93,12 @@ const PROCESSOR_INFO: ProcessorInformation = ProcessorInformation {
     maximum_processors: 0xDEF0,
     processor_feature_bits: 0x89AB_CDEF,
 };
+
+const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
+const PROCESSOR_ARCHITECTURE_MIPS: u16 = 1;
+const PROCESSOR_ARCHITECTURE_ARM: u16 = 5;
+const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
+const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
 
 const FEATURES: u64 = 0x0123_4567_89AB_CDEF;
 const BITMAP: [u64; 2] = [0x5, 0x8000_0000_0000_0000];
@@ -288,6 +296,73 @@ fn test_nt_info_processor_information() {
         processor_information(null(11), PROCESSOR_INFO),
         mismatch(12)
     );
+}
+
+/// Port of Wine's class-63 architecture mapping from `test_query_cpu`.
+#[test]
+fn test_nt_info_emulation_processor_information() {
+    let mut short = filled(11, 0xAA);
+    let amd64 = ProcessorInformation {
+        processor_architecture: PROCESSOR_ARCHITECTURE_AMD64,
+        ..PROCESSOR_INFO
+    };
+    assert_eq!(
+        emulation_processor_information(buf(&mut short), amd64, true),
+        mismatch(12)
+    );
+    assert_eq!(&short, &[0xAA; 11]);
+
+    for (architecture, is_win64, expected_architecture) in [
+        (
+            PROCESSOR_ARCHITECTURE_AMD64,
+            true,
+            PROCESSOR_ARCHITECTURE_INTEL,
+        ),
+        (
+            PROCESSOR_ARCHITECTURE_ARM64,
+            true,
+            PROCESSOR_ARCHITECTURE_ARM,
+        ),
+        (
+            PROCESSOR_ARCHITECTURE_AMD64,
+            false,
+            PROCESSOR_ARCHITECTURE_AMD64,
+        ),
+        (
+            PROCESSOR_ARCHITECTURE_MIPS,
+            true,
+            PROCESSOR_ARCHITECTURE_MIPS,
+        ),
+    ] {
+        let cpu = ProcessorInformation {
+            processor_architecture: architecture,
+            ..PROCESSOR_INFO
+        };
+        let mut store = filled(14, 0xAA);
+        assert_eq!(
+            emulation_processor_information(buf(&mut store), cpu, is_win64),
+            Ok(12)
+        );
+        assert_eq!(
+            &store[0..2],
+            &expected_architecture.to_le_bytes(),
+            "architecture {architecture} with is_win64={is_win64}"
+        );
+        assert_eq!(&store[2..4], &PROCESSOR_INFO.processor_level.to_le_bytes());
+        assert_eq!(
+            &store[4..6],
+            &PROCESSOR_INFO.processor_revision.to_le_bytes()
+        );
+        assert_eq!(
+            &store[6..8],
+            &PROCESSOR_INFO.maximum_processors.to_le_bytes()
+        );
+        assert_eq!(
+            &store[8..12],
+            &PROCESSOR_INFO.processor_feature_bits.to_le_bytes()
+        );
+        assert_eq!(&store[12..], &[0xAA; 2]);
+    }
 }
 
 /// Port of Wine's processor performance query, lines 755-820.
