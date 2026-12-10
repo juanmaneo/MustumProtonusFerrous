@@ -101,11 +101,11 @@ pub struct AbsoluteSecurityDescriptorData<'a> {
     pub owner: Option<&'a [u8]>,
     /// Group SID bytes, or `None` for a null group pointer.
     pub group: Option<&'a [u8]>,
-    /// SACL bytes, or `None` for a null SACL pointer. A supplied SACL requires
-    /// [`SE_SACL_PRESENT`] in `control`.
+    /// SACL bytes, or `None` for a null SACL pointer. Length calculation counts it only when
+    /// [`SE_SACL_PRESENT`] is set; conversion rejects a supplied SACL without that flag.
     pub sacl: Option<&'a [u8]>,
-    /// DACL bytes, or `None` for a null DACL pointer. A supplied DACL requires
-    /// [`SE_DACL_PRESENT`] in `control`.
+    /// DACL bytes, or `None` for a null DACL pointer. Length calculation counts it only when
+    /// [`SE_DACL_PRESENT`] is set; conversion rejects a supplied DACL without that flag.
     pub dacl: Option<&'a [u8]>,
 }
 
@@ -113,6 +113,16 @@ pub struct AbsoluteSecurityDescriptorData<'a> {
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelfRelativeSecurityDescriptorSource<'a> {
+    /// An absolute header with separately borrowed SID and ACL storage.
+    Absolute(AbsoluteSecurityDescriptorData<'a>),
+    /// Serialized self-relative bytes, beginning with a relative descriptor header.
+    Relative(&'a [u8]),
+}
+
+/// Safe borrowed storage used to measure an absolute or self-relative security descriptor.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecurityDescriptorLengthSource<'a> {
     /// An absolute header with separately borrowed SID and ACL storage.
     Absolute(AbsoluteSecurityDescriptorData<'a>),
     /// Serialized self-relative bytes, beginning with a relative descriptor header.
@@ -346,6 +356,89 @@ pub fn rtl_absolute_to_self_relative_security_descriptor(
         destination_output,
         buffer_length,
     )
+}
+
+/// Returns the byte length Wine calculates for a security descriptor.
+///
+/// `None` returns `Ok(0)`, matching Wine's null-descriptor behavior. Absolute descriptors start
+/// with the target ABI size of [`SecurityDescriptor`], count owner and group SIDs when supplied,
+/// and count each ACL only when its PRESENT control bit is set. Relative descriptors start with
+/// the 20-byte relative header and count components according to their offsets and control bits.
+/// The absolute safe view cannot represent a serialized relative header; set its `SE_SELF_RELATIVE`
+/// bit only through [`SecurityDescriptorLengthSource::Relative`].
+///
+/// The slice-backed model reports [`STATUS_INVALID_SECURITY_DESCR`] for truncated or malformed
+/// backing instead of reading outside the supplied storage. Wine assumes valid component pointers
+/// and offsets and can fault when they are not readable.
+///
+/// # Errors
+/// Returns [`STATUS_INVALID_SECURITY_DESCR`] if the safe backing is malformed or truncated.
+pub fn rtl_length_security_descriptor(
+    source: Option<SecurityDescriptorLengthSource<'_>>,
+) -> Result<u32, NtStatus> {
+    let Some(source_value) = source else {
+        return Ok(0);
+    };
+
+    match source_value {
+        SecurityDescriptorLengthSource::Absolute(absolute_descriptor) => {
+            absolute_security_descriptor_length(absolute_descriptor)
+        }
+        SecurityDescriptorLengthSource::Relative(descriptor_bytes) => {
+            let plan = relative_security_descriptor_plan(descriptor_bytes)?;
+            Ok(plan.required_length())
+        }
+    }
+}
+
+fn absolute_security_descriptor_length(
+    absolute_descriptor: AbsoluteSecurityDescriptorData<'_>,
+) -> Result<u32, NtStatus> {
+    if absolute_descriptor.control & SE_SELF_RELATIVE != 0 {
+        return Err(STATUS_INVALID_SECURITY_DESCR);
+    }
+
+    let owner_component = match absolute_descriptor.owner {
+        Some(owner_bytes) => Some(security_descriptor_sid_component(owner_bytes)?),
+        None => None,
+    };
+    let group_component = match absolute_descriptor.group {
+        Some(group_bytes) => Some(security_descriptor_sid_component(group_bytes)?),
+        None => None,
+    };
+    let sacl_component = if absolute_descriptor.control & SE_SACL_PRESENT != 0 {
+        match absolute_descriptor.sacl {
+            Some(sacl_bytes) => Some(security_descriptor_acl_component(sacl_bytes)?),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let dacl_component = if absolute_descriptor.control & SE_DACL_PRESENT != 0 {
+        match absolute_descriptor.dacl {
+            Some(dacl_bytes) => Some(security_descriptor_acl_component(dacl_bytes)?),
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    // The native absolute header is 20 bytes on 32-bit and 40 bytes on 64-bit targets.
+    let mut required_length = std::mem::size_of::<SecurityDescriptor>() as u32;
+    if let Some(owner_data) = owner_component {
+        required_length += owner_data.length;
+    }
+    if let Some(group_data) = group_component {
+        required_length += group_data.length;
+    }
+    if let Some(sacl_data) = sacl_component {
+        required_length += sacl_data.length;
+    }
+    if let Some(dacl_data) = dacl_component {
+        required_length += dacl_data.length;
+    }
+
+    Ok(required_length)
 }
 
 fn self_relative_security_descriptor_plan<'a>(
