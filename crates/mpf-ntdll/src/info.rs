@@ -15,6 +15,8 @@
 //! - Host values are parameters: the clock, the per-CPU counters, the CPU brand,
 //!   the recommended shared-data alignment, the feature bits and the handle
 //!   lists. Nothing is read from the kernel or the wineserver.
+//! - [`module_information`] returns Wine's fixed fake module list rather than
+//!   enumerating modules from the host.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
@@ -38,13 +40,13 @@
 //!
 //! # Out of scope
 //!
-//! - Live host state: process and thread lists, the handle table contents,
+//! - Live host state: process and thread lists, the handle table contents, live
 //!   module lists, CPUID data, the time zone, the server start time, the CPU
 //!   count, interrupt counts, firmware tables, logical processor topology, CPU
 //!   sets, NUMA maps and battery data.
 //! - Classes whose record Wine fills from the host: `SystemBasicInformation`,
 //!   `SystemCpuInformation`, `SystemPerformanceInformation`,
-//!   `SystemModuleInformation(Ex)`, `SystemInterruptInformation` and the
+//!   `SystemModuleInformationEx`, `SystemInterruptInformation` and the
 //!   logical-processor and CPU-set classes.
 //! - `NtSetSystemInformation`, `NtQueryInformationProcess`,
 //!   `NtQueryInformationThread`, `NtPowerInformation` and the
@@ -89,6 +91,48 @@ const CODE_INTEGRITY_INFORMATION_LEN: usize = std::mem::size_of::<[u32; 2]>();
 const CODE_INTEGRITY_OPTIONS_OFFSET: usize = std::mem::size_of::<u32>();
 /// `CODEINTEGRITY_OPTION_ENABLED`, the bit Wine's stub writes.
 const CODE_INTEGRITY_OPTION_ENABLED: u32 = 0x0001;
+/// `MAXIMUM_FILENAME_LENGTH` in Wine's `winternl.h`.
+const MODULE_INFORMATION_NAME_LEN: usize = 256;
+
+struct FakeModule {
+    image_base_address: u64,
+    load_order_index: u16,
+    name_offset: u16,
+    path: &'static str,
+}
+
+const FAKE_MODULES: [FakeModule; 3] = [
+    FakeModule {
+        image_base_address: 0x1000_0000,
+        load_order_index: 0,
+        name_offset: 21,
+        path: r"\SystemRoot\system32\ntoskrnl.exe",
+    },
+    FakeModule {
+        image_base_address: 0x1020_0000,
+        load_order_index: 1,
+        name_offset: 21,
+        path: r"\SystemRoot\system32\hal.dll",
+    },
+    FakeModule {
+        image_base_address: 0x1040_0000,
+        load_order_index: 2,
+        name_offset: 29,
+        path: r"\SystemRoot\system32\drivers\mountmgr.sys",
+    },
+];
+/// `FIELD_OFFSET(RTL_PROCESS_MODULES, Modules)` for the x64 layout.
+const MODULE_INFORMATION_HEADER_LEN: usize = std::mem::size_of::<u64>();
+/// `sizeof(RTL_PROCESS_MODULE_INFORMATION)` for the x64 layout.
+const MODULE_INFORMATION_ENTRY_LEN: usize = 3 * std::mem::size_of::<u64>()
+    + 2 * std::mem::size_of::<u32>()
+    + 4 * std::mem::size_of::<u16>()
+    + MODULE_INFORMATION_NAME_LEN;
+/// `offsetof(RTL_PROCESS_MODULES, Modules[3])` for Wine's fixed fake list.
+const MODULE_INFORMATION_LEN: usize =
+    MODULE_INFORMATION_HEADER_LEN + FAKE_MODULES.len() * MODULE_INFORMATION_ENTRY_LEN;
+/// Image size Wine assigns to every fake module.
+const FAKE_MODULE_IMAGE_SIZE: u32 = 0x0020_0000;
 
 /// The length of the CPU brand string buffer, `char cpu_name[49]` in C.
 pub const CPU_NAME_LEN: usize = 49;
@@ -363,6 +407,41 @@ fn encode_extended_handle_information(
     Ok(out)
 }
 
+/// Encodes Wine's three fake `RTL_PROCESS_MODULE_INFORMATION` records.
+fn encode_module_information() -> Vec<u8> {
+    let mut out = vec![0; MODULE_INFORMATION_LEN];
+    out[..std::mem::size_of::<u32>()].copy_from_slice(&3_u32.to_le_bytes());
+
+    for (index, module) in FAKE_MODULES.iter().enumerate() {
+        let entry_start = MODULE_INFORMATION_HEADER_LEN + index * MODULE_INFORMATION_ENTRY_LEN;
+        let image_base_start = entry_start + 2 * std::mem::size_of::<u64>();
+        out[image_base_start..image_base_start + std::mem::size_of::<u64>()]
+            .copy_from_slice(&module.image_base_address.to_le_bytes());
+
+        let image_size_start = entry_start + 3 * std::mem::size_of::<u64>();
+        out[image_size_start..image_size_start + std::mem::size_of::<u32>()]
+            .copy_from_slice(&FAKE_MODULE_IMAGE_SIZE.to_le_bytes());
+
+        let load_order_start = image_size_start + 2 * std::mem::size_of::<u32>();
+        out[load_order_start..load_order_start + std::mem::size_of::<u16>()]
+            .copy_from_slice(&module.load_order_index.to_le_bytes());
+        let load_count_start = load_order_start + 2 * std::mem::size_of::<u16>();
+        out[load_count_start..load_count_start + std::mem::size_of::<u16>()]
+            .copy_from_slice(&1_u16.to_le_bytes());
+        let name_offset_start = load_count_start + std::mem::size_of::<u16>();
+        out[name_offset_start..name_offset_start + std::mem::size_of::<u16>()]
+            .copy_from_slice(&module.name_offset.to_le_bytes());
+
+        let name_start = name_offset_start + std::mem::size_of::<u16>();
+        copy_into(
+            &mut out[name_start..name_start + MODULE_INFORMATION_NAME_LEN],
+            module.path.as_bytes(),
+        );
+    }
+
+    out
+}
+
 /// `SystemTimeOfDayInformation` (class 3). The record is 48 bytes. A buffer
 /// smaller than that gets a prefix of the record, and the length is the buffer
 /// size. A larger buffer is a mismatch with no return length.
@@ -447,6 +526,19 @@ pub fn code_integrity_information(buf: QueryBuffer<'_>) -> Result<usize, InfoErr
     output[CODE_INTEGRITY_OPTIONS_OFFSET..CODE_INTEGRITY_INFORMATION_LEN]
         .copy_from_slice(&CODE_INTEGRITY_OPTION_ENABLED.to_le_bytes());
     Ok(CODE_INTEGRITY_INFORMATION_LEN)
+}
+
+/// `SystemModuleInformation` (class 11). Returns Wine's fixed three-module
+/// list in the x64 `RTL_PROCESS_MODULES` layout; it does not enumerate host
+/// modules.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with the full list length when the
+/// buffer is too small, and [`InfoError::AccessViolation`] for a NULL buffer of
+/// sufficient length.
+pub fn module_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &encode_module_information())
 }
 
 /// `SystemKernelDebuggerInformation` (class 35). The record is 2 bytes:

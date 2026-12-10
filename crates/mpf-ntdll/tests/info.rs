@@ -4,11 +4,13 @@
 //! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
 //! `dlls/ntdll/unix/system.c` that the Wine test does not reach.
 //!
-//! # Ported Wine cases with caller-supplied host values
+//! # Ported Wine cases
 //!
 //! - `test_query_data_alignment` (lines 3750-3774) is covered by
 //!   `test_nt_info_recommended_shared_data_alignment`; the architecture-specific
 //!   value is supplied by the test.
+//! - The `SystemModuleInformation` query in `test_query_module` is covered by
+//!   `test_nt_info_module_information`; Wine returns a fixed fake module list.
 //!
 //! # Source-backed Wine behavior without a Wine test
 //!
@@ -25,7 +27,9 @@
 //! - `test_query_performance` (lines 471-497). The counters are host values.
 //! - `test_query_process_info` (lines 544-754). It lists live process and
 //!   thread records.
-//! - `test_query_module` (lines 822-882). It lists the loaded modules.
+//! - The `SystemModuleInformationEx` half of `test_query_module` (lines
+//!   822-882) enumerates live modules; the basic `SystemModuleInformation` half
+//!   is ported.
 //! - `test_query_interrupt` (lines 1100-1124). The counts are random host
 //!   data.
 //! - The logical processor, CPU set, firmware, battery and processor power
@@ -49,10 +53,10 @@
 use mpf_ntdll::info::{
     code_integrity_information, extended_handle_information, file_cache_information,
     handle_information, kernel_debugger_information, kernel_debugger_information_ex,
-    leap_second_information, processor_brand_string, processor_features, processor_features_bitmap,
-    processor_performance, recommended_shared_data_alignment, registry_quota_information,
-    time_adjustment_query, time_of_day, ExtendedHandleEntry, HandleEntry, InfoError,
-    ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    leap_second_information, module_information, processor_brand_string, processor_features,
+    processor_features_bitmap, processor_performance, recommended_shared_data_alignment,
+    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
+    HandleEntry, InfoError, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -81,6 +85,12 @@ const CPUS: [ProcessorPerformance; 2] = [
 
 const FEATURES: u64 = 0x0123_4567_89AB_CDEF;
 const BITMAP: [u64; 2] = [0x5, 0x8000_0000_0000_0000];
+
+/// `offsetof(RTL_PROCESS_MODULES, Modules[3])` for Wine's x64 layout.
+const MODULE_INFORMATION_LEN: usize = 896;
+const MODULE_INFORMATION_HEADER_LEN: usize = 8;
+const MODULE_INFORMATION_ENTRY_LEN: usize = 296;
+const MODULE_INFORMATION_NAME_LEN: usize = 256;
 
 const HANDLES: [HandleEntry; 2] = [
     HandleEntry {
@@ -378,6 +388,160 @@ fn test_nt_info_file_cache() {
 
     assert_eq!(file_cache_information(buf(&mut store)), Ok(64));
     assert_eq!(&store[64..], &[0xAA; 64]);
+}
+
+/// Port of Wine's `SystemModuleInformation` query in `test_query_module`.
+#[test]
+fn test_nt_info_module_information() {
+    let mut store = filled(MODULE_INFORMATION_LEN, 0xaa);
+
+    assert_eq!(
+        module_information(null(0)),
+        mismatch(MODULE_INFORMATION_LEN),
+        "Wine should report the required size for a NULL size-query buffer"
+    );
+    let mut short = filled(MODULE_INFORMATION_LEN - 1, 0xaa);
+    assert_eq!(
+        module_information(buf(&mut short)),
+        mismatch(MODULE_INFORMATION_LEN),
+        "a short module-information buffer should report the complete list size"
+    );
+    assert!(
+        short.iter().all(|&byte| byte == 0xaa),
+        "a short module-information buffer should remain untouched"
+    );
+
+    assert_eq!(
+        module_information(buf(&mut store)),
+        Ok(MODULE_INFORMATION_LEN),
+        "Wine should return its fixed module list when the buffer is large enough"
+    );
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 0)),
+        3,
+        "Wine's fake module list should contain three entries"
+    );
+    assert_eq!(
+        &store[4..MODULE_INFORMATION_HEADER_LEN],
+        &[0; 4],
+        "the x64 module-array alignment padding should be zero"
+    );
+
+    for (index, (load_order, name_offset, image_base, path)) in [
+        (
+            0_u16,
+            21_u16,
+            0x1000_0000_u64,
+            r"\SystemRoot\system32\ntoskrnl.exe",
+        ),
+        (
+            1_u16,
+            21_u16,
+            0x1020_0000_u64,
+            r"\SystemRoot\system32\hal.dll",
+        ),
+        (
+            2_u16,
+            29_u16,
+            0x1040_0000_u64,
+            r"\SystemRoot\system32\drivers\mountmgr.sys",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let entry_start = MODULE_INFORMATION_HEADER_LEN + index * MODULE_INFORMATION_ENTRY_LEN;
+        assert_eq!(
+            u64::from_le_bytes(bytes_at(&store, entry_start)),
+            0,
+            "module {index} Section should be zero"
+        );
+        assert_eq!(
+            u64::from_le_bytes(bytes_at(&store, entry_start + 8)),
+            0,
+            "module {index} MappedBaseAddress should be zero"
+        );
+        assert_eq!(
+            u64::from_le_bytes(bytes_at(&store, entry_start + 16)),
+            *image_base,
+            "module {index} should have Wine's fixed image base"
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes_at(&store, entry_start + 24)),
+            0x0020_0000,
+            "module {index} should have Wine's fixed image size"
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes_at(&store, entry_start + 28)),
+            0,
+            "module {index} Flags should be zero"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, entry_start + 32)),
+            *load_order,
+            "module {index} LoadOrderIndex should be sequential"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, entry_start + 34)),
+            0,
+            "module {index} InitOrderIndex should be zero"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, entry_start + 36)),
+            1,
+            "module {index} should have a nonzero LoadCount"
+        );
+        assert_eq!(
+            u16::from_le_bytes(bytes_at(&store, entry_start + 38)),
+            *name_offset,
+            "module {index} NameOffset should point to its file name"
+        );
+
+        let name_start = entry_start + 40;
+        assert_eq!(
+            &store[name_start..name_start + path.len()],
+            path.as_bytes(),
+            "module {index} should contain Wine's fixed full path"
+        );
+        assert!(
+            store[name_start + path.len()..name_start + MODULE_INFORMATION_NAME_LEN]
+                .iter()
+                .all(|&byte| byte == 0),
+            "module {index} should have a NUL-terminated, zero-filled name field"
+        );
+    }
+}
+
+#[test]
+fn ours_module_information_accepts_oversized_buffers_without_touching_tail() {
+    let mut store = filled(MODULE_INFORMATION_LEN + 8, 0xaa);
+    assert_eq!(
+        module_information(buf(&mut store)),
+        Ok(MODULE_INFORMATION_LEN),
+        "Wine should accept buffers larger than the module list"
+    );
+    assert_eq!(
+        &store[MODULE_INFORMATION_LEN..],
+        &[0xaa; 8],
+        "an oversized module query should not write after the final entry"
+    );
+}
+
+#[test]
+fn ours_module_information_null_buffer_at_required_size_is_access_violation() {
+    let result = module_information(null(MODULE_INFORMATION_LEN));
+    assert_eq!(
+        result,
+        Err(InfoError::AccessViolation),
+        "Wine's memset of a valid-size NULL module buffer should fault"
+    );
+    assert_eq!(
+        result
+            .expect_err("a valid-size NULL module buffer should fault")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "a valid-size NULL module buffer should map to STATUS_ACCESS_VIOLATION"
+    );
 }
 
 /// Port of Wine's `SystemRecommendedSharedDataAlignment` query, lines 3750-3774.
