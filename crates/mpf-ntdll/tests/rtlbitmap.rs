@@ -7,7 +7,8 @@
 
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
-    rtl_number_of_clear_bits, rtl_number_of_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_most_significant_bit, rtl_number_of_clear_bits, rtl_number_of_set_bits, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -1324,6 +1325,28 @@ fn find_most_significant_bit_none_for_zero() {
         find_most_significant_bit(0),
         None,
         "zero has no set bit, so the result should be None"
+    );
+}
+
+#[test]
+fn rtl_find_most_significant_bit_export_matches_wine_contract() {
+    for bit in 0_u8..64 {
+        assert_eq!(
+            rtl_find_most_significant_bit(1_u64 << bit),
+            Some(bit),
+            "the exported result for 1 << {bit} should be {bit}"
+        );
+        let lower_bits = (1_u64 << bit) - 1;
+        assert_eq!(
+            rtl_find_most_significant_bit((1_u64 << bit) | lower_bits),
+            Some(bit),
+            "lower set bits should not change the exported most significant position"
+        );
+    }
+    assert_eq!(
+        rtl_find_most_significant_bit(0),
+        None,
+        "zero should map to Wine's -1 sentinel"
     );
 }
 
