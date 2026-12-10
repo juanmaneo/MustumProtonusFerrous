@@ -214,6 +214,44 @@ pub fn rtl_get_nt_version_numbers(
     }
 }
 
+/// Workstation product type (`VER_NT_WORKSTATION`).
+pub const VER_NT_WORKSTATION: u8 = 1;
+/// Server product type (`VER_NT_SERVER`).
+pub const VER_NT_SERVER: u8 = 3;
+/// Undefined Windows product (`PRODUCT_UNDEFINED`).
+pub const PRODUCT_UNDEFINED: u32 = 0;
+/// Windows Ultimate N product (`PRODUCT_ULTIMATE_N`).
+pub const PRODUCT_ULTIMATE_N: u32 = 0x1c;
+/// Windows Standard Server product (`PRODUCT_STANDARD_SERVER`).
+pub const PRODUCT_STANDARD_SERVER: u32 = 7;
+
+/// Models Wine 11.22 `RtlGetProductInfo` from `dlls/ntdll/version.c`.
+///
+/// The current product type is supplied explicitly instead of reading process state.
+/// Minor and service-pack versions are omitted because Wine ignores them. A missing
+/// output returns false; a major version below 6 writes `PRODUCT_UNDEFINED` and
+/// returns false. Otherwise the output identifies a workstation or standard server.
+#[must_use]
+pub fn rtl_get_product_info(
+    current_product_type: u8,
+    os_major: u32,
+    output: Option<&mut u32>,
+) -> bool {
+    let Some(output) = output else {
+        return false;
+    };
+    if os_major < 6 {
+        *output = PRODUCT_UNDEFINED;
+        return false;
+    }
+    *output = if current_product_type == VER_NT_WORKSTATION {
+        PRODUCT_ULTIMATE_N
+    } else {
+        PRODUCT_STANDARD_SERVER
+    };
+    true
+}
+
 /// Writes a 3-bit version condition into `condition_mask` for the field selected by `type_mask`.
 ///
 /// `condition` is truncated to its low three bits. The result is ORed into the existing mask.
