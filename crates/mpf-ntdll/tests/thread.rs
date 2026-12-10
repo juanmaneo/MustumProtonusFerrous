@@ -522,6 +522,53 @@ fn ours_thread_error_status_matches_ntstatus() {
 }
 
 #[test]
+fn ours_thread_alignment_fault_fixup_set_stub_accepts_any_single_byte() {
+    for value in [0_u8, 0xff] {
+        let input = [value];
+        assert_eq!(
+            Thread::set_enable_alignment_fault_fixup(ThreadSetBuffer::Data(&input)),
+            Ok(()),
+            "a non-null one-byte alignment-fault-fixup input should succeed"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_alignment_fault_fixup_set_stub_checks_length_before_null() {
+    for length in [0_usize, 2] {
+        assert_eq!(
+            Thread::set_enable_alignment_fault_fixup(ThreadSetBuffer::Null { length }),
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte NULL alignment-fault-fixup input should fail its length check"
+        );
+
+        let input = vec![0_u8; length];
+        assert_eq!(
+            Thread::set_enable_alignment_fault_fixup(ThreadSetBuffer::Data(&input)),
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte alignment-fault-fixup input should mismatch"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_alignment_fault_fixup_set_stub_null_input_faults() {
+    let result = Thread::set_enable_alignment_fault_fixup(ThreadSetBuffer::Null { length: 1 });
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "Wine's one-byte alignment-fault-fixup NULL check should fault"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL alignment-fault-fixup input should fail")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "the NULL alignment-fault-fixup input should map to STATUS_ACCESS_VIOLATION"
+    );
+}
+
+#[test]
 fn ours_thread_ideal_processor_set_stub_accepts_boundary_values() {
     for processor_number in [0_u32, MAXIMUM_PROCESSOR_NUMBER] {
         let input = processor_number.to_le_bytes();

@@ -1,8 +1,9 @@
 //! Safe model of the pure parts of Wine's thread information handling:
 //! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
 //! `ThreadIdealProcessorEx` queries; `ThreadHideFromDebugger` and
-//! `ThreadPriorityBoost` settings; the validation-only `ThreadIdealProcessor`
-//! setter; and the `THREAD_CREATE_FLAGS_*` bits that
+//! `ThreadPriorityBoost` settings; validation-only setters for
+//! `ThreadIdealProcessor` and `ThreadEnableAlignmentFaultFixup`; and the
+//! `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
@@ -24,8 +25,8 @@
 //!   other than 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
 //!   so that answer is not Wine's for them.
 //! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
-//!   `ThreadIdealProcessor` is modelled only as Wine's validation-only setter;
-//!   other set-information classes are not modelled.
+//!   `ThreadIdealProcessor` and `ThreadEnableAlignmentFaultFixup` are modelled
+//!   only as validation-only setters; other set-information classes are not.
 //! - [`ThreadCreateFlags`] keeps bits it does not name, and only
 //!   `HIDE_FROM_DEBUGGER` affects the state. `CREATE_SUSPENDED` and the other
 //!   flags have no effect here.
@@ -266,6 +267,27 @@ impl Thread {
                 Err(ThreadError::InvalidInfoClass(class))
             }
             _ => Err(ThreadError::NotImplemented(class)),
+        }
+    }
+
+    /// Validates Wine's `ThreadEnableAlignmentFaultFixup` setter stub. Any
+    /// one-byte value succeeds; Wine does not inspect it.
+    ///
+    /// # Errors
+    ///
+    /// - [`ThreadError::InfoLengthMismatch`] when the input length is not one
+    ///   byte.
+    /// - [`ThreadError::NullBuffer`] when a NULL one-byte input pointer faults.
+    pub fn set_enable_alignment_fault_fixup(input: ThreadSetBuffer<'_>) -> Result<(), ThreadError> {
+        match input {
+            ThreadSetBuffer::Null {
+                length: actual_length,
+            } if actual_length != BOOLEAN_LEN => Err(ThreadError::InfoLengthMismatch),
+            ThreadSetBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadSetBuffer::Data(input_bytes) if input_bytes.len() != BOOLEAN_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadSetBuffer::Data(_) => Ok(()),
         }
     }
 
