@@ -1,5 +1,8 @@
 //! Safe models of PE image helpers exported by ntdll.
 
+use std::cmp::Ordering;
+use std::ffi::CStr;
+
 use crate::unwind::Memory;
 
 const IMAGE_DOS_SIGNATURE: u16 = 0x5A4D;
@@ -23,6 +26,15 @@ const OPTIONAL_HEADER32_DATA_DIRECTORY_OFFSET: u64 = 96;
 const OPTIONAL_HEADER64_DATA_DIRECTORY_OFFSET: u64 = 112;
 const IMAGE_DATA_DIRECTORY_ENTRY_SIZE: u64 = 8;
 const IMAGE_DATA_DIRECTORY_SIZE_OFFSET: u64 = 4;
+const IMAGE_DIRECTORY_ENTRY_EXPORT: u16 = 0;
+const IMAGE_EXPORT_DIRECTORY_SIZE: u32 = 40;
+const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_FUNCTIONS_OFFSET: u64 = 20;
+const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_NAMES_OFFSET: u64 = 24;
+const IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_FUNCTIONS_OFFSET: u64 = 28;
+const IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAMES_OFFSET: u64 = 32;
+const IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAME_ORDINALS_OFFSET: u64 = 36;
+const IMAGE_EXPORT_ADDRESS_ENTRY_SIZE: u64 = 4;
+const IMAGE_EXPORT_NAME_ORDINAL_ENTRY_SIZE: u64 = 2;
 
 /// Describes how Wine interprets a module when resolving an image data directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,6 +271,150 @@ pub fn rtl_image_directory_entry_to_data(
         directory_rva,
         None,
     )
+}
+
+/// Finds a named export in an image mapped in memory and returns its image-relative RVA.
+///
+/// Mirrors Wine's `RtlFindExportedRoutineByName`: it performs a case-sensitive byte comparison
+/// using binary search over the PE export-name table, then indexes the function table using the
+/// matching name ordinal. A zero function RVA, an out-of-range ordinal, or a function RVA inside
+/// the export-directory range (a forwarded export) returns `None`. The export name table is expected
+/// to be sorted, as required by the PE format and assumed by Wine's search.
+///
+/// `name` is a NUL-terminated byte string represented by [`CStr`], so names need not be UTF-8. The
+/// returned offset is not checked against the image slice length; callers must validate it before
+/// reading the routine's bytes. Missing, malformed, or truncated export metadata returns `None`.
+#[must_use]
+pub fn rtl_find_exported_routine_by_name(image: Option<&[u8]>, name: &CStr) -> Option<usize> {
+    let image_bytes = image?;
+    let mut export_size = 0;
+    let export_directory_offset = rtl_image_directory_entry_to_data(
+        Some(image_bytes),
+        ImageMapping::MappedImage,
+        IMAGE_DIRECTORY_ENTRY_EXPORT,
+        &mut export_size,
+    )?;
+    if export_size < IMAGE_EXPORT_DIRECTORY_SIZE {
+        return None;
+    }
+    let Ok(export_directory_rva) = u32::try_from(export_directory_offset) else {
+        return None;
+    };
+    let image_memory = Memory::new(0, image_bytes);
+    let export_directory_address = u64::from(export_directory_rva);
+    let name_ordinals_rva = match image_memory
+        .read_u32(export_directory_address + IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAME_ORDINALS_OFFSET)
+    {
+        Ok(name_ordinals_address_rva) => name_ordinals_address_rva,
+        Err(_) => return None,
+    };
+    let names_rva = match image_memory
+        .read_u32(export_directory_address + IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAMES_OFFSET)
+    {
+        Ok(names_address_rva) => names_address_rva,
+        Err(_) => return None,
+    };
+    let number_of_names = match image_memory
+        .read_u32(export_directory_address + IMAGE_EXPORT_DIRECTORY_NUMBER_OF_NAMES_OFFSET)
+    {
+        Ok(export_name_count) => export_name_count,
+        Err(_) => return None,
+    };
+    let matching_ordinal = find_image_export_ordinal(
+        &image_memory,
+        image_bytes,
+        names_rva,
+        name_ordinals_rva,
+        number_of_names,
+        name.to_bytes(),
+    )?;
+
+    let number_of_functions = match image_memory
+        .read_u32(export_directory_address + IMAGE_EXPORT_DIRECTORY_NUMBER_OF_FUNCTIONS_OFFSET)
+    {
+        Ok(export_function_count) => export_function_count,
+        Err(_) => return None,
+    };
+    if u32::from(matching_ordinal) >= number_of_functions {
+        return None;
+    }
+    let functions_rva = match image_memory
+        .read_u32(export_directory_address + IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_FUNCTIONS_OFFSET)
+    {
+        Ok(functions_address_rva) => functions_address_rva,
+        Err(_) => return None,
+    };
+    let function_address =
+        u64::from(functions_rva) + u64::from(matching_ordinal) * IMAGE_EXPORT_ADDRESS_ENTRY_SIZE;
+    let function_rva = match image_memory.read_u32(function_address) {
+        Ok(function_address_rva) => function_address_rva,
+        Err(_) => return None,
+    };
+    if function_rva == 0 {
+        return None;
+    }
+
+    let function_rva_address = u64::from(function_rva);
+    let export_directory_end = export_directory_address + u64::from(export_size);
+    if function_rva_address >= export_directory_address
+        && function_rva_address < export_directory_end
+    {
+        return None;
+    }
+    let Ok(routine_offset) = usize::try_from(function_rva) else {
+        return None;
+    };
+    Some(routine_offset)
+}
+
+fn find_image_export_ordinal(
+    image_memory: &Memory<'_>,
+    image_bytes: &[u8],
+    names_rva: u32,
+    name_ordinals_rva: u32,
+    number_of_names: u32,
+    requested_name: &[u8],
+) -> Option<u16> {
+    let mut high_name_index = number_of_names.checked_sub(1)?;
+    let mut low_name_index = 0;
+
+    while low_name_index <= high_name_index {
+        let middle_name_index = low_name_index + (high_name_index - low_name_index) / 2;
+        let name_address =
+            u64::from(names_rva) + u64::from(middle_name_index) * IMAGE_EXPORT_ADDRESS_ENTRY_SIZE;
+        let name_rva = match image_memory.read_u32(name_address) {
+            Ok(name_address_rva) => name_address_rva,
+            Err(_) => return None,
+        };
+        let exported_name = read_image_export_name(image_bytes, name_rva)?;
+        match exported_name.cmp(requested_name) {
+            Ordering::Equal => {
+                let ordinal_address = u64::from(name_ordinals_rva)
+                    + u64::from(middle_name_index) * IMAGE_EXPORT_NAME_ORDINAL_ENTRY_SIZE;
+                let Ok(name_ordinal) = image_memory.read_u16(ordinal_address) else {
+                    return None;
+                };
+                return Some(name_ordinal);
+            }
+            Ordering::Less => low_name_index = middle_name_index + 1,
+            Ordering::Greater => {
+                if middle_name_index == 0 {
+                    return None;
+                }
+                high_name_index = middle_name_index - 1;
+            }
+        }
+    }
+    None
+}
+
+fn read_image_export_name(image_bytes: &[u8], name_rva: u32) -> Option<&[u8]> {
+    let Ok(name_offset) = usize::try_from(name_rva) else {
+        return None;
+    };
+    let remaining_name_bytes = image_bytes.get(name_offset..)?;
+    let name_length = remaining_name_bytes.iter().position(|byte| *byte == 0)?;
+    Some(&remaining_name_bytes[..name_length])
 }
 
 #[derive(Debug, Clone, Copy)]
