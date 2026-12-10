@@ -516,7 +516,7 @@ fn test_nt_query_value_key_partial_information_short_buffer_boundaries() {
             STATUS_BUFFER_OVERFLOW,
         ),
     ] {
-        let mut buffer = vec![0xbd; 25];
+        let mut buffer = [0xbd; 25];
         let result = query_value_key_partial_information(&value, &mut buffer[..capacity])
             .expect("the string data should fit native length fields");
         assert_eq!(
