@@ -28,6 +28,7 @@ const OPTIONAL_HEADER64_DATA_DIRECTORY_OFFSET: u64 = 112;
 const IMAGE_DATA_DIRECTORY_ENTRY_SIZE: u64 = 8;
 const IMAGE_DATA_DIRECTORY_SIZE_OFFSET: u64 = 4;
 const IMAGE_DIRECTORY_ENTRY_EXPORT: u16 = 0;
+const IMAGE_DIRECTORY_ENTRY_RESOURCE: u16 = 2;
 const IMAGE_EXPORT_DIRECTORY_SIZE: u32 = 40;
 const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_FUNCTIONS_OFFSET: u64 = 20;
 const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_NAMES_OFFSET: u64 = 24;
@@ -279,6 +280,135 @@ pub fn rtl_image_directory_entry_to_data(
         directory_rva,
         None,
     )
+}
+
+/// Errors from [`ldr_access_resource`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResourceAccessError {
+    /// The image metadata does not resolve a resource data directory.
+    ResourceDirectoryNotFound,
+    /// The data entry's `OffsetToData` and `Size` fields are not fully backed.
+    DataEntryOutOfBounds {
+        /// Image-relative offset of the requested data entry.
+        offset: usize,
+    },
+    /// A data-file resource RVA is not covered by a readable section mapping.
+    UnmappedDataRva {
+        /// The resource data entry's `OffsetToData` field.
+        rva: u32,
+    },
+    /// The resource payload cannot be borrowed in full from the image slice.
+    DataOutOfBounds {
+        /// The resource data entry's `OffsetToData` field, before section translation.
+        rva: u32,
+        /// The resource data entry's declared byte count.
+        size: u32,
+    },
+}
+
+impl fmt::Display for ResourceAccessError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ResourceDirectoryNotFound => {
+                write!(f, "image has no resolvable resource directory")
+            }
+            Self::DataEntryOutOfBounds { offset } => {
+                write!(f, "resource data entry at {offset:#x} is not fully backed")
+            }
+            Self::UnmappedDataRva { rva } => {
+                write!(
+                    f,
+                    "resource data RVA {rva:#x} has no readable section mapping"
+                )
+            }
+            Self::DataOutOfBounds { rva, size } => {
+                write!(
+                    f,
+                    "resource data at RVA {rva:#x} with size {size} is not fully backed"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for ResourceAccessError {}
+
+/// Borrows a PE resource payload, modeling Wine's `LdrAccessResource` with both outputs requested.
+///
+/// `data_entry_offset` locates an `IMAGE_RESOURCE_DATA_ENTRY` in the supplied image backing, not
+/// relative to the resource directory. Only its little-endian `OffsetToData` and `Size` fields are
+/// read; `CodePage` and `Reserved` are ignored. Like Wine, the helper requires a resolvable resource
+/// directory, but does not walk its tree, inspect its contents or require the entry or payload to
+/// lie within the directory's declared range.
+///
+/// `DataFile` models a low-bit-tagged module handle and translates the payload RVA through the
+/// section table. Both untagged mappings (`MappedImage` and `MappedFile`) use the RVA directly:
+/// Wine calls `RtlImageDirectoryEntryToData` with `image = TRUE` here, irrespective of the actual
+/// backing layout. Use `DataFile` for raw-file resource access.
+///
+/// Unlike Wine's pointer result, the returned slice is bounded by the declared payload size and
+/// the supplied backing. An empty payload may start exactly at the end of the backing, but not
+/// beyond it. Missing sections and out-of-bounds payloads are errors even where Wine would return
+/// success with a null or unbacked pointer. No allocation or resource-tree lookup is performed.
+///
+/// Oracle: Wine 11.22 `dlls/ntdll/resource.c`, `access_resource` / `LdrAccessResource`.
+///
+/// # Errors
+///
+/// Returns [`ResourceAccessError::ResourceDirectoryNotFound`] for missing, malformed or truncated
+/// metadata that does not resolve a resource directory; [`ResourceAccessError::DataEntryOutOfBounds`]
+/// for unreadable entry fields; [`ResourceAccessError::UnmappedDataRva`] for a data-file RVA without
+/// a readable section mapping; or [`ResourceAccessError::DataOutOfBounds`] when the full payload
+/// cannot be represented or borrowed from `image`.
+pub fn ldr_access_resource(
+    image: &[u8],
+    mapping: ImageMapping,
+    data_entry_offset: usize,
+) -> Result<&[u8], ResourceAccessError> {
+    let directory_mapping = match mapping {
+        ImageMapping::DataFile => ImageMapping::DataFile,
+        _ => ImageMapping::MappedImage,
+    };
+    let mut directory_size = 0;
+    if rtl_image_directory_entry_to_data(
+        Some(image),
+        directory_mapping,
+        IMAGE_DIRECTORY_ENTRY_RESOURCE,
+        &mut directory_size,
+    )
+    .is_none()
+    {
+        return Err(ResourceAccessError::ResourceDirectoryNotFound);
+    }
+
+    let [rva0, rva1, rva2, rva3, size0, size1, size2, size3] = *image
+        .get(data_entry_offset..)
+        .and_then(<[u8]>::first_chunk::<8>)
+        .ok_or(ResourceAccessError::DataEntryOutOfBounds {
+            offset: data_entry_offset,
+        })?;
+    let data_rva = u32::from_le_bytes([rva0, rva1, rva2, rva3]);
+    let data_size = u32::from_le_bytes([size0, size1, size2, size3]);
+    let data_bounds_error = ResourceAccessError::DataOutOfBounds {
+        rva: data_rva,
+        size: data_size,
+    };
+    let data_offset = match mapping {
+        ImageMapping::DataFile => rtl_image_rva_to_va(
+            Some(image),
+            rtl_image_nt_header(Some(image)),
+            data_rva,
+            None,
+        )
+        .ok_or(ResourceAccessError::UnmappedDataRva { rva: data_rva })?,
+        _ => usize::try_from(data_rva).map_err(|_| data_bounds_error)?,
+    };
+    let data_len = usize::try_from(data_size).map_err(|_| data_bounds_error)?;
+    image
+        .get(data_offset..)
+        .and_then(|remaining| remaining.get(..data_len))
+        .ok_or(data_bounds_error)
 }
 
 /// Finds a named export in an image mapped in memory and returns its image-relative RVA.
