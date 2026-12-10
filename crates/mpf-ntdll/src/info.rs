@@ -12,8 +12,8 @@
 //!   take 8 bytes, so the basic handle header is 8 bytes and the extended one
 //!   is 16. Reserved and unfilled fields are zero, as the C structs are after
 //!   `memset` or `= { 0 }`.
-//! - Host values are parameters: the clock, the per-CPU counters, the CPU brand,
-//!   the recommended shared-data alignment, the feature bits and the handle
+//! - Host values are parameters: the clock, per-CPU counters, CPU information
+//!   and brand, recommended shared-data alignment, feature bits and handle
 //!   lists. Nothing is read from the kernel or the wineserver.
 //! - [`module_information`] and [`module_information_ex`] return Wine's fixed
 //!   fake module list rather than enumerating modules from the host.
@@ -45,9 +45,9 @@
 //!   CPUID data, the time zone, the server start time, the CPU count, interrupt
 //!   counts, firmware tables, logical processor topology, CPU sets, NUMA maps
 //!   and battery data.
-//! - Classes whose record Wine fills from the host: `SystemBasicInformation`,
-//!   `SystemCpuInformation`, `SystemPerformanceInformation`,
-//!   `SystemInterruptInformation` and the logical-processor and CPU-set classes.
+//! - Host-state discovery for `SystemBasicInformation`, `SystemCpuInformation`,
+//!   `SystemPerformanceInformation`, `SystemInterruptInformation` and the
+//!   logical-processor and CPU-set classes.
 //! - `NtSetSystemInformation`, `NtQueryInformationProcess`,
 //!   `NtQueryInformationThread`, `NtPowerInformation` and the
 //!   `NtQuerySystemInformationEx` variants.
@@ -62,6 +62,8 @@ use crate::ntstatus::{
 
 /// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
 const TIME_OF_DAY_LEN: usize = 48;
+/// `sizeof(SYSTEM_CPU_INFORMATION)`.
+const SYSTEM_CPU_INFORMATION_LEN: usize = 12;
 /// `sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)`.
 const PROCESSOR_PERFORMANCE_LEN: usize = 48;
 /// `sizeof(SYSTEM_PROCESSOR_FEATURES_INFORMATION)`.
@@ -260,6 +262,22 @@ pub struct ProcessorPerformance {
     pub kernel_time: i64,
     /// `UserTime`.
     pub user_time: i64,
+}
+
+/// The CPU fields Wine returns in `SYSTEM_CPU_INFORMATION`. Host detection is
+/// separate; callers provide values for the record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessorInformation {
+    /// `ProcessorArchitecture`.
+    pub processor_architecture: u16,
+    /// `ProcessorLevel`.
+    pub processor_level: u16,
+    /// `ProcessorRevision`.
+    pub processor_revision: u16,
+    /// `MaximumProcessors`.
+    pub maximum_processors: u16,
+    /// `ProcessorFeatureBits`.
+    pub processor_feature_bits: u32,
 }
 
 /// One `SYSTEM_HANDLE_ENTRY`, the basic handle table record.
@@ -495,6 +513,27 @@ pub fn time_of_day(buf: QueryBuffer<'_>, time: TimeOfDay) -> Result<usize, InfoE
     }
     copy_out(buf, &encode_time_of_day(time))?;
     Ok(size)
+}
+
+/// `SystemCpuInformation` (class 1). The caller supplies Wine's host-derived
+/// CPU fields. The 12-byte record contains four `USHORT`s and one `ULONG`.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 12 when the
+/// buffer is shorter than 12, and [`InfoError::AccessViolation`] for a NULL
+/// buffer of sufficient length.
+pub fn processor_information(
+    buf: QueryBuffer<'_>,
+    info: ProcessorInformation,
+) -> Result<usize, InfoError> {
+    let mut record = Vec::with_capacity(SYSTEM_CPU_INFORMATION_LEN);
+    record.extend_from_slice(&info.processor_architecture.to_le_bytes());
+    record.extend_from_slice(&info.processor_level.to_le_bytes());
+    record.extend_from_slice(&info.processor_revision.to_le_bytes());
+    record.extend_from_slice(&info.maximum_processors.to_le_bytes());
+    record.extend_from_slice(&info.processor_feature_bits.to_le_bytes());
+    fixed(buf, SizeRule::AtLeast, &record)
 }
 
 /// `SystemProcessorPerformanceInformation` (class 8). The buffer holds

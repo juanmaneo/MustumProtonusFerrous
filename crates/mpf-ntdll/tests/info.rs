@@ -22,9 +22,10 @@
 //!
 //! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
 //!   host page size, CPU count and memory limits.
-//! - The host CPU identification in `test_query_cpu` (lines 330-401 and
-//!   468-470). The feature, bitmap and brand-string cases in lines 402-467 are
-//!   ported; Wine supports the brand-string query only on x86 and x86_64.
+//! - The host CPU checks in `test_query_cpu` (lines 330-401 and 468-470) depend
+//!   on Wine's host CPU detection. The fixed `SYSTEM_CPU_INFORMATION` layout is
+//!   tested with supplied fields; the feature, bitmap and brand-string cases in
+//!   lines 402-467 are ported. Wine supports brand strings only on x86 and x86_64.
 //! - `test_query_performance` (lines 471-497). The counters are host values.
 //! - `test_query_process_info` (lines 544-754). It lists live process and
 //!   thread records.
@@ -53,10 +54,10 @@ use mpf_ntdll::info::{
     code_integrity_information, extended_handle_information, file_cache_information,
     handle_information, kernel_debugger_information, kernel_debugger_information_ex,
     leap_second_information, module_information, module_information_ex, processor_brand_string,
-    processor_features, processor_features_bitmap, processor_performance,
+    processor_features, processor_features_bitmap, processor_information, processor_performance,
     recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
-    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorPerformance, QueryBuffer,
-    TimeOfDay, CPU_NAME_LEN,
+    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorInformation,
+    ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -82,6 +83,14 @@ const CPUS: [ProcessorPerformance; 2] = [
         user_time: 0x60,
     },
 ];
+
+const PROCESSOR_INFO: ProcessorInformation = ProcessorInformation {
+    processor_architecture: 0x1234,
+    processor_level: 0x5678,
+    processor_revision: 0x9ABC,
+    maximum_processors: 0xDEF0,
+    processor_feature_bits: 0x89AB_CDEF,
+};
 
 const FEATURES: u64 = 0x0123_4567_89AB_CDEF;
 const BITMAP: [u64; 2] = [0x5, 0x8000_0000_0000_0000];
@@ -231,6 +240,54 @@ fn test_nt_info_time_of_day() {
 
     assert_eq!(time_of_day(buf(&mut store), SAMPLE_TIME), mismatch(0));
     assert_eq!(time_of_day(buf(&mut store[..48]), SAMPLE_TIME), Ok(48));
+}
+
+/// Port of Wine's `SystemCpuInformation` query using deterministic CPU fields.
+#[test]
+fn test_nt_info_processor_information() {
+    let mut store = filled(14, 0xAA);
+    assert_eq!(
+        processor_information(buf(&mut store[..11]), PROCESSOR_INFO),
+        mismatch(12)
+    );
+    assert_eq!(&store, &[0xAA; 14]);
+
+    assert_eq!(
+        processor_information(buf(&mut store[..12]), PROCESSOR_INFO),
+        Ok(12)
+    );
+    assert_eq!(
+        &store[0..2],
+        &PROCESSOR_INFO.processor_architecture.to_le_bytes()
+    );
+    assert_eq!(&store[2..4], &PROCESSOR_INFO.processor_level.to_le_bytes());
+    assert_eq!(
+        &store[4..6],
+        &PROCESSOR_INFO.processor_revision.to_le_bytes()
+    );
+    assert_eq!(
+        &store[6..8],
+        &PROCESSOR_INFO.maximum_processors.to_le_bytes()
+    );
+    assert_eq!(
+        &store[8..12],
+        &PROCESSOR_INFO.processor_feature_bits.to_le_bytes()
+    );
+    assert_eq!(&store[12..], &[0xAA; 2]);
+
+    assert_eq!(
+        processor_information(buf(&mut store), PROCESSOR_INFO),
+        Ok(12)
+    );
+    assert_eq!(&store[12..], &[0xAA; 2]);
+    assert_eq!(
+        processor_information(null(12), PROCESSOR_INFO),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        processor_information(null(11), PROCESSOR_INFO),
+        mismatch(12)
+    );
 }
 
 /// Port of Wine's processor performance query, lines 755-820.
