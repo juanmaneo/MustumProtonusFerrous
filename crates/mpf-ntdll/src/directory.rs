@@ -26,8 +26,7 @@
 //!   lengths above `isize::MAX`, so the arithmetic in the model cannot
 //!   overflow.
 //! - [`DirInfoClass::from_raw`] is only a class mapper. [`DirCache::query_raw`]
-//!   models the length-first invalid-class checks for classes 29 and 32;
-//!   class 33's corresponding Wine size check remains unported.
+//!   models the length-first invalid-class checks for classes 29, 32, and 33.
 //!
 //! # Out of scope
 //!
@@ -36,9 +35,9 @@
 //! - The `NtQueryDirectoryFile` syscall, its `IO_STATUS_BLOCK`, and the
 //!   wineserver handle state.
 //! - Reparse points, redirection, and `NtSetEaFile`.
-//! - Classes 29 (`FileObjectIdInformation`) and 32 (`FileQuotaInformation`)
-//!   are modelled only for their length-first invalid-class statuses; their
-//!   data is not a directory entry. Class 33's size check remains unported.
+//! - Classes 29 (`FileObjectIdInformation`), 32 (`FileQuotaInformation`) and
+//!   33 (`FileReparsePointInformation`) are modelled only for their length-first
+//!   invalid-class statuses; their data is not a directory entry.
 //! - Directory classes that Wine implements and this model does not (see
 //!   Deviations).
 
@@ -69,6 +68,12 @@ const FILE_QUOTA_INFORMATION_SIZE: usize = align8(
         + std::mem::size_of::<[u8; 6]>()
         + std::mem::size_of::<[u32; 1]>(),
 );
+/// Raw `FILE_INFORMATION_CLASS` value for `FileReparsePointInformation`.
+const FILE_REPARSE_POINT_CLASS: u32 = 33;
+/// `sizeof(FILE_REPARSE_POINT_INFORMATION)`: a `LONGLONG` and `ULONG`, rounded
+/// to the structure's 8-byte alignment.
+const FILE_REPARSE_POINT_INFORMATION_SIZE: usize =
+    align8(std::mem::size_of::<i64>() + std::mem::size_of::<u32>());
 
 const STAR: u16 = b'*' as u16;
 const QUESTION: u16 = b'?' as u16;
@@ -223,17 +228,18 @@ impl DirCache {
 
     /// Runs one `NtQueryDirectoryFile` step using a raw information-class value.
     ///
-    /// Wine requires classes 29 (`FILE_OBJECTID_INFORMATION`) and 32
-    /// (`FILE_QUOTA_INFORMATION`) to have their exact structure sizes before it
-    /// returns `STATUS_INVALID_INFO_CLASS`. Supported directory classes
-    /// continue through [`DirCache::query`].
+    /// Wine requires classes 29 (`FILE_OBJECTID_INFORMATION`), 32
+    /// (`FILE_QUOTA_INFORMATION`) and 33 (`FILE_REPARSE_POINT_INFORMATION`) to
+    /// have their exact structure sizes before it returns
+    /// `STATUS_INVALID_INFO_CLASS`. Supported directory classes continue
+    /// through [`DirCache::query`].
     ///
     /// # Errors
     ///
-    /// - [`DirectoryError::InfoLengthMismatch`] for classes 29 or 32 with a
-    ///   non-exact length, or a supported class below its minimum buffer length.
-    /// - [`DirectoryError::InvalidInfoClass`] for classes 29 or 32 with their
-    ///   exact sizes and for every other unsupported class.
+    /// - [`DirectoryError::InfoLengthMismatch`] for classes 29, 32, or 33 with
+    ///   a non-exact length, or a supported class below its minimum buffer length.
+    /// - [`DirectoryError::InvalidInfoClass`] for classes 29, 32, or 33 with
+    ///   their exact sizes and for every other unsupported class.
     /// - [`DirectoryError::BufferTooLarge`], [`DirectoryError::NoSuchFile`] or
     ///   [`DirectoryError::NoMoreFiles`] as described by [`DirCache::query`].
     pub fn query_raw(
@@ -253,6 +259,12 @@ impl DirCache {
         }
         if raw_class == FILE_QUOTA_CLASS {
             if buffer_len != FILE_QUOTA_INFORMATION_SIZE {
+                return Err(DirectoryError::InfoLengthMismatch);
+            }
+            return Err(DirectoryError::InvalidInfoClass);
+        }
+        if raw_class == FILE_REPARSE_POINT_CLASS {
+            if buffer_len != FILE_REPARSE_POINT_INFORMATION_SIZE {
                 return Err(DirectoryError::InfoLengthMismatch);
             }
             return Err(DirectoryError::InvalidInfoClass);
