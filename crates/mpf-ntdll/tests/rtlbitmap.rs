@@ -8,8 +8,9 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_least_significant_bit,
-    rtl_find_most_significant_bit, rtl_find_set_bits, rtl_number_of_clear_bits,
-    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_most_significant_bit, rtl_find_set_bits, rtl_find_set_bits_and_clear,
+    rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -1351,6 +1352,40 @@ fn rtl_find_set_bits_export_maps_not_found_to_none() {
         rtl_find_set_bits(&zeroed(64), 1, 0),
         None,
         "a search with no matching block should map Wine's sentinel to None"
+    );
+}
+
+#[test]
+fn rtl_find_set_bits_and_clear_export_clears_only_the_found_block() {
+    let mut bitmap = zeroed(128);
+    bitmap.set_bits(0, 5);
+    bitmap.set_bits(40, 77);
+    assert_eq!(
+        rtl_find_set_bits_and_clear(&mut bitmap, 77, 0),
+        Some(40),
+        "the exported operation should find the 77-bit block at index 40"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        [0x1F, 0, 0, 0],
+        "the exported operation should clear the found span and preserve other bits"
+    );
+}
+
+#[test]
+fn rtl_find_set_bits_and_clear_export_leaves_bitmap_unchanged_when_not_found() {
+    let mut bitmap = zeroed(64);
+    bitmap.set_bits(0, 4);
+    let before_search = bitmap.buffer().to_vec();
+    assert_eq!(
+        rtl_find_set_bits_and_clear(&mut bitmap, 5, 0),
+        None,
+        "a missing block should map to None"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_search.as_slice(),
+        "a failed find-and-clear operation should not mutate the bitmap"
     );
 }
 
