@@ -26,8 +26,8 @@
 //!   lengths above `isize::MAX`, so the arithmetic in the model cannot
 //!   overflow.
 //! - [`DirInfoClass::from_raw`] is only a class mapper. [`DirCache::query_raw`]
-//!   models class 29's length-first invalid-class check; classes 32 and 33
-//!   still lack their corresponding Wine size checks.
+//!   models the length-first invalid-class checks for classes 29 and 32;
+//!   class 33's corresponding Wine size check remains unported.
 //!
 //! # Out of scope
 //!
@@ -36,9 +36,9 @@
 //! - The `NtQueryDirectoryFile` syscall, its `IO_STATUS_BLOCK`, and the
 //!   wineserver handle state.
 //! - Reparse points, redirection, and `NtSetEaFile`.
-//! - Class 29 (`FileObjectIdInformation`) is modelled only for its
-//!   length-first invalid-class status; its data is not a directory entry.
-//!   The size checks for non-directory classes 32 and 33 remain unported.
+//! - Classes 29 (`FileObjectIdInformation`) and 32 (`FileQuotaInformation`)
+//!   are modelled only for their length-first invalid-class statuses; their
+//!   data is not a directory entry. Class 33's size check remains unported.
 //! - Directory classes that Wine implements and this model does not (see
 //!   Deviations).
 
@@ -58,6 +58,17 @@ const FILE_OBJECT_ID_CLASS: u32 = 29;
 /// `sizeof(FILE_OBJECTID_INFORMATION)`: a 64-bit reference and four 16-byte identifiers.
 const FILE_OBJECT_ID_INFORMATION_SIZE: usize =
     std::mem::size_of::<i64>() + 4 * std::mem::size_of::<[u8; 16]>();
+/// Raw `FILE_INFORMATION_CLASS` value for `FileQuotaInformation`.
+const FILE_QUOTA_CLASS: u32 = 32;
+/// `sizeof(FILE_QUOTA_INFORMATION)`: two `ULONG`s, four `LARGE_INTEGER`s and a
+/// one-subauthority `SID`, rounded to the structure's 8-byte alignment.
+const FILE_QUOTA_INFORMATION_SIZE: usize = align8(
+    2 * std::mem::size_of::<u32>()
+        + 4 * std::mem::size_of::<i64>()
+        + std::mem::size_of::<[u8; 2]>()
+        + std::mem::size_of::<[u8; 6]>()
+        + std::mem::size_of::<[u32; 1]>(),
+);
 
 const STAR: u16 = b'*' as u16;
 const QUESTION: u16 = b'?' as u16;
@@ -212,16 +223,17 @@ impl DirCache {
 
     /// Runs one `NtQueryDirectoryFile` step using a raw information-class value.
     ///
-    /// Wine requires class 29 to have exactly `sizeof(FILE_OBJECTID_INFORMATION)`
-    /// bytes before it returns `STATUS_INVALID_INFO_CLASS`. Supported directory
-    /// classes continue through [`DirCache::query`].
+    /// Wine requires classes 29 (`FILE_OBJECTID_INFORMATION`) and 32
+    /// (`FILE_QUOTA_INFORMATION`) to have their exact structure sizes before it
+    /// returns `STATUS_INVALID_INFO_CLASS`. Supported directory classes
+    /// continue through [`DirCache::query`].
     ///
     /// # Errors
     ///
-    /// - [`DirectoryError::InfoLengthMismatch`] for class 29 with a non-exact
-    ///   length, or a supported class below its minimum buffer length.
-    /// - [`DirectoryError::InvalidInfoClass`] for class 29 with its exact size
-    ///   and for every other unsupported class.
+    /// - [`DirectoryError::InfoLengthMismatch`] for classes 29 or 32 with a
+    ///   non-exact length, or a supported class below its minimum buffer length.
+    /// - [`DirectoryError::InvalidInfoClass`] for classes 29 or 32 with their
+    ///   exact sizes and for every other unsupported class.
     /// - [`DirectoryError::BufferTooLarge`], [`DirectoryError::NoSuchFile`] or
     ///   [`DirectoryError::NoMoreFiles`] as described by [`DirCache::query`].
     pub fn query_raw(
@@ -235,6 +247,12 @@ impl DirCache {
     ) -> Result<DirQuery, DirectoryError> {
         if raw_class == FILE_OBJECT_ID_CLASS {
             if buffer_len != FILE_OBJECT_ID_INFORMATION_SIZE {
+                return Err(DirectoryError::InfoLengthMismatch);
+            }
+            return Err(DirectoryError::InvalidInfoClass);
+        }
+        if raw_class == FILE_QUOTA_CLASS {
+            if buffer_len != FILE_QUOTA_INFORMATION_SIZE {
                 return Err(DirectoryError::InfoLengthMismatch);
             }
             return Err(DirectoryError::InvalidInfoClass);

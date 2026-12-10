@@ -24,8 +24,9 @@
 //!   lines 290-300). Its order check is ported with a fixed name list.
 //! - `test_NtQueryDirectoryFile_classes` (lines 348-468). It runs one real
 //!   syscall per class. The port checks supported directory classes through the
-//!   model; `ours_directory_file_object_id_length_status` covers class 29's
-//!   size-first invalid-class result. Classes 32 and 33 remain unported.
+//!   model; the `ours_directory_file_object_id_length_status` and
+//!   `ours_directory_file_quota_length_status` tests cover the size-first
+//!   invalid-class results for classes 29 and 32. Class 33 remains unported.
 //! - `test_redirection` (lines 1228-1362), `test_info_classes` (lines
 //!   1394-1711), `init_reparse_custom` and `NtSetEaFile`. They need real
 //!   reparse points, redirection and extended attributes.
@@ -37,8 +38,8 @@
 //!   row's comment says so.
 //! - The 8.3 mask at line 686 is replaced by `longfilename.tmp`, because the
 //!   test names are fixed and have no 8.3 short names.
-//! - Class 29's size-first invalid-class result is ported. Classes 32 and 33
-//!   still return `InvalidInfoClass` regardless of their structure sizes.
+//! - The size-first invalid-class results for classes 29 and 32 are ported.
+//!   Class 33 still returns `InvalidInfoClass` regardless of its structure size.
 
 use mpf_ntdll::directory::{Case, DirCache, DirEntry, DirInfoClass, DirQuery, DirectoryError};
 use mpf_ntdll::ntstatus::{
@@ -726,6 +727,9 @@ const FILE_OBJECT_ID_CLASS: u32 = 29;
 /// `sizeof(FILE_OBJECTID_INFORMATION)` from `include/winternl.h`.
 const FILE_OBJECT_ID_INFORMATION_SIZE: usize =
     std::mem::size_of::<i64>() + 4 * std::mem::size_of::<[u8; 16]>();
+/// `sizeof(FILE_QUOTA_INFORMATION)` from Wine's `include/winternl.h` on x86 and x64.
+const FILE_QUOTA_CLASS: u32 = 32;
+const FILE_QUOTA_INFORMATION_SIZE: usize = 56;
 
 #[test]
 fn ours_directory_file_object_id_length_status() {
@@ -774,6 +778,52 @@ fn ours_directory_file_object_id_length_status() {
 }
 
 #[test]
+fn ours_directory_file_quota_length_status() {
+    let mut cache = DirCache::new(Case::Insensitive);
+
+    for buffer_len in [
+        0_usize,
+        FILE_QUOTA_INFORMATION_SIZE - 1,
+        FILE_QUOTA_INFORMATION_SIZE + 1,
+    ] {
+        let result = cache.query_raw(&[], None, FILE_QUOTA_CLASS, buffer_len, false, true);
+        assert_eq!(
+            result,
+            Err(DirectoryError::InfoLengthMismatch),
+            "a {buffer_len}-byte class-32 buffer should fail its exact-size check"
+        );
+        assert_eq!(
+            result
+                .expect_err("a non-exact class-32 length should fail")
+                .status(),
+            STATUS_INFO_LENGTH_MISMATCH,
+            "Wine returns STATUS_INFO_LENGTH_MISMATCH before rejecting class 32"
+        );
+    }
+
+    let result = cache.query_raw(
+        &[],
+        None,
+        FILE_QUOTA_CLASS,
+        FILE_QUOTA_INFORMATION_SIZE,
+        false,
+        true,
+    );
+    assert_eq!(
+        result,
+        Err(DirectoryError::InvalidInfoClass),
+        "an exact-size class-32 query should be rejected as non-directory information"
+    );
+    assert_eq!(
+        result
+            .expect_err("class 32 is not a supported directory output")
+            .status(),
+        STATUS_INVALID_INFO_CLASS,
+        "Wine returns STATUS_INVALID_INFO_CLASS at the exact structure size"
+    );
+}
+
+#[test]
 fn ours_directory_query_raw_rejects_unknown_classes() {
     let mut cache = DirCache::new(Case::Insensitive);
     assert_eq!(
@@ -796,7 +846,7 @@ fn ours_directory_query_raw_delegates_supported_classes() {
 #[test]
 fn test_nt_directory_class_mapping() {
     for raw in 0..84 {
-        // Class 29's raw length status is tested separately; 32 and 33 are not mapped.
+        // Classes 29 and 32 have raw length checks tested separately; 33 is not mapped.
         if [29, 32, 33].contains(&raw) {
             continue;
         }
