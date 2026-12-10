@@ -5,11 +5,10 @@
 //! Port notes:
 //! - The C call takes a raw `info` pointer and a `ULONG size`. Here that pair
 //!   is [`QueryBuffer`]: a NULL pointer with a size, or a caller slice.
-//! - The returned length is the `Ok` value, the `return_length` of
-//!   [`InfoError::InfoLengthMismatch`], or the zero carried by
-//!   [`InfoError::InvalidParameter`] for extended-query selector errors. C writes
-//!   `*ret_size` on paths that reach the common epilogue and skips it on early
-//!   returns.
+//! - The returned length is the `Ok` value or the `return_length` carried by
+//!   [`InfoError::InfoLengthMismatch`], [`InfoError::InvalidParameter`], and
+//!   [`InfoError::AccessViolationWithReturnLength`]. C writes `*ret_size` on
+//!   paths that reach the common epilogue and skips it on early returns.
 //! - Records are little-endian bytes with the x64 layout. Pointer-sized fields
 //!   take 8 bytes, so the basic handle header is 8 bytes and the extended one
 //!   is 16. Reserved and unfilled fields are zero, as the C structs are after
@@ -32,9 +31,10 @@
 //!
 //! # Deviations
 //!
-//! - [`InfoError::AccessViolation`] has no return length. C sets `len` before
-//!   its NULL check, so it writes `*ret_size`. The model reports the NULL case
-//!   as a bare error.
+//! - [`InfoError::AccessViolation`] has no return length. For
+//!   `SystemBasicInformation`, [`InfoError::AccessViolationWithReturnLength`]
+//!   carries the 64-byte length: `NtQuerySystemInformation` sets `len` before
+//!   its NULL check and writes it through `ret_size` at the common epilogue.
 //! - [`InfoError::TooManyEntries`] is not in Wine. The C `Count` fields are
 //!   `ULONG` (basic) or `ULONG_PTR` (extended), and a list longer than that
 //!   cannot be described. It maps to `STATUS_NO_MEMORY`, the status Wine returns
@@ -216,6 +216,7 @@ impl QueryBuffer<'_> {
 /// Failure of a system information query. [`InfoError::status`] gives the
 /// NTSTATUS that Wine returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InfoError {
     /// `STATUS_INFO_LENGTH_MISMATCH`: the buffer is too small. `return_length`
     /// is the length the caller needs, or `0` when Wine reports none.
@@ -231,6 +232,11 @@ pub enum InfoError {
     },
     /// `STATUS_ACCESS_VIOLATION`: the buffer is NULL and the size is valid.
     AccessViolation,
+    /// `STATUS_ACCESS_VIOLATION` with a return length written by Wine.
+    AccessViolationWithReturnLength {
+        /// The length Wine writes to `ReturnLength`.
+        return_length: usize,
+    },
     /// `STATUS_DATATYPE_MISALIGNMENT`: the buffer address is not 4-byte aligned.
     DatatypeMisalignment,
     /// `STATUS_NOT_SUPPORTED`: the host has no value for this class.
@@ -246,7 +252,9 @@ impl InfoError {
         match self {
             Self::InfoLengthMismatch { .. } => STATUS_INFO_LENGTH_MISMATCH,
             Self::InvalidParameter { .. } => STATUS_INVALID_PARAMETER,
-            Self::AccessViolation => STATUS_ACCESS_VIOLATION,
+            Self::AccessViolation | Self::AccessViolationWithReturnLength { .. } => {
+                STATUS_ACCESS_VIOLATION
+            }
             Self::DatatypeMisalignment => STATUS_DATATYPE_MISALIGNMENT,
             Self::NotSupported => STATUS_NOT_SUPPORTED,
             Self::TooManyEntries => STATUS_NO_MEMORY,
@@ -270,6 +278,12 @@ impl fmt::Display for InfoError {
                 )
             }
             Self::AccessViolation => f.write_str("information buffer is NULL"),
+            Self::AccessViolationWithReturnLength { return_length } => {
+                write!(
+                    f,
+                    "information buffer is NULL, return length {return_length}"
+                )
+            }
             Self::DatatypeMisalignment => f.write_str("information buffer is not 4-byte aligned"),
             Self::NotSupported => f.write_str("information class is not supported"),
             Self::TooManyEntries => f.write_str("too many entries for the count field"),
@@ -610,8 +624,8 @@ pub fn time_of_day(buf: QueryBuffer<'_>, time: TimeOfDay) -> Result<usize, InfoE
 /// # Errors
 ///
 /// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 64 unless the
-/// size is exactly 64, and [`InfoError::AccessViolation`] for a NULL buffer of
-/// that size.
+/// size is exactly 64, and [`InfoError::AccessViolationWithReturnLength`] for a
+/// NULL buffer of that size.
 pub fn basic_information(
     buf: QueryBuffer<'_>,
     host: BasicInformation,
@@ -639,6 +653,10 @@ pub fn basic_information(
     record.extend_from_slice(&host.active_processors_affinity_mask.to_le_bytes());
     record.push(host.number_of_processors);
     record.resize(BASIC_INFORMATION_LEN, 0);
+    let return_length = record.len();
+    if matches!(&buf, QueryBuffer::Null { size } if *size == return_length) {
+        return Err(InfoError::AccessViolationWithReturnLength { return_length });
+    }
     fixed(buf, SizeRule::Exact, &record)
 }
 

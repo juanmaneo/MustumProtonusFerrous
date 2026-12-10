@@ -58,8 +58,9 @@
 //!
 //! # Deviations from Wine
 //!
-//! - A NULL buffer gives `InfoError::AccessViolation` with no return length.
-//!   Wine also writes `*ReturnLength`, and the tests check only the error.
+//! - `basic_information` returns `AccessViolationWithReturnLength { return_length: 64 }`
+//!   for a NULL buffer of exactly 64 bytes, matching Wine's `*ReturnLength` write.
+//!   Other NULL-buffer helpers return bare `AccessViolation`.
 //! - `processor_performance` takes the per-CPU records as input. Wine's fake
 //!   values for a host without CPU data are not reproduced.
 //! - The registry quota tests check the three values Wine fakes. They do not
@@ -358,16 +359,16 @@ fn test_nt_info_basic_information() {
     );
 }
 
-/// A NULL buffer gives `AccessViolation` only when the size is exactly 64.
+/// A valid-size NULL buffer reports the access violation and Wine's return length.
 #[test]
 fn ours_basic_information_null_buffer() {
     assert_eq!(
         basic_information(null(64), BASIC, false),
-        Err(InfoError::AccessViolation)
+        Err(InfoError::AccessViolationWithReturnLength { return_length: 64 })
     );
     assert_eq!(
         basic_information(null(64), BASIC, true),
-        Err(InfoError::AccessViolation)
+        Err(InfoError::AccessViolationWithReturnLength { return_length: 64 })
     );
     assert_eq!(basic_information(null(63), BASIC, false), mismatch(64));
     assert_eq!(basic_information(null(65), BASIC, false), mismatch(64));
@@ -1317,6 +1318,10 @@ fn ours_info_error_status() {
     );
     assert_eq!(InfoError::AccessViolation.status(), STATUS_ACCESS_VIOLATION);
     assert_eq!(
+        InfoError::AccessViolationWithReturnLength { return_length: 64 }.status(),
+        STATUS_ACCESS_VIOLATION
+    );
+    assert_eq!(
         InfoError::DatatypeMisalignment.status(),
         STATUS_DATATYPE_MISALIGNMENT
     );
@@ -1337,6 +1342,10 @@ fn ours_info_error_display() {
     assert_eq!(
         InfoError::AccessViolation.to_string(),
         "information buffer is NULL"
+    );
+    assert_eq!(
+        InfoError::AccessViolationWithReturnLength { return_length: 64 }.to_string(),
+        "information buffer is NULL, return length 64"
     );
     assert_eq!(
         InfoError::DatatypeMisalignment.to_string(),
