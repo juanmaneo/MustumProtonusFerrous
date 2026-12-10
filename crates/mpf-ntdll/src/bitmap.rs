@@ -486,6 +486,14 @@ impl RtlBitMap {
     }
 }
 
+/// Returns whether all `count` bits from `start` are set in `bitmap` (`RtlAreBitsSet`).
+///
+/// Returns `false` for a zero count or a range outside the bitmap. The bitmap is not modified.
+#[must_use]
+pub fn rtl_are_bits_set(bitmap: &RtlBitMap, start: u32, count: u32) -> bool {
+    bitmap.are_bits_set(start, count)
+}
+
 /// Returns the number of words needed for `size` bits.
 fn word_count_for(size: u32) -> usize {
     to_index(size).div_ceil(32)

@@ -6,7 +6,8 @@
 //! word `i / 32`.
 
 use mpf_ntdll::bitmap::{
-    find_least_significant_bit, find_most_significant_bit, BitmapError, RtlBitMap, RtlBitmapRun,
+    find_least_significant_bit, find_most_significant_bit, rtl_are_bits_set, BitmapError,
+    RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -609,6 +610,63 @@ fn are_bits_set_false_when_range_past_size() {
     assert!(
         !filled(64).are_bits_set(60, 5),
         "a span that runs past the size should not be reported as set"
+    );
+}
+
+#[test]
+fn rtl_are_bits_set_export_checks_ranges_without_mutating_bitmap() {
+    let mut bitmap = zeroed(96);
+    bitmap.set_bits(30, 35);
+    let before_query = bitmap.buffer().to_vec();
+    assert!(
+        rtl_are_bits_set(&bitmap, 30, 35),
+        "a completely set range spanning words should be reported as set"
+    );
+    assert!(
+        !rtl_are_bits_set(&bitmap, 29, 37),
+        "a range containing a clear neighboring bit should be reported as not set"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_query.as_slice(),
+        "querying set bits must not mutate the bitmap"
+    );
+
+    bitmap.clear_bits(45, 1);
+    let after_clear = bitmap.buffer().to_vec();
+    assert!(
+        !rtl_are_bits_set(&bitmap, 30, 35),
+        "a clear bit inside the requested range should make it not fully set"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        after_clear.as_slice(),
+        "querying a range with a cleared bit must not mutate the bitmap"
+    );
+}
+
+#[test]
+fn rtl_are_bits_set_export_rejects_zero_and_out_of_range_spans() {
+    let bitmap = filled(64);
+    assert!(
+        !rtl_are_bits_set(&bitmap, 0, 0),
+        "zero-length ranges should be reported as not set"
+    );
+    assert!(
+        rtl_are_bits_set(&bitmap, 63, 1),
+        "the last valid set bit should be reported as set"
+    );
+    assert!(
+        !rtl_are_bits_set(&bitmap, 64, 1),
+        "a range starting at the bitmap size should be rejected"
+    );
+    assert!(
+        !rtl_are_bits_set(&bitmap, 60, 5),
+        "a range extending past the bitmap should be rejected"
+    );
+    assert!(
+        !rtl_are_bits_set(&bitmap, u32::MAX, 1),
+        "an overflowing start index should be rejected"
     );
 }
 
