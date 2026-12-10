@@ -8,11 +8,18 @@ use std::fmt;
 use std::ptr::NonNull;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION,
+    NtStatus, STATUS_INVALID_PARAMETER, STATUS_INVALID_SECURITY_DESCR, STATUS_SUCCESS,
+    STATUS_UNKNOWN_REVISION,
 };
 
 /// `SECURITY_DESCRIPTOR_REVISION`, the current absolute descriptor version.
 pub const SECURITY_DESCRIPTOR_REVISION: u8 = 1;
+/// `SE_DACL_PRESENT`: a discretionary ACL is present in the descriptor.
+pub const SE_DACL_PRESENT: u16 = 0x0004;
+/// `SE_DACL_DEFAULTED`: the discretionary ACL was supplied by default.
+pub const SE_DACL_DEFAULTED: u16 = 0x0008;
+/// `SE_SELF_RELATIVE`: descriptor component fields are relative offsets.
+pub const SE_SELF_RELATIVE: u16 = 0x8000;
 
 /// Windows absolute `SECURITY_DESCRIPTOR` layout.
 ///
@@ -108,6 +115,40 @@ pub fn rtl_set_control_security_descriptor(
     }
     descriptor.control |= control_bits_of_interest & control_bits_to_set;
     descriptor.control &= !(control_bits_of_interest & !control_bits_to_set);
+    STATUS_SUCCESS
+}
+
+/// Sets the discretionary ACL in an absolute security descriptor.
+///
+/// Matches Wine `RtlSetDaclSecurityDescriptor`. A revision mismatch or
+/// self-relative descriptor is rejected without mutation. When `dacl_present`
+/// is false, Wine clears only [`SE_DACL_PRESENT`], leaving the stored ACL pointer
+/// and defaulted bit unchanged.
+#[must_use]
+pub fn rtl_set_dacl_security_descriptor(
+    descriptor: &mut SecurityDescriptor,
+    dacl_present: bool,
+    dacl: Option<NonNull<c_void>>,
+    dacl_defaulted: bool,
+) -> NtStatus {
+    if descriptor.revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+    if descriptor.control & SE_SELF_RELATIVE != 0 {
+        return STATUS_INVALID_SECURITY_DESCR;
+    }
+    if !dacl_present {
+        descriptor.control &= !SE_DACL_PRESENT;
+        return STATUS_SUCCESS;
+    }
+
+    descriptor.control |= SE_DACL_PRESENT;
+    descriptor.dacl = dacl;
+    if dacl_defaulted {
+        descriptor.control |= SE_DACL_DEFAULTED;
+    } else {
+        descriptor.control &= !SE_DACL_DEFAULTED;
+    }
     STATUS_SUCCESS
 }
 

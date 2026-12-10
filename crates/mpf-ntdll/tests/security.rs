@@ -1,13 +1,17 @@
 //! Conformance tests for safe security helpers in `dlls/ntdll/sec.c`.
 
-use mpf_ntdll::ntstatus::{STATUS_INVALID_PARAMETER, STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
+use mpf_ntdll::ntstatus::{
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_SECURITY_DESCR, STATUS_SUCCESS,
+    STATUS_UNKNOWN_REVISION,
+};
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
     rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_set_control_security_descriptor,
-    rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError,
-    SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE,
-    SECURITY_DESCRIPTOR_REVISION,
+    rtl_set_dacl_security_descriptor, rtl_valid_security_descriptor, GenericMapping, Luid,
+    LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE,
+    GENERIC_READ, GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION, SE_DACL_DEFAULTED, SE_DACL_PRESENT,
+    SE_SELF_RELATIVE,
 };
 
 #[test]
@@ -564,4 +568,102 @@ fn rtl_set_control_security_descriptor_rejects_immutable_bits_without_mutation()
             "a rejected set mask must leave the descriptor unchanged"
         );
     }
+}
+
+#[test]
+fn rtl_set_dacl_security_descriptor_sets_pointer_and_defaulted_state() {
+    let mut descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: 0x0040,
+        ..SecurityDescriptor::default()
+    };
+
+    assert_eq!(
+        rtl_set_dacl_security_descriptor(
+            &mut descriptor,
+            true,
+            Some(std::ptr::NonNull::dangling()),
+            true
+        ),
+        STATUS_SUCCESS,
+        "a present DACL should be stored with its defaulted flag"
+    );
+    assert_eq!(descriptor.dacl, Some(std::ptr::NonNull::dangling()));
+    assert_eq!(
+        descriptor.control,
+        0x0040 | SE_DACL_PRESENT | SE_DACL_DEFAULTED,
+        "setting a defaulted DACL should set both DACL control bits"
+    );
+
+    assert_eq!(
+        rtl_set_dacl_security_descriptor(&mut descriptor, true, None, false),
+        STATUS_SUCCESS,
+        "a present null DACL is allowed"
+    );
+    assert_eq!(
+        descriptor.dacl, None,
+        "the null DACL pointer should be stored"
+    );
+    assert_eq!(
+        descriptor.control,
+        0x0040 | SE_DACL_PRESENT,
+        "a non-defaulted DACL should clear only the defaulted bit"
+    );
+}
+
+#[test]
+fn rtl_set_dacl_security_descriptor_clears_only_presence_when_absent() {
+    let stored_dacl = Some(std::ptr::NonNull::dangling());
+    let mut descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: 0x0040 | SE_DACL_PRESENT | SE_DACL_DEFAULTED,
+        dacl: stored_dacl,
+        ..SecurityDescriptor::default()
+    };
+
+    assert_eq!(
+        rtl_set_dacl_security_descriptor(&mut descriptor, false, None, false),
+        STATUS_SUCCESS,
+        "an absent DACL should clear its presence flag"
+    );
+    assert_eq!(
+        descriptor.dacl, stored_dacl,
+        "Wine retains the stored DACL pointer"
+    );
+    assert_eq!(
+        descriptor.control,
+        0x0040 | SE_DACL_DEFAULTED,
+        "Wine retains the defaulted flag while clearing only DACL_PRESENT"
+    );
+}
+
+#[test]
+fn rtl_set_dacl_security_descriptor_rejects_invalid_and_relative_descriptors() {
+    let mut unknown_revision = SecurityDescriptor {
+        revision: 2,
+        control: SE_SELF_RELATIVE,
+        dacl: Some(std::ptr::NonNull::dangling()),
+        ..SecurityDescriptor::default()
+    };
+    let original_unknown_revision = unknown_revision;
+    assert_eq!(
+        rtl_set_dacl_security_descriptor(&mut unknown_revision, true, None, true),
+        STATUS_UNKNOWN_REVISION,
+        "revision validation should precede the self-relative check"
+    );
+    assert_eq!(unknown_revision, original_unknown_revision);
+
+    let mut self_relative = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE,
+        dacl: Some(std::ptr::NonNull::dangling()),
+        ..SecurityDescriptor::default()
+    };
+    let original_self_relative = self_relative;
+    assert_eq!(
+        rtl_set_dacl_security_descriptor(&mut self_relative, true, None, true),
+        STATUS_INVALID_SECURITY_DESCR,
+        "a revision-1 self-relative descriptor should be rejected"
+    );
+    assert_eq!(self_relative, original_self_relative);
 }
