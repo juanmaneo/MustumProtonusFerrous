@@ -8,10 +8,11 @@
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
     rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_clear_bits_and_set,
-    rtl_find_least_significant_bit, rtl_find_longest_run_clear, rtl_find_longest_run_set,
-    rtl_find_most_significant_bit, rtl_find_next_forward_run_clear, rtl_find_next_forward_run_set,
-    rtl_find_set_bits, rtl_find_set_bits_and_clear, rtl_find_set_runs, rtl_number_of_clear_bits,
-    rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
+    rtl_find_clear_runs, rtl_find_least_significant_bit, rtl_find_longest_run_clear,
+    rtl_find_longest_run_set, rtl_find_most_significant_bit, rtl_find_next_forward_run_clear,
+    rtl_find_next_forward_run_set, rtl_find_set_bits, rtl_find_set_bits_and_clear,
+    rtl_find_set_runs, rtl_number_of_clear_bits, rtl_number_of_set_bits, rtl_set_all_bits,
+    rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
 
 /// Bitmap size used by Wine's `buff[256]` tests.
@@ -1960,6 +1961,31 @@ fn find_clear_runs_longest_three_keeps_all_runs() {
         by_start(three_clear_runs().find_clear_runs(3, true)),
         Some(vec![run(7, 19), run(101, 3), run(1877, 33)]),
         "with count 3 and three clear runs, every run should be kept"
+    );
+}
+
+#[test]
+fn rtl_find_clear_runs_export_matches_wine_selection_modes() {
+    let bitmap = three_clear_runs();
+    assert_eq!(
+        rtl_find_clear_runs(&bitmap, 16, false),
+        Some(vec![run(7, 19), run(101, 3), run(1877, 33)]),
+        "without longest, the exported operation should return runs in bit order"
+    );
+    assert_eq!(
+        by_start(rtl_find_clear_runs(&bitmap, 2, true)),
+        Some(vec![run(7, 19), run(1877, 33)]),
+        "with longest, the exported operation should keep the two longest runs"
+    );
+    assert_eq!(
+        rtl_find_clear_runs(&bitmap, 0, true),
+        None,
+        "a zero count should map Wine's sentinel to None"
+    );
+    assert_eq!(
+        rtl_find_clear_runs(&filled(WINE_BITS), 1, false),
+        Some(vec![]),
+        "a valid search with no clear runs should return an empty vector"
     );
 }
 
