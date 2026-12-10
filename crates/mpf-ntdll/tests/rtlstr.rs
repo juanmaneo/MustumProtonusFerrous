@@ -1947,6 +1947,97 @@ fn ours_ipv4_ex_port() {
     );
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExMode {
+    Same,
+    Rejects,
+}
+
+type Ipv4StringRow = (
+    &'static str,
+    Result<([u8; 4], usize), usize>,
+    Result<([u8; 4], usize), usize>,
+    ExMode,
+);
+
+/// Rows from Wine's `ipv4_tests` table, used by
+/// `test_RtlIpv4StringToAddress`, lines 1008-1187. The A API reports byte
+/// positions, so the expected offsets use the ASCII byte lengths.
+#[rustfmt::skip]
+const IPV4_STRING_ROWS: &[Ipv4StringRow] = &[
+    ("", Err(0), Err(0), ExMode::Same),
+    (" ", Err(0), Err(0), ExMode::Same),
+    ("1.1.1.1", Ok(([1, 1, 1, 1], 7)), Ok(([1, 1, 1, 1], 7)), ExMode::Same),
+    ("0.0.0.0", Ok(([0, 0, 0, 0], 7)), Ok(([0, 0, 0, 0], 7)), ExMode::Same),
+    ("255.255.255.255", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), ExMode::Same),
+    ("255.255.255.255:123", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), ExMode::Same),
+    ("255.255.255.256", Err(15), Err(15), ExMode::Same),
+    ("255.255.255.4294967295", Err(22), Err(22), ExMode::Same),
+    ("255.255.255.4294967296", Err(21), Err(21), ExMode::Same),
+    ("255.255.255.4294967297", Err(21), Err(21), ExMode::Same),
+    ("a", Err(0), Err(0), ExMode::Same),
+    ("1.1.1.0xaA", Ok(([1, 1, 1, 170], 10)), Err(8), ExMode::Same),
+    ("1.1.1.0XaA", Ok(([1, 1, 1, 170], 10)), Err(8), ExMode::Same),
+    ("1.1.1.0x", Err(8), Err(8), ExMode::Same),
+    ("1.1.1.0xff", Ok(([1, 1, 1, 255], 10)), Err(8), ExMode::Same),
+    ("1.1.1.0x100", Err(11), Err(8), ExMode::Same),
+    ("1.1.1.0xffffffff", Err(16), Err(8), ExMode::Same),
+    ("1.1.1.0x100000000", Err(16), Err(8), ExMode::Same),
+    ("1.1.1.010", Ok(([1, 1, 1, 8], 9)), Err(7), ExMode::Same),
+    ("1.1.1.00", Ok(([1, 1, 1, 0], 8)), Err(7), ExMode::Same),
+    ("1.1.1.007", Ok(([1, 1, 1, 7], 9)), Err(7), ExMode::Same),
+    ("1.1.1.08", Err(7), Err(7), ExMode::Same),
+    ("1.1.1.008", Ok(([1, 1, 1, 0], 8)), Err(7), ExMode::Rejects),
+    ("1.1.1.0a", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
+    ("1.1.1.0o10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
+    ("1.1.1.0b10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
+    ("1.1.1.-2", Err(6), Err(6), ExMode::Same),
+    ("1", Ok(([0, 0, 0, 1], 1)), Err(1), ExMode::Same),
+    ("-1", Err(0), Err(0), ExMode::Same),
+    ("1.2", Ok(([1, 0, 0, 2], 3)), Err(3), ExMode::Same),
+    ("1000.2000", Err(9), Err(9), ExMode::Same),
+    ("1.2.", Err(4), Err(4), ExMode::Same),
+    ("1..2", Err(3), Err(3), ExMode::Same),
+    ("1...2", Err(3), Err(3), ExMode::Same),
+    ("1.2.3", Ok(([1, 2, 0, 3], 5)), Err(5), ExMode::Same),
+    ("1.2.3.", Err(6), Err(6), ExMode::Same),
+    ("203569230", Ok(([12, 34, 56, 78], 9)), Err(9), ExMode::Same),
+    ("1.223756", Ok(([1, 3, 106, 12], 8)), Err(8), ExMode::Same),
+    ("3.4.756", Ok(([3, 4, 2, 244], 7)), Err(7), ExMode::Same),
+    ("756.3.4", Err(7), Err(7), ExMode::Same),
+    ("3.756.4", Err(7), Err(7), ExMode::Same),
+    ("3.4.756.1", Err(9), Err(9), ExMode::Same),
+    ("3.4.65536", Err(9), Err(9), ExMode::Same),
+    ("3.4.5.6.7", Err(7), Err(7), ExMode::Same),
+    ("3.4.5.+6", Err(6), Err(6), ExMode::Same),
+    (" 3.4.5.6", Err(0), Err(0), ExMode::Same),
+    ("\t3.4.5.6", Err(0), Err(0), ExMode::Same),
+    ("3.4.5.6 ", Ok(([3, 4, 5, 6], 7)), Ok(([3, 4, 5, 6], 7)), ExMode::Rejects),
+    ("3. 4.5.6", Err(2), Err(2), ExMode::Same),
+    (".", Err(1), Err(1), ExMode::Same),
+    ("..", Err(1), Err(1), ExMode::Same),
+    ("1.", Err(2), Err(2), ExMode::Same),
+    ("1..", Err(3), Err(3), ExMode::Same),
+    (".1", Err(1), Err(1), ExMode::Same),
+    (".1.", Err(1), Err(1), ExMode::Same),
+    (".1.2.3", Err(1), Err(1), ExMode::Same),
+    (".1.2.3.4", Err(1), Err(1), ExMode::Same),
+    ("0.1.2.3", Ok(([0, 1, 2, 3], 7)), Ok(([0, 1, 2, 3], 7)), ExMode::Same),
+    ("0.1.2.3.", Err(7), Err(7), ExMode::Same),
+    ("[0.1.2.3]", Err(0), Err(0), ExMode::Same),
+    ("0x00010203", Ok(([0, 1, 2, 3], 10)), Err(2), ExMode::Same),
+    ("0X00010203", Ok(([0, 1, 2, 3], 10)), Err(2), ExMode::Same),
+    ("0x1234", Ok(([0, 0, 18, 52], 6)), Err(2), ExMode::Same),
+    ("0x123456789", Ok(([35, 69, 103, 137], 11)), Err(2), ExMode::Same),
+    ("0x00010Q03", Ok(([0, 0, 0, 16], 7)), Err(2), ExMode::Rejects),
+    ("x00010203", Err(0), Err(0), ExMode::Same),
+    ("1234BEEF", Ok(([0, 0, 4, 210], 4)), Err(4), ExMode::Rejects),
+    ("017700000001", Ok(([127, 0, 0, 1], 12)), Err(1), ExMode::Same),
+    ("0777", Ok(([0, 0, 1, 255], 4)), Err(1), ExMode::Same),
+    ("::1", Err(0), Err(0), ExMode::Same),
+    (":1", Err(0), Err(0), ExMode::Same),
+];
+
 /// Port of Wine's `test_RtlIpv4AddressToStringEx`, lines 879-1000, for the
 /// ANSI formatter. Wine's four sizes per port are a large capacity, the exact
 /// fit, one byte short, and two bytes short. The short sizes must fail and
@@ -3021,8 +3112,33 @@ fn ours_ipv4_non_ex_parser_leaves_trailing_text_unconsumed() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv4StringToAddress`, lines 1122-1187, using its
+/// `ipv4_tests` rows from lines 1008-1105.
 #[test]
-fn test_rtl_ipv4_string_to_address_a_returns_byte_terminator() {
+fn test_rtl_ipv4_string_to_address() {
+    for &(input, expected_nonstrict, expected_strict, _) in IPV4_STRING_ROWS {
+        let nonstrict_result = rtl_ipv4_string_to_address_a(input.as_bytes(), false)
+            .map(|(address, terminator)| (address.octets(), terminator))
+            .map_err(|error| error.position);
+        assert_eq!(
+            nonstrict_result, expected_nonstrict,
+            "{input:?} should match Wine's non-strict IPv4 result and byte terminator"
+        );
+
+        let strict_result = rtl_ipv4_string_to_address_a(input.as_bytes(), true)
+            .map(|(address, terminator)| (address.octets(), terminator))
+            .map_err(|error| error.position);
+        assert_eq!(
+            strict_result, expected_strict,
+            "{input:?} should match Wine's strict IPv4 result and byte terminator"
+        );
+    }
+}
+
+/// Not from Wine: Wine's `test_RtlIpv4StringToAddress` does not check an ANSI
+/// input containing trailing arbitrary text or an embedded NUL.
+#[test]
+fn ours_ipv4_string_to_address_a_returns_byte_terminator() {
     let address = Ipv4Addr::new(1, 2, 3, 4);
     assert_eq!(
         rtl_ipv4_string_to_address_a(b"1.2.3.4tail", false),
