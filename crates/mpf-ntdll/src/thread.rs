@@ -1,7 +1,8 @@
 //! Safe model of the pure parts of Wine's thread information handling:
 //! queries for `ThreadBasicInformation`, `ThreadAffinityMask`,
-//! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`,
-//! `ThreadIdealProcessorEx`, and `ThreadQuerySetWin32StartAddress`;
+//! `ThreadIsIoPending`, `ThreadIsTerminated`, `ThreadPriorityBoost`,
+//! `ThreadHideFromDebugger`, `ThreadIdealProcessorEx`, and
+//! `ThreadQuerySetWin32StartAddress`;
 //! `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
 //! `ThreadQuerySetWin32StartAddress` settings; validation-only setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
@@ -11,12 +12,18 @@
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
 //! `NtQueryInformationThread`, `NtSetInformationThread`). The class numbers
 //! and flag bits come from `include/winternl.h`.
+//! `ThreadIsTerminated` follows Wine tag `wine-11.22`,
+//! `dlls/ntdll/unix/thread.c:2372-2389` and
+//! `dlls/ntdll/tests/info.c:4262-4298`.
 //!
 //! Port notes:
 //! - [`Thread`] holds the debug-hidden, priority-boost-disabled, basic
 //!   information, and Win32-start-address state. The start address can be
 //!   supplied initially or changed by its setter. Wine stores corresponding
 //!   values in its thread object.
+//! - [`ThreadState`] supplies Wine's server-side lifecycle state explicitly.
+//!   `ThreadIsTerminated` reads that state, never `basic_information.exit_status`:
+//!   even a terminated thread can have `STATUS_PENDING` as its exit code.
 //! - [`ThreadQueryBuffer`] represents a C output pointer and its `length`.
 //!   [`ThreadQueryBuffer::Data`] uses the slice length;
 //!   [`ThreadQueryBuffer::Null`] carries the length separately.
@@ -26,8 +33,11 @@
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   outside 0, 4, 7, 9, 13, 14, 16, 17 and 33. Wine implements several of the
-//!   others, so that answer is not Wine's for them.
+//!   outside 0, 4, 7, 9, 13, 14, 16, 17, 20 and 33. Wine implements several of
+//!   the others, so that answer is not Wine's for them.
+//! - `ThreadAmILastThread` (12) and `ThreadSuspendCount` (35) remain unsupported:
+//!   the model has no process user-thread count or suspension state. Neither
+//!   value can be inferred from a single thread or its creation flags.
 //! - `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
 //!   `ThreadQuerySetWin32StartAddress` mutate model state.
 //!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
@@ -87,6 +97,8 @@ const CLASS_PRIORITY_BOOST: u32 = 14;
 const CLASS_IS_IO_PENDING: u32 = 16;
 /// `ThreadHideFromDebugger` in `winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
+/// `ThreadIsTerminated` in `winternl.h`.
+const CLASS_IS_TERMINATED: u32 = 20;
 /// `ThreadIdealProcessorEx` in `winternl.h`.
 const CLASS_IDEAL_PROCESSOR_EX: u32 = 33;
 /// `ThreadQuerySetWin32StartAddress` in `winternl.h`.
@@ -296,6 +308,21 @@ impl fmt::Display for ThreadError {
 
 impl std::error::Error for ThreadError {}
 
+/// Wine's server-side thread lifecycle state, independent of its exit code.
+///
+/// This is supplied model state, not a query of a host thread. In Wine 11.22's
+/// `server/thread.c:get_thread_info`, only `TERMINATED` sets
+/// `GET_THREAD_INFO_FLAG_TERMINATED`; an exit code of `STATUS_PENDING` does not
+/// distinguish the two states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ThreadState {
+    /// Not terminated; this does not describe scheduling or suspension.
+    Running,
+    /// Terminated, regardless of the value in `ThreadBasicInformation::exit_status`.
+    Terminated,
+}
+
 /// The modeled information state of one thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
@@ -303,13 +330,15 @@ pub struct Thread {
     priority_boost_disabled: bool,
     basic_information: ThreadBasicInformation,
     win32_start_address: usize,
+    state: ThreadState,
 }
 
 impl Thread {
     /// Creates a thread with the given `NtCreateThreadEx` flags. The thread is
     /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set; its
     /// priority-boost-disabled, basic-information, and Win32-start-address
-    /// states start at zero.
+    /// states start at zero. Its lifecycle starts at [`ThreadState::Running`],
+    /// as Wine initializes a new server thread.
     #[must_use]
     pub fn new(flags: ThreadCreateFlags) -> Self {
         Self {
@@ -317,6 +346,7 @@ impl Thread {
             priority_boost_disabled: false,
             basic_information: ThreadBasicInformation::default(),
             win32_start_address: 0,
+            state: ThreadState::Running,
         }
     }
 
@@ -326,6 +356,19 @@ impl Thread {
     #[must_use]
     pub fn with_basic_information(mut self, information: ThreadBasicInformation) -> Self {
         self.basic_information = information;
+        self
+    }
+
+    /// Supplies the server-side lifecycle state used by `ThreadIsTerminated`.
+    ///
+    /// Like [`Self::with_basic_information`], this supplies a model snapshot;
+    /// it does not terminate or resume a host thread. The basic-information
+    /// snapshot, including its exit status, is left unchanged. Callers supply
+    /// both snapshots explicitly rather than deriving lifecycle from an exit
+    /// code, since a terminated thread may also have `STATUS_PENDING`.
+    #[must_use]
+    pub fn with_state(mut self, state: ThreadState) -> Self {
+        self.state = state;
         self
     }
 
@@ -343,7 +386,7 @@ impl Thread {
     /// Returns the value Wine writes to `*ret_len`, which can be nonzero even
     /// when the class accepts a NULL output pointer.
     ///
-    /// Classes 0, 4, 9, 14, 16, 17 and 33 are modelled. Class 0 is
+    /// Classes 0, 4, 9, 14, 16, 17, 20 and 33 are modelled. Class 0 is
     /// `ThreadBasicInformation`; it copies up to the output length and reports
     /// the copied byte count. Class 4 is `ThreadAffinityMask`; it copies the
     /// system-masked affinity up to the native pointer width and reports the
@@ -353,8 +396,11 @@ impl Thread {
     /// writes a four-byte `ULONG` containing zero or one when an output buffer
     /// is present. Class 16 is `ThreadIsIoPending` and writes a four-byte
     /// `BOOL` set to `FALSE`. Class 17 is `ThreadHideFromDebugger` and writes
-    /// one `BOOLEAN`, `0` or `1`. Class 33 is `ThreadIdealProcessorEx` and
-    /// writes a zeroed four-byte `PROCESSOR_NUMBER`.
+    /// one `BOOLEAN`, `0` or `1`. Class 20 is `ThreadIsTerminated`; it requires
+    /// exactly four bytes and writes a native-endian `ULONG`, one only for
+    /// [`ThreadState::Terminated`], otherwise zero. It reports four bytes only
+    /// on success. Class 33 is `ThreadIdealProcessorEx` and writes a zeroed
+    /// four-byte `PROCESSOR_NUMBER`.
     ///
     /// `ThreadQueryBuffer::Null` retains the C `length` argument so Wine's
     /// length checks run before any NULL-buffer behavior.
@@ -364,13 +410,19 @@ impl Thread {
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
     /// - [`ThreadError::NotImplemented`] for classes outside 0, 4, 7, 9, 13,
-    ///   14, 16, 17 and 33.
-    /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16 or 33 get a
+    ///   14, 16, 17, 20 and 33.
+    /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16, 20 or 33 get a
     ///   length other than four bytes, or class 17 gets a length other than one.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
     ///   four-byte length and a NULL buffer.
     /// - [`ThreadError::NullBuffer`] for class 17 with a one-byte length and a
-    ///   NULL buffer, or class 33 when its zero-fill faults on a NULL buffer.
+    ///   NULL buffer, class 20 with an exactly four-byte length and a NULL
+    ///   buffer, or class 33 when its zero-fill faults on a NULL buffer.
+    ///
+    /// Errors and successful queries leave the modeled thread unchanged.
+    /// Handles, server errors and writable `ret_len` pointer checks are not
+    /// modeled. In Wine, class 20 checks length, fetches server state, then
+    /// dereferences the output pointer and finally writes `ret_len`.
     pub fn query_information(
         &self,
         class: u32,
@@ -383,6 +435,7 @@ impl Thread {
             CLASS_PRIORITY_BOOST => self.query_priority_boost(data),
             CLASS_IS_IO_PENDING => Self::query_is_io_pending(data),
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
+            CLASS_IS_TERMINATED => self.query_is_terminated(data),
             CLASS_IDEAL_PROCESSOR_EX => Self::query_ideal_processor_ex(data),
             CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP | CLASS_IDEAL_PROCESSOR => {
                 Err(ThreadError::InvalidInfoClass(class))
@@ -619,6 +672,23 @@ impl Thread {
             ThreadQueryBuffer::Data(output_bytes) => {
                 output_bytes.fill(0);
                 Ok(BOOL_LEN)
+            }
+        }
+    }
+
+    fn query_is_terminated(&self, output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        match output {
+            ThreadQueryBuffer::Null {
+                length: actual_length,
+            } if actual_length != ULONG_LEN => Err(ThreadError::InfoLengthMismatch),
+            ThreadQueryBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadQueryBuffer::Data(buffer) if buffer.len() != ULONG_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadQueryBuffer::Data(output_bytes) => {
+                let terminated = u32::from(self.state == ThreadState::Terminated);
+                output_bytes.copy_from_slice(&terminated.to_ne_bytes());
+                Ok(ULONG_LEN)
             }
         }
     }

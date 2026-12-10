@@ -1,9 +1,13 @@
 //! Integration tests for `mpf_ntdll::thread`.
 //!
 //! Tests named `test_nt_thread_*` port one case from Wine's
-//! `dlls/ntdll/tests/thread.c`, except the `ThreadBasicInformation` and Win32
-//! start-address cases from `dlls/ntdll/tests/info.c`. Tests named `ours_*`
-//! check behaviour of `dlls/ntdll/unix/thread.c` that the Wine test does not reach.
+//! `dlls/ntdll/tests/thread.c`, except the `ThreadBasicInformation`, Win32
+//! start-address and `ThreadIsTerminated` cases from `dlls/ntdll/tests/info.c`.
+//! Tests named `ours_*` check behaviour of `dlls/ntdll/unix/thread.c` that the
+//! Wine test does not reach.
+//! Class 20 follows Wine tag `wine-11.22`, `unix/thread.c:2372-2389` and
+//! `tests/info.c:4262-4298`. Its event, scheduler and closed-handle cases are
+//! outside this model; lifecycle and exit status are supplied via the public API.
 //!
 //! # Skipped Wine cases
 //!
@@ -31,13 +35,13 @@
 use std::error::Error;
 
 use mpf_ntdll::ntstatus::{
-    STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
+    NtStatus, STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED, STATUS_SUCCESS,
     STATUS_UNSUCCESSFUL,
 };
 use mpf_ntdll::thread::{
     Thread, ThreadBasicInformation, ThreadCreateFlags, ThreadError, ThreadQueryBuffer,
-    ThreadSetBuffer,
+    ThreadSetBuffer, ThreadState,
 };
 
 /// `ThreadBasicInformation` from `include/winternl.h`.
@@ -58,6 +62,12 @@ const PRIORITY_BOOST_LEN: usize = std::mem::size_of::<u32>();
 const POWER_THROTTLING_STATE_LEN: usize = std::mem::size_of::<[u32; 3]>();
 /// `ThreadHideFromDebugger` from `include/winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
+/// `ThreadIsTerminated` from Wine 11.22's `include/winternl.h`.
+const CLASS_IS_TERMINATED: u32 = 20;
+/// Native Windows `ULONG` width for `ThreadIsTerminated`.
+const IS_TERMINATED_LEN: usize = std::mem::size_of::<u32>();
+/// Wine's thread routine in `tests/info.c` exits with this status deliberately.
+const STATUS_PENDING: NtStatus = 0x0000_0103;
 /// `ThreadIdealProcessor` from `include/winternl.h`.
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
 /// `MAXIMUM_PROCESSORS` from `include/winnt.h` for the test target's bitness.
@@ -112,6 +122,258 @@ fn query_win32_start_address(thread: &Thread) -> usize {
         "ThreadQuerySetWin32StartAddress should report the native pointer size"
     );
     usize::from_ne_bytes(output)
+}
+
+/// Queries the lifecycle flag through the public class-20 API.
+fn query_is_terminated(thread: &Thread) -> u32 {
+    let mut output = [0xcc_u8; IS_TERMINATED_LEN];
+    let written = thread
+        .query_information(CLASS_IS_TERMINATED, ThreadQueryBuffer::Data(&mut output))
+        .expect("ThreadIsTerminated should accept exactly one ULONG");
+    assert_eq!(
+        written, IS_TERMINATED_LEN,
+        "ThreadIsTerminated should report exactly four bytes on success"
+    );
+    u32::from_ne_bytes(output)
+}
+
+#[test]
+fn test_nt_thread_is_terminated_distinguishes_lifecycle_with_pending_exit_status() {
+    let running = Thread::new(ThreadCreateFlags::from_bits(0)).with_basic_information(
+        ThreadBasicInformation {
+            exit_status: STATUS_PENDING,
+            ..ThreadBasicInformation::default()
+        },
+    );
+    assert_eq!(
+        query_is_terminated(&running),
+        0,
+        "Wine's waiting thread should not be terminated"
+    );
+
+    let terminated = running.with_state(ThreadState::Terminated);
+    assert_eq!(
+        query_is_terminated(&terminated),
+        1,
+        "Wine's thread should be terminated even when it exits with STATUS_PENDING"
+    );
+    assert_eq!(
+        query_is_terminated(&terminated),
+        1,
+        "querying termination repeatedly should not consume or reset the state"
+    );
+
+    let mut exit_status = [0xcc_u8; IS_TERMINATED_LEN];
+    assert_eq!(
+        terminated.query_information(
+            CLASS_BASIC_INFORMATION,
+            ThreadQueryBuffer::Data(&mut exit_status),
+        ),
+        Ok(IS_TERMINATED_LEN),
+        "the basic-information prefix should still return the exit status"
+    );
+    assert_eq!(
+        exit_status,
+        STATUS_PENDING.to_ne_bytes(),
+        "supplying terminated state must not rewrite the supplied exit status"
+    );
+}
+
+#[test]
+fn ours_thread_is_terminated_starts_clear_independent_of_creation_flags() {
+    for flags in [
+        ThreadCreateFlags::from_bits(0),
+        ThreadCreateFlags::CREATE_SUSPENDED,
+        ThreadCreateFlags::HIDE_FROM_DEBUGGER,
+        ThreadCreateFlags::CREATE_SUSPENDED | ThreadCreateFlags::HIDE_FROM_DEBUGGER,
+        ThreadCreateFlags::from_bits(u32::MAX),
+    ] {
+        let thread = Thread::new(flags);
+        assert_eq!(
+            query_is_terminated(&thread),
+            0,
+            "a new thread should be running regardless of its creation flags or zero exit status"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_is_terminated_uses_explicit_state_not_basic_information_exit_status() {
+    for state in [ThreadState::Running, ThreadState::Terminated] {
+        for exit_status in [STATUS_PENDING, STATUS_SUCCESS, STATUS_UNSUCCESSFUL] {
+            let information = ThreadBasicInformation {
+                exit_status,
+                ..ThreadBasicInformation::default()
+            };
+            let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED)
+                .with_state(state)
+                .with_basic_information(information);
+            assert_eq!(
+                query_is_terminated(&thread),
+                u32::from(state == ThreadState::Terminated),
+                "{state:?} should determine termination independently of exit status {exit_status:#x}"
+            );
+            let mut basic_output = [0xcc_u8; IS_TERMINATED_LEN];
+            assert_eq!(
+                thread.query_information(
+                    CLASS_BASIC_INFORMATION,
+                    ThreadQueryBuffer::Data(&mut basic_output),
+                ),
+                Ok(IS_TERMINATED_LEN),
+                "basic information should continue to support a partial output"
+            );
+            assert_eq!(
+                basic_output,
+                exit_status.to_ne_bytes(),
+                "a lifecycle query must not alter the supplied basic-information snapshot"
+            );
+        }
+    }
+}
+
+#[test]
+fn ours_thread_is_terminated_requires_exact_length_without_partial_writes_or_mutation() {
+    for state in [ThreadState::Running, ThreadState::Terminated] {
+        let thread = Thread::new(ThreadCreateFlags::HIDE_FROM_DEBUGGER)
+            .with_basic_information(ThreadBasicInformation {
+                exit_status: STATUS_PENDING,
+                affinity_mask: 0x55,
+                ..ThreadBasicInformation::default()
+            })
+            .with_win32_start_address(0x1234)
+            .with_state(state);
+        let original = thread.clone();
+        for length in 0..=IS_TERMINATED_LEN * 2 {
+            let mut output = [0xcc_u8; IS_TERMINATED_LEN * 2 + 2];
+            let result = thread.query_information(
+                CLASS_IS_TERMINATED,
+                ThreadQueryBuffer::Data(&mut output[1..1 + length]),
+            );
+            if length == IS_TERMINATED_LEN {
+                assert_eq!(
+                    result,
+                    Ok(IS_TERMINATED_LEN),
+                    "an exact-size class-20 query should report one ULONG"
+                );
+                assert_eq!(
+                    &output[1..1 + IS_TERMINATED_LEN],
+                    &u32::from(state == ThreadState::Terminated).to_ne_bytes(),
+                    "class 20 should write native-endian zero or one for {state:?}"
+                );
+                assert_eq!(output[0], 0xcc, "the leading guard must remain untouched");
+                assert!(
+                    output[1 + IS_TERMINATED_LEN..]
+                        .iter()
+                        .all(|byte| *byte == 0xcc),
+                    "class 20 must not write beyond its four-byte output"
+                );
+            } else {
+                assert_eq!(
+                    result,
+                    Err(ThreadError::InfoLengthMismatch),
+                    "a {length}-byte class-20 buffer must be rejected, not partially filled"
+                );
+                assert_eq!(
+                    result
+                        .expect_err("a non-exact class-20 length must fail")
+                        .status(),
+                    STATUS_INFO_LENGTH_MISMATCH,
+                    "wrong class-20 lengths should map to STATUS_INFO_LENGTH_MISMATCH"
+                );
+                assert_eq!(
+                    output,
+                    [0xcc_u8; IS_TERMINATED_LEN * 2 + 2],
+                    "a rejected class-20 query must leave all output and guard bytes untouched"
+                );
+            }
+            assert_eq!(
+                thread, original,
+                "class-20 queries must not change any thread state"
+            );
+        }
+    }
+}
+
+#[test]
+fn ours_thread_is_terminated_checks_length_before_null_buffer() {
+    for state in [ThreadState::Running, ThreadState::Terminated] {
+        let thread = Thread::new(ThreadCreateFlags::from_bits(0)).with_state(state);
+        let original = thread.clone();
+        for length in [0_usize, 1, 2, 3, 5, 6, 7, 8, usize::MAX] {
+            let result =
+                thread.query_information(CLASS_IS_TERMINATED, ThreadQueryBuffer::Null { length });
+            assert_eq!(
+                result,
+                Err(ThreadError::InfoLengthMismatch),
+                "class 20 must reject a {length}-byte length before dereferencing NULL"
+            );
+            assert_eq!(
+                result
+                    .expect_err("wrong NULL-buffer lengths must fail")
+                    .status(),
+                STATUS_INFO_LENGTH_MISMATCH,
+                "length mismatch must take precedence over an access violation"
+            );
+            assert_eq!(
+                thread, original,
+                "rejected NULL queries must not change lifecycle state"
+            );
+        }
+    }
+}
+
+#[test]
+fn ours_thread_is_terminated_exact_size_null_buffer_faults_without_mutation() {
+    for state in [ThreadState::Running, ThreadState::Terminated] {
+        let thread = Thread::new(ThreadCreateFlags::from_bits(0)).with_state(state);
+        let original = thread.clone();
+        let result = thread.query_information(
+            CLASS_IS_TERMINATED,
+            ThreadQueryBuffer::Null {
+                length: IS_TERMINATED_LEN,
+            },
+        );
+        assert_eq!(
+            result,
+            Err(ThreadError::NullBuffer),
+            "Wine's class-20 ULONG write should fault on NULL after a successful server lookup"
+        );
+        assert_eq!(
+            result
+                .expect_err("an exact-size NULL class-20 output must fail")
+                .status(),
+            STATUS_ACCESS_VIOLATION,
+            "a NULL class-20 output must map to STATUS_ACCESS_VIOLATION, not STATUS_ACCESS_DENIED"
+        );
+        assert_eq!(
+            thread, original,
+            "a NULL-output fault must not alter lifecycle state"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_last_thread_and_suspend_count_remain_unmodeled() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    for class in [12_u32, 35] {
+        for length in [0_usize, 3, 4, 5, 8] {
+            let mut output = [0xcc_u8; 8];
+            assert_eq!(
+                thread.query_information(class, ThreadQueryBuffer::Data(&mut output[..length])),
+                Err(ThreadError::NotImplemented(class)),
+                "class {class} must not invent process thread counts or suspension state"
+            );
+            assert_eq!(
+                output, [0xcc_u8; 8],
+                "unsupported classes must not write output"
+            );
+            assert_eq!(
+                thread.query_information(class, ThreadQueryBuffer::Null { length }),
+                Err(ThreadError::NotImplemented(class)),
+                "unsupported class {class} should be selected before buffer validation"
+            );
+        }
+    }
 }
 
 #[test]
