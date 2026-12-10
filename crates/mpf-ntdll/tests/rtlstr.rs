@@ -16,10 +16,14 @@
 //!   UTF-16 source byte counts for `Rtl*UTF8*N` cannot be represented with safe
 //!   slices and references.
 //! - `broken()` alternatives for Windows XP and 2003, such as a non-NUL
-//!   `buffer[45]` in `test_RtlIpv6AddressToString`. The port asserts the
-//!   Windows 11 result from the table.
-//! - `RtlIpv4StringToAddressEx` rows that inspect partially written IPv4
-//!   addresses after failure; the safe API returns only `Err` in that case.
+//!   `buffer[45]` in `test_RtlIpv6AddressToString`; the port asserts the table's
+//!   primary result.
+//! - `win_broken_6` and `win_extra_zero` `broken()` alternatives for Windows XP
+//!   and Vista in the IPv6 parse tables; the port asserts the primary table rows.
+//! - Unchanged terminator sentinels and partial IPv6 addresses Wine checks on
+//!   failed non-Ex parses; safe Rust returns only `Err`, without output pointers.
+//! - Partial or unchanged outputs Wine checks after failed IPv4/IPv6 Ex parses;
+//!   safe Rust returns only `Err`, without output pointers.
 //! - `RtlFormatMessage`: takes varargs and allocates on the process heap.
 //! - `IsTextUnicode` `false_positive` case and its 0x70 flags check: Wine marks
 //!   both `todo_wine`.
@@ -1950,7 +1954,7 @@ fn ours_ipv4_ex_port() {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ExMode {
+enum Ipv4ExMode {
     Same,
     Rejects,
 }
@@ -1959,7 +1963,7 @@ type Ipv4StringRow = (
     &'static str,
     Result<([u8; 4], usize), usize>,
     Result<([u8; 4], usize), usize>,
-    ExMode,
+    Ipv4ExMode,
 );
 
 /// Rows from Wine's `ipv4_tests` table, used by
@@ -1967,77 +1971,77 @@ type Ipv4StringRow = (
 /// positions, so the expected offsets use the ASCII byte lengths.
 #[rustfmt::skip]
 const IPV4_STRING_ROWS: &[Ipv4StringRow] = &[
-    ("", Err(0), Err(0), ExMode::Same),
-    (" ", Err(0), Err(0), ExMode::Same),
-    ("1.1.1.1", Ok(([1, 1, 1, 1], 7)), Ok(([1, 1, 1, 1], 7)), ExMode::Same),
-    ("0.0.0.0", Ok(([0, 0, 0, 0], 7)), Ok(([0, 0, 0, 0], 7)), ExMode::Same),
-    ("255.255.255.255", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), ExMode::Same),
-    ("255.255.255.255:123", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), ExMode::Same),
-    ("255.255.255.256", Err(15), Err(15), ExMode::Same),
-    ("255.255.255.4294967295", Err(22), Err(22), ExMode::Same),
-    ("255.255.255.4294967296", Err(21), Err(21), ExMode::Same),
-    ("255.255.255.4294967297", Err(21), Err(21), ExMode::Same),
-    ("a", Err(0), Err(0), ExMode::Same),
-    ("1.1.1.0xaA", Ok(([1, 1, 1, 170], 10)), Err(8), ExMode::Same),
-    ("1.1.1.0XaA", Ok(([1, 1, 1, 170], 10)), Err(8), ExMode::Same),
-    ("1.1.1.0x", Err(8), Err(8), ExMode::Same),
-    ("1.1.1.0xff", Ok(([1, 1, 1, 255], 10)), Err(8), ExMode::Same),
-    ("1.1.1.0x100", Err(11), Err(8), ExMode::Same),
-    ("1.1.1.0xffffffff", Err(16), Err(8), ExMode::Same),
-    ("1.1.1.0x100000000", Err(16), Err(8), ExMode::Same),
-    ("1.1.1.010", Ok(([1, 1, 1, 8], 9)), Err(7), ExMode::Same),
-    ("1.1.1.00", Ok(([1, 1, 1, 0], 8)), Err(7), ExMode::Same),
-    ("1.1.1.007", Ok(([1, 1, 1, 7], 9)), Err(7), ExMode::Same),
-    ("1.1.1.08", Err(7), Err(7), ExMode::Same),
-    ("1.1.1.008", Ok(([1, 1, 1, 0], 8)), Err(7), ExMode::Rejects),
-    ("1.1.1.0a", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
-    ("1.1.1.0o10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
-    ("1.1.1.0b10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), ExMode::Rejects),
-    ("1.1.1.-2", Err(6), Err(6), ExMode::Same),
-    ("1", Ok(([0, 0, 0, 1], 1)), Err(1), ExMode::Same),
-    ("-1", Err(0), Err(0), ExMode::Same),
-    ("1.2", Ok(([1, 0, 0, 2], 3)), Err(3), ExMode::Same),
-    ("1000.2000", Err(9), Err(9), ExMode::Same),
-    ("1.2.", Err(4), Err(4), ExMode::Same),
-    ("1..2", Err(3), Err(3), ExMode::Same),
-    ("1...2", Err(3), Err(3), ExMode::Same),
-    ("1.2.3", Ok(([1, 2, 0, 3], 5)), Err(5), ExMode::Same),
-    ("1.2.3.", Err(6), Err(6), ExMode::Same),
-    ("203569230", Ok(([12, 34, 56, 78], 9)), Err(9), ExMode::Same),
-    ("1.223756", Ok(([1, 3, 106, 12], 8)), Err(8), ExMode::Same),
-    ("3.4.756", Ok(([3, 4, 2, 244], 7)), Err(7), ExMode::Same),
-    ("756.3.4", Err(7), Err(7), ExMode::Same),
-    ("3.756.4", Err(7), Err(7), ExMode::Same),
-    ("3.4.756.1", Err(9), Err(9), ExMode::Same),
-    ("3.4.65536", Err(9), Err(9), ExMode::Same),
-    ("3.4.5.6.7", Err(7), Err(7), ExMode::Same),
-    ("3.4.5.+6", Err(6), Err(6), ExMode::Same),
-    (" 3.4.5.6", Err(0), Err(0), ExMode::Same),
-    ("\t3.4.5.6", Err(0), Err(0), ExMode::Same),
-    ("3.4.5.6 ", Ok(([3, 4, 5, 6], 7)), Ok(([3, 4, 5, 6], 7)), ExMode::Rejects),
-    ("3. 4.5.6", Err(2), Err(2), ExMode::Same),
-    (".", Err(1), Err(1), ExMode::Same),
-    ("..", Err(1), Err(1), ExMode::Same),
-    ("1.", Err(2), Err(2), ExMode::Same),
-    ("1..", Err(3), Err(3), ExMode::Same),
-    (".1", Err(1), Err(1), ExMode::Same),
-    (".1.", Err(1), Err(1), ExMode::Same),
-    (".1.2.3", Err(1), Err(1), ExMode::Same),
-    (".1.2.3.4", Err(1), Err(1), ExMode::Same),
-    ("0.1.2.3", Ok(([0, 1, 2, 3], 7)), Ok(([0, 1, 2, 3], 7)), ExMode::Same),
-    ("0.1.2.3.", Err(7), Err(7), ExMode::Same),
-    ("[0.1.2.3]", Err(0), Err(0), ExMode::Same),
-    ("0x00010203", Ok(([0, 1, 2, 3], 10)), Err(2), ExMode::Same),
-    ("0X00010203", Ok(([0, 1, 2, 3], 10)), Err(2), ExMode::Same),
-    ("0x1234", Ok(([0, 0, 18, 52], 6)), Err(2), ExMode::Same),
-    ("0x123456789", Ok(([35, 69, 103, 137], 11)), Err(2), ExMode::Same),
-    ("0x00010Q03", Ok(([0, 0, 0, 16], 7)), Err(2), ExMode::Rejects),
-    ("x00010203", Err(0), Err(0), ExMode::Same),
-    ("1234BEEF", Ok(([0, 0, 4, 210], 4)), Err(4), ExMode::Rejects),
-    ("017700000001", Ok(([127, 0, 0, 1], 12)), Err(1), ExMode::Same),
-    ("0777", Ok(([0, 0, 1, 255], 4)), Err(1), ExMode::Same),
-    ("::1", Err(0), Err(0), ExMode::Same),
-    (":1", Err(0), Err(0), ExMode::Same),
+    ("", Err(0), Err(0), Ipv4ExMode::Same),
+    (" ", Err(0), Err(0), Ipv4ExMode::Same),
+    ("1.1.1.1", Ok(([1, 1, 1, 1], 7)), Ok(([1, 1, 1, 1], 7)), Ipv4ExMode::Same),
+    ("0.0.0.0", Ok(([0, 0, 0, 0], 7)), Ok(([0, 0, 0, 0], 7)), Ipv4ExMode::Same),
+    ("255.255.255.255", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), Ipv4ExMode::Same),
+    ("255.255.255.255:123", Ok(([255, 255, 255, 255], 15)), Ok(([255, 255, 255, 255], 15)), Ipv4ExMode::Same),
+    ("255.255.255.256", Err(15), Err(15), Ipv4ExMode::Same),
+    ("255.255.255.4294967295", Err(22), Err(22), Ipv4ExMode::Same),
+    ("255.255.255.4294967296", Err(21), Err(21), Ipv4ExMode::Same),
+    ("255.255.255.4294967297", Err(21), Err(21), Ipv4ExMode::Same),
+    ("a", Err(0), Err(0), Ipv4ExMode::Same),
+    ("1.1.1.0xaA", Ok(([1, 1, 1, 170], 10)), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0XaA", Ok(([1, 1, 1, 170], 10)), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0x", Err(8), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0xff", Ok(([1, 1, 1, 255], 10)), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0x100", Err(11), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0xffffffff", Err(16), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.0x100000000", Err(16), Err(8), Ipv4ExMode::Same),
+    ("1.1.1.010", Ok(([1, 1, 1, 8], 9)), Err(7), Ipv4ExMode::Same),
+    ("1.1.1.00", Ok(([1, 1, 1, 0], 8)), Err(7), Ipv4ExMode::Same),
+    ("1.1.1.007", Ok(([1, 1, 1, 7], 9)), Err(7), Ipv4ExMode::Same),
+    ("1.1.1.08", Err(7), Err(7), Ipv4ExMode::Same),
+    ("1.1.1.008", Ok(([1, 1, 1, 0], 8)), Err(7), Ipv4ExMode::Rejects),
+    ("1.1.1.0a", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), Ipv4ExMode::Rejects),
+    ("1.1.1.0o10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), Ipv4ExMode::Rejects),
+    ("1.1.1.0b10", Ok(([1, 1, 1, 0], 7)), Ok(([1, 1, 1, 0], 7)), Ipv4ExMode::Rejects),
+    ("1.1.1.-2", Err(6), Err(6), Ipv4ExMode::Same),
+    ("1", Ok(([0, 0, 0, 1], 1)), Err(1), Ipv4ExMode::Same),
+    ("-1", Err(0), Err(0), Ipv4ExMode::Same),
+    ("1.2", Ok(([1, 0, 0, 2], 3)), Err(3), Ipv4ExMode::Same),
+    ("1000.2000", Err(9), Err(9), Ipv4ExMode::Same),
+    ("1.2.", Err(4), Err(4), Ipv4ExMode::Same),
+    ("1..2", Err(3), Err(3), Ipv4ExMode::Same),
+    ("1...2", Err(3), Err(3), Ipv4ExMode::Same),
+    ("1.2.3", Ok(([1, 2, 0, 3], 5)), Err(5), Ipv4ExMode::Same),
+    ("1.2.3.", Err(6), Err(6), Ipv4ExMode::Same),
+    ("203569230", Ok(([12, 34, 56, 78], 9)), Err(9), Ipv4ExMode::Same),
+    ("1.223756", Ok(([1, 3, 106, 12], 8)), Err(8), Ipv4ExMode::Same),
+    ("3.4.756", Ok(([3, 4, 2, 244], 7)), Err(7), Ipv4ExMode::Same),
+    ("756.3.4", Err(7), Err(7), Ipv4ExMode::Same),
+    ("3.756.4", Err(7), Err(7), Ipv4ExMode::Same),
+    ("3.4.756.1", Err(9), Err(9), Ipv4ExMode::Same),
+    ("3.4.65536", Err(9), Err(9), Ipv4ExMode::Same),
+    ("3.4.5.6.7", Err(7), Err(7), Ipv4ExMode::Same),
+    ("3.4.5.+6", Err(6), Err(6), Ipv4ExMode::Same),
+    (" 3.4.5.6", Err(0), Err(0), Ipv4ExMode::Same),
+    ("\t3.4.5.6", Err(0), Err(0), Ipv4ExMode::Same),
+    ("3.4.5.6 ", Ok(([3, 4, 5, 6], 7)), Ok(([3, 4, 5, 6], 7)), Ipv4ExMode::Rejects),
+    ("3. 4.5.6", Err(2), Err(2), Ipv4ExMode::Same),
+    (".", Err(1), Err(1), Ipv4ExMode::Same),
+    ("..", Err(1), Err(1), Ipv4ExMode::Same),
+    ("1.", Err(2), Err(2), Ipv4ExMode::Same),
+    ("1..", Err(3), Err(3), Ipv4ExMode::Same),
+    (".1", Err(1), Err(1), Ipv4ExMode::Same),
+    (".1.", Err(1), Err(1), Ipv4ExMode::Same),
+    (".1.2.3", Err(1), Err(1), Ipv4ExMode::Same),
+    (".1.2.3.4", Err(1), Err(1), Ipv4ExMode::Same),
+    ("0.1.2.3", Ok(([0, 1, 2, 3], 7)), Ok(([0, 1, 2, 3], 7)), Ipv4ExMode::Same),
+    ("0.1.2.3.", Err(7), Err(7), Ipv4ExMode::Same),
+    ("[0.1.2.3]", Err(0), Err(0), Ipv4ExMode::Same),
+    ("0x00010203", Ok(([0, 1, 2, 3], 10)), Err(2), Ipv4ExMode::Same),
+    ("0X00010203", Ok(([0, 1, 2, 3], 10)), Err(2), Ipv4ExMode::Same),
+    ("0x1234", Ok(([0, 0, 18, 52], 6)), Err(2), Ipv4ExMode::Same),
+    ("0x123456789", Ok(([35, 69, 103, 137], 11)), Err(2), Ipv4ExMode::Same),
+    ("0x00010Q03", Ok(([0, 0, 0, 16], 7)), Err(2), Ipv4ExMode::Rejects),
+    ("x00010203", Err(0), Err(0), Ipv4ExMode::Same),
+    ("1234BEEF", Ok(([0, 0, 4, 210], 4)), Err(4), Ipv4ExMode::Rejects),
+    ("017700000001", Ok(([127, 0, 0, 1], 12)), Err(1), Ipv4ExMode::Same),
+    ("0777", Ok(([0, 0, 1, 255], 4)), Err(1), Ipv4ExMode::Same),
+    ("::1", Err(0), Err(0), Ipv4ExMode::Same),
+    (":1", Err(0), Err(0), Ipv4ExMode::Same),
 ];
 
 type Ipv4StringExRow = (&'static str, Option<([u8; 4], u16)>);
@@ -2064,6 +2068,195 @@ const IPV4_STRING_EX_ROWS: &[Ipv4StringExRow] = &[
     ("1.2.3.4:1234+", None),
     ("1.2.3.4: 1234", None),
     ("1.2.3.4:\t1234", None),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ipv6ExMode {
+    Same,
+    Rejects,
+    Skipped,
+}
+
+type Ipv6StringRow = (
+    &'static str,
+    Result<([u16; 8], usize), Option<usize>>,
+    Ipv6ExMode,
+);
+
+/// Rows from Wine's `ipv6_tests` table, shared by
+/// `test_RtlIpv6StringToAddress` and `test_RtlIpv6StringToAddressEx`,
+/// lines 1323-1664. Wine stores IPv6 words byte-swapped; these values are
+/// the network-order segments returned by `Ipv6Addr::segments`.
+#[rustfmt::skip]
+const IPV6_STRING_ROWS: &[Ipv6StringRow] = &[
+    ("0000:0000:0000:0000:0000:0000:0000:0000", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 39)), Ipv6ExMode::Same),
+    ("0000:0000:0000:0000:0000:0000:0000:0001", Ok(([0, 0, 0, 0, 0, 0, 0, 0x1], 39)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 15)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:0:0:1", Ok(([0, 0, 0, 0, 0, 0, 0, 0x1], 15)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:0:0::", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 15)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:0:13.1.68.3", Ok(([0, 0, 0, 0, 0, 0, 0xd01, 0x4403], 21)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:0::", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 13)), Ipv6ExMode::Same),
+    ("0:0:0:0:0::", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 11)), Ipv6ExMode::Same),
+    ("0:0:0:0:0:FFFF:129.144.52.38", Ok(([0, 0, 0, 0, 0, 0xffff, 0x8190, 0x3426], 28)), Ipv6ExMode::Same),
+    ("0::", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 3)), Ipv6ExMode::Same),
+    ("0:1:2:3:4:5:6:7", Ok(([0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7], 15)), Ipv6ExMode::Same),
+    ("1080:0:0:0:8:800:200c:417a", Ok(([0x1080, 0, 0, 0, 0x8, 0x800, 0x200c, 0x417a], 26)), Ipv6ExMode::Same),
+    ("0:a:b:c:d:e:f::", Ok(([0, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0], 15)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666:123.123.123.123", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b], 45)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666:7777:8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 39)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:0x5555:6666:7777:8888", Err(Some(21)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:x555:6666:7777:8888", Err(Some(20)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:0r5555:6666:7777:8888", Err(Some(21)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:r5555:6666:7777:8888", Err(Some(20)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666:7777::", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0], 36)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666::", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0], 31)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666::8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0x8888], 35)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666::7777:8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0x7777], 35)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777::8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0], 36)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0], 26)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::123.123.123.123", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0x7b7b, 0x7b7b], 41)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::0x1.123.123.123", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x1], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0x88", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x88], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0X88", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x88], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0X", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0X88:7777", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x88], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0x8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x8888], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::0x80000000", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0xffff], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444::5555:0x012345678", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0, 0, 0x5555, 0x5678], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444::5555:0x123456789", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0, 0, 0x5555, 0xffff], 27)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:0x12345678", Err(Some(31)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:0x80000000", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0xffff], 36)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:0x012345678", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x5678], 36)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:0x123456789", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0xffff], 36)), Ipv6ExMode::Rejects),
+    ("111:222:333:444:555:666:777:0x123456789abcdef0", Ok(([0x111, 0x222, 0x333, 0x444, 0x555, 0x666, 0x777, 0xffff], 29)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555::08888", Err(Some(31)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::08888::", Err(Some(31)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666:7777:fffff:", Err(Some(40)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666::fffff:", Err(Some(36)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::fffff", Err(Some(31)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444::fffff", Err(Some(26)), Ipv6ExMode::Same),
+    ("1111:2222:3333::fffff", Err(Some(21)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::7777:8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0x7777, 0x8888], 35)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555::8888", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0, 0x8888], 30)), Ipv6ExMode::Same),
+    ("1111::", Ok(([0x1111, 0, 0, 0, 0, 0, 0, 0], 6)), Ipv6ExMode::Same),
+    ("1111::123.123.123.123", Ok(([0x1111, 0, 0, 0, 0, 0, 0x7b7b, 0x7b7b], 21)), Ipv6ExMode::Same),
+    ("1111::3333:4444:5555:6666:123.123.123.123", Ok(([0x1111, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b], 41)), Ipv6ExMode::Same),
+    ("1111::3333:4444:5555:6666:7777:8888", Ok(([0x1111, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 35)), Ipv6ExMode::Same),
+    ("1111::4444:5555:6666:123.123.123.123", Ok(([0x1111, 0, 0, 0x4444, 0x5555, 0x6666, 0x7b7b, 0x7b7b], 36)), Ipv6ExMode::Same),
+    ("1111::4444:5555:6666:7777:8888", Ok(([0x1111, 0, 0, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 30)), Ipv6ExMode::Same),
+    ("1111::5555:6666:123.123.123.123", Ok(([0x1111, 0, 0, 0, 0x5555, 0x6666, 0x7b7b, 0x7b7b], 31)), Ipv6ExMode::Same),
+    ("1111::5555:6666:7777:8888", Ok(([0x1111, 0, 0, 0, 0x5555, 0x6666, 0x7777, 0x8888], 25)), Ipv6ExMode::Same),
+    ("1111::6666:123.123.123.123", Ok(([0x1111, 0, 0, 0, 0, 0x6666, 0x7b7b, 0x7b7b], 26)), Ipv6ExMode::Same),
+    ("1111::6666:7777:8888", Ok(([0x1111, 0, 0, 0, 0, 0x6666, 0x7777, 0x8888], 20)), Ipv6ExMode::Same),
+    ("1111::7777:8888", Ok(([0x1111, 0, 0, 0, 0, 0, 0x7777, 0x8888], 15)), Ipv6ExMode::Same),
+    ("1111::8888", Ok(([0x1111, 0, 0, 0, 0, 0, 0, 0x8888], 10)), Ipv6ExMode::Same),
+    ("1:2:3:4:5:6:1.2.3.4", Ok(([0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x102, 0x304], 19)), Ipv6ExMode::Same),
+    ("1:2:3:4:5:6:7:8", Ok(([0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8], 15)), Ipv6ExMode::Same),
+    ("1:2:3:4:5:6::", Ok(([0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0, 0], 13)), Ipv6ExMode::Same),
+    ("1:2:3:4:5:6::8", Ok(([0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0, 0x8], 14)), Ipv6ExMode::Same),
+    ("2001:0000:1234:0000:0000:C1C0:ABCD:0876", Ok(([0x2001, 0, 0x1234, 0, 0, 0xc1c0, 0xabcd, 0x876], 39)), Ipv6ExMode::Same),
+    ("2001:0000:4136:e378:8000:63bf:3fff:fdd2", Ok(([0x2001, 0, 0x4136, 0xe378, 0x8000, 0x63bf, 0x3fff, 0xfdd2], 39)), Ipv6ExMode::Same),
+    ("2001:0db8:0:0:0:0:1428:57ab", Ok(([0x2001, 0xdb8, 0, 0, 0, 0, 0x1428, 0x57ab], 27)), Ipv6ExMode::Same),
+    ("2001:0db8:1234:ffff:ffff:ffff:ffff:ffff", Ok(([0x2001, 0xdb8, 0x1234, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff], 39)), Ipv6ExMode::Same),
+    ("2001::CE49:7601:2CAD:DFFF:7C94:FFFE", Ok(([0x2001, 0, 0xce49, 0x7601, 0x2cad, 0xdfff, 0x7c94, 0xfffe], 35)), Ipv6ExMode::Same),
+    ("2001:db8:85a3::8a2e:370:7334", Ok(([0x2001, 0xdb8, 0x85a3, 0, 0, 0x8a2e, 0x370, 0x7334], 28)), Ipv6ExMode::Same),
+    ("3ffe:0b00:0000:0000:0001:0000:0000:000a", Ok(([0x3ffe, 0xb00, 0, 0, 0x1, 0, 0, 0xa], 39)), Ipv6ExMode::Same),
+    ("::", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Same),
+    ("::%16", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Same),
+    ("::/16", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Rejects),
+    ("::01234", Err(Some(7)), Ipv6ExMode::Same),
+    ("::0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 3)), Ipv6ExMode::Same),
+    ("::0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 5)), Ipv6ExMode::Same),
+    ("::0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 7)), Ipv6ExMode::Same),
+    ("::0:0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 9)), Ipv6ExMode::Same),
+    ("::0:0:0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 11)), Ipv6ExMode::Same),
+    ("::0:0:0:0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 13)), Ipv6ExMode::Same),
+    ("::0:0:0:0:0:0:0", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 15)), Ipv6ExMode::Same),
+    ("::0:a:b:c:d:e:f", Ok(([0, 0, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf], 15)), Ipv6ExMode::Same),
+    ("::123.123.123.123", Ok(([0, 0, 0, 0, 0, 0, 0x7b7b, 0x7b7b], 17)), Ipv6ExMode::Same),
+    ("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", Ok(([0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff], 39)), Ipv6ExMode::Same),
+    ("':10.0.0.1", Err(Some(0)), Ipv6ExMode::Same),
+    ("-1", Err(Some(0)), Ipv6ExMode::Same),
+    ("02001:0000:1234:0000:0000:C1C0:ABCD:0876", Err(None), Ipv6ExMode::Same),
+    ("2001:00000:1234:0000:0000:C1C0:ABCD:0876", Err(None), Ipv6ExMode::Same),
+    ("2001:0000:01234:0000:0000:C1C0:ABCD:0876", Err(None), Ipv6ExMode::Same),
+    ("2001:0000::01234.0", Err(None), Ipv6ExMode::Same),
+    ("2001:0::b.0", Ok(([0x2001, 0, 0, 0, 0, 0, 0, 0xb], 9)), Ipv6ExMode::Rejects),
+    ("2001::0:b.0", Ok(([0x2001, 0, 0, 0, 0, 0, 0, 0xb], 9)), Ipv6ExMode::Rejects),
+    ("1.2.3.4", Err(Some(7)), Ipv6ExMode::Same),
+    ("1.2.3.4:1111::5555", Err(Some(7)), Ipv6ExMode::Same),
+    ("1.2.3.4::5555", Err(Some(7)), Ipv6ExMode::Same),
+    ("11112222:3333:4444:5555:6666:1.2.3.4", Err(None), Ipv6ExMode::Same),
+    ("11112222:3333:4444:5555:6666:7777:8888", Err(None), Ipv6ExMode::Same),
+    ("1111", Err(Some(4)), Ipv6ExMode::Same),
+    ("0x1111", Err(Some(1)), Ipv6ExMode::Same),
+    ("1111:22223333:4444:5555:6666:1.2.3.4", Err(None), Ipv6ExMode::Same),
+    ("1111:22223333:4444:5555:6666:7777:8888", Err(None), Ipv6ExMode::Same),
+    ("1111:123456789:4444:5555:6666:7777:8888", Err(None), Ipv6ExMode::Same),
+    ("1111:1234567890abcdef0:4444:5555:6666:7777:888", Err(None), Ipv6ExMode::Same),
+    ("1111:2222:", Err(Some(10)), Ipv6ExMode::Same),
+    ("1111:2222:1.2.3.4", Err(Some(17)), Ipv6ExMode::Same),
+    ("1111:2222:3333", Err(Some(14)), Ipv6ExMode::Same),
+    ("1111:2222:3333:4444:5555:6666::1.2.3.4", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0, 0x1], 32)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:1.2.3.4", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x1], 36)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:8888:", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 39)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:8888:1.2.3.4", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 39)), Ipv6ExMode::Rejects),
+    ("1111:2222:3333:4444:5555:6666:7777:8888:9999", Ok(([0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888], 39)), Ipv6ExMode::Rejects),
+    ("1111:2222:::", Ok(([0x1111, 0x2222, 0, 0, 0, 0, 0, 0], 11)), Ipv6ExMode::Rejects),
+    ("1111::5555:", Err(Some(11)), Ipv6ExMode::Same),
+    ("1111::3333:4444:5555:6666:7777::", Ok(([0x1111, 0, 0, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777], 30)), Ipv6ExMode::Rejects),
+    ("1111:2222:::4444:5555:6666:1.2.3.4", Ok(([0x1111, 0x2222, 0, 0, 0, 0, 0, 0], 11)), Ipv6ExMode::Rejects),
+    ("1111::3333::5555:6666:1.2.3.4", Ok(([0x1111, 0, 0, 0, 0, 0, 0, 0x3333], 10)), Ipv6ExMode::Rejects),
+    ("12345::6:7:8", Err(None), Ipv6ExMode::Same),
+    ("1::001.2.3.4", Ok(([0x1, 0, 0, 0, 0, 0, 0x102, 0x304], 12)), Ipv6ExMode::Same),
+    ("1::1.002.3.4", Ok(([0x1, 0, 0, 0, 0, 0, 0x102, 0x304], 12)), Ipv6ExMode::Same),
+    ("1::0001.2.3.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.0002.3.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.2.256.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.2.4294967296.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.2.18446744073709551616.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.2.3.256", Err(Some(12)), Ipv6ExMode::Same),
+    ("1::1.2.3.4294967296", Err(Some(19)), Ipv6ExMode::Same),
+    ("1::1.2.3.18446744073709551616", Err(Some(29)), Ipv6ExMode::Same),
+    ("1::1.2.3.300", Err(Some(12)), Ipv6ExMode::Same),
+    ("1::1.2.3.300.", Err(Some(12)), Ipv6ExMode::Same),
+    ("1::1.2::1", Err(Some(6)), Ipv6ExMode::Same),
+    ("1::1.2.3.4::1", Ok(([0x1, 0, 0, 0, 0, 0, 0x102, 0x304], 10)), Ipv6ExMode::Rejects),
+    ("1::1.", Err(Some(5)), Ipv6ExMode::Same),
+    ("1::1.2", Err(Some(6)), Ipv6ExMode::Same),
+    ("1::1.2.", Err(Some(7)), Ipv6ExMode::Same),
+    ("1::1.2.3", Err(Some(8)), Ipv6ExMode::Same),
+    ("1::1.2.3.", Err(Some(9)), Ipv6ExMode::Same),
+    ("1::1.2.3.4", Ok(([0x1, 0, 0, 0, 0, 0, 0x102, 0x304], 10)), Ipv6ExMode::Same),
+    ("1::1.2.3.900", Err(Some(12)), Ipv6ExMode::Same),
+    ("1::1.2.300.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.256.3.4", Err(None), Ipv6ExMode::Same),
+    ("1::1.256:3.4", Err(Some(8)), Ipv6ExMode::Same),
+    ("1::1.2a.3.4", Err(Some(6)), Ipv6ExMode::Same),
+    ("1::256.2.3.4", Err(None), Ipv6ExMode::Same),
+    ("1::1a.2.3.4", Ok(([0x1, 0, 0, 0, 0, 0, 0, 0x1a], 5)), Ipv6ExMode::Rejects),
+    ("1::2::3", Ok(([0x1, 0, 0, 0, 0, 0, 0, 0x2], 4)), Ipv6ExMode::Rejects),
+    ("2001:0000:1234: 0000:0000:C1C0:ABCD:0876", Err(Some(15)), Ipv6ExMode::Same),
+    ("2001:0000:1234:0000:0000:C1C0:ABCD:0876  0", Ok(([0x2001, 0, 0x1234, 0, 0, 0xc1c0, 0xabcd, 0x876], 39)), Ipv6ExMode::Rejects),
+    ("2001:1:1:1:1:1:255Z255X255Y255", Err(Some(18)), Ipv6ExMode::Same),
+    ("2001::FFD3::57ab", Ok(([0x2001, 0, 0, 0, 0, 0, 0, 0xffd3], 10)), Ipv6ExMode::Rejects),
+    (":", Err(Some(0)), Ipv6ExMode::Same),
+    (":1111:2222:3333:4444:5555:6666:1.2.3.4", Err(Some(0)), Ipv6ExMode::Same),
+    (":1111:2222:3333:4444:5555:6666:7777:8888", Err(Some(0)), Ipv6ExMode::Same),
+    (":1111::", Err(Some(0)), Ipv6ExMode::Same),
+    ("::-1", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Rejects),
+    ("::12345678", Err(Some(10)), Ipv6ExMode::Same),
+    ("::123456789", Err(Some(11)), Ipv6ExMode::Same),
+    ("::1234567890abcdef0", Err(Some(19)), Ipv6ExMode::Same),
+    ("::0x80000000", Ok(([0, 0, 0, 0, 0, 0, 0, 0xffff], 3)), Ipv6ExMode::Rejects),
+    ("::0x012345678", Ok(([0, 0, 0, 0, 0, 0, 0, 0x5678], 3)), Ipv6ExMode::Rejects),
+    ("::0x123456789", Ok(([0, 0, 0, 0, 0, 0, 0, 0xffff], 3)), Ipv6ExMode::Rejects),
+    ("::0x1234567890abcdef0", Ok(([0, 0, 0, 0, 0, 0, 0, 0xffff], 3)), Ipv6ExMode::Rejects),
+    ("::.", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Rejects),
+    ("::..", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Rejects),
+    ("::...", Ok(([0, 0, 0, 0, 0, 0, 0, 0], 2)), Ipv6ExMode::Rejects),
+    ("XXXX:XXXX:XXXX:XXXX:XXXX:XXXX:1.2.3.4", Err(Some(0)), Ipv6ExMode::Same),
+    ("[::]", Err(Some(0)), Ipv6ExMode::Skipped),
 ];
 
 /// Port of Wine's `test_RtlIpv4AddressToStringEx`, lines 879-1000, for the
@@ -3201,8 +3394,8 @@ fn test_rtl_ipv4_string_to_address_ex() {
     for &(input, expected_nonstrict, expected_strict, ex_mode) in IPV4_STRING_ROWS {
         for (strict, expected_non_ex) in [(false, expected_nonstrict), (true, expected_strict)] {
             let expected_address = match (ex_mode, expected_non_ex) {
-                (ExMode::Same, Ok((address, _))) => Some(address),
-                (ExMode::Same | ExMode::Rejects, _) => None,
+                (Ipv4ExMode::Same, Ok((address, _))) => Some(address),
+                (Ipv4ExMode::Same | Ipv4ExMode::Rejects, _) => None,
             };
             let actual_ex = rtl_ipv4_string_to_address_ex_a(input.as_bytes(), strict);
             if let Some(expected_address_value) = expected_address {
@@ -3465,8 +3658,72 @@ fn ours_ipv6_non_ex_parser_reports_failure_position() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv6StringToAddress`, lines 1961-2043, using the
+/// `ipv6_tests` rows from lines 1323-1664.
 #[test]
-fn test_rtl_ipv6_string_to_address_a_returns_byte_terminator() {
+fn test_rtl_ipv6_string_to_address() {
+    for &(input, expected, _) in IPV6_STRING_ROWS {
+        let actual_ansi = rtl_ipv6_string_to_address_a(input.as_bytes());
+        let actual_wide = rtl_ipv6_string_to_address(&utf16(input));
+        match expected {
+            Ok((expected_segments, expected_terminator)) => {
+                let (ansi_address, ansi_terminator) = actual_ansi
+                    .expect("a successful Wine IPv6 parse should succeed through the ANSI API");
+                assert_eq!(
+                    ansi_address.segments(),
+                    expected_segments,
+                    "the ANSI API should parse the expected IPv6 address for {input:?}"
+                );
+                assert_eq!(
+                    ansi_terminator, expected_terminator,
+                    "the ANSI API should report Wine's byte terminator for {input:?}"
+                );
+
+                let (wide_address, wide_terminator) = actual_wide
+                    .expect("a successful Wine IPv6 parse should succeed through the wide API");
+                assert_eq!(
+                    wide_address.segments(),
+                    expected_segments,
+                    "the wide API should parse the expected IPv6 address for {input:?}"
+                );
+                assert_eq!(
+                    wide_terminator, expected_terminator,
+                    "the wide API should report Wine's UTF-16 terminator for {input:?}"
+                );
+            }
+            Err(Some(expected_position)) => {
+                let ansi_error = actual_ansi
+                    .expect_err("an invalid Wine IPv6 row should fail through the ANSI API");
+                assert_eq!(
+                    ansi_error.position, expected_position,
+                    "the ANSI API should fail at Wine's byte position for {input:?}"
+                );
+
+                let wide_error = actual_wide
+                    .expect_err("an invalid Wine IPv6 row should fail through the wide API");
+                assert_eq!(
+                    wide_error.position, expected_position,
+                    "the wide API should fail at Wine's UTF-16 position for {input:?}"
+                );
+            }
+            Err(None) => {
+                assert!(
+                    actual_ansi.is_err(),
+                    "Wine's row without a terminator should still fail through the ANSI API for {input:?}"
+                );
+                assert!(
+                    actual_wide.is_err(),
+                    "Wine's row without a terminator should still fail through the wide API for {input:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Not from Wine: Wine's `test_RtlIpv6StringToAddress` does not check arbitrary
+/// trailing text or an embedded NUL in the ANSI input.
+#[test]
+fn ours_ipv6_string_to_address_a_returns_byte_terminator() {
     assert_eq!(
         rtl_ipv6_string_to_address_a(b"::1tail"),
         Ok((Ipv6Addr::LOCALHOST, 3)),
