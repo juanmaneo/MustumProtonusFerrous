@@ -404,10 +404,18 @@ fn test_model_create_under_object_parent_is_path_not_found() {
         create_at(&mut ns, None, r"\BaseNamedObjects\Obj\x", EVENT, 0),
         Err(ObjectError::PathNotFound)
     );
-    assert_eq!(
-        create_at(&mut ns, Some(r"\BaseNamedObjects\Obj"), "x", EVENT, 0),
-        Err(ObjectError::PathNotFound)
-    );
+}
+
+#[test]
+fn test_model_create_relative_name_with_non_directory_root_is_type_mismatch() {
+    let mut ns = base_namespace();
+    let root = r"\BaseNamedObjects\Obj";
+    create_at(&mut ns, None, root, MUTANT, 0).expect("object create succeeds");
+
+    let error = create_at(&mut ns, Some(root), "child", DIR, 0)
+        .expect_err("a non-directory root cannot be used to create a relative child");
+    assert_eq!(error, ObjectError::TypeMismatch);
+    assert_eq!(error.status(), STATUS_OBJECT_TYPE_MISMATCH);
 }
 
 #[test]

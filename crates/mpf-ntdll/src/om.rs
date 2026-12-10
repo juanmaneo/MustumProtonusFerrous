@@ -264,11 +264,12 @@ impl Namespace {
     ///
     /// Returns the validation errors of [`validate_object_attributes`], plus
     /// [`ObjectError::InvalidHandle`] and [`ObjectError::PathSyntaxBad`] from the
-    /// walk. Returns [`ObjectError::PathNotFound`] for a missing intermediate
-    /// element, or for a parent that is not a directory. Returns
-    /// [`ObjectError::NameInvalid`] for an empty element. Returns
-    /// [`ObjectError::NameCollision`] when the final element exists, or
-    /// [`ObjectError::TypeMismatch`] when `OBJ_OPENIF` finds a different kind.
+    /// walk. Returns [`ObjectError::TypeMismatch`] when a relative name uses a
+    /// non-directory root or `OBJ_OPENIF` finds a different kind. Returns
+    /// [`ObjectError::PathNotFound`] for a missing intermediate element or a
+    /// non-directory parent inside the name. Returns [`ObjectError::NameInvalid`]
+    /// for an empty element, and [`ObjectError::NameCollision`] when the final
+    /// element exists.
     pub fn create(
         &mut self,
         attrs: Option<&ObjectAttributes>,
@@ -285,6 +286,11 @@ impl Namespace {
         let resolved = self.walk(parts.root, parts.name, case_insensitive)?;
 
         if !resolved.left.is_empty() {
+            if let Some(root) = parts.root {
+                if self.kind_of(root) != Some(EntryKind::Directory) {
+                    return Err(ObjectError::TypeMismatch);
+                }
+            }
             if resolved.kind != EntryKind::Directory {
                 return Err(ObjectError::PathNotFound);
             }
