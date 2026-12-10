@@ -22,8 +22,8 @@
 //! - Queued due times stay sorted, and equal due times keep their insertion
 //!   order.
 //! - [`TimerQueue::next_timeout`] ports `get_next_timeout`. It returns the
-//!   latest due time that is still inside every queued timer's window, so one
-//!   wake-up serves several timers.
+//!   latest due time that comes before the window end of every earlier timer,
+//!   so one wake-up serves several timers.
 //! - The NTSTATUS codes come from [`ThreadpoolError::status`] and use
 //!   `crate::ntstatus`. No private constant is needed.
 //!
@@ -52,8 +52,8 @@
 //! - [`TimerQueue::next_timeout`] is computed from the whole queue on each call,
 //!   as if every timer had been queued when the wake-up was armed. Wine re-arms
 //!   its wake-up only when a timer becomes the head of its queue, so a timer set
-//!   later is not merged into an armed wake-up. The model merges it, which is the
-//!   result Wine's `test_tp_window_length` expects on Windows.
+//!   behind the head is not merged into the armed wake-up. The model merges
+//!   it, which is the result Wine's `test_tp_window_length` expects on Windows.
 //! - Absolute and relative timers share one queue here. Wine keeps them in two
 //!   queues with separate wake-ups, so a relative timer never merges with an
 //!   absolute one.
@@ -478,8 +478,8 @@ impl TimerQueue {
     /// when no timer is queued.
     ///
     /// Due times are scanned in order. The scan stops at the first due time
-    /// that is past the earliest end of the windows seen so far. The result is
-    /// the last due time before that stop.
+    /// that is not before the earliest end of the windows seen so far. The
+    /// result is the last due time before that stop.
     pub fn next_timeout(&self) -> Option<u64> {
         let mut lower = None;
         let mut upper = u64::MAX;

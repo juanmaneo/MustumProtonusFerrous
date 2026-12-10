@@ -9,39 +9,39 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_RtlQueueWorkItem` (lines 137-210) and `test_RtlRegisterWait`
-//!   (lines 211-586). They run real worker threads and real waits.
-//! - `test_tp_simple` (lines 587-633, 646-647, 656-693 and 710-714). Its
+//! - `test_RtlQueueWorkItem` (lines 137-172) and `test_RtlRegisterWait`
+//!   (lines 211-573). They run real worker threads and real waits.
+//! - `test_tp_simple` (lines 587-633, 656-693 and 709-714). Its
 //!   callbacks run on worker threads, it waits on semaphores, or it uses cleanup
-//!   groups. Lines 634-645 are ported in `test_nt_tp_simple_priority_check`,
+//!   groups. Lines 634-646 are ported in `test_nt_tp_simple_priority_check`,
 //!   lines 648-655 in `test_nt_tp_simple_version_9999_follows_c`, and lines
 //!   694-708 in `test_nt_tp_simple_stack_information`.
-//! - `test_tp_work` (lines 728-771). The callbacks run on a worker thread, so
+//! - `test_tp_work` (lines 728-770). The callbacks run on a worker thread, so
 //!   the counts depend on timing. Lines 753-765 are ported as exact counts in
 //!   `test_nt_tp_work_max_threads_one`.
-//! - `test_tp_work_scheduler` (lines 772-813 and 825-874). Lines 814-824 are
-//!   ported in `test_nt_tp_work_scheduler_interleave`. The rest needs cleanup
-//!   groups and callbacks that sleep on threads.
-//! - `test_tp_group_wait` (lines 875-1032) and `test_tp_group_cancel`
-//!   (lines 1033-1197). They use cleanup groups and worker threads.
-//!   `TpCallbackMayRunLong` at line 962 needs a running callback instance.
-//! - `test_tp_instance` (lines 1198-1276) and `test_tp_disassociate`
-//!   (lines 1277-1389). They use callback instances and disassociation.
-//! - `test_tp_timer` (lines 1390-1419 and the semaphore waits in 1431-1486).
-//!   The state checks at lines 1420-1470 are ported in
-//!   `test_nt_tp_timer_states`. Lines 1512-1530 are ported in
-//!   `test_nt_tp_set_timer_ex`.
-//! - `test_tp_timer` periodic firing (lines 1476-1510). Lines 1488-1508 are
-//!   ported in `test_nt_tp_timer_periodic`. The `GetTickCount` check
-//!   (lines 1495-1503) measures wall-clock time and is not ported.
+//! - `test_tp_work_scheduler` (lines 772-813 and 825-841). Lines 814-824 are
+//!   ported in `test_nt_tp_work_scheduler_interleave`. The rest uses cleanup
+//!   groups, which the model does not have.
+//! - `test_tp_group_wait` (lines 875-951) and `test_tp_group_cancel`
+//!   (lines 1033-1184). They use cleanup groups and worker threads.
+//!   `simple_group_cancel_cb` (lines 955-973) calls `TpCallbackMayRunLong`,
+//!   which needs a running callback instance.
+//! - `test_tp_instance` (lines 1198-1242) and `test_tp_disassociate`
+//!   (lines 1277-1382). They use callback instances and disassociation.
+//! - `test_tp_timer` (lines 1390-1536). The checks at lines 1420-1470,
+//!   1488-1508 and 1512-1530 are ported in `test_nt_tp_timer_states`,
+//!   `test_nt_tp_timer_periodic` and `test_nt_tp_set_timer_ex`. There, the
+//!   semaphore waits become `fire_due` calls. Not ported: setup and cleanup,
+//!   the `pTpWaitForTimer` calls, and the `GetTickCount` check at lines
+//!   1495-1503, which measures wall-clock time.
 //! - `test_tp_window_length` (lines 1551-1652). Its semaphore and tick checks
 //!   are wall-clock. Lines 1589-1606 and 1608-1625 are ported in
 //!   `test_nt_tp_window_length_not_merged` and
 //!   `test_nt_tp_window_length_merged`. Lines 1627-1645 are not ported, because
 //!   Wine marks the merge `todo_wine` (see Deviations).
-//! - `test_tp_wait` (lines 1673-1908), `test_tp_multi_wait` (lines 1928-2042),
-//!   `test_tp_io` (lines 2061-2280), `test_kernel32_tp_io` (lines 2281-2412)
-//!   and `test_tp_wait_early_closure` (lines 2413-2498). They use wait objects,
+//! - `test_tp_wait` (lines 1673-1907), `test_tp_multi_wait` (lines 1928-2032),
+//!   `test_tp_io` (lines 2061-2268), `test_kernel32_tp_io` (lines 2281-2411)
+//!   and `test_tp_wait_early_closure` (lines 2413-2497). They use wait objects,
 //!   I/O completion ports and real threads.
 //! - `START_TEST` (lines 2499-2521). It only drives the tests above.
 //!
@@ -53,8 +53,9 @@
 //!   accepts it.
 //! - `test_tp_window_length` (lines 1627-1645) expects the two timers to merge,
 //!   and Wine marks it `todo_wine`. Wine re-arms its wake-up only when a timer
-//!   becomes the head of its queue, so a timer set later is not merged into an
-//!   armed wake-up. The model merges it. See `TimerQueue::next_timeout`.
+//!   becomes the head of its queue, so a timer set behind the head does not
+//!   merge into the armed wake-up. The model merges it. See
+//!   `TimerQueue::next_timeout`.
 
 use mpf_ntdll::ntstatus::{STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER};
 use mpf_ntdll::threadpool::{
@@ -80,6 +81,7 @@ fn drain(pool: &mut Pool) -> Vec<WorkId> {
     order
 }
 
+/// Port of Wine's `test_tp_simple` priority checks, lines 634-646.
 #[test]
 fn test_nt_tp_simple_priority_check() {
     // C 634-640: priorities HIGH + i for i in 0..3 are accepted under version 3.
@@ -108,6 +110,7 @@ fn test_nt_tp_simple_priority_check() {
     );
 }
 
+/// Port of Wine's `test_tp_simple` invalid version check, lines 648-655.
 #[test]
 fn test_nt_tp_simple_version_9999_follows_c() {
     // C 648-655 expects STATUS_INVALID_PARAMETER and marks it todo_wine. The C
@@ -145,6 +148,7 @@ fn test_nt_tp_simple_stack_information() {
     );
 }
 
+/// Port of Wine's `test_tp_work` post and cancel counts, lines 753-765.
 #[test]
 fn test_nt_tp_work_max_threads_one() {
     let mut pool = Pool::new(IMAGE_STACK);
@@ -192,6 +196,7 @@ fn test_nt_tp_work_max_threads_one() {
     assert_eq!(pool.worker_count(), 1, "cancel should not add a worker");
 }
 
+/// Port of Wine's `test_tp_work_scheduler` interleave check, lines 814-824.
 #[test]
 fn test_nt_tp_work_scheduler_interleave() {
     let mut pool = Pool::new(IMAGE_STACK);
@@ -241,6 +246,7 @@ fn test_nt_tp_work_scheduler_interleave() {
     );
 }
 
+/// Port of Wine's `test_tp_timer` state checks, lines 1420-1470.
 #[test]
 fn test_nt_tp_timer_states() {
     let mut timers = TimerQueue::default();
@@ -336,6 +342,8 @@ fn test_nt_tp_timer_states() {
     );
 }
 
+/// Port of Wine's `test_tp_timer` periodic firing, lines 1488-1508. The tick
+/// check at lines 1495-1503 is not ported.
 #[test]
 fn test_nt_tp_timer_periodic() {
     let mut timers = TimerQueue::default();
