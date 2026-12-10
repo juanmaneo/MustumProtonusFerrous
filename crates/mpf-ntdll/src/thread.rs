@@ -2,8 +2,8 @@
 //! queries for `ThreadBasicInformation`, `ThreadAffinityMask`,
 //! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`,
 //! `ThreadIdealProcessorEx`, and `ThreadQuerySetWin32StartAddress`;
-//! `ThreadHideFromDebugger` and `ThreadPriorityBoost` settings; validation-only
-//! setters for
+//! `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
+//! `ThreadQuerySetWin32StartAddress` settings; validation-only setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //! `ThreadPowerThrottlingState`; and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
@@ -13,9 +13,10 @@
 //! and flag bits come from `include/winternl.h`.
 //!
 //! Port notes:
-//! - [`Thread`] holds the debug-hidden, priority-boost-disabled, and basic
-//!   information state plus an explicitly supplied Win32 start address. Wine
-//!   stores corresponding values in its thread object.
+//! - [`Thread`] holds the debug-hidden, priority-boost-disabled, basic
+//!   information, and Win32-start-address state. The start address can be
+//!   supplied initially or changed by its setter. Wine stores corresponding
+//!   values in its thread object.
 //! - [`ThreadQueryBuffer`] represents a C output pointer and its `length`.
 //!   [`ThreadQueryBuffer::Data`] uses the slice length;
 //!   [`ThreadQueryBuffer::Null`] carries the length separately.
@@ -27,7 +28,8 @@
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
 //!   outside 0, 4, 7, 9, 13, 14, 16, 17 and 33. Wine implements several of the
 //!   others, so that answer is not Wine's for them.
-//! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
+//! - `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
+//!   `ThreadQuerySetWin32StartAddress` mutate model state.
 //!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //!   `ThreadPowerThrottlingState` are modelled only as validation-only setters;
 //!   other set-information classes are not.
@@ -327,7 +329,7 @@ impl Thread {
         self
     }
 
-    /// Supplies the modeled thread's `Win32StartAddress`.
+    /// Supplies the modeled thread's initial `Win32StartAddress`.
     ///
     /// Wine obtains this value from the wineserver. The safe model takes it as
     /// input instead of querying a live thread.
@@ -346,7 +348,7 @@ impl Thread {
     /// the copied byte count. Class 4 is `ThreadAffinityMask`; it copies the
     /// system-masked affinity up to the native pointer width and reports the
     /// copied byte count. Class 9 is `ThreadQuerySetWin32StartAddress`; it
-    /// copies the supplied native pointer value up to the output length and
+    /// copies the stored native pointer value up to the output length and
     /// reports the copied byte count. Class 14 is `ThreadPriorityBoost`; it
     /// writes a four-byte `ULONG` containing zero or one when an output buffer
     /// is present. Class 16 is `ThreadIsIoPending` and writes a four-byte
@@ -423,6 +425,42 @@ impl Thread {
                 output_bytes[..address_bytes_written]
                     .copy_from_slice(&start_address_bytes[..address_bytes_written]);
                 Ok(address_bytes_written)
+            }
+        }
+    }
+
+    /// Sets `ThreadQuerySetWin32StartAddress` (class 9), as Wine 11.22's
+    /// `NtSetInformationThread` does. The input contains one native-sized
+    /// pointer in native byte order. The stored address is returned by
+    /// [`Self::query_information`]; it is not dereferenced or validated, so a
+    /// zero address in a non-null buffer is accepted.
+    ///
+    /// # Errors
+    ///
+    /// - [`ThreadError::InvalidParameter`] when the input length is not the
+    ///   native pointer size. Wine checks this before dereferencing the input.
+    /// - [`ThreadError::NullBuffer`] when an exact-size NULL input faults at
+    ///   Wine's `*entry` dereference, before the `set_thread_info` server call.
+    ///
+    /// Errors leave the modeled thread unchanged. Handle and server access
+    /// checks are outside this model.
+    pub fn set_win32_start_address(
+        &mut self,
+        input: ThreadSetBuffer<'_>,
+    ) -> Result<(), ThreadError> {
+        match input {
+            ThreadSetBuffer::Null {
+                length: actual_length,
+            } if actual_length != std::mem::size_of::<usize>() => {
+                Err(ThreadError::InvalidParameter)
+            }
+            ThreadSetBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadSetBuffer::Data(input_bytes) => {
+                let address_bytes: [u8; std::mem::size_of::<usize>()] = input_bytes
+                    .try_into()
+                    .map_err(|_| ThreadError::InvalidParameter)?;
+                self.win32_start_address = usize::from_ne_bytes(address_bytes);
+                Ok(())
             }
         }
     }

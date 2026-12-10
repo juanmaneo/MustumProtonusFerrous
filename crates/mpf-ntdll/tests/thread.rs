@@ -1,9 +1,9 @@
 //! Integration tests for `mpf_ntdll::thread`.
 //!
 //! Tests named `test_nt_thread_*` port one case from Wine's
-//! `dlls/ntdll/tests/thread.c`, except the `ThreadBasicInformation` case from
-//! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
-//! `dlls/ntdll/unix/thread.c` that the Wine test does not reach.
+//! `dlls/ntdll/tests/thread.c`, except the `ThreadBasicInformation` and Win32
+//! start-address cases from `dlls/ntdll/tests/info.c`. Tests named `ours_*`
+//! check behaviour of `dlls/ntdll/unix/thread.c` that the Wine test does not reach.
 //!
 //! # Skipped Wine cases
 //!
@@ -46,6 +46,8 @@ const CLASS_BASIC_INFORMATION: u32 = 0;
 const CLASS_AFFINITY_MASK: u32 = 4;
 /// `ThreadQuerySetWin32StartAddress` from `include/winternl.h`.
 const CLASS_QUERY_SET_WIN32_START_ADDRESS: u32 = 9;
+/// Native `PRTL_THREAD_START_ROUTINE` width for `ThreadQuerySetWin32StartAddress`.
+const WIN32_START_ADDRESS_LEN: usize = std::mem::size_of::<usize>();
 /// Native `ULONG_PTR` width for `ThreadAffinityMask`.
 const AFFINITY_MASK_LEN: usize = std::mem::size_of::<usize>();
 /// `ThreadPriorityBoost` from `include/winternl.h`.
@@ -94,6 +96,22 @@ fn query_priority_boost_disabled(thread: &Thread) -> u32 {
         "ThreadPriorityBoost should report one ULONG"
     );
     u32::from_le_bytes(buf)
+}
+
+/// Queries the stored Win32 start address through the public class-9 API.
+fn query_win32_start_address(thread: &Thread) -> usize {
+    let mut output = [0xcc_u8; WIN32_START_ADDRESS_LEN];
+    let written = thread
+        .query_information(
+            CLASS_QUERY_SET_WIN32_START_ADDRESS,
+            ThreadQueryBuffer::Data(&mut output),
+        )
+        .expect("ThreadQuerySetWin32StartAddress should accept a native-sized output");
+    assert_eq!(
+        written, WIN32_START_ADDRESS_LEN,
+        "ThreadQuerySetWin32StartAddress should report the native pointer size"
+    );
+    usize::from_ne_bytes(output)
 }
 
 #[test]
@@ -960,6 +978,174 @@ fn test_nt_thread_win32_start_address_query_matches_native_pointer_width_and_par
         expected_start_address_bytes.len(),
         "a NULL buffer should report min(length, sizeof(pointer))"
     );
+}
+
+// Wine 11.22 tests/info.c:3726-3740 checks the successful setter/query roundtrip.
+#[test]
+fn test_nt_thread_win32_start_address_set_and_query_roundtrip() {
+    let mut thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_win32_start_address(0x1234);
+    let replacement_address = 0xdead_beef_usize;
+
+    thread
+        .set_win32_start_address(ThreadSetBuffer::Data(&replacement_address.to_ne_bytes()))
+        .expect("Wine should accept a native-sized Win32 start-address input");
+
+    assert_eq!(
+        query_win32_start_address(&thread),
+        replacement_address,
+        "the class-9 query should return the start address persisted by the setter"
+    );
+}
+
+#[test]
+fn ours_thread_win32_start_address_set_accepts_native_pointer_bits_and_zero() {
+    let mut thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_win32_start_address(0x1234);
+
+    for address in [usize::MAX - 0x1234, usize::MAX, 0, 1] {
+        thread
+            .set_win32_start_address(ThreadSetBuffer::Data(&address.to_ne_bytes()))
+            .expect("every native pointer bit pattern, including zero, should be accepted");
+        assert_eq!(
+            query_win32_start_address(&thread),
+            address,
+            "the setter should replace the full native-sized address without validating its value"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_win32_start_address_set_rejects_wrong_lengths_without_mutation() {
+    let original_address = usize::MAX - 0x1234;
+    let mut thread = Thread::new(ThreadCreateFlags::HIDE_FROM_DEBUGGER)
+        .with_win32_start_address(original_address);
+    let input = [0_u8; WIN32_START_ADDRESS_LEN * 2];
+
+    for length in 0..=input.len() {
+        if length == WIN32_START_ADDRESS_LEN {
+            continue;
+        }
+        let error = thread
+            .set_win32_start_address(ThreadSetBuffer::Data(&input[..length]))
+            .expect_err("a non-native-sized Win32 start-address input should fail");
+        assert_eq!(
+            error,
+            ThreadError::InvalidParameter,
+            "a {length}-byte input should be InvalidParameter, not InfoLengthMismatch"
+        );
+        assert_eq!(
+            error.status(),
+            STATUS_INVALID_PARAMETER,
+            "Wine should return STATUS_INVALID_PARAMETER for a {length}-byte input"
+        );
+        assert_eq!(
+            query_win32_start_address(&thread),
+            original_address,
+            "rejecting a {length}-byte input should preserve the previous start address"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_win32_start_address_set_checks_length_before_null_buffer() {
+    let original_address = usize::MAX - 0x1234;
+    let mut thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_win32_start_address(original_address);
+
+    for length in (0..=WIN32_START_ADDRESS_LEN * 2).chain([usize::MAX]) {
+        if length == WIN32_START_ADDRESS_LEN {
+            continue;
+        }
+        let error = thread
+            .set_win32_start_address(ThreadSetBuffer::Null { length })
+            .expect_err("Wine should reject the wrong length before dereferencing NULL");
+        assert_eq!(
+            error,
+            ThreadError::InvalidParameter,
+            "a {length}-byte NULL input should fail the length check before the pointer fault"
+        );
+        assert_eq!(
+            error.status(),
+            STATUS_INVALID_PARAMETER,
+            "a {length}-byte NULL input should return STATUS_INVALID_PARAMETER"
+        );
+        assert_eq!(
+            query_win32_start_address(&thread),
+            original_address,
+            "a rejected NULL input should preserve the previous start address"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_win32_start_address_set_exact_size_null_buffer_faults_without_mutation() {
+    let original_address = usize::MAX - 0x1234;
+    let mut thread =
+        Thread::new(ThreadCreateFlags::CREATE_SUSPENDED).with_win32_start_address(original_address);
+    let error = thread
+        .set_win32_start_address(ThreadSetBuffer::Null {
+            length: WIN32_START_ADDRESS_LEN,
+        })
+        .expect_err("an exact-size NULL input should fault at Wine's *entry dereference");
+
+    assert_eq!(
+        error,
+        ThreadError::NullBuffer,
+        "a NULL input buffer is not a request to store a zero start address"
+    );
+    assert_eq!(
+        error.status(),
+        STATUS_ACCESS_VIOLATION,
+        "Wine's NULL input dereference should be modeled as an access violation"
+    );
+    assert_eq!(
+        query_win32_start_address(&thread),
+        original_address,
+        "a NULL input fault should leave the previous start address unchanged"
+    );
+}
+
+#[test]
+fn ours_thread_win32_start_address_set_is_visible_to_partial_and_null_queries() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let address = usize::MAX - 0x1234;
+    let expected_bytes = address.to_ne_bytes();
+    thread
+        .set_win32_start_address(ThreadSetBuffer::Data(&expected_bytes))
+        .expect("a native-sized input should set the Win32 start address");
+
+    for length in 0..=WIN32_START_ADDRESS_LEN + 2 {
+        let mut output = [0xcc_u8; WIN32_START_ADDRESS_LEN + 2];
+        let expected_written = length.min(WIN32_START_ADDRESS_LEN);
+        let written = thread
+            .query_information(
+                CLASS_QUERY_SET_WIN32_START_ADDRESS,
+                ThreadQueryBuffer::Data(&mut output[..length]),
+            )
+            .expect("the updated start address should support any query output length");
+        assert_eq!(
+            written, expected_written,
+            "a {length}-byte query should report min(length, sizeof(pointer)) after setting"
+        );
+        assert_eq!(
+            &output[..written],
+            &expected_bytes[..written],
+            "a {length}-byte query should return the updated address in native byte order"
+        );
+        assert!(
+            output[written..].iter().all(|byte| *byte == 0xcc),
+            "a {length}-byte query should leave bytes beyond the copied pointer prefix untouched"
+        );
+        assert_eq!(
+            thread.query_information(
+                CLASS_QUERY_SET_WIN32_START_ADDRESS,
+                ThreadQueryBuffer::Null { length },
+            ),
+            Ok(expected_written),
+            "a {length}-byte NULL query should still report the pointer prefix length after setting"
+        );
+    }
 }
 
 #[test]
