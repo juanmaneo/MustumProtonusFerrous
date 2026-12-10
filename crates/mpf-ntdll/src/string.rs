@@ -10,8 +10,8 @@
 //!   destination returns [`StringError::OutOfBounds`]. C leaves this undefined.
 //! - Functions with an `_s` suffix return [`StringError`] for the C error
 //!   codes: `EINVAL` maps to `InvalidParameter`, `ERANGE` to `Range` and
-//!   `STRUNCATE` to `Truncated`. Their buffers are `Option<&mut [u8]>`, which
-//!   models the C NULL checks.
+//!   `STRUNCATE` to `Truncated`. Their buffers are optional byte or UTF-16
+//!   slices, which model the C NULL checks; the slice length is the C capacity.
 //! - A count of [`TRUNCATE`] (`_TRUNCATE`) asks for as much output as fits.
 //! - A radix below 2 is rejected with `InvalidParameter`. C divides by zero.
 //! - Wide integer parsing uses Wine's fixed whitespace and digit tables, not the host locale.
@@ -23,8 +23,7 @@
 //!   in its loop, which is a typo. The port uses the intended ASCII mapping.
 //!
 //! # Out of scope
-//! - Remaining wide mutation, tokenization, and codepage-conversion routines,
-//!   including `wcscat`, `wcscpy`, and their `_s` variants.
+//! - Wide checked case conversion, tokenization, and codepage-conversion routines.
 //! - `_snprintf`, `_snwprintf` and `printf` formatting. They belong to
 //!   `sprintf.c`.
 //! - `qsort` and `bsearch`. They take comparison callbacks and are ported with
@@ -196,10 +195,10 @@ fn write_cstr<T: Unit>(dst: &mut [T], text: &[T]) -> Result<(), StringError> {
     Ok(())
 }
 
-/// Sets the first byte of a buffer to NUL, as the `_s` routines do on error.
-fn clear_first(out: &mut [u8]) {
-    if let Some(b) = out.first_mut() {
-        *b = 0;
+/// Sets the first unit of a buffer to NUL, as the `_s` routines do on error.
+fn clear_first<T: Unit>(out: &mut [T]) {
+    if let Some(first) = out.first_mut() {
+        *first = T::default();
     }
 }
 
@@ -589,6 +588,127 @@ pub fn strcat_s(dst: Option<&mut [u8]>, src: Option<&[u8]>) -> Result<(), String
     Err(StringError::Range)
 }
 
+/// Appends `src` and a NUL to `dst`, as Wine 11.22's `wcscat` (`wcstring.c:226-230`).
+///
+/// Strings end at the first NUL or slice end. Units are copied without UTF-16
+/// decoding; units after the appended NUL are unchanged.
+///
+/// # Errors
+///
+/// Returns [`StringError::OutOfBounds`] without writing if `dst` cannot hold
+/// the result and its NUL, including when `dst` has no NUL within the slice.
+pub fn wcscat(dst: &mut [u16], src: &[u16]) -> Result<(), StringError> {
+    let start = wcslen(dst);
+    write_cstr(&mut dst[start..], c_str(src))
+}
+
+/// Appends a wide string with Wine 11.22's `wcscat_s` checks (`wcstring.c:236-250`).
+///
+/// The destination slice length is the capacity in code units. A source slice
+/// end is an implicit NUL. On success, units after the copied NUL are unchanged.
+/// On failure with a nonempty destination, its first unit is cleared; units
+/// already appended before running out of space are otherwise retained.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] for a missing or empty destination
+/// or missing source. Returns [`StringError::Range`] for an unterminated
+/// destination or insufficient space, even when the source is empty.
+pub fn wcscat_s(dst: Option<&mut [u16]>, src: Option<&[u16]>) -> Result<(), StringError> {
+    let Some(out) = dst.filter(|buffer| !buffer.is_empty()) else {
+        return Err(StringError::InvalidParameter);
+    };
+    let Some(from) = src else {
+        clear_first(out);
+        return Err(StringError::InvalidParameter);
+    };
+    let start = wcslen(out);
+    for (pos, slot) in out.iter_mut().enumerate().skip(start) {
+        let unit = at(from, pos - start);
+        *slot = unit;
+        if unit == 0 {
+            return Ok(());
+        }
+    }
+    clear_first(out);
+    Err(StringError::Range)
+}
+
+/// Appends at most `len` source units and a NUL, as Wine 11.22's `wcsncat`
+/// (`wcstring.c:287-294`).
+///
+/// The source ends at its first NUL or slice end. The limit counts raw UTF-16
+/// units, not characters, and excludes the appended NUL. A zero limit still
+/// requires an existing destination terminator. The destination tail is unchanged.
+///
+/// # Errors
+///
+/// Returns [`StringError::OutOfBounds`] without writing if the result and its
+/// NUL do not fit, including when `dst` is empty or unterminated.
+pub fn wcsncat(dst: &mut [u16], src: &[u16], len: usize) -> Result<(), StringError> {
+    let start = wcslen(dst);
+    let copied = wcsnlen(src, len);
+    write_cstr(&mut dst[start..], &src[..copied])
+}
+
+/// Appends a bounded wide string with Wine 11.22's `wcsncat_s` checks
+/// (`wcstring.c:300-335`).
+///
+/// The destination length is its capacity in code units; source slice end is
+/// an implicit NUL. A zero `count` leaves a nonempty destination unchanged,
+/// without checking its terminator or source. With [`TRUNCATE`], reaching the
+/// last slot writes NUL and reports truncation *before* checking the source,
+/// even if the source NUL would fit there. No padding follows the copied NUL.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] for a missing or empty destination,
+/// or, with nonzero count, a missing source or unterminated destination.
+/// Returns [`StringError::Range`] if a finite-count result does not fit, or
+/// [`StringError::Truncated`] on reaching the last slot with [`TRUNCATE`].
+/// Invalid source/termination and range errors clear the first destination
+/// unit but retain other partial writes. Truncation retains the appended prefix.
+pub fn wcsncat_s(
+    dst: Option<&mut [u16]>,
+    src: Option<&[u16]>,
+    count: usize,
+) -> Result<(), StringError> {
+    let Some(out) = dst.filter(|buffer| !buffer.is_empty()) else {
+        return Err(StringError::InvalidParameter);
+    };
+    if count == 0 {
+        return Ok(());
+    }
+    let Some(from) = src else {
+        clear_first(out);
+        return Err(StringError::InvalidParameter);
+    };
+    let start = wcslen(out);
+    if start == out.len() {
+        clear_first(out);
+        return Err(StringError::InvalidParameter);
+    }
+    let last = out.len() - 1;
+    for (pos, slot) in out.iter_mut().enumerate().skip(start) {
+        if count == TRUNCATE && pos == last {
+            *slot = 0;
+            return Err(StringError::Truncated);
+        }
+        let source_pos = pos - start;
+        let unit = if source_pos == count {
+            0
+        } else {
+            at(from, source_pos)
+        };
+        *slot = unit;
+        if unit == 0 {
+            return Ok(());
+        }
+    }
+    clear_first(out);
+    Err(StringError::Range)
+}
+
 fn find_first<T: Unit>(s: &[T], target: T) -> Option<usize> {
     let text = c_str(s);
     if target == T::default() {
@@ -688,6 +808,50 @@ pub fn strcpy_s(dst: Option<&mut [u8]>, src: Option<&[u8]>) -> Result<(), String
         let ch = at(from, i);
         *slot = ch;
         if ch == 0 {
+            return Ok(());
+        }
+    }
+    clear_first(out);
+    Err(StringError::Range)
+}
+
+/// Copies a wide string and its NUL, as Wine 11.22's `wcscpy` (`wcstring.c:184-189`).
+///
+/// The first NUL or source slice end terminates the string. Raw code units,
+/// including unpaired surrogates, are preserved; the destination tail is unchanged.
+///
+/// # Errors
+///
+/// Returns [`StringError::OutOfBounds`] without writing if the string and its
+/// NUL do not fit in `dst`.
+pub fn wcscpy(dst: &mut [u16], src: &[u16]) -> Result<(), StringError> {
+    write_cstr(dst, c_str(src))
+}
+
+/// Copies a wide string with Wine 11.22's `wcscpy_s` checks (`wcstring.c:195-209`).
+///
+/// The slice length is the destination capacity in code units. Source slice end
+/// is an implicit NUL. On success, units after the copied NUL are unchanged.
+/// On failure with a nonempty destination, its first unit is cleared; other
+/// units copied before space ran out are retained.
+///
+/// # Errors
+///
+/// Returns [`StringError::InvalidParameter`] for a missing or empty destination
+/// or missing source. Returns [`StringError::Range`] if the string and its NUL
+/// do not fit in the destination.
+pub fn wcscpy_s(dst: Option<&mut [u16]>, src: Option<&[u16]>) -> Result<(), StringError> {
+    let Some(out) = dst.filter(|buffer| !buffer.is_empty()) else {
+        return Err(StringError::InvalidParameter);
+    };
+    let Some(from) = src else {
+        clear_first(out);
+        return Err(StringError::InvalidParameter);
+    };
+    for (pos, slot) in out.iter_mut().enumerate() {
+        let unit = at(from, pos);
+        *slot = unit;
+        if unit == 0 {
             return Ok(());
         }
     }
@@ -928,11 +1092,16 @@ pub fn strncpy(dst: &mut [u8], src: &[u8], len: usize) -> Result<(), StringError
     copy_padded(dst, src, len)
 }
 
-/// Copies at most `len` UTF-16 units of `src` to `dst`, padding with NUL units, as `wcsncpy`.
+/// Copies at most `len` UTF-16 units of `src` to `dst`, padding with NUL units,
+/// as Wine 11.22's `wcsncpy` (`wcstring.c:353-360`).
+///
+/// A source slice end acts as NUL. Exactly `len` units are written, without
+/// decoding UTF-16; if the source has at least `len` nonzero units, no NUL is
+/// added. Units beyond `len` are unchanged; a zero limit writes nothing.
 ///
 /// # Errors
 ///
-/// Returns [`StringError::OutOfBounds`] if `dst` is shorter than `len`.
+/// Returns [`StringError::OutOfBounds`] without writing if `dst` is shorter than `len`.
 pub fn wcsncpy(dst: &mut [u16], src: &[u16], len: usize) -> Result<(), StringError> {
     copy_padded(dst, src, len)
 }
@@ -982,6 +1151,62 @@ pub fn strncpy_s(
         } else {
             Ok(())
         };
+    }
+    clear_first(out);
+    Err(StringError::Range)
+}
+
+/// Copies a bounded wide string with Wine 11.22's `wcsncpy_s` checks
+/// (`wcstring.c:366-402`).
+///
+/// The destination length is its capacity in code units; source slice end is
+/// an implicit NUL. A zero `count` succeeds even for a missing destination or
+/// source and clears the first destination unit when present. Otherwise, at
+/// most `min(count, capacity - 1)` units are read, without UTF-16 decoding or
+/// NUL padding. A finite count below capacity appends NUL and succeeds.
+///
+/// # Errors
+///
+/// With nonzero count, returns [`StringError::InvalidParameter`] for a missing
+/// or empty destination or missing source. Unless a source NUL is encountered
+/// before the copy limit, returns [`StringError::Truncated`] for [`TRUNCATE`],
+/// even on an exact fit, or [`StringError::Range`] for a finite count at least
+/// capacity. The latter does not inspect the source at `capacity - 1`.
+/// Invalid-source and range errors clear the first unit, retaining other partial
+/// writes. Truncation instead retains the copied prefix and appends NUL.
+pub fn wcsncpy_s(
+    dst: Option<&mut [u16]>,
+    src: Option<&[u16]>,
+    count: usize,
+) -> Result<(), StringError> {
+    if count == 0 {
+        if let Some(first) = dst.and_then(|buffer| buffer.first_mut()) {
+            *first = 0;
+        }
+        return Ok(());
+    }
+    let Some(out) = dst.filter(|buffer| !buffer.is_empty()) else {
+        return Err(StringError::InvalidParameter);
+    };
+    let Some(from) = src else {
+        clear_first(out);
+        return Err(StringError::InvalidParameter);
+    };
+    let end = count.min(out.len() - 1);
+    for (pos, slot) in out.iter_mut().take(end).enumerate() {
+        let unit = at(from, pos);
+        *slot = unit;
+        if unit == 0 {
+            return Ok(());
+        }
+    }
+    if count == TRUNCATE {
+        out[end] = 0;
+        return Err(StringError::Truncated);
+    }
+    if end == count {
+        out[end] = 0;
+        return Ok(());
     }
     clear_first(out);
     Err(StringError::Range)

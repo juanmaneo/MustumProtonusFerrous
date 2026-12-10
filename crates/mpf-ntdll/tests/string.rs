@@ -34,9 +34,10 @@ use mpf_ntdll::string::{
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
-    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcscmp, wcscspn,
-    wcsicmp, wcslen, wcslwr, wcsncmp, wcsncpy, wcsnicmp, wcsnlen, wcspbrk, wcsrchr, wcsspn, wcsstr,
-    wcstol, wcstoul, wcsupr, wtoi, wtoi64, wtol, ScanArg, StringError, TRUNCATE,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcscat, wcscat_s, wcschr,
+    wcscmp, wcscpy, wcscpy_s, wcscspn, wcsicmp, wcslen, wcslwr, wcsncat, wcsncat_s, wcsncmp,
+    wcsncpy, wcsncpy_s, wcsnicmp, wcsnlen, wcspbrk, wcsrchr, wcsspn, wcsstr, wcstol, wcstoul,
+    wcsupr, wtoi, wtoi64, wtol, ScanArg, StringError, TRUNCATE,
 };
 
 const C1_ALPHA: u16 = 0x0100;
@@ -882,6 +883,306 @@ fn ours_wcsncpy_zero_length_is_a_noop() {
     wcsncpy(&mut dst, &src, 0).expect("a zero-length copy should succeed");
 
     assert_eq!(dst, [0xbbbb; 3], "a zero-length copy should not write");
+}
+
+#[test]
+fn wide_copy_and_append_preserve_raw_units_and_destination_tails() {
+    let source = [0xd800, 0x0100, 0, 0xffff];
+    let mut copied = [0xaaaa; 5];
+    wcscpy(&mut copied, &source).expect("wide source and terminator fit");
+    assert_eq!(copied, [0xd800, 0x0100, 0, 0xaaaa, 0xaaaa]);
+
+    let mut bounded = [0xbbbb; 4];
+    wcsncpy(&mut bounded, &source, 3).expect("three units fit");
+    assert_eq!(bounded, [0xd800, 0x0100, 0, 0xbbbb]);
+
+    let mut appended = [0xcccc, 0xdddd, 0, 0xeeee, 0xffff];
+    wcscat(&mut appended, &[0xdfff, 0, 0x1234]).expect("append fits");
+    assert_eq!(appended, [0xcccc, 0xdddd, 0xdfff, 0, 0xffff]);
+
+    let mut bounded_append = [0x0041, 0, 0xaaaa, 0xbbbb, 0xcccc];
+    wcsncat(&mut bounded_append, &[0xd800, 0xdfff, 0], 1).expect("one unit fits");
+    assert_eq!(bounded_append, [0x0041, 0xd800, 0, 0xbbbb, 0xcccc]);
+}
+
+#[test]
+fn wide_checked_copy_apis_match_wine_capacity_and_count_rules() {
+    let mut copied = [0xaaaa; 4];
+    wcscpy_s(Some(&mut copied), Some(&[0x0041, 0, 0xffff])).expect("source terminator fits");
+    assert_eq!(copied, [0x0041, 0, 0xaaaa, 0xaaaa]);
+
+    let mut copy_error = [0xbbbb; 2];
+    assert_eq!(
+        wcscpy_s(Some(&mut copy_error), Some(&[1, 2])),
+        Err(StringError::Range)
+    );
+    assert_eq!(copy_error, [0, 2]);
+
+    let mut truncated = [0xcccc; 4];
+    assert_eq!(
+        wcsncpy_s(Some(&mut truncated), Some(&[1, 2, 3, 4]), TRUNCATE),
+        Err(StringError::Truncated)
+    );
+    assert_eq!(truncated, [1, 2, 3, 0]);
+
+    let mut exact = [0xdddd; 4];
+    wcsncpy_s(Some(&mut exact), Some(&[1, 2]), 2).expect("finite count below capacity succeeds");
+    assert_eq!(
+        exact,
+        [1, 2, 0, 0xdddd],
+        "finite count should append a terminator"
+    );
+    let mut range = [0xeeee; 3];
+    assert_eq!(
+        wcsncpy_s(Some(&mut range), Some(&[1, 2, 3]), 3),
+        Err(StringError::Range)
+    );
+    assert_eq!(
+        range,
+        [0, 2, 0xeeee],
+        "range failure should retain partial writes"
+    );
+
+    let mut zero_count = [0xffff; 2];
+    wcsncpy_s(Some(&mut zero_count), None, 0).expect("zero count does not require a source");
+    assert_eq!(zero_count, [0, 0xffff]);
+}
+
+#[test]
+fn wide_checked_append_apis_match_wine_count_and_truncation_rules() {
+    let mut appended = [0x0041, 0, 0xaaaa, 0xbbbb];
+    wcscat_s(Some(&mut appended), Some(&[0x0100, 0])).expect("source terminator fits");
+    assert_eq!(appended, [0x0041, 0x0100, 0, 0xbbbb]);
+
+    let mut trunc = [0x0041, 0, 0xcccc, 0xdddd];
+    assert_eq!(
+        wcsncat_s(Some(&mut trunc), Some(&[0x0100, 0x0101]), TRUNCATE),
+        Err(StringError::Truncated)
+    );
+    assert_eq!(
+        trunc,
+        [0x0041, 0x0100, 0x0101, 0],
+        "truncation should retain the prefix that fits"
+    );
+
+    let mut finite = [0x0041, 0, 0xeeee, 0xffff];
+    wcsncat_s(Some(&mut finite), Some(&[0x0100, 0x0101]), 1)
+        .expect("bounded append includes its terminator");
+    assert_eq!(finite, [0x0041, 0x0100, 0, 0xffff]);
+
+    let mut zero_count = [0x1234, 0x5678];
+    wcsncat_s(Some(&mut zero_count), None, 0)
+        .expect("zero count does not require a source or terminator");
+    assert_eq!(zero_count, [0x1234, 0x5678]);
+
+    let mut unterminated = [0x1111; 2];
+    assert_eq!(
+        wcscat_s(Some(&mut unterminated), Some(&[])),
+        Err(StringError::Range)
+    );
+    assert_eq!(unterminated, [0, 0x1111]);
+}
+
+#[test]
+fn wide_copy_and_append_reject_short_destinations_without_writing() {
+    let mut copy = [0xbbbb_u16; 2];
+    assert_eq!(
+        wcscpy(&mut copy, &[1, 2]),
+        Err(StringError::OutOfBounds),
+        "wcscpy should reject a destination without room for the NUL"
+    );
+    assert_eq!(copy, [0xbbbb; 2], "a failed wcscpy should not write");
+
+    let mut short = [1_u16, 0];
+    assert_eq!(
+        wcscat(&mut short, &[2]),
+        Err(StringError::OutOfBounds),
+        "wcscat should reject a result without room for the NUL"
+    );
+    assert_eq!(short, [1, 0], "a failed wcscat should not write");
+
+    let mut unterminated = [1_u16, 2];
+    assert_eq!(
+        wcscat(&mut unterminated, &[3]),
+        Err(StringError::OutOfBounds),
+        "wcscat should reject a destination with no NUL in the slice"
+    );
+    assert_eq!(unterminated, [1, 2], "a failed wcscat should not write");
+
+    let mut bounded = [1_u16, 0];
+    assert_eq!(
+        wcsncat(&mut bounded, &[2, 3], 2),
+        Err(StringError::OutOfBounds),
+        "wcsncat should reject a result without room for the NUL"
+    );
+    assert_eq!(bounded, [1, 0], "a failed wcsncat should not write");
+
+    let mut empty: [u16; 0] = [];
+    assert_eq!(
+        wcsncat(&mut empty, &[], 0),
+        Err(StringError::OutOfBounds),
+        "wcsncat should reject an empty destination even for a zero count"
+    );
+}
+
+#[test]
+fn wide_checked_apis_reject_missing_and_empty_arguments() {
+    let mut empty: [u16; 0] = [];
+    let src: &[u16] = &[1];
+    assert_eq!(
+        wcscpy_s(None, Some(src)),
+        Err(StringError::InvalidParameter),
+        "wcscpy_s should reject a missing destination"
+    );
+    assert_eq!(
+        wcscpy_s(Some(&mut empty), Some(src)),
+        Err(StringError::InvalidParameter),
+        "wcscpy_s should reject an empty destination"
+    );
+    assert_eq!(
+        wcscat_s(None, Some(src)),
+        Err(StringError::InvalidParameter),
+        "wcscat_s should reject a missing destination"
+    );
+    assert_eq!(
+        wcscat_s(Some(&mut empty), Some(src)),
+        Err(StringError::InvalidParameter),
+        "wcscat_s should reject an empty destination"
+    );
+    assert_eq!(
+        wcsncpy_s(None, Some(src), 1),
+        Err(StringError::InvalidParameter),
+        "wcsncpy_s should reject a missing destination for a nonzero count"
+    );
+    assert_eq!(
+        wcsncpy_s(Some(&mut empty), Some(src), 1),
+        Err(StringError::InvalidParameter),
+        "wcsncpy_s should reject an empty destination for a nonzero count"
+    );
+    assert_eq!(
+        wcsncat_s(None, Some(src), 1),
+        Err(StringError::InvalidParameter),
+        "wcsncat_s should reject a missing destination"
+    );
+    assert_eq!(
+        wcsncat_s(Some(&mut empty), Some(src), 0),
+        Err(StringError::InvalidParameter),
+        "wcsncat_s should reject an empty destination before checking the count"
+    );
+    assert_eq!(
+        wcsncpy_s(None, None, 0),
+        Ok(()),
+        "wcsncpy_s with a zero count should succeed without a destination"
+    );
+    assert_eq!(
+        wcsncpy_s(Some(&mut empty), None, 0),
+        Ok(()),
+        "wcsncpy_s with a zero count should succeed with an empty destination"
+    );
+
+    type Checked = fn(Option<&mut [u16]>, Option<&[u16]>) -> Result<(), StringError>;
+    let missing_source: [(&str, Checked); 2] = [("wcscpy_s", wcscpy_s), ("wcscat_s", wcscat_s)];
+    for (name, function) in missing_source {
+        let mut dst = [1_u16, 2];
+        assert_eq!(
+            function(Some(&mut dst), None),
+            Err(StringError::InvalidParameter),
+            "{name} should reject a missing source"
+        );
+        assert_eq!(
+            dst,
+            [0, 2],
+            "{name} should clear the first destination unit"
+        );
+    }
+
+    let mut copy_count = [1_u16, 2];
+    assert_eq!(
+        wcsncpy_s(Some(&mut copy_count), None, 1),
+        Err(StringError::InvalidParameter),
+        "wcsncpy_s should reject a missing source for a nonzero count"
+    );
+    assert_eq!(copy_count, [0, 2], "wcsncpy_s should clear the first unit");
+
+    let mut append_count = [1_u16, 2];
+    assert_eq!(
+        wcsncat_s(Some(&mut append_count), None, 1),
+        Err(StringError::InvalidParameter),
+        "wcsncat_s should reject a missing source for a nonzero count"
+    );
+    assert_eq!(
+        append_count,
+        [0, 2],
+        "wcsncat_s should clear the first unit"
+    );
+
+    let mut unterminated = [1_u16, 2];
+    assert_eq!(
+        wcsncat_s(Some(&mut unterminated), Some(src), 1),
+        Err(StringError::InvalidParameter),
+        "wcsncat_s should reject a destination with no NUL in the slice"
+    );
+    assert_eq!(
+        unterminated,
+        [0, 2],
+        "wcsncat_s should clear the first unit"
+    );
+}
+
+#[test]
+fn wide_checked_apis_report_range_truncation_and_early_nul_edges() {
+    let mut append_range = [1_u16, 0];
+    assert_eq!(
+        wcsncat_s(Some(&mut append_range), Some(&[2, 3]), 5),
+        Err(StringError::Range),
+        "wcsncat_s should report Range when a finite-count result does not fit"
+    );
+    assert_eq!(
+        append_range,
+        [0, 2],
+        "wcsncat_s should clear the first unit and retain other partial writes"
+    );
+
+    let mut append_truncate = [1_u16, 0];
+    assert_eq!(
+        wcsncat_s(Some(&mut append_truncate), Some(&[]), TRUNCATE),
+        Err(StringError::Truncated),
+        "wcsncat_s with TRUNCATE should truncate at the last slot before reading the source"
+    );
+    assert_eq!(append_truncate, [1, 0], "truncation should keep the prefix");
+
+    let mut copy_truncate = [0xbbbb_u16; 3];
+    assert_eq!(
+        wcsncpy_s(Some(&mut copy_truncate), Some(&[1, 2]), TRUNCATE),
+        Err(StringError::Truncated),
+        "wcsncpy_s with TRUNCATE should truncate even on an exact fit"
+    );
+    assert_eq!(copy_truncate, [1, 2, 0], "truncation should append a NUL");
+
+    let mut early_nul = [0xbbbb_u16; 4];
+    wcsncpy_s(Some(&mut early_nul), Some(&[1, 0, 9]), 3)
+        .expect("a source NUL before the copy limit should succeed");
+    assert_eq!(
+        early_nul,
+        [1, 0, 0xbbbb, 0xbbbb],
+        "wcsncpy_s should not pad after the source NUL"
+    );
+
+    let mut zero_clears = [1_u16, 2];
+    wcsncpy_s(Some(&mut zero_clears), None, 0).expect("zero count should succeed");
+    assert_eq!(
+        zero_clears,
+        [0, 2],
+        "a zero count should clear the first unit"
+    );
+
+    let mut empty_source = [1_u16, 0];
+    wcscat_s(Some(&mut empty_source), Some(&[])).expect("an empty source should fit");
+    assert_eq!(
+        empty_source,
+        [1, 0],
+        "appending nothing should keep the string"
+    );
 }
 
 /// Port of Wine's `test_wcslwrupr`, lines 1288-1330.
