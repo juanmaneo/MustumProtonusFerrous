@@ -4,18 +4,24 @@ Safe, host-independent helpers for the shell32 PIDL byte-layout subset.
 
 ## Cached ANSI FINDDATA
 
-`sh_get_data_from_id_list_a` extracts the cached `SHGDFIL_FINDDATA` fields from
-an ANSI filesystem PIDL's first item, returning owned `PidlFindDataA` data or a
-`PidlDataError`. It follows Wine 11.22's `SHGetDataFromIDListA` layout for
-`PT_FOLDER1` (0x30), `PT_FOLDER` (0x31), `PT_VALUE` (0x32), `PT_IESPECIAL1`
-(0x61), and `PT_IESPECIAL2` (0xb1). The byte-array names remain raw ANSI bytes;
-no code-page conversion, COM, filesystem access, or ABI-layout guarantee is
-provided. The entire PIDL structure is validated, while only the first item's
-contents are interpreted. Cached DOS timestamps are converted to FILETIME ticks;
-invalid dates and times are reported rather than silently returning zero.
+`sh_get_data_from_id_list_a` extracts cached `SHGDFIL_FINDDATA` fields from the
+first PIDL item, returning owned `PidlFindDataA` data or a `PidlDataError`. It
+follows Wine 11.22 for filesystem types `PT_FOLDER1` (0x30), `PT_FOLDER` (0x31),
+`PT_VALUE` (0x32), `PT_IESPECIAL1` (0x61), and `PT_IESPECIAL2` (0xb1), plus
+network types `PT_WORKGRP` (0x41), `PT_COMP` (0x42), `PT_NETPROVIDER` (0x46),
+`PT_NETWORK` (0x47), and `PT_SHARE` (0xc3). Network names use the `szNames`
+offset, and only `PT_WORKGRP` has an alternate-name pointer. Wine rejects drive
+and special-folder types. The byte-array names remain raw ANSI bytes; no code-page
+conversion, COM, filesystem access, or ABI-layout guarantee is provided. The
+entire PIDL structure is validated, while only the first item's contents are
+interpreted. Cached DOS timestamps are converted to FILETIME ticks; invalid DOS
+dates and times leave the timestamp zero, matching Wine's ignored conversion
+failure over its zero-initialized output structure.
 
 `tests/pidl_data.rs` exercises the exported API, Wine field offsets and type
-behavior, name truncation, timestamp conversion, and malformed-input errors.
+behavior (including network PIDLs and drive/special-folder rejection), name
+truncation, timestamp conversion and invalid-date behavior, and malformed-input
+errors.
 
 ## PIDL stream records
 

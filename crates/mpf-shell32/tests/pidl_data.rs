@@ -153,8 +153,16 @@ fn malformed_items_report_specific_errors() {
             PidlDataError::UnterminatedAlternateFileName,
         ),
         (
-            item(0x32, b"n\0a\0", 0, 0),
-            PidlDataError::InvalidDosDateTime { date: 0, time: 0 },
+            vec![4, 0, 0x41, 0, 0, 0],
+            PidlDataError::TruncatedFileItem { size: 4 },
+        ),
+        (
+            network_item(0x42, b"\\\\host"),
+            PidlDataError::UnterminatedFileName,
+        ),
+        (
+            network_item(0x41, b"group\0provider"),
+            PidlDataError::UnterminatedAlternateFileName,
         ),
     ];
     for (bytes, expected) in cases {
@@ -167,7 +175,7 @@ fn malformed_items_report_specific_errors() {
 }
 
 #[test]
-fn invalid_date_and_time_components_are_rejected() {
+fn invalid_date_and_time_components_leave_zero_timestamp() {
     for (date, time) in [
         (0x20, 0),
         (0x1a1, 0),
@@ -176,10 +184,51 @@ fn invalid_date_and_time_components_are_rejected() {
         (0x21, 60 << 5),
         (0x21, 30),
     ] {
+        let data = sh_get_data_from_id_list_a(&item(0x31, b"n\0\0", date, time))
+            .expect("Wine ignores DOS conversion failure");
+        assert_eq!(data.last_write_time, 0, "invalid DOS fields keep zero time");
+        assert_eq!(data.file_attributes, 0x4321);
+    }
+}
+
+fn network_item(kind: u8, names: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0, 0, kind, 0, 0];
+    bytes.extend_from_slice(names);
+    let size = u16::try_from(bytes.len()).expect("fixture should fit in a WORD");
+    bytes[..2].copy_from_slice(&size.to_le_bytes());
+    bytes.extend_from_slice(&[0, 0]);
+    bytes
+}
+
+#[test]
+fn supported_network_types_supply_cached_names() {
+    for kind in [0x42, 0x46, 0x47, 0xc3] {
+        let data =
+            sh_get_data_from_id_list_a(&network_item(kind, b"\\\\server\\share\0provider\0"))
+                .expect("Wine network types expose cached names");
+        assert_eq!(&data.file_name[..15], b"\\\\server\\share\0");
         assert_eq!(
-            sh_get_data_from_id_list_a(&item(0x31, b"n\0\0", date, time)),
-            Err(PidlDataError::InvalidDosDateTime { date, time }),
-            "invalid DOS fields must not silently become zero"
+            data.alternate_file_name[0], 0,
+            "only workgroups expose short names"
+        );
+        assert_eq!(data.file_attributes, 0);
+        assert_eq!(data.last_write_time, 0);
+        assert_eq!(data.file_size_low, 0);
+    }
+
+    let workgroup = sh_get_data_from_id_list_a(&network_item(0x41, b"group\0provider\0"))
+        .expect("workgroup should extract");
+    assert_eq!(&workgroup.file_name[..6], b"group\0");
+    assert_eq!(&workgroup.alternate_file_name[..9], b"provider\0");
+}
+
+#[test]
+fn drives_and_special_folders_are_rejected() {
+    for kind in [0x1f, 0x23, 0x25, 0x29, 0x2e, 0x2f, 0x70] {
+        assert_eq!(
+            sh_get_data_from_id_list_a(&item(kind, b"n\0a\0", 0x21, 0)),
+            Err(PidlDataError::UnsupportedItemType { item_type: kind }),
+            "Wine returns E_INVALIDARG for drive and special-folder items"
         );
     }
 }

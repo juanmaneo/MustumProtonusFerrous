@@ -1,4 +1,4 @@
-//! Cached FINDDATA extraction from Wine's ANSI filesystem PIDLs.
+//! Cached FINDDATA extraction from Wine's ANSI filesystem and network PIDLs.
 
 use std::error::Error;
 use std::fmt;
@@ -14,17 +14,17 @@ use crate::il_get_size;
 /// layout: it deliberately uses `u64` for each FILETIME.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PidlFindDataA {
-    /// Cached 16-bit attributes, widened to a DWORD, or zero for legacy types.
+    /// Cached 16-bit attributes, widened to a DWORD, or zero for legacy and network types.
     pub file_attributes: u32,
     /// Always zero: Wine does not populate the creation time here.
     pub creation_time: u64,
     /// Always zero: Wine does not populate the last-access time here.
     pub last_access_time: u64,
-    /// Converted cached DOS date/time, or zero for legacy types.
+    /// Converted cached DOS date/time; zero for legacy and network types and for invalid DOS dates.
     pub last_write_time: u64,
     /// Always zero: Wine's PIDL cache stores only the low DWORD of file size.
     pub file_size_high: u32,
-    /// Cached size for `PT_VALUE` only; folders and legacy types return zero.
+    /// Cached size for `PT_VALUE` only; all other supported types return zero.
     pub file_size_low: u32,
     /// Both reserved DWORDs are zero, including for reparse-point attributes.
     pub reserved: [u32; 2],
@@ -34,7 +34,7 @@ pub struct PidlFindDataA {
     pub alternate_file_name: [u8; 14],
 }
 
-/// Failure to extract cached FINDDATA from an ANSI filesystem PIDL.
+/// Failure to extract cached FINDDATA from an ANSI filesystem or network PIDL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PidlDataError {
@@ -42,7 +42,7 @@ pub enum PidlDataError {
     InvalidPidl,
     /// The desktop PIDL has no filesystem item (`E_INVALIDARG` in Wine's A API).
     DesktopPidl,
-    /// This item's type is outside the supported ANSI filesystem subset.
+    /// This item's type is outside the supported ANSI subset, including drive and special-folder items.
     UnsupportedItemType {
         /// The first item's type byte, including unsupported Unicode types.
         item_type: u8,
@@ -56,13 +56,6 @@ pub enum PidlDataError {
     UnterminatedFileName,
     /// A required short name has no NUL within the first item's declared size.
     UnterminatedAlternateFileName,
-    /// Wine's DOS-to-FILETIME conversion would fail on the cached timestamp.
-    InvalidDosDateTime {
-        /// Original packed DOS date word.
-        date: u16,
-        /// Original packed DOS time word.
-        time: u16,
-    },
 }
 
 impl PidlDataError {
@@ -76,8 +69,7 @@ impl PidlDataError {
             Self::InvalidPidl
             | Self::TruncatedFileItem { .. }
             | Self::UnterminatedFileName
-            | Self::UnterminatedAlternateFileName
-            | Self::InvalidDosDateTime { .. } => io::ErrorKind::InvalidData,
+            | Self::UnterminatedAlternateFileName => io::ErrorKind::InvalidData,
         }
     }
 
@@ -103,12 +95,6 @@ impl fmt::Display for PidlDataError {
             Self::UnterminatedAlternateFileName => {
                 formatter.write_str("unterminated PIDL alternate file name")
             }
-            Self::InvalidDosDateTime { date, time } => {
-                write!(
-                    formatter,
-                    "invalid cached DOS date {date:#06x} / time {time:#06x}"
-                )
-            }
         }
     }
 }
@@ -118,10 +104,13 @@ impl Error for PidlDataError {}
 /// Extracts `SHGetDataFromIDListA`'s `SHGDFIL_FINDDATA` from the first PIDL item.
 ///
 /// Supports Wine 11.22's `PT_FOLDER1` (0x30), `PT_FOLDER` (0x31), `PT_VALUE`
-/// (0x32), `PT_IESPECIAL1` (0x61), and `PT_IESPECIAL2` (0xb1) `FileStruct` layouts.
-/// Only 0x31/0x32 supply attributes and last-write time; only 0x32 supplies size.
-/// Type 0x30 has no short-name pointer, even if extra bytes follow its long name.
-/// Other supported types require both NUL-terminated names within the item.
+/// (0x32), `PT_IESPECIAL1` (0x61), and `PT_IESPECIAL2` (0xb1) `FileStruct` layouts,
+/// plus the network types `PT_WORKGRP` (0x41), `PT_COMP` (0x42), `PT_NETPROVIDER`
+/// (0x46), `PT_NETWORK` (0x47), and `PT_SHARE` (0xc3), whose long name is read at
+/// Wine's `szNames` offset. Only 0x31/0x32 supply attributes and last-write time;
+/// only 0x32 supplies size. Types 0x31, 0x32, 0x41, 0x61, and 0xb1 require a
+/// short name; type 0x30 and the other network types have none, even if extra
+/// bytes follow their long name.
 ///
 /// The complete PIDL is structurally validated using [`crate::il_get_size`],
 /// but only the first item's contents are interpreted, just as in Wine. Bytes
@@ -136,12 +125,12 @@ impl Error for PidlDataError {}
 ///
 /// # Errors
 ///
-/// Returns [`PidlDataError`] for malformed PIDLs, unsupported item types, a
-/// desktop PIDL, truncated `FileStruct` fields, or unterminated names. Unlike
-/// Wine's ignored DOS conversion failure leaving a zero timestamp, invalid
-/// cached dates/times produce [`PidlDataError::InvalidDosDateTime`]. Conversion
-/// otherwise follows Wine, including accepting February 29 in non-leap years
-/// and mapping it to March 1. No error is hidden behind a successful result.
+/// Returns [`PidlDataError`] for malformed PIDLs, unsupported item types (including
+/// drive and special-folder items that Wine rejects), a desktop PIDL, truncated
+/// fields, or unterminated names. Invalid DOS dates or times do not fail: as in
+/// Wine, which ignores the conversion failure over a zeroed FINDDATA, the
+/// timestamp is zero. February 29 in non-leap years is accepted and mapped to
+/// March 1.
 pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlDataError> {
     il_get_size(pidl).ok_or(PidlDataError::InvalidPidl)?;
     // Structural validation makes the cb header and entire first item in-bounds.
@@ -153,26 +142,28 @@ pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlData
     let item_type = *first_item
         .get(2)
         .ok_or(PidlDataError::TruncatedFileItem { size: first_size })?;
-    if !matches!(item_type, 0x30 | 0x31 | 0x32 | 0x61 | 0xb1) {
-        return Err(PidlDataError::UnsupportedItemType { item_type });
-    }
+    let names_offset = match item_type {
+        0x30 | 0x31 | 0x32 | 0x61 | 0xb1 => 14,
+        0x41 | 0x42 | 0x46 | 0x47 | 0xc3 => 5,
+        _ => return Err(PidlDataError::UnsupportedItemType { item_type }),
+    };
     let names = first_item
-        .get(14..)
+        .get(names_offset..)
         .ok_or(PidlDataError::TruncatedFileItem { size: first_size })?;
     let long_end = names
         .iter()
         .position(|byte| *byte == 0)
         .ok_or(PidlDataError::UnterminatedFileName)?;
     let long_name = &names[..long_end];
-    let short_name = if item_type == 0x30 {
-        &[][..]
-    } else {
+    let short_name = if matches!(item_type, 0x31 | 0x32 | 0x41 | 0x61 | 0xb1) {
         let remaining = &names[long_end + 1..];
         let short_end = remaining
             .iter()
             .position(|byte| *byte == 0)
             .ok_or(PidlDataError::UnterminatedAlternateFileName)?;
         &remaining[..short_end]
+    } else {
+        &[][..]
     };
 
     let mut result = PidlFindDataA {
@@ -189,7 +180,7 @@ pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlData
     if matches!(item_type, 0x31 | 0x32) {
         let date = u16::from_le_bytes([first_item[8], first_item[9]]);
         let time = u16::from_le_bytes([first_item[10], first_item[11]]);
-        result.last_write_time = dos_file_time(date, time)?;
+        result.last_write_time = dos_file_time(date, time);
         result.file_attributes = u32::from(u16::from_le_bytes([first_item[12], first_item[13]]));
     }
     if item_type == 0x32 {
@@ -203,7 +194,11 @@ pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlData
     Ok(result)
 }
 
-fn dos_file_time(date: u16, time: u16) -> Result<u64, PidlDataError> {
+/// Returns the FILETIME ticks for a DOS date/time, or zero when the fields are invalid.
+///
+/// Zero is Wine's result: `_ILGetFileDateTime` ignores the failed
+/// `DosDateTimeToFileTime` over a `ZeroMemory`'d FINDDATA.
+fn dos_file_time(date: u16, time: u16) -> u64 {
     let year = u64::from(date >> 9) + 1980;
     let month = (date >> 5) & 0x0f;
     let day = u64::from(date & 0x1f);
@@ -216,10 +211,10 @@ fn dos_file_time(date: u16, time: u16) -> Result<u64, PidlDataError> {
         .checked_sub(1)
         .and_then(|index| month_lengths.get(usize::from(index)))
     else {
-        return Err(PidlDataError::InvalidDosDateTime { date, time });
+        return 0;
     };
     if day == 0 || day > month_length || hour > 23 || minute > 59 || second > 59 {
-        return Err(PidlDataError::InvalidDosDateTime { date, time });
+        return 0;
     }
 
     // March-based day count from RtlTimeFieldsToTime. DOS fields bound all
@@ -232,5 +227,5 @@ fn dos_file_time(date: u16, time: u16) -> Result<u64, PidlDataError> {
     let century_leaps = (3 * (calendar_year / 100)).div_ceil(4);
     let days =
         36525 * calendar_year / 100 - century_leaps + 1959 * calendar_month / 64 + day - 584817;
-    Ok((((days * 24 + hour) * 60 + minute) * 60 + second) * 10_000_000)
+    (((days * 24 + hour) * 60 + minute) * 60 + second) * 10_000_000
 }
