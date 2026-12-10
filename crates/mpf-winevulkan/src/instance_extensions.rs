@@ -5,7 +5,7 @@ use std::ffi::CStr;
 use crate::{VK_ERROR_LAYER_NOT_PRESENT, VK_INCOMPLETE, VK_SUCCESS};
 
 // Wine 11.22 include/wine/vulkan.h:23988-24005 (ALL_VK_CLIENT_INSTANCE_EXTS).
-const CLIENT_INSTANCE_EXTENSIONS: [&CStr; 17] = [
+pub(crate) const CLIENT_INSTANCE_EXTENSIONS: [&CStr; 17] = [
     c"VK_EXT_debug_report",
     c"VK_EXT_debug_utils",
     c"VK_EXT_layer_settings",
@@ -84,8 +84,7 @@ pub fn enumerate_instance_extension_properties<'a>(
     }
 
     let visible_host_properties = host_properties.iter().copied().filter(|property| {
-        CLIENT_INSTANCE_EXTENSIONS.contains(&property.extension_name)
-            && client_extensions.contains(&property.extension_name)
+        is_instance_extension_supported(property.extension_name, client_extensions)
     });
     let win32_surface = client_extensions
         .contains(&WIN32_SURFACE.extension_name)
@@ -110,4 +109,12 @@ pub fn enumerate_instance_extension_properties<'a>(
     }
     *count = written;
     result
+}
+
+pub(crate) fn is_instance_extension_supported(
+    extension_name: &CStr,
+    client_extensions: &[&CStr],
+) -> bool {
+    CLIENT_INSTANCE_EXTENSIONS.contains(&extension_name)
+        && client_extensions.contains(&extension_name)
 }
