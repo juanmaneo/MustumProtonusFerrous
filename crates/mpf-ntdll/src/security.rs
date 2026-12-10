@@ -104,10 +104,10 @@ pub struct AbsoluteSecurityDescriptorData<'a> {
     /// Group SID bytes, or `None` for a null group pointer.
     pub group: Option<&'a [u8]>,
     /// SACL bytes, or `None` for a null SACL pointer. Length calculation counts it only when
-    /// [`SE_SACL_PRESENT`] is set; conversion rejects a supplied SACL without that flag.
+    /// [`SE_SACL_PRESENT`] is set; conversion copies a non-null SACL pointer even without that flag.
     pub sacl: Option<&'a [u8]>,
     /// DACL bytes, or `None` for a null DACL pointer. Length calculation counts it only when
-    /// [`SE_DACL_PRESENT`] is set; conversion rejects a supplied DACL without that flag.
+    /// [`SE_DACL_PRESENT`] is set; conversion copies a non-null DACL pointer even without that flag.
     pub dacl: Option<&'a [u8]>,
 }
 
@@ -264,6 +264,7 @@ enum SelfRelativeSecurityDescriptorPlan<'a> {
         sacl_component: Option<SecurityDescriptorComponentData<'a>>,
         dacl_component: Option<SecurityDescriptorComponentData<'a>>,
         required_length: u32,
+        copy_length: u32,
     },
     Relative {
         descriptor_bytes: &'a [u8],
@@ -282,6 +283,15 @@ impl SelfRelativeSecurityDescriptorPlan<'_> {
             } => *required_length,
         }
     }
+
+    fn copy_length(&self) -> u32 {
+        match self {
+            Self::Absolute { copy_length, .. } => *copy_length,
+            Self::Relative {
+                required_length, ..
+            } => *required_length,
+        }
+    }
 }
 
 /// Converts an absolute descriptor or copies a self-relative descriptor into `destination`.
@@ -293,8 +303,9 @@ impl SelfRelativeSecurityDescriptorPlan<'_> {
 /// copies the computed prefix without rebasing offsets or validating the revision.
 ///
 /// A malformed or truncated component returns [`STATUS_INVALID_SECURITY_DESCR`] without writing
-/// the destination. An absolute descriptor with a SACL/DACL slice but no matching PRESENT bit is
-/// also rejected; Wine's size calculation omits that ACL while its copy path still copies it.
+/// the destination. Wine counts an ACL only when its PRESENT bit is set, but copies every non-null
+/// ACL pointer. If that copy extends past the declared length, the Rust model requires the backing
+/// slice to hold the full copy and otherwise reports [`STATUS_BUFFER_TOO_SMALL`] with the safe span.
 ///
 /// # Status
 /// Returns [`STATUS_SUCCESS`], [`STATUS_BUFFER_TOO_SMALL`], [`STATUS_INVALID_PARAMETER`], or
@@ -323,9 +334,10 @@ pub fn rtl_make_self_relative_security_descriptor(
     let Some(destination_buffer) = destination_output else {
         return STATUS_INVALID_PARAMETER;
     };
-    let required_length_index = nt_length_to_usize(required_length);
-    let Some(destination_prefix) = destination_buffer.get_mut(..required_length_index) else {
-        *buffer_length_output = required_length;
+    let copy_length = plan.copy_length();
+    let copy_length_index = nt_length_to_usize(copy_length);
+    let Some(destination_prefix) = destination_buffer.get_mut(..copy_length_index) else {
+        *buffer_length_output = copy_length;
         return STATUS_BUFFER_TOO_SMALL;
     };
 
@@ -1008,10 +1020,7 @@ fn self_relative_security_descriptor_plan<'a>(
 fn absolute_security_descriptor_plan<'a>(
     descriptor: AbsoluteSecurityDescriptorData<'a>,
 ) -> Result<SelfRelativeSecurityDescriptorPlan<'a>, NtStatus> {
-    if descriptor.control & SE_SELF_RELATIVE != 0
-        || (descriptor.sacl.is_some() && descriptor.control & SE_SACL_PRESENT == 0)
-        || (descriptor.dacl.is_some() && descriptor.control & SE_DACL_PRESENT == 0)
-    {
+    if descriptor.control & SE_SELF_RELATIVE != 0 {
         return Err(STATUS_INVALID_SECURITY_DESCR);
     }
 
@@ -1034,17 +1043,26 @@ fn absolute_security_descriptor_plan<'a>(
 
     // SID counts are u8 and ACL sizes are u16, so these component lengths fit in ULONG.
     let mut required_length = SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH;
+    let mut copy_length = SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH;
     if let Some(owner_data) = owner_component {
         required_length += owner_data.length;
+        copy_length += owner_data.length;
     }
     if let Some(group_data) = group_component {
         required_length += group_data.length;
+        copy_length += group_data.length;
     }
     if let Some(sacl_data) = sacl_component {
-        required_length += sacl_data.length;
+        copy_length += sacl_data.length;
+        if descriptor.control & SE_SACL_PRESENT != 0 {
+            required_length += sacl_data.length;
+        }
     }
     if let Some(dacl_data) = dacl_component {
-        required_length += dacl_data.length;
+        copy_length += dacl_data.length;
+        if descriptor.control & SE_DACL_PRESENT != 0 {
+            required_length += dacl_data.length;
+        }
     }
 
     Ok(SelfRelativeSecurityDescriptorPlan::Absolute {
@@ -1054,6 +1072,7 @@ fn absolute_security_descriptor_plan<'a>(
         sacl_component,
         dacl_component,
         required_length,
+        copy_length,
     })
 }
 

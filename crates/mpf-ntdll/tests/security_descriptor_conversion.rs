@@ -436,20 +436,6 @@ fn rtl_make_self_relative_sd_rejects_malformed_absolute_components_atomically() 
         },
     ));
 
-    let acl = [2, 0, 8, 0, 0, 0, 0, 0];
-    assert_invalid_source_is_atomic(SelfRelativeSecurityDescriptorSource::Absolute(
-        AbsoluteSecurityDescriptorData {
-            sacl: Some(&acl),
-            ..empty_absolute_data(0)
-        },
-    ));
-    assert_invalid_source_is_atomic(SelfRelativeSecurityDescriptorSource::Absolute(
-        AbsoluteSecurityDescriptorData {
-            dacl: Some(&acl),
-            ..empty_absolute_data(0)
-        },
-    ));
-
     let short_acl_header = [2, 0];
     assert_invalid_source_is_atomic(SelfRelativeSecurityDescriptorSource::Absolute(
         AbsoluteSecurityDescriptorData {
@@ -469,6 +455,91 @@ fn rtl_make_self_relative_sd_rejects_malformed_absolute_components_atomically() 
     assert_invalid_source_is_atomic(SelfRelativeSecurityDescriptorSource::Absolute(
         empty_absolute_data(SE_SELF_RELATIVE),
     ));
+}
+
+#[test]
+fn rtl_make_self_relative_sd_copies_nonnull_acls_without_present_flags() {
+    let acl = [2, 0, 8, 0, 0, 0, 0, 0];
+    let absolute_data = AbsoluteSecurityDescriptorData {
+        sacl: Some(&acl),
+        dacl: Some(&acl),
+        ..empty_absolute_data(0)
+    };
+    let mut output_bytes = [0xA5; RELATIVE_HEADER_SIZE + 2 * 8];
+    let mut buffer_length = 20;
+
+    assert_eq!(
+        rtl_make_self_relative_security_descriptor(
+            Some(SelfRelativeSecurityDescriptorSource::Absolute(
+                absolute_data
+            )),
+            Some(&mut output_bytes),
+            Some(&mut buffer_length)
+        ),
+        STATUS_SUCCESS,
+        "Wine copies non-null ACL pointers even when their PRESENT flags are clear"
+    );
+    assert_eq!(
+        buffer_length, 20,
+        "Wine leaves the input length at its ACL-omitting size on success"
+    );
+    assert_eq!(
+        &output_bytes[2..4],
+        &SE_SELF_RELATIVE.to_le_bytes(),
+        "the relative header should keep both PRESENT bits clear"
+    );
+    assert_eq!(
+        &output_bytes[12..16],
+        &20_u32.to_le_bytes(),
+        "the SACL offset should follow the relative header"
+    );
+    assert_eq!(
+        &output_bytes[16..20],
+        &28_u32.to_le_bytes(),
+        "the DACL offset should follow the copied SACL"
+    );
+    assert_eq!(
+        &output_bytes[20..28],
+        &acl,
+        "the non-present SACL pointer should still be copied"
+    );
+    assert_eq!(
+        &output_bytes[28..36],
+        &acl,
+        "the non-present DACL pointer should still be copied"
+    );
+}
+
+#[test]
+fn rtl_make_self_relative_sd_requires_safe_backing_for_nonpresent_acl_copy() {
+    let acl = [2, 0, 8, 0, 0, 0, 0, 0];
+    let absolute_data = AbsoluteSecurityDescriptorData {
+        dacl: Some(&acl),
+        ..empty_absolute_data(0)
+    };
+    let mut output_bytes = [0xA5; RELATIVE_HEADER_SIZE];
+    let unchanged_output = output_bytes;
+    let mut buffer_length = 20;
+
+    assert_eq!(
+        rtl_make_self_relative_security_descriptor(
+            Some(SelfRelativeSecurityDescriptorSource::Absolute(
+                absolute_data
+            )),
+            Some(&mut output_bytes),
+            Some(&mut buffer_length)
+        ),
+        STATUS_BUFFER_TOO_SMALL,
+        "the safe model should reject an output slice too short for Wine's extra ACL copy"
+    );
+    assert_eq!(
+        buffer_length, 28,
+        "the safe output length should include the non-present ACL bytes"
+    );
+    assert_eq!(
+        output_bytes, unchanged_output,
+        "a too-short backing slice should remain unchanged"
+    );
 }
 
 #[test]
