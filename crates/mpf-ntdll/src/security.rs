@@ -116,12 +116,18 @@ pub fn rtl_create_security_descriptor(
 
 /// Reports whether `descriptor` is non-null and has revision 1, as Wine does.
 ///
-/// Wine's implementation checks only the descriptor pointer and its revision;
-/// it does not inspect the component pointers or referenced SID/ACL data.
+/// Accepts either absolute or self-relative storage. Wine checks only the
+/// descriptor pointer and revision; it does not inspect component pointers,
+/// offsets, or referenced SID/ACL data.
 #[must_use]
-pub fn rtl_valid_security_descriptor(descriptor: Option<&SecurityDescriptor>) -> bool {
-    descriptor.is_some_and(|security_descriptor| {
-        security_descriptor.revision == SECURITY_DESCRIPTOR_REVISION
+pub fn rtl_valid_security_descriptor(descriptor: Option<SecurityDescriptorView<'_>>) -> bool {
+    descriptor.is_some_and(|security_descriptor_view| match security_descriptor_view {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => {
+            absolute_descriptor.revision == SECURITY_DESCRIPTOR_REVISION
+        }
+        SecurityDescriptorView::Relative(relative_descriptor) => {
+            relative_descriptor.revision == SECURITY_DESCRIPTOR_REVISION
+        }
     })
 }
 

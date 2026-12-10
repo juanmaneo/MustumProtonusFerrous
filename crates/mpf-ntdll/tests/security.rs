@@ -434,6 +434,16 @@ fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() 
         revision: SECURITY_DESCRIPTOR_REVISION + 1,
         ..SecurityDescriptor::default()
     };
+    let relative_descriptor = SecurityDescriptorRelative {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: SE_SELF_RELATIVE,
+        ..SecurityDescriptorRelative::default()
+    };
+    let unsupported_relative_descriptor = SecurityDescriptorRelative {
+        revision: SECURITY_DESCRIPTOR_REVISION + 1,
+        control: SE_SELF_RELATIVE,
+        ..SecurityDescriptorRelative::default()
+    };
     let mut initialized_descriptor = SecurityDescriptor::default();
 
     assert!(
@@ -441,12 +451,24 @@ fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() 
         "a null descriptor pointer should be invalid"
     );
     assert!(
-        !rtl_valid_security_descriptor(Some(&empty_descriptor)),
+        !rtl_valid_security_descriptor(Some(SecurityDescriptorView::Absolute(&empty_descriptor))),
         "a zeroed descriptor has revision 0 and should be invalid"
     );
     assert!(
-        !rtl_valid_security_descriptor(Some(&unsupported_descriptor)),
-        "a descriptor with an unsupported revision should be invalid"
+        !rtl_valid_security_descriptor(Some(SecurityDescriptorView::Absolute(
+            &unsupported_descriptor
+        ))),
+        "an absolute descriptor with an unsupported revision should be invalid"
+    );
+    assert!(
+        rtl_valid_security_descriptor(Some(SecurityDescriptorView::Relative(&relative_descriptor))),
+        "a self-relative descriptor with revision 1 should be valid"
+    );
+    assert!(
+        !rtl_valid_security_descriptor(Some(SecurityDescriptorView::Relative(
+            &unsupported_relative_descriptor
+        ))),
+        "a self-relative descriptor with an unsupported revision should be invalid"
     );
     assert_eq!(
         rtl_create_security_descriptor(
@@ -457,7 +479,9 @@ fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() 
         "the conformance descriptor should initialize successfully"
     );
     assert!(
-        rtl_valid_security_descriptor(Some(&initialized_descriptor)),
+        rtl_valid_security_descriptor(Some(SecurityDescriptorView::Absolute(
+            &initialized_descriptor,
+        ))),
         "a revision-1 descriptor should be valid, even when its components are null"
     );
 }
