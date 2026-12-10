@@ -1,4 +1,11 @@
 //! Conformance tests for public critical-section queries.
+//!
+//! # Skipped Wine cases
+//!
+//! - The native setup and semaphore hand-off in Wine's
+//!   `test_RtlIsCriticalSectionLocked` (`dlls/ntdll/tests/rtl.c`, lines 2977-3031).
+//!   Its lock-state results are checked through the safe model; native critical-section
+//!   pointers and Windows handles are not modeled.
 
 use mpf_ntdll::critical_section::CriticalSection;
 use std::sync::Arc;
@@ -71,6 +78,18 @@ fn lock_query_tracks_whether_recursion_count_is_nonzero() {
     assert!(
         critical_section.is_locked(),
         "a held section should report that some thread owns it"
+    );
+
+    let recursive_guard = critical_section.enter();
+    assert!(
+        critical_section.is_locked(),
+        "a recursively entered section should remain locked"
+    );
+
+    drop(recursive_guard);
+    assert!(
+        critical_section.is_locked(),
+        "releasing one recursive acquisition should leave the section locked"
     );
 
     drop(guard);
