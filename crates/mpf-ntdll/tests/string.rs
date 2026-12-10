@@ -3,8 +3,6 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_wctype`: wide character-classification coverage is outside this
-//!   integer-parsing port.
 //! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
 //!   tables.
 //! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
@@ -29,8 +27,9 @@
 use mpf_ntdll::string::{
     atoi, atoi64, atol, crt_tolower, crt_toupper, i64toa, i64toa_s, i64tow, isalnum, isalpha,
     isascii, iscntrl, iscsym, iscsymf, isdigit, isgraph, islower, isprint, ispunct, isspace,
-    isupper, isxdigit, itoa, itoa_s, itow, ltoa, ltoa_s, ltow, makepath_s, memccpy, memchr, memcmp,
-    memcpy, memcpy_s, memicmp, memmove, memmove_s, memset, rtl_compare_memory,
+    isupper, iswalnum, iswalpha, iswascii, iswctype, iswdigit, iswgraph, iswlower, iswprint,
+    iswspace, iswxdigit, isxdigit, itoa, itoa_s, itow, ltoa, ltoa_s, ltow, makepath_s, memccpy,
+    memchr, memcmp, memcpy, memcpy_s, memicmp, memmove, memmove_s, memset, rtl_compare_memory,
     rtl_compare_memory_ulong, rtl_fill_memory, rtl_fill_memory_ulong, rtl_move_memory,
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
@@ -40,6 +39,7 @@ use mpf_ntdll::string::{
     TRUNCATE,
 };
 
+const C1_ALPHA: u16 = 0x0100;
 const C1_UPPER: u16 = 0x01;
 const C1_LOWER: u16 = 0x02;
 const C1_DIGIT: u16 = 0x04;
@@ -48,6 +48,43 @@ const C1_PUNCT: u16 = 0x10;
 const C1_CNTRL: u16 = 0x20;
 const C1_BLANK: u16 = 0x40;
 const C1_XDIGIT: u16 = 0x80;
+
+// The independent reference values from Wine's `test_wctype` table.
+const WIDE_TYPES: [u16; 256] = [
+    // 0x00
+    0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0068, 0x0028, 0x0028,
+    0x0028, 0x0028, 0x0020, 0x0020, // 0x10
+    0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020,
+    0x0020, 0x0020, 0x0020, 0x0020, // 0x20
+    0x0048, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0010, // 0x30
+    0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0084, 0x0010, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0010, // 0x40
+    0x0010, 0x0181, 0x0181, 0x0181, 0x0181, 0x0181, 0x0181, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101,
+    0x0101, 0x0101, 0x0101, 0x0101, // 0x50
+    0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0010, // 0x60
+    0x0010, 0x0182, 0x0182, 0x0182, 0x0182, 0x0182, 0x0182, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102,
+    0x0102, 0x0102, 0x0102, 0x0102, // 0x70
+    0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0020, // 0x80
+    0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020,
+    0x0020, 0x0020, 0x0020, 0x0020, // 0x90
+    0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020, 0x0020,
+    0x0020, 0x0020, 0x0020, 0x0020, // 0xa0
+    0x0048, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0010, // 0xb0
+    0x0010, 0x0010, 0x0014, 0x0014, 0x0010, 0x0010, 0x0010, 0x0010, 0x0010, 0x0014, 0x0010, 0x0010,
+    0x0010, 0x0010, 0x0010, 0x0010, // 0xc0
+    0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101,
+    0x0101, 0x0101, 0x0101, 0x0101, // 0xd0
+    0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0101, 0x0010, 0x0101, 0x0101, 0x0101, 0x0101,
+    0x0101, 0x0101, 0x0101, 0x0102, // 0xe0
+    0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102,
+    0x0102, 0x0102, 0x0102, 0x0102, // 0xf0
+    0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0102, 0x0010, 0x0102, 0x0102, 0x0102, 0x0102,
+    0x0102, 0x0102, 0x0102, 0x0102,
+];
 
 const LARGE_LEN: usize = 67;
 
@@ -1964,6 +2001,73 @@ fn iscsym_and_iscsymf_return_flags() {
     assert_eq!(iscsymf(i32::from(b'9')), 0);
     assert_eq!(iscsymf(i32::from(b'_')), 1);
     assert_eq!(iscsymf(i32::from(b'z')), 1);
+}
+
+#[test]
+fn test_nt_wctype() {
+    let selected_mask = C1_ALPHA | C1_SPACE | C1_XDIGIT;
+
+    for wc in 0..=u16::MAX {
+        let expected = match WIDE_TYPES.get(usize::from(wc)) {
+            Some(class) => *class,
+            None => 0,
+        };
+        assert_eq!(
+            iswctype(wc, u16::MAX),
+            i32::from(expected),
+            "U+{wc:04X}: full class mask should match Wine's table"
+        );
+        assert_eq!(
+            iswctype(wc, selected_mask),
+            i32::from(expected & selected_mask),
+            "U+{wc:04X}: selective class mask should keep only requested bits"
+        );
+        assert_eq!(
+            iswalnum(wc),
+            i32::from(expected & (C1_ALPHA | C1_UPPER | C1_LOWER | C1_DIGIT)),
+            "U+{wc:04X}: iswalnum should return its Wine class mask"
+        );
+        assert_eq!(
+            iswalpha(wc),
+            i32::from(expected & (C1_ALPHA | C1_UPPER | C1_LOWER)),
+            "U+{wc:04X}: iswalpha should return its Wine class mask"
+        );
+        assert_eq!(
+            iswdigit(wc),
+            i32::from(expected & C1_DIGIT),
+            "U+{wc:04X}: iswdigit should return its Wine class mask"
+        );
+        assert_eq!(
+            iswgraph(wc),
+            i32::from(expected & (C1_ALPHA | C1_UPPER | C1_LOWER | C1_DIGIT | C1_PUNCT)),
+            "U+{wc:04X}: iswgraph should return its Wine class mask"
+        );
+        assert_eq!(
+            iswlower(wc),
+            i32::from(expected & C1_LOWER),
+            "U+{wc:04X}: iswlower should return its Wine class mask"
+        );
+        assert_eq!(
+            iswprint(wc),
+            i32::from(expected & (C1_ALPHA | C1_UPPER | C1_LOWER | C1_DIGIT | C1_PUNCT | C1_BLANK)),
+            "U+{wc:04X}: iswprint should return its Wine class mask"
+        );
+        assert_eq!(
+            iswspace(wc),
+            i32::from(expected & C1_SPACE),
+            "U+{wc:04X}: iswspace should return its Wine class mask"
+        );
+        assert_eq!(
+            iswxdigit(wc),
+            i32::from(expected & C1_XDIGIT),
+            "U+{wc:04X}: iswxdigit should return its Wine class mask"
+        );
+        assert_eq!(
+            iswascii(wc),
+            i32::from(wc < 0x80),
+            "U+{wc:04X}: iswascii should accept only the 7-bit range"
+        );
+    }
 }
 
 #[test]
