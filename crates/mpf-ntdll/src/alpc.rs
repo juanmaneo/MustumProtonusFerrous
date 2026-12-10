@@ -1,8 +1,9 @@
 //! Safe model of the pure parts of Wine `dlls/ntdll/alpc.c`:
 //! `AlpcGetHeaderSize`, `AlpcGetMessageAttribute` and
-//! `AlpcInitializeMessageAttribute`. It also models the flag check and the
-//! default request of `NtAlpcCreatePort` in `dlls/ntdll/unix/alpc.c`, and the
-//! five `NtAlpc*` calls that Wine leaves as stubs.
+//! `AlpcInitializeMessageAttribute`. It also models the pre-server output
+//! validation, flag check and default request of `NtAlpcCreatePort` in
+//! `dlls/ntdll/unix/alpc.c`, and the five `NtAlpc*` calls that Wine leaves as
+//! stubs.
 //!
 //! Port notes:
 //! - `ALPC_MESSAGE_ATTRIBUTES` is a header of two `u32` fields,
@@ -15,8 +16,10 @@
 //!   that offset where C returns a pointer.
 //! - The sizes are the x86_64 layouts. Each one was measured with `gcc -m64`
 //!   against `include/winternl.h`.
-//! - `NtAlpcCreatePort` has no handle table here. [`create_port_request`]
-//!   returns the request that Wine sends to the server.
+//! - `NtAlpcCreatePort` has no port handle table here. [`create_port_request`]
+//!   validates and clears its nullable `u64` output slot before returning the
+//!   request that Wine sends to the server. A zero handle is the null value in
+//!   `crate::object`.
 //!
 //! # Deviations
 //!
@@ -38,8 +41,6 @@
 //! - The handle, the object name and the duplicate-name check of
 //!   `NtAlpcCreatePort`. They need the wineserver object namespace
 //!   (`server/alpc.c`, `create_named_object`).
-//! - The NULL `port_handle` check, which returns `STATUS_ACCESS_VIOLATION`. A
-//!   Rust `&mut` cannot be NULL.
 //! - Messages: `ALPC_PORT_MESSAGE` and its `DataLength` and `TotalLength`
 //!   16-bit limits. Wine's ntdll does not check them. The send path is a stub
 //!   (see [`UnimplementedCall`]).
@@ -53,7 +54,8 @@
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
+    NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_NOT_IMPLEMENTED,
 };
 
 /// `sizeof(ALPC_MESSAGE_ATTRIBUTES)`: two `u32` fields.
@@ -250,14 +252,25 @@ pub struct PortRequest {
     pub max_message_length: usize,
 }
 
-/// The port checks of `NtAlpcCreatePort`. Returns the request that Wine sends
-/// to the server. `None` means no port attributes were given, which sends
-/// flags `0` and the default maximum message length.
+/// Models the deterministic `NtAlpcCreatePort` checks before its server request.
+/// Returns the request Wine sends to the server. `None` attributes send flags
+/// `0` and the default maximum message length. `port_handle` is a nullable
+/// output pointer to the model's `u64` handle value; a present slot is set to
+/// zero before the flags are checked.
 ///
 /// # Errors
 ///
-/// Returns [`AlpcError::InvalidParameter`] when `flags` has the bit `0x100000`.
-pub fn create_port_request(attributes: Option<&PortAttributes>) -> Result<PortRequest, AlpcError> {
+/// Returns [`AlpcError::AccessViolation`] when `port_handle` is null, or
+/// [`AlpcError::InvalidParameter`] when `flags` contains `0x100000`.
+pub fn create_port_request(
+    port_handle: Option<&mut u64>,
+    attributes: Option<&PortAttributes>,
+) -> Result<PortRequest, AlpcError> {
+    let Some(output_handle) = port_handle else {
+        return Err(AlpcError::AccessViolation);
+    };
+    *output_handle = 0;
+
     match attributes {
         None => Ok(PortRequest {
             flags: 0,
@@ -304,6 +317,8 @@ impl UnimplementedCall {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AlpcError {
+    /// `STATUS_ACCESS_VIOLATION`: `port_handle` is NULL.
+    AccessViolation,
     /// `STATUS_BUFFER_TOO_SMALL`. `required_size` is the size the block needs.
     BufferTooSmall {
         /// The size the block needs, in bytes.
@@ -319,6 +334,7 @@ impl AlpcError {
     #[must_use]
     pub fn status(self) -> NtStatus {
         match self {
+            Self::AccessViolation => STATUS_ACCESS_VIOLATION,
             Self::BufferTooSmall { .. } => STATUS_BUFFER_TOO_SMALL,
             Self::InvalidParameter => STATUS_INVALID_PARAMETER,
         }
@@ -328,6 +344,7 @@ impl AlpcError {
 impl fmt::Display for AlpcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::AccessViolation => f.write_str("port_handle is null"),
             Self::BufferTooSmall { required_size } => {
                 write!(f, "buffer too small, {required_size} bytes required")
             }

@@ -9,8 +9,6 @@
 //! - `init_functions` and its `GetProcAddress` checks (lines 36-51), plus the
 //!   `win_skip` branches (lines 122-125, 173-176, 273-276, and 378-381). This
 //!   crate does not dynamically resolve ntdll exports.
-//! - The NULL `port_handle` call expecting `STATUS_ACCESS_VIOLATION` (lines
-//!   388-389). A Rust mutable reference cannot be NULL.
 //! - Handle validity, object-name collision, and duplicate-name checks (lines
 //!   391-407 and 410-445, plus the handle/name checks inside the flags loop at
 //!   lines 464-467). These require the wineserver object namespace.
@@ -24,7 +22,8 @@ use mpf_ntdll::alpc::{
     UnimplementedCall, MESSAGE_ATTRIBUTES_SIZE, MESSAGE_ATTRIBUTE_ALL, PORT_ATTRIBUTES_SIZE,
 };
 use mpf_ntdll::ntstatus::{
-    STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
+    STATUS_ACCESS_VIOLATION, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER,
+    STATUS_NOT_IMPLEMENTED,
 };
 
 const ATTRIBUTES: [MessageAttribute; 7] = [
@@ -224,13 +223,15 @@ fn test_nt_alpc_initialize_message_attribute() {
 
 #[test]
 fn test_nt_alpc_create_port_default_attributes() {
+    let mut output_handle = 0xfeed_u64;
     assert_eq!(
-        create_port_request(None),
+        create_port_request(Some(&mut output_handle), None),
         Ok(PortRequest {
             flags: 0,
             max_message_length: 65535,
         })
     );
+    assert_eq!(output_handle, 0);
 }
 
 #[test]
@@ -239,13 +240,15 @@ fn test_nt_alpc_create_port_normal_call() {
         flags: 0,
         max_message_length: 1024,
     };
+    let mut output_handle = 0xfeed_u64;
     assert_eq!(
-        create_port_request(Some(&attributes)),
+        create_port_request(Some(&mut output_handle), Some(&attributes)),
         Ok(PortRequest {
             flags: 0,
             max_message_length: 1024,
         })
     );
+    assert_eq!(output_handle, 0);
 }
 
 #[test]
@@ -256,21 +259,47 @@ fn test_nt_alpc_create_port_flags() {
             flags,
             max_message_length: 1024,
         };
+        let mut output_handle = 0xfeed_u64;
         if flags == 0x0010_0000 {
             assert_eq!(
-                create_port_request(Some(&attributes)),
+                create_port_request(Some(&mut output_handle), Some(&attributes)),
                 Err(AlpcError::InvalidParameter)
             );
         } else {
             assert_eq!(
-                create_port_request(Some(&attributes)),
+                create_port_request(Some(&mut output_handle), Some(&attributes)),
                 Ok(PortRequest {
                     flags,
                     max_message_length: 1024,
                 })
             );
         }
+        assert_eq!(output_handle, 0, "flags {flags:#x} should clear the slot");
     }
+}
+
+#[test]
+fn ours_create_port_rejects_null_output_before_invalid_flags() {
+    let invalid_attributes = PortAttributes {
+        flags: 0x0010_0000,
+        max_message_length: 1024,
+    };
+    assert_eq!(
+        create_port_request(None, Some(&invalid_attributes)),
+        Err(AlpcError::AccessViolation),
+        "a null output pointer fails before flags are checked"
+    );
+
+    let mut output_handle = 0xfeed_u64;
+    assert_eq!(
+        create_port_request(Some(&mut output_handle), Some(&invalid_attributes)),
+        Err(AlpcError::InvalidParameter),
+        "a present output pointer reaches the invalid-flag check"
+    );
+    assert_eq!(
+        output_handle, 0,
+        "Wine clears the output handle before checking flags"
+    );
 }
 
 #[test]
@@ -353,10 +382,12 @@ fn ours_create_port_rejects_combined_invalid_flags() {
         flags: 0x0010_0001,
         max_message_length: 1024,
     };
+    let mut output_handle = 0xfeed_u64;
     assert_eq!(
-        create_port_request(Some(&attributes)),
+        create_port_request(Some(&mut output_handle), Some(&attributes)),
         Err(AlpcError::InvalidParameter)
     );
+    assert_eq!(output_handle, 0);
 }
 
 #[test]
@@ -374,6 +405,10 @@ fn ours_unimplemented_alpc_calls_return_not_implemented() {
 
 #[test]
 fn ours_error_status_display_and_error_trait() {
+    let access_violation = AlpcError::AccessViolation;
+    assert_eq!(access_violation.status(), STATUS_ACCESS_VIOLATION);
+    assert_eq!(access_violation.to_string(), "port_handle is null");
+
     let too_small = AlpcError::BufferTooSmall { required_size: 32 };
     assert_eq!(too_small.status(), STATUS_BUFFER_TOO_SMALL);
     assert_eq!(too_small.to_string(), "buffer too small, 32 bytes required");
@@ -381,7 +416,7 @@ fn ours_error_status_display_and_error_trait() {
     assert_eq!(invalid_parameter.status(), STATUS_INVALID_PARAMETER);
     assert_eq!(invalid_parameter.to_string(), "invalid port flags");
 
-    let errors: [&dyn std::error::Error; 2] = [&too_small, &invalid_parameter];
+    let errors: [&dyn std::error::Error; 3] = [&access_violation, &too_small, &invalid_parameter];
     for error in errors {
         assert!(!error.to_string().is_empty());
     }
