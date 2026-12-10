@@ -17,9 +17,9 @@
 //! - `%p` and `%P` in `sscanf` are 64-bit, as in the 64-bit build.
 //! - `memcpy` cannot overlap in safe Rust, so it takes two slices. `memmove`
 //!   takes one buffer and two offsets.
-//! - `strupr` and `strlwr` map ASCII letters only. The C `_strupr` computes
-//!   `'A' + 'a'` in its loop, which is a typo. The port uses the intended
-//!   ASCII case mapping.
+//! - `strupr`, `strlwr`, `wcsupr`, `wcslwr`, and case-insensitive string
+//!   comparisons map ASCII letters only. The C `_strupr` computes `'A' + 'a'`
+//!   in its loop, which is a typo. The port uses the intended ASCII mapping.
 //!
 //! # Out of scope
 //! - Wide routines Wine's `string.c` tests do not load (`wcscat`, `wcscmp`,
@@ -106,9 +106,21 @@ const CTYPE: [u16; 128] = [
     0x102, 0x102, 0x102, 0x102, 0x102, 0x102, 0x10, 0x10, 0x10, 0x10, 0x20,
 ];
 
-trait Unit: Copy + Default + Eq + From<u8> + Into<u32> {}
+trait Unit: Copy + Default + Eq + From<u8> + Into<u32> {
+    fn to_i32(self) -> i32;
+}
 
-impl<T: Copy + Default + Eq + From<u8> + Into<u32>> Unit for T {}
+impl Unit for u8 {
+    fn to_i32(self) -> i32 {
+        i32::from(self)
+    }
+}
+
+impl Unit for u16 {
+    fn to_i32(self) -> i32 {
+        i32::from(self)
+    }
+}
 
 /// Returns the units before the first NUL, or the whole slice if there is none.
 fn c_str<T: Unit>(s: &[T]) -> &[T] {
@@ -186,9 +198,9 @@ fn truncate_i16(v: u64) -> i16 {
     i16::from_le_bytes([a, b])
 }
 
-fn convert_until_nul(s: &mut [u8], f: impl Fn(u8) -> u8) {
-    for b in s.iter_mut().take_while(|b| **b != 0) {
-        *b = f(*b);
+fn convert_until_nul<T: Unit>(s: &mut [T], f: impl Fn(T) -> T) {
+    for unit in s.iter_mut().take_while(|unit| **unit != T::default()) {
+        *unit = f(*unit);
     }
 }
 
@@ -678,9 +690,30 @@ pub fn strstr(s: &[u8], sub: &[u8]) -> Option<usize> {
     (0..hay.len()).find(|&i| hay.get(i..).is_some_and(|rest| rest.starts_with(needle)))
 }
 
+fn wide_lower(c: u16) -> u16 {
+    if (u16::from(b'A')..=u16::from(b'Z')).contains(&c) {
+        c + 0x20
+    } else {
+        c
+    }
+}
+
+fn wide_upper(c: u16) -> u16 {
+    if (u16::from(b'a')..=u16::from(b'z')).contains(&c) {
+        c - 0x20
+    } else {
+        c
+    }
+}
+
 /// Converts the ASCII lowercase letters of a NUL-terminated string to uppercase, in place.
 pub fn strupr(s: &mut [u8]) {
     convert_until_nul(s, |b| b.to_ascii_uppercase());
+}
+
+/// Converts the ASCII lowercase letters of a NUL-terminated UTF-16 string to uppercase, in place.
+pub fn wcsupr(s: &mut [u16]) {
+    convert_until_nul(s, wide_upper);
 }
 
 /// Converts a NUL-terminated string to uppercase in place, with a size check, as `_strupr_s`.
@@ -703,6 +736,11 @@ pub fn strupr_s(s: Option<&mut [u8]>) -> Result<(), StringError> {
 /// Converts the ASCII uppercase letters of a NUL-terminated string to lowercase, in place.
 pub fn strlwr(s: &mut [u8]) {
     convert_until_nul(s, |b| b.to_ascii_lowercase());
+}
+
+/// Converts the ASCII uppercase letters of a NUL-terminated UTF-16 string to lowercase, in place.
+pub fn wcslwr(s: &mut [u16]) {
+    convert_until_nul(s, wide_lower);
 }
 
 /// Converts a NUL-terminated string to lowercase in place, with a size check, as `_strlwr_s`.
@@ -832,19 +870,33 @@ pub fn crt_tolower(c: i32) -> i32 {
     c.wrapping_add(0x20)
 }
 
-/// Compares at most `n` bytes of two NUL-terminated strings ignoring ASCII case, as `_strnicmp`.
-pub fn strnicmp(a: &[u8], b: &[u8], n: usize) -> i32 {
-    for k in 0..n {
-        let l1 = i32::from(at(a, k).to_ascii_lowercase());
-        let l2 = i32::from(at(b, k).to_ascii_lowercase());
-        if l1 != l2 {
-            return l1 - l2;
+fn compare_folded<T: Unit>(a: &[T], b: &[T], n: usize, fold: impl Fn(T) -> T) -> i32 {
+    for index in 0..n {
+        let left = fold(at(a, index)).to_i32();
+        let right = fold(at(b, index)).to_i32();
+        if left != right {
+            return left - right;
         }
-        if l1 == 0 {
+        if left == 0 {
             return 0;
         }
     }
     0
+}
+
+/// Compares at most `n` bytes of two NUL-terminated strings ignoring ASCII case, as `_strnicmp`.
+pub fn strnicmp(a: &[u8], b: &[u8], n: usize) -> i32 {
+    compare_folded(a, b, n, |c| c.to_ascii_lowercase())
+}
+
+/// Compares at most `n` UTF-16 units of two NUL-terminated strings ignoring ASCII case, as `_wcsnicmp`.
+pub fn wcsnicmp(a: &[u16], b: &[u16], n: usize) -> i32 {
+    compare_folded(a, b, n, wide_lower)
+}
+
+/// Compares two NUL-terminated UTF-16 strings ignoring ASCII case, as `_wcsicmp`.
+pub fn wcsicmp(a: &[u16], b: &[u16]) -> i32 {
+    compare_folded(a, b, usize::MAX, wide_lower)
 }
 
 /// Compares two NUL-terminated strings ignoring ASCII case, as `_stricmp`.

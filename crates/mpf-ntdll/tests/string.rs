@@ -3,8 +3,8 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, `test_wcslwrupr`,
-//!   `test_wcsicmp`, and `test_wctype`: wide behavior not ported yet.
+//! - `test_wtoi`, `test_wtol`, `test_wtoi64`, `test_wcstol`, and `test_wctype`:
+//!   wide behavior not ported yet.
 //! - `test_wcslwrupr`'s `towlower`/`towupper` checks: they require OS NLS case
 //!   tables.
 //! - `test_qsort` and `test_bsearch`: sorting callbacks, not string code.
@@ -17,6 +17,8 @@
 //!   Rust APIs return `Result<(), StringError>` rather than a C pointer.
 //! - Wide search pointer identity checks are represented as indices because
 //!   the Rust APIs return `Option<usize>`.
+//! - Wide case-conversion pointer identity checks are omitted because the Rust
+//!   APIs return `()`.
 //! - `_i64tow` uses the expected ntdll text; Wine's table permits the
 //!   msvcrt-specific alternative on marked rows.
 //! - Non-`_s` wide writers return `InvalidParameter` below radix 2 rather than
@@ -31,8 +33,8 @@ use mpf_ntdll::string::{
     rtl_zero_memory, splitpath_s, sscanf, strcat, strcat_s, strchr, strcmp, strcpy, strcpy_s,
     strcspn, stricmp, strlen, strlwr_s, strncat, strncat_s, strncmp, strncpy, strncpy_s, strnicmp,
     strnlen, strpbrk, strrchr, strspn, strstr, strtok_s, strtol, strtoul, strupr_s, toascii,
-    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsncpy, wcsrchr,
-    ScanArg, StringError, TRUNCATE,
+    tolower, toupper, ui64toa, ui64toa_s, ui64tow, ultoa, ultoa_s, ultow, wcschr, wcsicmp, wcslwr,
+    wcsncpy, wcsnicmp, wcsrchr, wcsupr, ScanArg, StringError, TRUNCATE,
 };
 
 const C1_UPPER: u16 = 0x01;
@@ -802,6 +804,172 @@ fn ours_wcsncpy_zero_length_is_a_noop() {
     wcsncpy(&mut dst, &src, 0).expect("a zero-length copy should succeed");
 
     assert_eq!(dst, [0xbbbb; 3], "a zero-length copy should not write");
+}
+
+/// Port of Wine's `test_wcslwrupr`, lines 1288-1330.
+#[test]
+fn test_wcslwrupr() {
+    let mut sample = utf16("abracadabra");
+    sample.push(0);
+    wcslwr(&mut sample);
+
+    let mut lowercase_sample = utf16("abracadabra");
+    lowercase_sample.push(0);
+    assert_eq!(
+        sample.as_slice(),
+        lowercase_sample.as_slice(),
+        "wcslwr should preserve lowercase ASCII"
+    );
+
+    wcsupr(&mut sample);
+    let mut uppercase_sample = utf16("ABRACADABRA");
+    uppercase_sample.push(0);
+    assert_eq!(
+        sample.as_slice(),
+        uppercase_sample.as_slice(),
+        "wcsupr should convert ASCII letters to uppercase"
+    );
+
+    let mut empty = [0_u16; 1];
+    wcslwr(&mut empty);
+    wcsupr(&mut empty);
+    assert_eq!(
+        empty,
+        [0],
+        "case conversion should preserve an empty string"
+    );
+
+    let mut lowercase_buffer: Vec<u16> = (1_u16..=u16::MAX).collect();
+    lowercase_buffer.push(0);
+    wcslwr(&mut lowercase_buffer);
+    let lowercase_mismatch = (1_u16..=u16::MAX)
+        .zip(lowercase_buffer.iter().copied())
+        .position(|(unit, actual)| {
+            let expected = if (u16::from(b'A')..=u16::from(b'Z')).contains(&unit) {
+                unit + 0x20
+            } else {
+                unit
+            };
+            actual != expected
+        });
+    assert_eq!(
+        lowercase_mismatch, None,
+        "wcslwr should apply the Wine ASCII mapping to every UTF-16 unit"
+    );
+
+    let mut uppercase_buffer: Vec<u16> = (1_u16..=u16::MAX).collect();
+    uppercase_buffer.push(0);
+    wcsupr(&mut uppercase_buffer);
+    let uppercase_mismatch = (1_u16..=u16::MAX)
+        .zip(uppercase_buffer.iter().copied())
+        .position(|(unit, actual)| {
+            let expected = if (u16::from(b'a')..=u16::from(b'z')).contains(&unit) {
+                unit - 0x20
+            } else {
+                unit
+            };
+            actual != expected
+        });
+    assert_eq!(
+        uppercase_mismatch, None,
+        "wcsupr should apply the Wine ASCII mapping to every UTF-16 unit"
+    );
+}
+
+/// Port of Wine's `test_wcsicmp`, lines 1332-1352.
+#[test]
+fn test_wcsicmp() {
+    let mut buf_a = [0_u16; 2];
+    let mut buf_b = [0_u16; 2];
+
+    for left in 0_u16..0x300_u16 {
+        let lowercase_left = if (u16::from(b'A')..=u16::from(b'Z')).contains(&left) {
+            left + 0x20
+        } else {
+            left
+        };
+        buf_a[0] = left;
+        for right in 0_u16..0x300_u16 {
+            let lowercase_right = if (u16::from(b'A')..=u16::from(b'Z')).contains(&right) {
+                right + 0x20
+            } else {
+                right
+            };
+            let expected = i32::from(lowercase_left) - i32::from(lowercase_right);
+            buf_b[0] = right;
+            assert_eq!(
+                wcsicmp(&buf_a, &buf_b),
+                expected,
+                "wcsicmp({left:#06x}, {right:#06x}) should return the first difference"
+            );
+            assert_eq!(
+                wcsnicmp(&buf_a, &buf_b, 2),
+                expected,
+                "wcsnicmp({left:#06x}, {right:#06x}, 2) should return the first difference"
+            );
+        }
+    }
+}
+
+#[test]
+fn ours_wcslwr_stops_at_the_first_nul() {
+    let uppercase_a = u16::from(b'A');
+    let uppercase_b = u16::from(b'B');
+    let lowercase_a = u16::from(b'a');
+    let mut text = [uppercase_a, 0, uppercase_b, 0];
+
+    wcslwr(&mut text);
+
+    assert_eq!(
+        text,
+        [lowercase_a, 0, uppercase_b, 0],
+        "wcslwr should not convert units after the first NUL"
+    );
+}
+
+#[test]
+fn ours_wcsupr_stops_at_the_first_nul() {
+    let lowercase_a = u16::from(b'a');
+    let lowercase_b = u16::from(b'b');
+    let uppercase_a = u16::from(b'A');
+    let mut text = [lowercase_a, 0, lowercase_b, 0];
+
+    wcsupr(&mut text);
+
+    assert_eq!(
+        text,
+        [uppercase_a, 0, lowercase_b, 0],
+        "wcsupr should not convert units after the first NUL"
+    );
+}
+
+#[test]
+fn ours_wcsnicmp_compares_at_most_n_units() {
+    let left = utf16("abx");
+    let right = utf16("aby");
+
+    assert_eq!(
+        wcsnicmp(&left, &right, 2),
+        0,
+        "wcsnicmp should ignore differences after its count"
+    );
+    assert_eq!(
+        wcsnicmp(&left, &right, 3),
+        -1,
+        "wcsnicmp should report a difference within its count"
+    );
+}
+
+#[test]
+fn ours_wcsicmp_treats_slice_end_as_nul() {
+    let without_nul = utf16("A");
+    let with_nul = [u16::from(b'a'), 0];
+
+    assert_eq!(
+        wcsicmp(&without_nul, &with_nul),
+        0,
+        "wcsicmp should treat the end of a slice as the terminator"
+    );
 }
 
 #[test]
