@@ -11,10 +11,10 @@
 //! - Cases that need the OS: `test_HandleTables`, `test_RtlThreadErrorMode`,
 //!   `test_RtlDeleteTimer`, `test_LdrAddRefDll`, `test_LdrLockLoaderLock`,
 //!   `test_LdrEnumerateLoadedModules`, `test_LdrRegisterDllNotification`,
-//!   `test_LdrProcessRelocationBlock`, `test_RtlIsCriticalSectionLocked`,
-//!   `test_RtlInitializeCriticalSectionEx`, `test_RtlLeaveCriticalSection`,
-//!   `test_RtlDestroyHeap`, `test_RtlCreateHeap`,
-//!   `test_RtlFindExportedRoutineByName`, `test_user_procs`, `test_DbgPrint`,
+//!   `test_RtlIsCriticalSectionLocked`, `test_RtlInitializeCriticalSectionEx`,
+//!   `test_RtlLeaveCriticalSection`, `test_RtlDestroyHeap`,
+//!   `test_RtlCreateHeap`, `test_RtlFindExportedRoutineByName`,
+//!   `test_user_procs`, `test_DbgPrint`,
 //!   `test_RtlQueryProcessDebugInformation`.
 //! - Cases from other Wine files: `string.c` (memory compare, fill, move, and
 //!   zero), `sec.c` (SIDs, ACLs, security descriptors, access masks), and

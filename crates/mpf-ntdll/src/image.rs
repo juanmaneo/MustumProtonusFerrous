@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::ffi::CStr;
+use std::fmt;
 
 use crate::unwind::Memory;
 
@@ -35,6 +36,13 @@ const IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAMES_OFFSET: u64 = 32;
 const IMAGE_EXPORT_DIRECTORY_ADDRESS_OF_NAME_ORDINALS_OFFSET: u64 = 36;
 const IMAGE_EXPORT_ADDRESS_ENTRY_SIZE: u64 = 4;
 const IMAGE_EXPORT_NAME_ORDINAL_ENTRY_SIZE: u64 = 2;
+const IMAGE_REL_BASED_ABSOLUTE: u16 = 0;
+const IMAGE_REL_BASED_HIGH: u16 = 1;
+const IMAGE_REL_BASED_LOW: u16 = 2;
+const IMAGE_REL_BASED_HIGHLOW: u16 = 3;
+const IMAGE_REL_BASED_DIR64: u16 = 10;
+const RELOCATION_OFFSET_MASK: u16 = 0x0FFF;
+const RELOCATION_TYPE_SHIFT: u32 = 12;
 
 /// Describes how Wine interprets a module when resolving an image data directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,6 +373,159 @@ pub fn rtl_find_exported_routine_by_name(image: Option<&[u8]>, name: &CStr) -> O
         return None;
     };
     Some(routine_offset)
+}
+
+/// Errors from [`ldr_process_relocation_block`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RelocationError {
+    /// `count` is larger than the number of entries supplied.
+    CountExceedsEntries {
+        /// The entry count that was requested.
+        count: usize,
+        /// The number of entries in the slice.
+        entries: usize,
+    },
+    /// An entry has a relocation type that this model does not apply.
+    UnsupportedType {
+        /// Position of the entry within the consumed block.
+        entry_index: usize,
+        /// The 4-bit type field of the entry.
+        kind: u16,
+    },
+    /// An entry would write past the end of the page.
+    OffsetOutOfPage {
+        /// Position of the entry within the consumed block.
+        entry_index: usize,
+        /// The page offset named by the entry.
+        offset: usize,
+        /// The number of bytes the entry's type writes.
+        width: usize,
+        /// The length of the page slice.
+        page_len: usize,
+    },
+}
+
+impl fmt::Display for RelocationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CountExceedsEntries { count, entries } => {
+                write!(
+                    f,
+                    "relocation count {count} exceeds the {entries} entries supplied"
+                )
+            }
+            Self::UnsupportedType { entry_index, kind } => {
+                write!(
+                    f,
+                    "relocation entry {entry_index} has unsupported type {kind}"
+                )
+            }
+            Self::OffsetOutOfPage {
+                entry_index,
+                offset,
+                width,
+                page_len,
+            } => write!(
+                f,
+                "relocation entry {entry_index} writes {width} bytes at page offset {offset:#x}, \
+                 past the {page_len}-byte page"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for RelocationError {}
+
+/// Applies one block of base relocations to `page`, mirroring Wine's `LdrProcessRelocationBlock`.
+///
+/// `relocs` is the relocation table from the first entry of the block onward, and `count` is the
+/// number of entries in that block. Each 16-bit entry holds a 4-bit type above a 12-bit offset into
+/// `page`. `delta` is the new image base minus the preferred base, and words are little-endian.
+///
+/// The model applies the types that Wine's 64-bit build applies. `ABSOLUTE` is padding and changes
+/// nothing. `HIGH` adds bits 16 to 31 of `delta` to a 16-bit word, `LOW` adds bits 0 to 15 to a
+/// 16-bit word, `HIGHLOW` adds bits 0 to 31 to a 32-bit word, and `DIR64` adds all 64 bits to a
+/// 64-bit word. Each addition wraps inside its own word, so no carry reaches the bytes after it.
+///
+/// Returns the entries after the `count` consumed ones. Wine returns the same position as a pointer
+/// to the next block header, which is the first word of the returned slice when `relocs` is the rest
+/// of the table.
+///
+/// # Errors
+///
+/// Returns [`RelocationError::CountExceedsEntries`] when `count` is larger than `relocs`, before any
+/// entry is applied. Returns [`RelocationError::UnsupportedType`] for any other type, including
+/// `THUMB_MOV32`, which Wine applies only in its 32-bit ARM build. Returns
+/// [`RelocationError::OffsetOutOfPage`] when an entry's bytes do not fit in `page`, where Wine would
+/// write past the page. Entries before the failing one stay applied, as in Wine, so an error can
+/// leave `page` partly patched.
+pub fn ldr_process_relocation_block<'a>(
+    page: &mut [u8],
+    count: usize,
+    relocs: &'a [u16],
+    delta: i64,
+) -> Result<&'a [u16], RelocationError> {
+    let Some((block, next_block)) = relocs.split_at_checked(count) else {
+        return Err(RelocationError::CountExceedsEntries {
+            count,
+            entries: relocs.len(),
+        });
+    };
+    let [b0, b1, b2, b3, ..] = delta.to_le_bytes();
+    let low_word = u16::from_le_bytes([b0, b1]);
+    let high_word = u16::from_le_bytes([b2, b3]);
+    let low_dword = u32::from_le_bytes([b0, b1, b2, b3]);
+
+    for (entry_index, &entry) in block.iter().enumerate() {
+        let offset = usize::from(entry & RELOCATION_OFFSET_MASK);
+        match entry >> RELOCATION_TYPE_SHIFT {
+            IMAGE_REL_BASED_ABSOLUTE => {}
+            IMAGE_REL_BASED_HIGH => {
+                let word = patch_window::<2>(page, entry_index, offset)?;
+                *word = u16::from_le_bytes(*word)
+                    .wrapping_add(high_word)
+                    .to_le_bytes();
+            }
+            IMAGE_REL_BASED_LOW => {
+                let word = patch_window::<2>(page, entry_index, offset)?;
+                *word = u16::from_le_bytes(*word)
+                    .wrapping_add(low_word)
+                    .to_le_bytes();
+            }
+            IMAGE_REL_BASED_HIGHLOW => {
+                let dword = patch_window::<4>(page, entry_index, offset)?;
+                *dword = u32::from_le_bytes(*dword)
+                    .wrapping_add(low_dword)
+                    .to_le_bytes();
+            }
+            IMAGE_REL_BASED_DIR64 => {
+                let qword = patch_window::<8>(page, entry_index, offset)?;
+                *qword = u64::from_le_bytes(*qword)
+                    .wrapping_add_signed(delta)
+                    .to_le_bytes();
+            }
+            kind => return Err(RelocationError::UnsupportedType { entry_index, kind }),
+        }
+    }
+    Ok(next_block)
+}
+
+/// Borrows the `N` bytes that an entry at `offset` patches, or reports the entry as past the page.
+fn patch_window<const N: usize>(
+    page: &mut [u8],
+    entry_index: usize,
+    offset: usize,
+) -> Result<&mut [u8; N], RelocationError> {
+    let page_len = page.len();
+    page.get_mut(offset..)
+        .and_then(<[u8]>::first_chunk_mut::<N>)
+        .ok_or(RelocationError::OffsetOutOfPage {
+            entry_index,
+            offset,
+            width: N,
+            page_len,
+        })
 }
 
 fn find_image_export_ordinal(
