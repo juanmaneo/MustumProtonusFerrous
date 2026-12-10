@@ -24,10 +24,11 @@
 //! - `START_TEST(port)` (lines 370-398). It creates `\MyPort` with
 //!   `NtCreatePort`, starts a thread and waits on it. These need a live port
 //!   and a thread.
-//! - The `else` branches for the native 32-bit layout (`LPC_MESSAGE`, lines
-//!   178, 211, 276). The `else` at lines 350 and 387 belong to the skipped
-//!   server and START_TEST code. The model uses the 64-bit layout
-//!   only.
+//! - The native 32-bit `LPC_MESSAGE` layout used in the `else` branches (lines
+//!   178, 211, 276) is covered by `Message::encode_32` and
+//!   `Message::decode_32`; the port calls remain skipped with the other live
+//!   endpoint behavior. The `else` at lines 350 and 387 belong to the skipped
+//!   server and START_TEST code. Wine uses the 64-bit layout for Wow64.
 //!
 //! # Deviations from Wine
 //!
@@ -40,12 +41,17 @@
 
 use std::error::Error;
 
-use mpf_ntdll::port::{ClientId, Message, MessageType, PortError, MESSAGE_HEADER_LEN};
+use mpf_ntdll::port::{
+    ClientId, Message, MessageType, PortError, MESSAGE_HEADER_LEN, MESSAGE_HEADER_LEN_32,
+};
 
 /// The header size from the `LPC_MESSAGE64` struct in `tests/port.c`. The
 /// tests use this value directly so that they check the crate against the C
 /// layout, not against its own constant.
 const HEADER_LEN: usize = 40;
+
+/// `offsetof(Data)` for the native 32-bit `LPC_MESSAGE` layout.
+const HEADER_LEN_32: usize = 24;
 
 /// `MAX_MESSAGE_LEN` from `tests/port.c` (line 110).
 const MAX_MESSAGE_LEN: usize = 30;
@@ -265,6 +271,68 @@ fn ours_header_len_is_40_and_field_offsets() {
 }
 
 #[test]
+fn ours_32_bit_layout_matches_native_lpc_message() {
+    assert_eq!(
+        MESSAGE_HEADER_LEN_32, HEADER_LEN_32,
+        "native 32-bit LPC_MESSAGE has Data at byte 24"
+    );
+    let mut message = Message::new(MessageType::Request, &c_string("Request1"));
+    message.client_id = ClientId {
+        unique_process: 0x0102_0304,
+        unique_thread: 0x1112_1314,
+    };
+    message.message_id = 0x2122_2324;
+    message.section_size = 0x3132_3334;
+
+    let bytes = message
+        .encode_32()
+        .expect("32-bit header values and a short payload should encode");
+    assert_eq!(bytes.len(), HEADER_LEN_32 + 9);
+    let expected = [
+        (0, 2, 9u16.to_le_bytes().to_vec()),
+        (2, 4, 33u16.to_le_bytes().to_vec()),
+        (4, 6, 1u16.to_le_bytes().to_vec()),
+        (6, 8, 0u16.to_le_bytes().to_vec()),
+        (8, 12, 0x0102_0304u32.to_le_bytes().to_vec()),
+        (12, 16, 0x1112_1314u32.to_le_bytes().to_vec()),
+        (16, 20, 0x2122_2324u32.to_le_bytes().to_vec()),
+        (20, 24, 0x3132_3334u32.to_le_bytes().to_vec()),
+    ];
+    for (start, end, want) in expected {
+        assert_eq!(
+            bytes.get(start..end),
+            Some(want.as_slice()),
+            "bytes {start}..{end} should hold the native 32-bit C field"
+        );
+    }
+    assert_eq!(
+        bytes.get(HEADER_LEN_32..),
+        Some(c_string("Request1").as_slice()),
+        "Data should start at the native 32-bit header offset"
+    );
+    let decoded = Message::decode_32(&bytes).expect("a native 32-bit message should decode");
+    assert_eq!(
+        decoded, message,
+        "the 32-bit header fields should roundtrip"
+    );
+}
+
+#[test]
+fn ours_encode_32_rejects_header_fields_outside_u32() {
+    let mut message = Message::new(MessageType::Request, &[]);
+    let too_large = u64::from(u32::MAX) + 1;
+    message.message_id = too_large;
+    assert_eq!(
+        message.encode_32(),
+        Err(PortError::HeaderValueTooLarge {
+            field: "MessageId",
+            value: too_large,
+        }),
+        "a 64-bit value must not be truncated into a 32-bit LPC field"
+    );
+}
+
+#[test]
 fn ours_decode_rejects_each_truncated_header() {
     let bytes = encode_ok(&Message::new(MessageType::Unused, &[]));
     for len in 0..HEADER_LEN {
@@ -431,6 +499,13 @@ fn ours_error_display_names_the_values() {
             message_size: 49,
         }),
         "LPC data size 5 does not match message size 49"
+    );
+    assert_eq!(
+        text(PortError::HeaderValueTooLarge {
+            field: "MessageId",
+            value: u64::from(u32::MAX) + 1,
+        }),
+        "LPC header field MessageId value 4294967296 does not fit in 32 bits"
     );
     assert_eq!(
         text(PortError::UnknownMessageType(11)),

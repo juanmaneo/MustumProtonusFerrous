@@ -3,17 +3,19 @@
 //! `dlls/ntdll/tests/port.c` checks.
 //!
 //! Port notes:
-//! - The C `LPC_MESSAGE` is a fixed header followed by `Data[]`. This module
-//!   models the 64-bit layout, `LPC_MESSAGE64` in the test. The test uses it
-//!   on Wow64, and it is the same as the native 64-bit `LPC_MESSAGE`. The
-//!   header is [`MESSAGE_HEADER_LEN`] = 40 bytes.
-//! - [`Message::encode`] and [`Message::decode`] write and read the fields at
-//!   their C offsets in little-endian order. The C struct uses host order.
-//! - `DataSize` and `MessageSize` are `USHORT` in C. [`Message::encode`]
-//!   rejects a payload whose size does not fit in these fields.
-//! - [`Message::decode`] requires `DataSize + MESSAGE_HEADER_LEN == MessageSize`.
-//!   The test always writes both fields that way. The model rejects any other
-//!   pair rather than choosing which field to trust.
+//! - The default [`Message::encode`] and [`Message::decode`] methods use the
+//!   64-bit `LPC_MESSAGE64` layout from the test; its header is
+//!   [`MESSAGE_HEADER_LEN`] = 40 bytes. [`Message::encode_32`] and
+//!   [`Message::decode_32`] explicitly use the native 32-bit `LPC_MESSAGE`
+//!   layout, whose header is [`MESSAGE_HEADER_LEN_32`] = 24 bytes. Layout is
+//!   explicit because Wine uses the 64-bit form for Wow64 processes.
+//! - The encode/decode methods write and read fields at their C offsets in
+//!   little-endian order. The C struct uses host order.
+//! - `DataSize` and `MessageSize` are `USHORT` in C. Both encode methods
+//!   reject a payload whose size does not fit in these fields.
+//! - Decoding requires `DataSize + header length for the selected layout ==
+//!   MessageSize`. The test always writes both fields that way. The model
+//!   rejects any other pair rather than choosing which field to trust.
 //! - Bytes after `MessageSize` are ignored, since the C copy reads only
 //!   `MessageSize` bytes.
 //! - [`MessageType`] holds the `LPC_*` values defined in the test (lines
@@ -44,10 +46,16 @@
 use std::error::Error;
 use std::fmt;
 
-/// Size of the header in front of `Data`: the offset of `Data` in
-/// `LPC_MESSAGE64`. It is four `USHORT` fields (8 bytes), `CLIENT_ID` (two
-/// 8-byte values), `MessageId` (8) and `SectionSize` (8).
+/// Size of the header in front of `Data` in `LPC_MESSAGE64`: four `USHORT`
+/// fields (8 bytes), `CLIENT_ID` (two 8-byte values), `MessageId` (8) and
+/// `SectionSize` (8). This is the layout used by [`Message::encode`] and
+/// [`Message::decode`].
 pub const MESSAGE_HEADER_LEN: usize = 40;
+
+/// Size of the native 32-bit `LPC_MESSAGE` header: four `USHORT` fields
+/// (8 bytes), `CLIENT_ID` (two 4-byte values), `MessageId` (4) and
+/// `SectionSize` (4).
+pub const MESSAGE_HEADER_LEN_32: usize = 24;
 
 /// The `LPC_*` message types from `tests/port.c` (lines 92-102).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,7 +121,7 @@ pub struct ClientId {
     pub unique_thread: u64,
 }
 
-/// An owned LPC message: the 64-bit header fields and the data bytes.
+/// An owned LPC message with numeric header fields and owned data bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     /// `MessageType`.
@@ -135,8 +143,10 @@ pub enum PortError {
     TooShort { needed: usize, available: usize },
     /// `MessageSize` is smaller than the header.
     BadMessageSize { message_size: u16 },
-    /// `DataSize + MESSAGE_HEADER_LEN` is not equal to `MessageSize`.
+    /// `DataSize +` the selected layout's header length is not `MessageSize`.
     DataSizeMismatch { data_size: u16, message_size: u16 },
+    /// A header value does not fit in the corresponding 32-bit LPC field.
+    HeaderValueTooLarge { field: &'static str, value: u64 },
     /// The type value is not one of the `LPC_*` types.
     UnknownMessageType(u16),
     /// The data is `len` bytes, which does not fit in the 16-bit size
@@ -162,6 +172,10 @@ impl fmt::Display for PortError {
             } => write!(
                 f,
                 "LPC data size {data_size} does not match message size {message_size}"
+            ),
+            Self::HeaderValueTooLarge { field, value } => write!(
+                f,
+                "LPC header field {field} value {value} does not fit in 32 bits"
             ),
             Self::UnknownMessageType(value) => write!(f, "unknown LPC message type {value}"),
             Self::TooLong { len } => {
@@ -199,10 +213,27 @@ impl Message {
     /// Returns [`PortError::TooLong`] when the data is too long for
     /// `DataSize`, or when the header plus data is too long for `MessageSize`.
     pub fn encode(&self) -> Result<Vec<u8>, PortError> {
+        self.encode_with_layout(MessageLayout::Bits64)
+    }
+
+    /// Writes the message using the native 32-bit `LPC_MESSAGE` layout.
+    ///
+    /// # Errors
+    ///
+    /// - [`PortError::TooLong`] when the data and header do not fit the 16-bit
+    ///   size fields.
+    /// - [`PortError::HeaderValueTooLarge`] when a header field does not fit in
+    ///   its 32-bit C representation.
+    pub fn encode_32(&self) -> Result<Vec<u8>, PortError> {
+        self.encode_with_layout(MessageLayout::Bits32)
+    }
+
+    fn encode_with_layout(&self, layout: MessageLayout) -> Result<Vec<u8>, PortError> {
+        let header_len = layout.header_len();
         let too_long = |len| PortError::TooLong { len };
         let data_size = u16::try_from(self.data.len()).map_err(|_| too_long(self.data.len()))?;
-        let message_size = u16::try_from(MESSAGE_HEADER_LEN + self.data.len())
-            .map_err(|_| too_long(self.data.len()))?;
+        let message_size =
+            u16::try_from(header_len + self.data.len()).map_err(|_| too_long(self.data.len()))?;
 
         let mut out = Vec::with_capacity(usize::from(message_size));
         out.extend_from_slice(&data_size.to_le_bytes());
@@ -210,10 +241,20 @@ impl Message {
         out.extend_from_slice(&u16::from(self.message_type).to_le_bytes());
         // VirtualRangesOffset: no virtual ranges are modelled.
         out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(&self.client_id.unique_process.to_le_bytes());
-        out.extend_from_slice(&self.client_id.unique_thread.to_le_bytes());
-        out.extend_from_slice(&self.message_id.to_le_bytes());
-        out.extend_from_slice(&self.section_size.to_le_bytes());
+        write_lpc_word(
+            &mut out,
+            self.client_id.unique_process,
+            "ClientId.UniqueProcess",
+            layout,
+        )?;
+        write_lpc_word(
+            &mut out,
+            self.client_id.unique_thread,
+            "ClientId.UniqueThread",
+            layout,
+        )?;
+        write_lpc_word(&mut out, self.message_id, "MessageId", layout)?;
+        write_lpc_word(&mut out, self.section_size, "SectionSize", layout)?;
         out.extend_from_slice(&self.data);
         Ok(out)
     }
@@ -231,20 +272,41 @@ impl Message {
     /// - [`PortError::DataSizeMismatch`] when `DataSize` and `MessageSize` do
     ///   not agree.
     pub fn decode(bytes: &[u8]) -> Result<Self, PortError> {
+        Self::decode_with_layout(bytes, MessageLayout::Bits64)
+    }
+
+    /// Reads a message from the start of `bytes` in the native 32-bit
+    /// `LPC_MESSAGE` layout. Bytes after `MessageSize` are ignored.
+    ///
+    /// # Errors
+    ///
+    /// - [`PortError::TooShort`] when `bytes` ends inside the header or inside
+    ///   the declared data.
+    /// - [`PortError::UnknownMessageType`] when the type is not an `LPC_*` value.
+    /// - [`PortError::BadMessageSize`] when `MessageSize` is smaller than the
+    ///   header.
+    /// - [`PortError::DataSizeMismatch`] when `DataSize` and `MessageSize` do
+    ///   not agree.
+    pub fn decode_32(bytes: &[u8]) -> Result<Self, PortError> {
+        Self::decode_with_layout(bytes, MessageLayout::Bits32)
+    }
+
+    fn decode_with_layout(bytes: &[u8], layout: MessageLayout) -> Result<Self, PortError> {
+        let header_len = layout.header_len();
         let mut reader = Reader::new(bytes);
         let data_size = u16::from_le_bytes(reader.take_array()?);
         let message_size = u16::from_le_bytes(reader.take_array()?);
         let message_type = MessageType::try_from(u16::from_le_bytes(reader.take_array()?))?;
         reader.take_array::<2>()?;
-        let unique_process = u64::from_le_bytes(reader.take_array()?);
-        let unique_thread = u64::from_le_bytes(reader.take_array()?);
-        let message_id = u64::from_le_bytes(reader.take_array()?);
-        let section_size = u64::from_le_bytes(reader.take_array()?);
+        let unique_process = read_lpc_word(&mut reader, layout)?;
+        let unique_thread = read_lpc_word(&mut reader, layout)?;
+        let message_id = read_lpc_word(&mut reader, layout)?;
+        let section_size = read_lpc_word(&mut reader, layout)?;
 
-        if usize::from(message_size) < MESSAGE_HEADER_LEN {
+        if usize::from(message_size) < header_len {
             return Err(PortError::BadMessageSize { message_size });
         }
-        if usize::from(data_size) + MESSAGE_HEADER_LEN != usize::from(message_size) {
+        if usize::from(data_size) + header_len != usize::from(message_size) {
             return Err(PortError::DataSizeMismatch {
                 data_size,
                 message_size,
@@ -262,6 +324,45 @@ impl Message {
             section_size,
             data: data.to_vec(),
         })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum MessageLayout {
+    Bits32,
+    Bits64,
+}
+
+impl MessageLayout {
+    fn header_len(self) -> usize {
+        match self {
+            Self::Bits32 => MESSAGE_HEADER_LEN_32,
+            Self::Bits64 => MESSAGE_HEADER_LEN,
+        }
+    }
+}
+
+fn write_lpc_word(
+    out: &mut Vec<u8>,
+    value: u64,
+    field: &'static str,
+    layout: MessageLayout,
+) -> Result<(), PortError> {
+    match layout {
+        MessageLayout::Bits32 => {
+            let value_32 = u32::try_from(value)
+                .map_err(|_| PortError::HeaderValueTooLarge { field, value })?;
+            out.extend_from_slice(&value_32.to_le_bytes());
+        }
+        MessageLayout::Bits64 => out.extend_from_slice(&value.to_le_bytes()),
+    }
+    Ok(())
+}
+
+fn read_lpc_word(reader: &mut Reader<'_>, layout: MessageLayout) -> Result<u64, PortError> {
+    match layout {
+        MessageLayout::Bits32 => Ok(u64::from(u32::from_le_bytes(reader.take_array()?))),
+        MessageLayout::Bits64 => Ok(u64::from_le_bytes(reader.take_array()?)),
     }
 }
 
