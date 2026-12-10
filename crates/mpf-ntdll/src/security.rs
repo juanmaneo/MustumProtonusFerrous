@@ -129,6 +129,15 @@ pub enum SecurityDescriptorLengthSource<'a> {
     Relative(&'a [u8]),
 }
 
+/// Component storage and its in/out capacity for `RtlSelfRelativeToAbsoluteSD`.
+#[derive(Debug)]
+pub struct SecurityDescriptorOutputBuffer<'buffer, 'length> {
+    /// Mutable component bytes, or `None` when no safe storage is supplied.
+    pub buffer: Option<&'buffer mut [u8]>,
+    /// In/out capacity; required even when this descriptor has no such component.
+    pub length: Option<&'length mut u32>,
+}
+
 const SECURITY_DESCRIPTOR_RELATIVE_HEADER_LENGTH: u32 = 20;
 
 /// Safe representation of a component pointer returned by a descriptor getter.
@@ -440,6 +449,213 @@ fn absolute_security_descriptor_length(
     }
 
     Ok(required_length)
+}
+
+/// Converts a serialized self-relative descriptor into a safe absolute descriptor view.
+///
+/// Matches Wine's `RtlSelfRelativeToAbsoluteSD`: the source must have `SE_SELF_RELATIVE`, all five
+/// size outputs must be supplied, and each active component is copied into its corresponding
+/// caller-provided buffer. If any capacity or backing slice is too short, every undersized size is
+/// updated and the descriptor and component buffers remain unchanged. On success, the descriptor
+/// borrows only the copied prefixes of those buffers, clears `SE_SELF_RELATIVE`, preserves all
+/// other control bits, and leaves the destination `sbz1` value unchanged as Wine does. An absent
+/// component buffer is treated as zero capacity; a zero-length active ACL can still yield a null
+/// output component pointer when no buffer is supplied.
+///
+/// This safe model returns [`STATUS_INVALID_SECURITY_DESCR`] for truncated source backing. It
+/// returns [`STATUS_INVALID_PARAMETER`] for absent required pointers or a source without
+/// `SE_SELF_RELATIVE`; Wine assumes descriptor and component pointers are readable.
+///
+/// # Status
+/// Returns [`STATUS_SUCCESS`], [`STATUS_BUFFER_TOO_SMALL`], [`STATUS_INVALID_PARAMETER`], or
+/// [`STATUS_INVALID_SECURITY_DESCR`].
+#[must_use]
+pub fn rtl_self_relative_to_absolute_security_descriptor<'buffers, 'outputs>(
+    source: Option<&[u8]>,
+    absolute_descriptor_output: Option<&'outputs mut AbsoluteSecurityDescriptorData<'buffers>>,
+    absolute_descriptor_length: Option<&'outputs mut u32>,
+    dacl_buffers: SecurityDescriptorOutputBuffer<'buffers, 'outputs>,
+    sacl_buffers: SecurityDescriptorOutputBuffer<'buffers, 'outputs>,
+    owner_buffers: SecurityDescriptorOutputBuffer<'buffers, 'outputs>,
+    group_buffers: SecurityDescriptorOutputBuffer<'buffers, 'outputs>,
+) -> NtStatus {
+    let SecurityDescriptorOutputBuffer {
+        buffer: dacl_output,
+        length: dacl_length,
+    } = dacl_buffers;
+    let SecurityDescriptorOutputBuffer {
+        buffer: sacl_output,
+        length: sacl_length,
+    } = sacl_buffers;
+    let SecurityDescriptorOutputBuffer {
+        buffer: owner_output,
+        length: owner_length,
+    } = owner_buffers;
+    let SecurityDescriptorOutputBuffer {
+        buffer: group_output,
+        length: group_length,
+    } = group_buffers;
+
+    let Some(source_bytes) = source else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(absolute_descriptor_length_output) = absolute_descriptor_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(dacl_length_output) = dacl_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(sacl_length_output) = sacl_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(owner_length_output) = owner_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let Some(group_length_output) = group_length else {
+        return STATUS_INVALID_PARAMETER;
+    };
+
+    let relative_header = match relative_security_descriptor_header(source_bytes) {
+        Ok(header) => header,
+        Err(status) => return status,
+    };
+    if relative_header.control & SE_SELF_RELATIVE == 0 {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    let owner_component = match relative_security_descriptor_sid_component(
+        source_bytes,
+        relative_header.owner_offset,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let group_component = match relative_security_descriptor_sid_component(
+        source_bytes,
+        relative_header.group_offset,
+    ) {
+        Ok(component) => component,
+        Err(status) => return status,
+    };
+    let sacl_component = if relative_header.control & SE_SACL_PRESENT != 0 {
+        match relative_security_descriptor_acl_component(source_bytes, relative_header.sacl_offset)
+        {
+            Ok(component) => component,
+            Err(status) => return status,
+        }
+    } else {
+        None
+    };
+    let dacl_component = if relative_header.control & SE_DACL_PRESENT != 0 {
+        match relative_security_descriptor_acl_component(source_bytes, relative_header.dacl_offset)
+        {
+            Ok(component) => component,
+            Err(status) => return status,
+        }
+    } else {
+        None
+    };
+
+    let absolute_descriptor_required = std::mem::size_of::<SecurityDescriptor>() as u32;
+    let mut buffer_too_small = false;
+    if *absolute_descriptor_length_output < absolute_descriptor_required {
+        *absolute_descriptor_length_output = absolute_descriptor_required;
+        buffer_too_small = true;
+    }
+    if let Some(dacl_data) = dacl_component {
+        let dacl_output_is_short = match dacl_output.as_ref() {
+            Some(output_buffer) => output_buffer.len() < nt_length_to_usize(dacl_data.length),
+            None => dacl_data.length != 0,
+        };
+        if *dacl_length_output < dacl_data.length || dacl_output_is_short {
+            *dacl_length_output = dacl_data.length;
+            buffer_too_small = true;
+        }
+    }
+    if let Some(sacl_data) = sacl_component {
+        let sacl_output_is_short = match sacl_output.as_ref() {
+            Some(output_buffer) => output_buffer.len() < nt_length_to_usize(sacl_data.length),
+            None => sacl_data.length != 0,
+        };
+        if *sacl_length_output < sacl_data.length || sacl_output_is_short {
+            *sacl_length_output = sacl_data.length;
+            buffer_too_small = true;
+        }
+    }
+    if let Some(owner_data) = owner_component {
+        let owner_output_is_short = match owner_output.as_ref() {
+            Some(output_buffer) => output_buffer.len() < nt_length_to_usize(owner_data.length),
+            None => owner_data.length != 0,
+        };
+        if *owner_length_output < owner_data.length || owner_output_is_short {
+            *owner_length_output = owner_data.length;
+            buffer_too_small = true;
+        }
+    }
+    if let Some(group_data) = group_component {
+        let group_output_is_short = match group_output.as_ref() {
+            Some(output_buffer) => output_buffer.len() < nt_length_to_usize(group_data.length),
+            None => group_data.length != 0,
+        };
+        if *group_length_output < group_data.length || group_output_is_short {
+            *group_length_output = group_data.length;
+            buffer_too_small = true;
+        }
+    }
+    if buffer_too_small {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    let Some(absolute_output) = absolute_descriptor_output else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let output_sbz1 = absolute_output.sbz1;
+    let sacl_output_bytes = match (sacl_component, sacl_output) {
+        (Some(sacl_data), Some(sacl_buffer)) => Some(copy_security_descriptor_component_to_buffer(
+            sacl_data,
+            sacl_buffer,
+        )),
+        _ => None,
+    };
+    let dacl_output_bytes = match (dacl_component, dacl_output) {
+        (Some(dacl_data), Some(dacl_buffer)) => Some(copy_security_descriptor_component_to_buffer(
+            dacl_data,
+            dacl_buffer,
+        )),
+        _ => None,
+    };
+    let owner_output_bytes = match (owner_component, owner_output) {
+        (Some(owner_data), Some(owner_buffer)) => Some(
+            copy_security_descriptor_component_to_buffer(owner_data, owner_buffer),
+        ),
+        _ => None,
+    };
+    let group_output_bytes = match (group_component, group_output) {
+        (Some(group_data), Some(group_buffer)) => Some(
+            copy_security_descriptor_component_to_buffer(group_data, group_buffer),
+        ),
+        _ => None,
+    };
+
+    *absolute_output = AbsoluteSecurityDescriptorData {
+        revision: relative_header.revision,
+        sbz1: output_sbz1,
+        control: relative_header.control & !SE_SELF_RELATIVE,
+        owner: owner_output_bytes,
+        group: group_output_bytes,
+        sacl: sacl_output_bytes,
+        dacl: dacl_output_bytes,
+    };
+    STATUS_SUCCESS
+}
+
+fn copy_security_descriptor_component_to_buffer<'a>(
+    component: SecurityDescriptorComponentData<'_>,
+    destination: &'a mut [u8],
+) -> &'a [u8] {
+    let component_length = nt_length_to_usize(component.length);
+    destination[..component_length].copy_from_slice(&component.bytes[..component_length]);
+    &destination[..component_length]
 }
 
 fn self_relative_security_descriptor_plan<'a>(
