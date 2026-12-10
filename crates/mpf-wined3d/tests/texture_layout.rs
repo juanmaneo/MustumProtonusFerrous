@@ -1,6 +1,8 @@
 //! Public regressions derived from Wine 11.22 `dlls/wined3d/utils.c`.
-//! Literal fixtures cover `formats`, `typed_formats`, `format_block_info`, and
-//! the ordinary branches of `wined3d_format_calculate_pitch/size` (4424-4471).
+//! Literal fixtures cover `formats`, `typed_formats`, `format_block_info`,
+//! `format_plane_info`, the legacy 3/2 height-scale fixups (3482-3492), and
+//! `wined3d_format_calculate_pitch/size` (4424-4471). Boundary cases explicitly
+//! exercise the checked API's documented differences from C wrapping.
 
 use mpf_wined3d::{LayoutError, TextureFormat, TextureLayout, calculate_texture_layout};
 
@@ -243,6 +245,182 @@ fn representable_u32_boundaries_do_not_fail_due_to_rounding_additions() {
         1_u32 << 31,
         [1_u32 << 31, 1, 1],
         [1_u32 << 31, 1_u32 << 31, 1_u32 << 31],
+    );
+}
+
+#[test]
+fn wine_legacy_nv12_and_yv12_scale_slice_bytes_before_multiplying_depth() {
+    for format in [TextureFormat::Nv12, TextureFormat::Yv12] {
+        for (alignment, extent, expected) in [
+            (1, [1, 1, 1], [1, 1, 1]),
+            (1, [1, 2, 1], [1, 3, 3]),
+            (1, [1, 3, 2], [1, 4, 8]),
+            (1, [2, 2, 3], [2, 6, 18]),
+            (1, [3, 2, 1], [3, 9, 9]),
+            (1, [5, 3, 2], [5, 22, 44]),
+            (1, [6, 4, 3], [6, 36, 108]),
+            (4, [4, 4, 1], [4, 24, 24]),
+            (4, [5, 3, 2], [8, 36, 72]),
+            (16, [5, 3, 2], [16, 72, 144]),
+            (1, [2, 2, 715_827_882], [2, 6, 4_294_967_292]),
+        ] {
+            assert_layout(format, alignment, extent, expected);
+        }
+    }
+}
+
+#[test]
+fn wine_planar_nv12_has_luma_only_slice_pitch_and_byte_truncated_chroma_size() {
+    // utils.c:4468 uses row * height + row * 2 / 2 * height / 2.
+    // Odd widths/heights are not rounded to independent chroma extents.
+    for (alignment, extent, expected) in [
+        (1, [1, 1, 1], [1, 1, 1]),
+        (1, [1, 2, 1], [1, 2, 3]),
+        (1, [1, 3, 1], [1, 3, 4]),
+        (1, [2, 2, 1], [2, 4, 6]),
+        (1, [3, 2, 1], [3, 6, 9]),
+        (1, [5, 3, 1], [5, 15, 22]),
+        (1, [6, 4, 1], [6, 24, 36]),
+        (4, [4, 4, 1], [4, 16, 24]),
+        (4, [5, 3, 1], [8, 24, 36]),
+        (16, [5, 3, 1], [16, 48, 72]),
+    ] {
+        assert_layout(TextureFormat::Nv12Planar, alignment, extent, expected);
+    }
+}
+
+#[test]
+fn wine_planar_size_ignores_depth_including_zero_and_maximum() {
+    for depth in [0, 1, 2, u32::MAX] {
+        assert_layout(TextureFormat::Nv12Planar, 4, [6, 4, depth], [8, 32, 48]);
+        assert_layout(TextureFormat::Nv12Planar, 1, [5, 3, depth], [5, 15, 22]);
+    }
+}
+
+#[test]
+fn zero_yuv_dimensions_preserve_row_pitch_and_format_specific_depth_semantics() {
+    for format in [
+        TextureFormat::Nv12,
+        TextureFormat::Yv12,
+        TextureFormat::Nv12Planar,
+    ] {
+        assert_layout(format, 4, [0, 0, 0], [0, 0, 0]);
+        assert_layout(format, 4, [0, 5, 2], [0, 0, 0]);
+        assert_layout(format, 1, [0, u32::MAX, u32::MAX], [0, 0, 0]);
+        assert_layout(format, 4, [5, 0, u32::MAX], [8, 0, 0]);
+        assert_layout(format, 1, [u32::MAX, 0, 0], [u32::MAX, 0, 0]);
+    }
+    assert_layout(TextureFormat::Nv12, 4, [5, 5, 0], [8, 60, 0]);
+    assert_layout(TextureFormat::Yv12, 4, [5, 5, 0], [8, 60, 0]);
+    assert_layout(TextureFormat::Nv12Planar, 4, [5, 5, 0], [8, 40, 60]);
+}
+
+#[test]
+fn yuv_alignment_and_base_pitch_errors_precede_scaling_or_planar_size_errors() {
+    for format in [
+        TextureFormat::Nv12,
+        TextureFormat::Yv12,
+        TextureFormat::Nv12Planar,
+    ] {
+        for alignment in [0, 3, 6, u32::MAX] {
+            for extent in [[0, 0, 0], [u32::MAX, u32::MAX, u32::MAX]] {
+                assert_eq!(
+                    calculate_texture_layout(format, alignment, extent[0], extent[1], extent[2]),
+                    Err(LayoutError::InvalidAlignment { alignment }),
+                    "{format:?} must reject alignment {alignment} before processing {extent:?}"
+                );
+            }
+        }
+        assert_eq!(
+            calculate_texture_layout(format, 2, u32::MAX, u32::MAX, 0),
+            Err(LayoutError::RowPitchOverflow),
+            "{format:?} row overflow must precede slice/size overflow even at zero depth"
+        );
+        assert_eq!(
+            calculate_texture_layout(format, 2, u32::MAX, 0, 0),
+            Err(LayoutError::RowPitchOverflow),
+            "{format:?} zero height must not hide an overflowing aligned row"
+        );
+        assert_eq!(
+            calculate_texture_layout(format, 1, 65_536, 65_536, 0),
+            Err(LayoutError::SlicePitchOverflow),
+            "{format:?} unscaled slice overflow must precede size overflow even at zero depth"
+        );
+    }
+}
+
+#[test]
+fn height_scale_slice_overflow_is_distinct_from_legacy_volume_size_overflow() {
+    for format in [TextureFormat::Nv12, TextureFormat::Yv12] {
+        for depth in [0, 1, u32::MAX] {
+            assert_eq!(
+                calculate_texture_layout(format, 1, 1, 2_863_311_531, depth),
+                Err(LayoutError::SlicePitchOverflow),
+                "{format:?} scaled slice 4_294_967_296 must overflow before depth {depth}"
+            );
+        }
+        assert_eq!(
+            calculate_texture_layout(format, 1, 2, 2, 715_827_883),
+            Err(LayoutError::SizeOverflow),
+            "{format:?} valid slice pitch 6 must not permit total size 4_294_967_298"
+        );
+    }
+}
+
+#[test]
+fn planar_luma_plus_chroma_overflow_is_a_size_error_even_at_zero_depth() {
+    for depth in [0, 1, u32::MAX] {
+        assert_eq!(
+            calculate_texture_layout(TextureFormat::Nv12Planar, 1, 1, 2_863_311_531, depth),
+            Err(LayoutError::SizeOverflow),
+            "valid luma slice 2_863_311_531 plus chroma 1_431_655_765 must overflow size at depth {depth}"
+        );
+    }
+}
+
+#[test]
+fn representable_yuv_results_do_not_require_wines_intermediate_products_to_fit() {
+    // These are unwrapped results of the source formulas, not Wine C outputs.
+    // With row = 2^31, Wine's legacy L * 3 / 2 wraps to 1_073_741_824;
+    // its planar row * 2 wraps to zero, losing chroma from the final size.
+    for format in [TextureFormat::Nv12, TextureFormat::Yv12] {
+        assert_layout(
+            format,
+            1,
+            [2_147_483_648, 1, 1],
+            [2_147_483_648, 3_221_225_472, 3_221_225_472],
+        );
+        assert_layout(
+            format,
+            2_147_483_648,
+            [1, 1, 1],
+            [2_147_483_648, 3_221_225_472, 3_221_225_472],
+        );
+        assert_layout(
+            format,
+            1,
+            [1, 2_863_311_530, 1],
+            [1, 4_294_967_295, 4_294_967_295],
+        );
+        assert_layout(format, 1, [1, 2_863_311_530, 0], [1, 4_294_967_295, 0]);
+    }
+    assert_layout(
+        TextureFormat::Nv12Planar,
+        1,
+        [2_147_483_648, 1, 1],
+        [2_147_483_648, 2_147_483_648, 3_221_225_472],
+    );
+    assert_layout(
+        TextureFormat::Nv12Planar,
+        2_147_483_648,
+        [1, 1, 1],
+        [2_147_483_648, 2_147_483_648, 3_221_225_472],
+    );
+    assert_layout(
+        TextureFormat::Nv12Planar,
+        1,
+        [1, 2_863_311_530, u32::MAX],
+        [1, 2_863_311_530, 4_294_967_295],
     );
 }
 
