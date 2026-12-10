@@ -13,8 +13,8 @@
 //!   is 16. Reserved and unfilled fields are zero, as the C structs are after
 //!   `memset` or `= { 0 }`.
 //! - Host values are parameters: the clock, the per-CPU counters, the CPU brand,
-//!   the feature bits and the handle lists. Nothing is read from the kernel or
-//!   the wineserver.
+//!   the recommended shared-data alignment, the feature bits and the handle
+//!   lists. Nothing is read from the kernel or the wineserver.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
@@ -399,6 +399,22 @@ pub fn processor_performance(
     }
     copy_out(buf, &bytes)?;
     Ok(len)
+}
+
+/// `SystemRecommendedSharedDataAlignment` (class 58). Wine reports 32 on ARM,
+/// 128 on AArch64, and 64 otherwise; `alignment` supplies that host value. A
+/// buffer of at least four bytes receives one `DWORD` in its first four bytes.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 4 when the
+/// buffer is shorter than four bytes, and [`InfoError::AccessViolation`] for a
+/// NULL buffer of sufficient length.
+pub fn recommended_shared_data_alignment(
+    buf: QueryBuffer<'_>,
+    alignment: u32,
+) -> Result<usize, InfoError> {
+    fixed(buf, SizeRule::AtLeast, &alignment.to_le_bytes())
 }
 
 /// `SystemKernelDebuggerInformation` (class 35). The record is 2 bytes:

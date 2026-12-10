@@ -4,6 +4,12 @@
 //! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
 //! `dlls/ntdll/unix/system.c` that the Wine test does not reach.
 //!
+//! # Ported Wine cases with caller-supplied host values
+//!
+//! - `test_query_data_alignment` (lines 3750-3774) is covered by
+//!   `test_nt_info_recommended_shared_data_alignment`; the architecture-specific
+//!   value is supplied by the test.
+//!
 //! # Skipped Wine cases
 //!
 //! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
@@ -19,8 +25,10 @@
 //!   data.
 //! - The logical processor, CPU set, firmware, battery and processor power
 //!   queries (lines 1237-1763). They describe host topology and power state.
-//! - Lines 1765-4761. The process, thread, debug and VM tests use live kernel
-//!   or server state. This includes `NumaProcessorMap` at line 3777.
+//! # Remaining tests requiring live state
+//!
+//! - The other process, thread, debug and VM tests in lines 1765-4761 use live
+//!   kernel or server state. This includes `NumaProcessorMap` at line 3777.
 //!
 //! # Deviations from Wine
 //!
@@ -37,8 +45,9 @@ use mpf_ntdll::info::{
     extended_handle_information, file_cache_information, handle_information,
     kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
     processor_brand_string, processor_features, processor_features_bitmap, processor_performance,
-    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
-    HandleEntry, InfoError, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
+    time_of_day, ExtendedHandleEntry, HandleEntry, InfoError, ProcessorPerformance, QueryBuffer,
+    TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -364,6 +373,64 @@ fn test_nt_info_file_cache() {
 
     assert_eq!(file_cache_information(buf(&mut store)), Ok(64));
     assert_eq!(&store[64..], &[0xAA; 64]);
+}
+
+/// Port of Wine's `SystemRecommendedSharedDataAlignment` query, lines 3750-3774.
+#[test]
+fn test_nt_info_recommended_shared_data_alignment() {
+    for alignment in [32_u32, 64, 128] {
+        let mut exact = filled(4, 0xaa);
+        assert_eq!(
+            recommended_shared_data_alignment(buf(&mut exact), alignment),
+            Ok(4),
+            "alignment {alignment} should fit exactly in a DWORD"
+        );
+        assert_eq!(
+            exact,
+            alignment.to_le_bytes(),
+            "alignment {alignment} should be written as one little-endian DWORD"
+        );
+
+        let mut oversized = filled(8, 0xaa);
+        assert_eq!(
+            recommended_shared_data_alignment(buf(&mut oversized), alignment),
+            Ok(4),
+            "alignment {alignment} should accept an oversized buffer"
+        );
+        assert_eq!(
+            &oversized[4..],
+            &[0xaa; 4],
+            "an oversized query should leave bytes after the DWORD untouched"
+        );
+    }
+}
+
+#[test]
+fn ours_recommended_shared_data_alignment_reports_required_size() {
+    let mut store = filled(3, 0xaa);
+    assert_eq!(
+        recommended_shared_data_alignment(buf(&mut store), 64),
+        mismatch(4),
+        "a three-byte buffer should report the four-byte DWORD size"
+    );
+    assert_eq!(
+        store, [0xaa; 3],
+        "a short alignment buffer should remain untouched"
+    );
+    assert_eq!(
+        recommended_shared_data_alignment(null(3), 64),
+        mismatch(4),
+        "Wine should check the short size before the NULL pointer"
+    );
+}
+
+#[test]
+fn ours_recommended_shared_data_alignment_null_buffer_is_access_violation() {
+    assert_eq!(
+        recommended_shared_data_alignment(null(4), 64),
+        Err(InfoError::AccessViolation),
+        "a correctly sized NULL alignment buffer should fault"
+    );
 }
 
 /// Port of Wine's handle table query, lines 884-970.
