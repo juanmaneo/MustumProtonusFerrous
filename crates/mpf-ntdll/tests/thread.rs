@@ -30,15 +30,17 @@
 use std::error::Error;
 
 use mpf_ntdll::ntstatus::{
-    STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
-    STATUS_NOT_IMPLEMENTED,
+    STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
+    STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
 };
-use mpf_ntdll::thread::{Thread, ThreadCreateFlags, ThreadError};
+use mpf_ntdll::thread::{Thread, ThreadCreateFlags, ThreadError, ThreadQueryBuffer};
 
 /// `ThreadHideFromDebugger` from `include/winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 /// `ThreadIdealProcessor` from `include/winternl.h`.
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
+/// `ThreadIsIoPending` from `include/winternl.h`.
+const CLASS_IS_IO_PENDING: u32 = 16;
 /// `ThreadEnableAlignmentFaultFixup` from `include/winternl.h`.
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
 
@@ -47,7 +49,7 @@ const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
 fn query_hidden(thread: &Thread) -> u8 {
     let mut buf = [0xcc_u8];
     let written = thread
-        .query_information(CLASS_HIDE_FROM_DEBUGGER, Some(&mut buf))
+        .query_information(CLASS_HIDE_FROM_DEBUGGER, ThreadQueryBuffer::Data(&mut buf))
         .expect("a one-byte ThreadHideFromDebugger query should succeed");
     assert_eq!(
         written, 1,
@@ -74,6 +76,27 @@ fn test_nt_thread_dbg_hidden_creation_flag() {
         query_hidden(&thread),
         1,
         "a thread created with HIDE_FROM_DEBUGGER should be hidden"
+    );
+}
+
+#[test]
+fn ours_thread_is_io_pending_reports_false() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let mut buffer = [0xcc_u8; std::mem::size_of::<i32>()];
+
+    let written = thread
+        .query_information(CLASS_IS_IO_PENDING, ThreadQueryBuffer::Data(&mut buffer))
+        .expect("ThreadIsIoPending should return successfully for a four-byte buffer");
+
+    assert_eq!(
+        written,
+        std::mem::size_of::<i32>(),
+        "ThreadIsIoPending should write one four-byte BOOL"
+    );
+    assert_eq!(
+        buffer,
+        [0_u8; std::mem::size_of::<i32>()],
+        "Wine's ThreadIsIoPending stub should write FALSE"
     );
 }
 
@@ -153,7 +176,8 @@ fn ours_thread_query_rejects_wrong_length_and_keeps_buffer() {
     let thread = Thread::new(ThreadCreateFlags::HIDE_FROM_DEBUGGER);
     for len in [0_usize, 2, 8] {
         let mut buf = vec![0xcc_u8; len];
-        let result = thread.query_information(CLASS_HIDE_FROM_DEBUGGER, Some(&mut buf));
+        let result =
+            thread.query_information(CLASS_HIDE_FROM_DEBUGGER, ThreadQueryBuffer::Data(&mut buf));
         assert_eq!(
             result,
             Err(ThreadError::InfoLengthMismatch),
@@ -167,9 +191,72 @@ fn ours_thread_query_rejects_wrong_length_and_keeps_buffer() {
 }
 
 #[test]
+fn ours_thread_io_pending_rejects_wrong_lengths_without_writing() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    for length in [0_usize, 1, 3, 8] {
+        let mut buffer = vec![0xcc_u8; length];
+        let result =
+            thread.query_information(CLASS_IS_IO_PENDING, ThreadQueryBuffer::Data(&mut buffer));
+        assert_eq!(
+            result,
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte ThreadIsIoPending buffer should be rejected"
+        );
+        assert!(
+            buffer.iter().all(|&byte| byte == 0xcc),
+            "a rejected {length}-byte ThreadIsIoPending buffer should remain untouched"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_io_pending_null_buffer_is_access_denied() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let result = thread.query_information(
+        CLASS_IS_IO_PENDING,
+        ThreadQueryBuffer::Null {
+            length: std::mem::size_of::<i32>(),
+        },
+    );
+
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBufferAccessDenied),
+        "a correctly sized NULL ThreadIsIoPending buffer should be denied"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL ThreadIsIoPending buffer should fail")
+            .status(),
+        STATUS_ACCESS_DENIED,
+        "Wine should report STATUS_ACCESS_DENIED for a NULL ThreadIsIoPending buffer"
+    );
+}
+
+#[test]
+fn ours_thread_query_null_buffer_checks_length_before_pointer() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    for (class, length) in [
+        (CLASS_HIDE_FROM_DEBUGGER, 0_usize),
+        (CLASS_IS_IO_PENDING, std::mem::size_of::<i32>() - 1),
+    ] {
+        assert_eq!(
+            thread.query_information(class, ThreadQueryBuffer::Null { length }),
+            Err(ThreadError::InfoLengthMismatch),
+            "class {class} should reject its wrong length before checking its NULL buffer"
+        );
+    }
+}
+
+#[test]
 fn ours_thread_query_null_buffer_is_access_violation() {
     let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
-    let result = thread.query_information(CLASS_HIDE_FROM_DEBUGGER, None);
+    let result = thread.query_information(
+        CLASS_HIDE_FROM_DEBUGGER,
+        ThreadQueryBuffer::Null { length: 1 },
+    );
     assert_eq!(
         result,
         Err(ThreadError::NullBuffer),
@@ -188,6 +275,11 @@ fn ours_thread_error_status_matches_ntstatus() {
         ThreadError::InfoLengthMismatch.status(),
         STATUS_INFO_LENGTH_MISMATCH,
         "InfoLengthMismatch should map to STATUS_INFO_LENGTH_MISMATCH"
+    );
+    assert_eq!(
+        ThreadError::NullBufferAccessDenied.status(),
+        STATUS_ACCESS_DENIED,
+        "NullBufferAccessDenied should map to STATUS_ACCESS_DENIED"
     );
     assert_eq!(
         ThreadError::NullBuffer.status(),
@@ -212,14 +304,17 @@ fn ours_thread_query_invalid_class_checked_before_buffer() {
 
     let mut buf = [0xcc_u8];
     assert_eq!(
-        thread.query_information(CLASS_IDEAL_PROCESSOR, Some(&mut buf)),
+        thread.query_information(CLASS_IDEAL_PROCESSOR, ThreadQueryBuffer::Data(&mut buf),),
         Err(ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR)),
         "ThreadIdealProcessor should not be queryable"
     );
     assert_eq!(buf, [0xcc], "a rejected query should not write the buffer");
 
     assert_eq!(
-        thread.query_information(CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP, None),
+        thread.query_information(
+            CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP,
+            ThreadQueryBuffer::Null { length: 0 },
+        ),
         Err(ThreadError::InvalidInfoClass(
             CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP
         )),
@@ -233,7 +328,7 @@ fn ours_thread_query_unmodelled_class_not_implemented() {
 
     let mut buf = [0xcc_u8];
     assert_eq!(
-        thread.query_information(0, Some(&mut buf)),
+        thread.query_information(0, ThreadQueryBuffer::Data(&mut buf)),
         Err(ThreadError::NotImplemented(0)),
         "ThreadBasicInformation is not modelled here, so it reports NotImplemented"
     );
@@ -244,7 +339,7 @@ fn ours_thread_query_unmodelled_class_not_implemented() {
     );
 
     assert_eq!(
-        thread.query_information(0x1234, None),
+        thread.query_information(0x1234, ThreadQueryBuffer::Null { length: 0 }),
         Err(ThreadError::NotImplemented(0x1234)),
         "an unknown class number should be NotImplemented"
     );
@@ -298,6 +393,7 @@ fn ours_thread_error_display_names_the_problem() {
     let errors = [
         ThreadError::InfoLengthMismatch,
         ThreadError::NullBuffer,
+        ThreadError::NullBufferAccessDenied,
         ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR),
         ThreadError::NotImplemented(0x1234),
     ];
