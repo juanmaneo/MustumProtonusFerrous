@@ -25,10 +25,12 @@
 //!   marks `todo_wine`. The C code returns `STATUS_INVALID_PARAMETER`, and the
 //!   port follows the C code.
 
-use mpf_ntdll::atom::{AtomError, AtomInfo, AtomName, AtomTable, RtlAtom, MAXINTATOM};
+use mpf_ntdll::atom::{
+    rtl_destroy_atom_table, AtomError, AtomInfo, AtomName, AtomTable, RtlAtom, MAXINTATOM,
+};
 use mpf_ntdll::ntstatus::{
     STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER, STATUS_NO_MEMORY,
-    STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_WAS_LOCKED,
+    STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS, STATUS_WAS_LOCKED,
 };
 
 const TEST_ATOM_1: &str = "Hello World";
@@ -75,6 +77,46 @@ fn test_nt_atom_create_table_size_zero_is_usable() {
         .add(AtomName::Str(&wide(TEST_ATOM_1)))
         .expect("table with the default bucket count accepts a name");
     assert_eq!(table.delete(atom), Ok(()));
+}
+
+#[test]
+fn test_nt_atom_destroy_null_table_returns_invalid_parameter() {
+    assert_eq!(
+        rtl_destroy_atom_table(None),
+        STATUS_INVALID_PARAMETER,
+        "destroying a null table should return STATUS_INVALID_PARAMETER",
+    );
+}
+
+#[test]
+fn test_nt_atom_destroy_empty_table_succeeds() {
+    assert_eq!(
+        rtl_destroy_atom_table(Some(AtomTable::new(0))),
+        STATUS_SUCCESS,
+        "destroying a valid empty table should return STATUS_SUCCESS",
+    );
+}
+
+#[test]
+fn test_nt_atom_destroy_populated_table_drops_pinned_and_unpinned_atoms() {
+    let mut table = AtomTable::new(37);
+    let pinned_atom = table
+        .add(AtomName::Str(&wide(TEST_ATOM_1)))
+        .expect("add pinned atom before destroying the table");
+    table.pin(pinned_atom);
+    let unpinned_atom = table
+        .add(AtomName::Str(&wide(TEST_ATOM_2)))
+        .expect("add unpinned atom before destroying the table");
+
+    assert_ne!(
+        pinned_atom, unpinned_atom,
+        "fixture atoms should be distinct"
+    );
+    assert_eq!(
+        rtl_destroy_atom_table(Some(table)),
+        STATUS_SUCCESS,
+        "destroying a table with pinned and unpinned atoms should succeed",
+    );
 }
 
 #[test]

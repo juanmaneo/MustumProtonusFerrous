@@ -62,7 +62,8 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
-    STATUS_NO_MEMORY, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_WAS_LOCKED,
+    STATUS_NO_MEMORY, STATUS_OBJECT_NAME_INVALID, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_SUCCESS,
+    STATUS_WAS_LOCKED,
 };
 
 const MAX_ATOM_LEN: usize = 255;
@@ -384,6 +385,20 @@ impl AtomTable {
     fn find_mut(&mut self, bucket: u32, text: &[u16]) -> Option<&mut Entry> {
         let atom = self.find_atom(bucket, text)?;
         self.entries.get_mut(&atom)
+    }
+}
+
+/// Consumes and destroys an owned atom table.
+///
+/// Mirrors Wine's `RtlDestroyAtomTable`: `None` models a null table pointer and returns
+/// [`STATUS_INVALID_PARAMETER`]. A valid table is consumed, dropping all of its entries, including
+/// pinned atoms, and returns [`STATUS_SUCCESS`]. This safe owned model cannot represent a non-null
+/// table with a corrupted native signature, which Wine also rejects as invalid.
+#[must_use]
+pub fn rtl_destroy_atom_table(atom_table: Option<AtomTable>) -> NtStatus {
+    match atom_table {
+        Some(_table) => STATUS_SUCCESS,
+        None => STATUS_INVALID_PARAMETER,
     }
 }
 
