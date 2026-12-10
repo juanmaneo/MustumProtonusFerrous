@@ -14,10 +14,12 @@
 //!   `memset` or `= { 0 }`.
 //! - Host values are parameters: the clock, per-CPU counters, CPU information
 //!   and brand, basic memory and processor limits, recommended shared-data
-//!   alignment, feature bits and handle lists. Nothing is read from the kernel
-//!   or the wineserver.
+//!   alignment, feature bits, handle lists and logical-processor rows. Nothing
+//!   is read from the kernel or the wineserver.
 //! - [`module_information`] and [`module_information_ex`] return Wine's fixed
 //!   fake module list rather than enumerating modules from the host.
+//! - [`logical_processor_information`] serializes caller-supplied x64 rows for
+//!   `SystemLogicalProcessorInformation`; it does not discover host topology.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
 //!   `size >= sizeof`. Time of day copies `min(size, sizeof)` bytes, and the
 //!   handle tables fit as many entries as the buffer holds.
@@ -44,8 +46,8 @@
 //!
 //! - Live host state: process and thread lists, the handle table contents,
 //!   CPUID data, the time zone, the server start time, the CPU count, interrupt
-//!   counts, firmware tables, logical processor topology, CPU sets, NUMA maps
-//!   and battery data.
+//!   counts, firmware tables, live logical-processor topology, CPU sets, NUMA
+//!   maps and battery data.
 //! - Host-state discovery for `SystemBasicInformation`, `SystemCpuInformation`,
 //!   `SystemPerformanceInformation`, `SystemInterruptInformation` and the
 //!   logical-processor and CPU-set classes.
@@ -71,6 +73,8 @@ const LOWEST_USER_ADDRESS: u64 = 0x1_0000;
 const LOWEST_PHYSICAL_PAGE: u32 = 1;
 /// `sizeof(SYSTEM_CPU_INFORMATION)`.
 const SYSTEM_CPU_INFORMATION_LEN: usize = 12;
+/// x64 `sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION)`, including union alignment.
+const LOGICAL_PROCESSOR_INFORMATION_LEN: usize = 32;
 /// `PROCESSOR_ARCHITECTURE_INTEL`.
 const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
 /// `PROCESSOR_ARCHITECTURE_ARM`.
@@ -314,6 +318,22 @@ pub struct ProcessorInformation {
     pub processor_feature_bits: u32,
 }
 
+/// One x64 `SYSTEM_LOGICAL_PROCESSOR_INFORMATION` row.
+///
+/// The relationship and union values are supplied as-is so callers can model
+/// explicit topology without querying the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LogicalProcessorInformation {
+    /// `ProcessorMask` (`ULONG_PTR` in the x64 layout).
+    pub processor_mask: u64,
+    /// `Relationship` as its `LOGICAL_PROCESSOR_RELATIONSHIP` value.
+    pub relationship: u32,
+    /// The row's 16-byte union, represented by its two x64 `Reserved` words.
+    /// Interpret the words according to `relationship`; they are written in
+    /// little-endian order.
+    pub union_words: [u64; 2],
+}
+
 /// One `SYSTEM_HANDLE_ENTRY`, the basic handle table record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandleEntry {
@@ -432,6 +452,15 @@ fn encode_processor_performance(cpu: ProcessorPerformance) -> Vec<u8> {
     out.extend_from_slice(&cpu.user_time.to_le_bytes());
     out.resize(PROCESSOR_PERFORMANCE_LEN, 0);
     out
+}
+
+/// Encodes one x64 `SYSTEM_LOGICAL_PROCESSOR_INFORMATION` row.
+fn encode_logical_processor_record(record: LogicalProcessorInformation, out: &mut [u8]) {
+    out[..8].copy_from_slice(&record.processor_mask.to_le_bytes());
+    out[8..12].copy_from_slice(&record.relationship.to_le_bytes());
+    out[12..16].fill(0);
+    out[16..24].copy_from_slice(&record.union_words[0].to_le_bytes());
+    out[24..32].copy_from_slice(&record.union_words[1].to_le_bytes());
 }
 
 /// Encodes `SYSTEM_HANDLE_INFORMATION`: the `Count` field, then the entries.
@@ -660,6 +689,38 @@ pub fn processor_performance(
         bytes.extend(encode_processor_performance(*cpu));
     }
     copy_out(buf, &bytes)?;
+    Ok(len)
+}
+
+/// `SystemLogicalProcessorInformation` (class 73). Writes the supplied x64
+/// rows in order. Each row is 32 bytes: `ProcessorMask`, `Relationship`, four
+/// alignment bytes, then the 16-byte union. No host topology is queried.
+///
+/// Wine requires enough space for every row, accepts larger buffers, and
+/// reports the complete required length when the buffer is too small. On
+/// success, the return value is that required length. As with the other query
+/// APIs here, [`InfoError::AccessViolation`] does not carry the return length
+/// that Wine writes on a NULL-buffer error.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with the full row-array length
+/// when the buffer is too small, and [`InfoError::AccessViolation`] when a
+/// NULL buffer is large enough.
+pub fn logical_processor_information(
+    buf: QueryBuffer<'_>,
+    records: &[LogicalProcessorInformation],
+) -> Result<usize, InfoError> {
+    let len = records.len() * LOGICAL_PROCESSOR_INFORMATION_LEN;
+    if buf.size() < len {
+        return Err(InfoError::InfoLengthMismatch { return_length: len });
+    }
+
+    let output = dest(buf)?;
+    let (output_rows, _remainder) = output.as_chunks_mut::<LOGICAL_PROCESSOR_INFORMATION_LEN>();
+    for (record, row_bytes) in records.iter().zip(output_rows) {
+        encode_logical_processor_record(*record, row_bytes);
+    }
     Ok(len)
 }
 

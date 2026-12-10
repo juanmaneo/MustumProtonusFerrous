@@ -1,8 +1,9 @@
 //! Integration tests for `mpf_ntdll::info`.
 //!
-//! Tests named `test_nt_info_*` port one case from Wine's
-//! `dlls/ntdll/tests/info.c`. Tests named `ours_*` check behaviour of
-//! `dlls/ntdll/unix/system.c` that the Wine test does not reach.
+//! Tests named `test_nt_info_*` cover deterministic behavior from Wine's
+//! `dlls/ntdll/tests/info.c`, using supplied inputs where host values are not
+//! portable. Tests named `ours_*` check behaviour of `dlls/ntdll/unix/system.c`
+//! that the Wine test does not reach.
 //!
 //! # Ported Wine cases
 //!
@@ -12,6 +13,9 @@
 //! - The `SystemModuleInformation` and `SystemModuleInformationEx` queries in
 //!   `test_query_module` are covered by their matching integration tests; Wine
 //!   returns the same fixed fake module list for both.
+//! - The x64 row layout and buffer sizing for `SystemLogicalProcessorInformation`
+//!   (class 73) are tested with a synthetic, caller-supplied core row; this does
+//!   not assert what topology Wine reports on a host.
 //!
 //! # Source-backed Wine behavior without a Wine test
 //!
@@ -33,8 +37,13 @@
 //!   thread records.
 //! - `test_query_interrupt` (lines 1100-1124). The counts are random host
 //!   data.
-//! - The logical processor, CPU set, firmware, battery and processor power
-//!   queries (lines 1237-1763). They describe host topology and power state.
+//! - The host-topology assertion in `test_query_logicalproc` (lines 1237-1277).
+//!   Wine checks the required length's record-size divisibility and compares
+//!   the core-mask bit count with `GetSystemInfo` for at most 32 CPUs; it has no
+//!   fixed row or mask oracle, so that assertion is not portable.
+//! - `test_query_logicalprocex`, `test_query_cpusetinfo`, `test_query_firmware`,
+//!   `test_query_battery` and `test_query_processor_power_info` (lines 1279-1763)
+//!   depend on host topology, firmware tables or power state.
 //!
 //! # Remaining tests requiring live state
 //!
@@ -54,11 +63,12 @@ use mpf_ntdll::info::{
     basic_information, code_integrity_information, emulation_processor_information,
     extended_handle_information, file_cache_information, handle_information,
     kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
-    module_information, module_information_ex, processor_brand_string, processor_features,
-    processor_features_bitmap, processor_information, processor_performance,
-    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
-    time_of_day, BasicInformation, ExtendedHandleEntry, HandleEntry, InfoError,
-    ProcessorInformation, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
+    logical_processor_information, module_information, module_information_ex,
+    processor_brand_string, processor_features, processor_features_bitmap, processor_information,
+    processor_performance, recommended_shared_data_alignment, registry_quota_information,
+    time_adjustment_query, time_of_day, BasicInformation, ExtendedHandleEntry, HandleEntry,
+    InfoError, LogicalProcessorInformation, ProcessorInformation, ProcessorPerformance,
+    QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -107,6 +117,20 @@ const PROCESSOR_ARCHITECTURE_MIPS: u16 = 1;
 const PROCESSOR_ARCHITECTURE_ARM: u16 = 5;
 const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
 const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
+
+const RELATION_PROCESSOR_CORE: u32 = 0;
+const LOGICAL_PROCESSOR_ROWS: [LogicalProcessorInformation; 1] = [LogicalProcessorInformation {
+    processor_mask: 0b1010,
+    relationship: RELATION_PROCESSOR_CORE,
+    union_words: [0, 0x42],
+}];
+const EXPECTED_LOGICAL_PROCESSOR_ROW: [u8; 32] = [
+    0x0A, 0, 0, 0, 0, 0, 0, 0, // ProcessorMask
+    0, 0, 0, 0, // Relationship
+    0, 0, 0, 0, // Alignment before the union
+    0, 0, 0, 0, 0, 0, 0, 0, // Union word 0
+    0x42, 0, 0, 0, 0, 0, 0, 0, // Union word 1
+];
 
 const FEATURES: u64 = 0x0123_4567_89AB_CDEF;
 const BITMAP: [u64; 2] = [0x5, 0x8000_0000_0000_0000];
@@ -458,6 +482,39 @@ fn test_nt_info_processor_performance() {
 
     assert_eq!(processor_performance(buf(&mut store), &CPUS), Ok(96));
     assert_eq!(&store[96..], &[0xAA; 2]);
+}
+
+/// Checks class 73's x64 row layout using a caller-supplied core mask.
+#[test]
+fn test_nt_info_logical_processor_information() {
+    let mut store = filled(34, 0xAA);
+
+    assert_eq!(
+        logical_processor_information(null(0), &LOGICAL_PROCESSOR_ROWS),
+        mismatch(32)
+    );
+    assert_eq!(
+        logical_processor_information(buf(&mut store[..31]), &LOGICAL_PROCESSOR_ROWS),
+        mismatch(32)
+    );
+    assert_eq!(&store, &[0xAA; 34]);
+    assert_eq!(
+        logical_processor_information(null(32), &LOGICAL_PROCESSOR_ROWS),
+        Err(InfoError::AccessViolation)
+    );
+
+    assert_eq!(
+        logical_processor_information(buf(&mut store[..32]), &LOGICAL_PROCESSOR_ROWS),
+        Ok(32)
+    );
+    assert_eq!(&store[..32], &EXPECTED_LOGICAL_PROCESSOR_ROW);
+    assert_eq!(&store[32..], &[0xAA; 2]);
+
+    assert_eq!(
+        logical_processor_information(buf(&mut store), &LOGICAL_PROCESSOR_ROWS),
+        Ok(32)
+    );
+    assert_eq!(&store[32..], &[0xAA; 2]);
 }
 
 /// Port of Wine's kernel debugger query, lines 1176-1217.
