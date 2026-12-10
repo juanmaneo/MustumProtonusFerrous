@@ -2,10 +2,11 @@
 //! Upstream baseline: `do_test_about_protocol` in
 //! https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/mshtml/tests/protocol.c
 
-use mpf_mshtml::{write_about_document, AboutDocumentError, ABOUT_MIME_TYPE};
+use mpf_mshtml::{write_about_document, AboutDocumentError, AboutProtocol, ABOUT_MIME_TYPE};
 
 const BLANK_DOCUMENT: &[u8] = b"\xff\xfe<\0H\0T\0M\0L\0>\0<\0/\0H\0T\0M\0L\0>\0\0\0";
 const TEST_DOCUMENT: &[u8] = b"\xff\xfe<\0H\0T\0M\0L\0>\0t\0e\0s\0t\0<\0/\0H\0T\0M\0L\0>\0\0\0";
+const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
 
 fn utf16le(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_le_bytes).collect()
@@ -219,4 +220,142 @@ fn large_payload_is_bounded_by_caller_storage_without_a_new_url_length_limit() {
     let url: Vec<u16> = format!("about:{payload}").encode_utf16().collect();
     let expected = utf16le(&format!("\u{feff}<HTML>{payload}</HTML>\0"));
     assert_document(&url, &expected);
+}
+
+#[test]
+fn protocol_reads_owned_document_in_partial_byte_chunks_and_reports_eof() {
+    let url: Vec<u16> = "about:test".encode_utf16().collect();
+    let mut protocol = AboutProtocol::new(&url).expect("protocol construction should succeed");
+    let mut actual = Vec::new();
+    loop {
+        let mut buffer = [0xa5; 7];
+        let mut bytes_read = usize::MAX;
+        let status = protocol.read(&mut buffer, &mut bytes_read);
+        if status == 1 {
+            assert_eq!(bytes_read, 0, "EOF should report zero bytes");
+            break;
+        }
+        assert_eq!(status, 0, "nonempty reads should return S_OK");
+        assert!(bytes_read > 0, "S_OK should report copied bytes");
+        actual.extend_from_slice(&buffer[..bytes_read]);
+        assert_eq!(
+            &buffer[bytes_read..],
+            &[0xa5; 7][bytes_read..],
+            "unused output bytes should remain unchanged"
+        );
+    }
+    assert_eq!(
+        actual, TEST_DOCUMENT,
+        "reads should reconstruct the entire document"
+    );
+    let mut eof_buffer = [0xa5; 7];
+    let mut bytes_read = usize::MAX;
+    assert_eq!(
+        protocol.read(&mut eof_buffer, &mut bytes_read),
+        1,
+        "repeated EOF should return S_FALSE"
+    );
+    assert_eq!(bytes_read, 0, "repeated EOF should report zero bytes");
+}
+
+#[test]
+fn protocol_empty_read_does_not_advance_and_seek_is_unimplemented() {
+    let url: Vec<u16> = "about:test".encode_utf16().collect();
+    let mut protocol = AboutProtocol::new(&url).expect("protocol construction should succeed");
+    let mut empty: [u8; 0] = [];
+    let mut bytes_read = usize::MAX;
+    assert_eq!(
+        protocol.read(&mut empty, &mut bytes_read),
+        1,
+        "empty reads should return S_FALSE"
+    );
+    assert_eq!(bytes_read, 0, "empty reads should report zero bytes");
+
+    let mut position = 0xdead_beef;
+    assert_eq!(
+        protocol.seek(-42, u32::MAX, Some(&mut position)),
+        E_NOTIMPL,
+        "seek should return E_NOTIMPL"
+    );
+    assert_eq!(
+        position, 0xdead_beef,
+        "unimplemented seek should leave position untouched"
+    );
+    assert_eq!(
+        protocol.seek(0, 0, None),
+        E_NOTIMPL,
+        "seek should accept an absent output"
+    );
+
+    let mut first = [0; 2];
+    assert_eq!(
+        protocol.read(&mut first, &mut bytes_read),
+        0,
+        "the cursor should remain at the beginning"
+    );
+    assert_eq!(
+        bytes_read, 2,
+        "the first read should copy the requested bytes"
+    );
+    assert_eq!(
+        &first,
+        &TEST_DOCUMENT[..2],
+        "the first bytes should include the BOM"
+    );
+}
+
+#[test]
+fn protocol_start_replaces_document_and_resets_cursor_after_termination() {
+    let blank_url: Vec<u16> = "about:blank".encode_utf16().collect();
+    let test_url: Vec<u16> = "about:test".encode_utf16().collect();
+    let mut protocol = AboutProtocol::new(&test_url).expect("protocol construction should succeed");
+    let mut first = [0; 3];
+    let mut bytes_read = 0;
+    assert_eq!(
+        protocol.read(&mut first, &mut bytes_read),
+        0,
+        "initial read should succeed"
+    );
+    assert_eq!(bytes_read, 3, "initial read should copy three bytes");
+
+    assert_eq!(
+        protocol.terminate(u32::MAX),
+        0,
+        "terminate should return S_OK"
+    );
+    let mut after_terminate = [0; 2];
+    assert_eq!(
+        protocol.read(&mut after_terminate, &mut bytes_read),
+        0,
+        "terminate should preserve readable data"
+    );
+    assert_eq!(
+        &after_terminate,
+        &TEST_DOCUMENT[3..5],
+        "terminate should not reset the cursor"
+    );
+
+    protocol
+        .start(&blank_url)
+        .expect("starting another document should succeed");
+    let mut actual = vec![0; BLANK_DOCUMENT.len()];
+    assert_eq!(
+        protocol.read(&mut actual, &mut bytes_read),
+        0,
+        "read after restart should succeed"
+    );
+    assert_eq!(
+        bytes_read,
+        BLANK_DOCUMENT.len(),
+        "restart should expose the new document length"
+    );
+    assert_eq!(
+        actual, BLANK_DOCUMENT,
+        "restart should replace document and reset cursor"
+    );
+    assert_eq!(
+        protocol.terminate(0),
+        0,
+        "repeated termination should return S_OK"
+    );
 }

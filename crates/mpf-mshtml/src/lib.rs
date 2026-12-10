@@ -1,15 +1,18 @@
 //! Portable parts of Wine's `mshtml/main.c` and `mshtml/protocol.c`.
 //!
 //! Provides class/interface selection, registration sequencing, and local `about:`
-//! document generation. It does not implement a complete MSHTML DLL, COM allocation,
-//! bind-info/sink callbacks, URLMON integration, resource loading, or HTML rendering.
+//! document generation with an owned protocol data lifecycle. It does not implement
+//! a complete MSHTML DLL, COM allocation, bind-info/sink callbacks, URLMON integration,
+//! resource loading, or HTML rendering.
 // Copyright 2002 Lionel Ulmer
 // Copyright 2003 Mike McCormack
 // Copyright 2005 Jacek Caban
 
 mod about_protocol;
 
-pub use about_protocol::{write_about_document, AboutDocumentError, ABOUT_MIME_TYPE};
+pub use about_protocol::{
+    write_about_document, AboutDocumentError, AboutProtocol, AboutProtocolError, ABOUT_MIME_TYPE,
+};
 
 pub const CLSID_HTML_DOCUMENT: u128 = 0x25336920_03f9_11cf_8fd0_00aa00686f13;
 pub const CLSID_MHTML_DOCUMENT: u128 = 0x3050f3d9_98b5_11cf_bb82_00aa00bdce0b;
