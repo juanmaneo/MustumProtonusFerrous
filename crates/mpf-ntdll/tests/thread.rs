@@ -45,6 +45,8 @@ const PRIORITY_BOOST_LEN: usize = std::mem::size_of::<u32>();
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 /// `ThreadIdealProcessor` from `include/winternl.h`.
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
+/// `MAXIMUM_PROCESSORS` from `include/winnt.h` for the test target's bitness.
+const MAXIMUM_PROCESSOR_NUMBER: u32 = if usize::BITS == 64 { 64 } else { 32 };
 /// `ThreadIsIoPending` from `include/winternl.h`.
 const CLASS_IS_IO_PENDING: u32 = 16;
 /// `ThreadIdealProcessorEx` from `include/winternl.h`.
@@ -516,6 +518,65 @@ fn ours_thread_error_status_matches_ntstatus() {
         ThreadError::NotImplemented(0).status(),
         STATUS_NOT_IMPLEMENTED,
         "NotImplemented should map to STATUS_NOT_IMPLEMENTED"
+    );
+}
+
+#[test]
+fn ours_thread_ideal_processor_set_stub_accepts_boundary_values() {
+    for processor_number in [0_u32, MAXIMUM_PROCESSOR_NUMBER] {
+        let input = processor_number.to_le_bytes();
+        assert_eq!(
+            Thread::set_ideal_processor(ThreadSetBuffer::Data(&input)),
+            Ok(()),
+            "processor number {processor_number} should be accepted by Wine's stub"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_ideal_processor_set_stub_rejects_numbers_above_maximum() {
+    let processor_number = (MAXIMUM_PROCESSOR_NUMBER + 1).to_le_bytes();
+    assert_eq!(
+        Thread::set_ideal_processor(ThreadSetBuffer::Data(&processor_number)),
+        Err(ThreadError::InvalidParameter),
+        "a processor number above MAXIMUM_PROCESSORS should be invalid"
+    );
+}
+
+#[test]
+fn ours_thread_ideal_processor_set_stub_checks_length_before_null_pointer() {
+    for length in [0_usize, 3, 5] {
+        assert_eq!(
+            Thread::set_ideal_processor(ThreadSetBuffer::Null { length }),
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte NULL ThreadIdealProcessor input should fail the length check"
+        );
+    }
+
+    let input = [0_u8; 3];
+    assert_eq!(
+        Thread::set_ideal_processor(ThreadSetBuffer::Data(&input)),
+        Err(ThreadError::InfoLengthMismatch),
+        "a three-byte ThreadIdealProcessor input should report length mismatch"
+    );
+}
+
+#[test]
+fn ours_thread_ideal_processor_set_stub_null_input_faults() {
+    let result = Thread::set_ideal_processor(ThreadSetBuffer::Null {
+        length: std::mem::size_of::<u32>(),
+    });
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "Wine's four-byte ThreadIdealProcessor input dereference should fault on NULL"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL ThreadIdealProcessor input should fail")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "the NULL ThreadIdealProcessor input should map to STATUS_ACCESS_VIOLATION"
     );
 }
 

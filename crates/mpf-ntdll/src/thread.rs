@@ -1,7 +1,8 @@
 //! Safe model of the pure parts of Wine's thread information handling:
 //! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
 //! `ThreadIdealProcessorEx` queries; `ThreadHideFromDebugger` and
-//! `ThreadPriorityBoost` settings; and the `THREAD_CREATE_FLAGS_*` bits that
+//! `ThreadPriorityBoost` settings; the validation-only `ThreadIdealProcessor`
+//! setter; and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
@@ -22,8 +23,9 @@
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
 //!   other than 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
 //!   so that answer is not Wine's for them.
-//! - Only `ThreadHideFromDebugger` and `ThreadPriorityBoost` are settable.
-//!   Wine's set paths for other classes are not modelled.
+//! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
+//!   `ThreadIdealProcessor` is modelled only as Wine's validation-only setter;
+//!   other set-information classes are not modelled.
 //! - [`ThreadCreateFlags`] keeps bits it does not name, and only
 //!   `HIDE_FROM_DEBUGGER` affects the state. `CREATE_SUSPENDED` and the other
 //!   flags have no effect here.
@@ -43,8 +45,8 @@
 //! - `BYPASS_PROCESS_FREEZE` and `NtSuspendProcess`.
 //! - `SKIP_THREAD_ATTACH` and `SKIP_LOADER_INIT`: their effect on DLL attach
 //!   and on the TEB flags.
-//! - `ThreadPriority`, `ThreadBasePriority`, affinity masks, ideal processor
-//!   selection, and stack-size rounding.
+//! - `ThreadPriority`, `ThreadBasePriority`, affinity masks, actual ideal
+//!   processor selection, and stack-size rounding.
 //! - `ret_len` being NULL, and the `FIXME` logging.
 
 use std::fmt;
@@ -59,6 +61,8 @@ use crate::ntstatus::{
 const BOOLEAN_LEN: usize = 1;
 /// `sizeof(ULONG)` and `sizeof(DWORD)` for `ThreadPriorityBoost`.
 const ULONG_LEN: usize = std::mem::size_of::<u32>();
+/// `MAXIMUM_PROCESSORS` follows `MAXIMUM_PROC_PER_GROUP` in `winnt.h`.
+const MAXIMUM_PROCESSORS: u32 = if usize::BITS == 64 { 64 } else { 32 };
 /// `sizeof(BOOL)`, the only buffer length `ThreadIsIoPending` accepts.
 const BOOL_LEN: usize = std::mem::size_of::<i32>();
 /// `sizeof(PROCESSOR_NUMBER)`, the only buffer length `ThreadIdealProcessorEx` accepts.
@@ -151,7 +155,7 @@ pub enum ThreadSetBuffer<'a> {
 pub enum ThreadError {
     /// The buffer length is invalid for the information class (`STATUS_INFO_LENGTH_MISMATCH`).
     InfoLengthMismatch,
-    /// The input length is invalid for a set operation (`STATUS_INVALID_PARAMETER`).
+    /// An input parameter is invalid for a set operation (`STATUS_INVALID_PARAMETER`).
     InvalidParameter,
     /// A required input or output buffer was NULL (`STATUS_ACCESS_VIOLATION`).
     NullBuffer,
@@ -185,7 +189,7 @@ impl fmt::Display for ThreadError {
                 f.write_str("buffer length does not match the information class")
             }
             Self::InvalidParameter => {
-                f.write_str("input length is invalid for the information class")
+                f.write_str("an input parameter is invalid for the information class")
             }
             Self::NullBuffer => f.write_str("a required buffer was not given"),
             Self::NullBufferAccessDenied => {
@@ -262,6 +266,36 @@ impl Thread {
                 Err(ThreadError::InvalidInfoClass(class))
             }
             _ => Err(ThreadError::NotImplemented(class)),
+        }
+    }
+
+    /// Validates Wine's `ThreadIdealProcessor` setter stub. Processor numbers
+    /// from zero through `MAXIMUM_PROCESSORS` succeed without changing state.
+    ///
+    /// # Errors
+    ///
+    /// - [`ThreadError::InfoLengthMismatch`] when the input length is not four
+    ///   bytes.
+    /// - [`ThreadError::InvalidParameter`] when the processor number exceeds
+    ///   `MAXIMUM_PROCESSORS`.
+    /// - [`ThreadError::NullBuffer`] for a NULL four-byte input whose pointer
+    ///   dereference faults.
+    pub fn set_ideal_processor(input: ThreadSetBuffer<'_>) -> Result<(), ThreadError> {
+        match input {
+            ThreadSetBuffer::Null {
+                length: actual_length,
+            } if actual_length != ULONG_LEN => Err(ThreadError::InfoLengthMismatch),
+            ThreadSetBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadSetBuffer::Data(input_bytes) => {
+                let [first, second, third, fourth] = input_bytes else {
+                    return Err(ThreadError::InfoLengthMismatch);
+                };
+                let processor_number = u32::from_le_bytes([*first, *second, *third, *fourth]);
+                if processor_number > MAXIMUM_PROCESSORS {
+                    return Err(ThreadError::InvalidParameter);
+                }
+                Ok(())
+            }
         }
     }
 
