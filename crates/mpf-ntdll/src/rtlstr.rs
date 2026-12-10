@@ -72,8 +72,8 @@
 //! - `RtlUpcaseUnicodeStringTo*` and `RtlUpcaseUnicodeChar`,
 //!   `RtlUpcaseUnicodeString`, `RtlDowncaseUnicodeString`. These need the
 //!   locale case tables, which are not in the tree.
-//! - `RtlCreateUnicodeString*` and `RtlFreeUnicodeString*`. These allocate
-//!   from the process heap.
+//! - `RtlCreateUnicodeString*` allocates from the process heap. The safe
+//!   [`rtl_free_unicode_string`] drops an owned buffer and zeroes its string.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
@@ -810,6 +810,16 @@ pub fn rtl_duplicate_unicode_string(
         maximum_length,
         buffer: Some(buffer),
     })
+}
+
+/// Releases the owned buffer in `text` (`RtlFreeUnicodeString`).
+///
+/// When a buffer is present, the buffer is dropped and the string is reset to its default zero
+/// state. A missing buffer leaves all fields unchanged, matching Wine.
+pub fn rtl_free_unicode_string(text: &mut UnicodeString) {
+    if text.buffer.is_some() {
+        *text = UnicodeString::default();
+    }
 }
 
 /// Zeroes the buffer up to `MaximumLength` bytes and sets `Length` to 0.
