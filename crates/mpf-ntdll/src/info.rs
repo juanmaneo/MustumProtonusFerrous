@@ -11,8 +11,8 @@
 //!   paths that reach the common epilogue and skips it on early returns.
 //! - Records are little-endian bytes with the x64 layout. Pointer-sized fields
 //!   take 8 bytes, so the basic handle header is 8 bytes and the extended one
-//!   is 16. Reserved and unfilled fields are zero, as the C structs are after
-//!   `memset` or `= { 0 }`.
+//!   is 16. Reserved and unfilled fields are zero when Wine zero-initializes a
+//!   record; the leap-second query preserves its three unwritten alignment bytes.
 //! - Host values are parameters: the clock, per-CPU counters, CPU information
 //!   and brand, basic memory and processor limits, recommended shared-data
 //!   alignment, feature bits, handle lists and logical-processor rows. Nothing
@@ -1002,14 +1002,24 @@ pub fn time_adjustment_query(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
 }
 
 /// `SystemLeapSecondInformation` (class 206). The record is 8 bytes:
-/// `Enabled` is `TRUE` at offset 0, and `Flags` is `0` at offset 4.
+/// `Enabled` is `TRUE` at offset 0, and `Flags` is `0` at offset 4. Wine writes
+/// these fields individually, leaving the alignment bytes at offsets 1 through
+/// 3 unchanged.
 ///
 /// # Errors
 ///
-/// Returns [`InfoError::InfoLengthMismatch`] when the size is under 8, and
-/// [`InfoError::AccessViolation`] for a NULL buffer.
+/// Returns [`InfoError::InfoLengthMismatch`] with return length 8 when the size
+/// is under 8, and [`InfoError::AccessViolation`] for a NULL buffer of sufficient
+/// size.
 pub fn leap_second_information(buf: QueryBuffer<'_>) -> Result<usize, InfoError> {
-    fixed(buf, SizeRule::AtLeast, &[1, 0, 0, 0, 0, 0, 0, 0])
+    if buf.size() < 8 {
+        return Err(InfoError::InfoLengthMismatch { return_length: 8 });
+    }
+
+    let output = dest(buf)?;
+    output[0] = 1;
+    output[4..8].copy_from_slice(&0_u32.to_le_bytes());
+    Ok(8)
 }
 
 /// `SystemRegistryQuotaInformation` (class 37). The record is 16 bytes: the

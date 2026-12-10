@@ -712,12 +712,23 @@ fn test_nt_info_time_adjustment() {
     assert_eq!(time_adjustment_query(buf(&mut store)), mismatch(12));
 }
 
-/// Port of Wine's leap second query, lines 1160-1172.
+/// Port of Wine's leap second query, lines 1160-1172. Wine initializes its
+/// struct with 0xcc, then writes only `Enabled` and `Flags`; alignment padding
+/// between them is left unchanged.
 #[test]
 fn test_nt_info_leap_second() {
-    let mut store = filled(8, 0xAA);
-    assert_eq!(leap_second_information(buf(&mut store)), Ok(8));
-    assert_eq!(store, [1, 0, 0, 0, 0, 0, 0, 0]);
+    let mut short = filled(8, 0xAA);
+    assert_eq!(leap_second_information(buf(&mut short[..7])), mismatch(8));
+    assert_eq!(short, [0xAA; 8]);
+
+    let mut exact = filled(8, 0xAA);
+    assert_eq!(leap_second_information(buf(&mut exact)), Ok(8));
+    assert_eq!(exact, [1, 0xAA, 0xAA, 0xAA, 0, 0, 0, 0]);
+
+    let mut oversized = filled(12, 0xAA);
+    assert_eq!(leap_second_information(buf(&mut oversized)), Ok(8));
+    assert_eq!(&oversized[..8], &[1, 0xAA, 0xAA, 0xAA, 0, 0, 0, 0]);
+    assert_eq!(&oversized[8..], &[0xAA; 4]);
 }
 
 /// Port of Wine's registry quota query, lines 1219-1234. The values are the
@@ -1404,6 +1415,7 @@ fn ours_null_buffer_access_violation() {
 
     assert_eq!(kernel_debugger_information(null(0)), mismatch(2));
     assert_eq!(time_adjustment_query(null(11)), mismatch(12));
+    assert_eq!(leap_second_information(null(7)), mismatch(8));
     assert_eq!(processor_features_bitmap(null(15), BITMAP), mismatch(16));
 }
 
