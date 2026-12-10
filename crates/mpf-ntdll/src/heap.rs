@@ -22,13 +22,12 @@ impl Heap {
         }
     }
 
-    /// Allocates `size` bytes; returns null on failure, size 0, or a size
-    /// no allocation can satisfy, like RtlAllocateHeap with a NULL result.
+    /// Allocates `size` bytes; a zero-size request still returns a freeable
+    /// minimal block, matching `RtlAllocateHeap`. Returns null on allocation
+    /// failure or when the requested size cannot form a valid layout.
     pub fn allocate(&self, size: usize, zero_memory: bool) -> *mut u8 {
-        if size == 0 {
-            return core::ptr::null_mut();
-        }
-        let Ok(layout) = Layout::from_size_align(size, HEAP_ALIGN) else {
+        let allocation_size = size.max(1);
+        let Ok(layout) = Layout::from_size_align(allocation_size, HEAP_ALIGN) else {
             return core::ptr::null_mut();
         };
         let ptr = unsafe { alloc(layout) };
@@ -142,7 +141,9 @@ mod tests {
     #[test]
     fn zero_size_and_unknown_pointers() {
         let heap = Heap::new();
-        assert!(heap.allocate(0, false).is_null());
+        let zero_size = heap.allocate(0, false);
+        assert!(!zero_size.is_null());
+        assert!(heap.free(zero_size));
         assert!(!heap.free(0x1234 as *mut u8));
         assert!(!heap.free(core::ptr::null_mut()));
     }
