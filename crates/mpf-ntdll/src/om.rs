@@ -41,10 +41,11 @@
 //! - Live kernel objects, handle allocation, handle lifetime, close, and
 //!   deletion. These need the server's handle and object lifecycle. The handle
 //!   table is `crate::object`.
-//! - Symbolic links and `\??\`, `\DosDevices\`, `\GLOBAL??\` resolution. Wine
-//!   follows link objects in the server rather than deciding by string logic,
-//!   and this model has no link objects. This includes the 32-level recursion
-//!   guard in `lookup_named_object`.
+//! - Symbolic-link resolution beyond one in-memory expansion. The model stores
+//!   UTF-16 targets and follows one absolute link target; recursive traversal,
+//!   relative targets, and the server's 32-level recursion guard are not
+//!   modelled. `\??\`, `\DosDevices\`, and `\GLOBAL??\` are ordinary names,
+//!   not aliases to an OS namespace.
 //! - Security descriptors (`sd_len`, `default_set_sd`). They need the OS
 //!   security model.
 //! - Pointer validation and alignment (`STATUS_DATATYPE_MISALIGNMENT`). Slices
@@ -90,13 +91,15 @@ const ROOT: &[u16] = &[BACKSLASH];
 /// Errors from the name rules. Each maps to one NTSTATUS via [`ObjectError::status`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObjectError {
-    /// The attributes pointer is absent, or `Length` is not `OBJECT_ATTRIBUTES_SIZE`.
+    /// The attributes pointer is absent, `Length` is not `OBJECT_ATTRIBUTES_SIZE`, or a
+    /// symbolic-link target is empty or omitted.
     InvalidParameter,
     /// The name has an odd length, reaches the length limit, or is a root
     /// directory without a name. Also a double or trailing separator.
     NameInvalid,
     /// A name with a root must not start with `\`, and a name without a root
-    /// must start with `\`.
+    /// must start with `\`. A symbolic-link target used for resolution must also
+    /// be absolute.
     PathSyntaxBad,
     /// An intermediate element of the path does not exist.
     PathNotFound,
@@ -185,13 +188,15 @@ impl<'a> ObjectAttributes<'a> {
     }
 }
 
-/// The kind of a namespace entry. Two objects match only when their kinds are equal.
+/// The kind of a namespace entry. Two entries match only when their kinds are equal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     /// A directory, which can hold other entries.
     Directory,
     /// A non-directory object with an opaque type tag.
     Object(u32),
+    /// A symbolic link, created with [`Namespace::create_symbolic_link`].
+    SymbolicLink,
 }
 
 /// The outcome of a successful create.
@@ -219,7 +224,8 @@ impl CreateOutcome {
 /// An in-memory object namespace. The root `\` always exists as a directory.
 ///
 /// Entries are stored by canonical parent path and leaf name. Lookups scan
-/// newest first.
+/// newest first. Opening an entry as [`EntryKind::SymbolicLink`] returns the
+/// link itself; opening another kind follows at most one link target.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     entries: Vec<Entry>,
@@ -229,16 +235,33 @@ pub struct Namespace {
 struct Entry {
     parent: Vec<u16>,
     name: Vec<u16>,
-    kind: EntryKind,
+    data: EntryData,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EntryData {
+    Directory,
+    Object(u32),
+    SymbolicLink { target: Vec<u16> },
+}
+
+impl EntryData {
+    fn kind(&self) -> EntryKind {
+        match self {
+            Self::Directory => EntryKind::Directory,
+            Self::Object(object_type) => EntryKind::Object(*object_type),
+            Self::SymbolicLink { .. } => EntryKind::SymbolicLink,
+        }
+    }
 }
 
 /// The state of a walk: how far the name resolved and what is left.
-struct Walk<'a> {
+struct Walk {
     /// Canonical path of the last entry reached.
     reached: Vec<u16>,
-    kind: EntryKind,
+    data: EntryData,
     /// The unresolved remainder of the name. Empty when the whole name resolved.
-    left: &'a [u16],
+    left: Vec<u16>,
 }
 
 /// The parts of `OBJECT_ATTRIBUTES` that remain after validation.
@@ -259,21 +282,70 @@ impl Namespace {
     /// `None`, or a name of length zero, gives an anonymous object, and the
     /// root directory is ignored. `OBJ_OPENIF` returns the existing entry when
     /// it has the same kind. `OBJ_CASE_INSENSITIVE` makes the lookup fold case.
+    /// Final symbolic links are followed for this operation. Use
+    /// [`Namespace::create_symbolic_link`] to create a link with a target.
     ///
     /// # Errors
     ///
-    /// Returns the validation errors of [`validate_object_attributes`], plus
+    /// Returns [`ObjectError::InvalidParameter`] when `kind` is
+    /// [`EntryKind::SymbolicLink`], because this method has no target argument.
+    /// Also returns the validation errors of [`validate_object_attributes`],
     /// [`ObjectError::InvalidHandle`] and [`ObjectError::PathSyntaxBad`] from the
-    /// walk. Returns [`ObjectError::TypeMismatch`] when a relative name uses a
-    /// non-directory root or `OBJ_OPENIF` finds a different kind. Returns
+    /// walk, [`ObjectError::TypeMismatch`] when a relative name uses a
+    /// non-directory root or `OBJ_OPENIF` finds a different kind,
     /// [`ObjectError::PathNotFound`] for a missing intermediate element or a
-    /// non-directory parent inside the name. Returns [`ObjectError::NameInvalid`]
-    /// for an empty element, and [`ObjectError::NameCollision`] when the final
+    /// non-directory parent inside the name, [`ObjectError::NameInvalid`] for
+    /// an empty element, and [`ObjectError::NameCollision`] when the final
     /// element exists.
     pub fn create(
         &mut self,
         attrs: Option<&ObjectAttributes>,
         kind: EntryKind,
+    ) -> Result<CreateOutcome, ObjectError> {
+        let data = match kind {
+            EntryKind::Directory => EntryData::Directory,
+            EntryKind::Object(object_type) => EntryData::Object(object_type),
+            EntryKind::SymbolicLink => return Err(ObjectError::InvalidParameter),
+        };
+        self.create_with_data(attrs, data, true)
+    }
+
+    /// Creates a symbolic link whose target is a UTF-16 object path.
+    ///
+    /// The target need not exist when the link is created. Resolution follows
+    /// at most one link and requires the target path to be absolute. With no root
+    /// directory, an absent or zero-length object name has the same anonymous
+    /// outcome as [`Namespace::create`]. `OBJ_OPENIF` returns an existing
+    /// symbolic link without replacing its target.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ObjectError::InvalidParameter`] for an empty target. Otherwise
+    /// returns the validation and walk errors documented by [`Namespace::create`],
+    /// except that this method creates a link and does not follow a final link
+    /// already present at the requested name.
+    pub fn create_symbolic_link(
+        &mut self,
+        attrs: Option<&ObjectAttributes>,
+        target: &[u16],
+    ) -> Result<CreateOutcome, ObjectError> {
+        if target.is_empty() {
+            return Err(ObjectError::InvalidParameter);
+        }
+        self.create_with_data(
+            attrs,
+            EntryData::SymbolicLink {
+                target: target.to_vec(),
+            },
+            false,
+        )
+    }
+
+    fn create_with_data(
+        &mut self,
+        attrs: Option<&ObjectAttributes>,
+        data: EntryData,
+        follow_final_link: bool,
     ) -> Result<CreateOutcome, ObjectError> {
         if attrs.is_none() {
             return Ok(CreateOutcome::Anonymous);
@@ -283,7 +355,13 @@ impl Namespace {
             return Ok(CreateOutcome::Anonymous);
         }
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
-        let resolved = self.walk(parts.root, parts.name, case_insensitive)?;
+        let resolved = self.walk_resolving_one_symbolic_link(
+            parts.root,
+            parts.name,
+            case_insensitive,
+            follow_final_link,
+        )?;
+        let requested_kind = data.kind();
 
         if !resolved.left.is_empty() {
             if let Some(root) = parts.root {
@@ -291,20 +369,20 @@ impl Namespace {
                     return Err(ObjectError::TypeMismatch);
                 }
             }
-            if resolved.kind != EntryKind::Directory {
+            if resolved.data.kind() != EntryKind::Directory {
                 return Err(ObjectError::PathNotFound);
             }
-            let path = child_path(&resolved.reached, resolved.left);
+            let canonical_path = child_path(&resolved.reached, &resolved.left);
             self.entries.push(Entry {
                 parent: resolved.reached,
-                name: resolved.left.to_vec(),
-                kind,
+                name: resolved.left,
+                data,
             });
-            return Ok(CreateOutcome::Created(path));
+            return Ok(CreateOutcome::Created(canonical_path));
         }
 
         if parts.attributes & OBJ_OPENIF != 0 {
-            if resolved.kind == kind {
+            if resolved.data.kind() == requested_kind {
                 return Ok(CreateOutcome::Existing(resolved.reached));
             }
             return Err(ObjectError::TypeMismatch);
@@ -316,6 +394,9 @@ impl Namespace {
     ///
     /// An empty name with a root directory opens the root itself. Otherwise
     /// the whole name must resolve. Returns the canonical path of the entry.
+    /// A final symbolic link is opened directly when `kind` is
+    /// [`EntryKind::SymbolicLink`]; other kinds follow at most one link target.
+    /// A symbolic link supplied as the root directory is never followed.
     ///
     /// # Errors
     ///
@@ -332,7 +413,12 @@ impl Namespace {
     ) -> Result<Vec<u16>, ObjectError> {
         let parts = checked_parts(attrs)?;
         let case_insensitive = parts.attributes & OBJ_CASE_INSENSITIVE != 0;
-        let resolved = self.walk(parts.root, parts.name, case_insensitive)?;
+        let resolved = self.walk_resolving_one_symbolic_link(
+            parts.root,
+            parts.name,
+            case_insensitive,
+            kind != EntryKind::SymbolicLink,
+        )?;
 
         if !resolved.left.is_empty() {
             if let Some(root) = parts.root {
@@ -342,22 +428,27 @@ impl Namespace {
             }
             return Err(ObjectError::NameNotFound);
         }
-        if resolved.kind != kind {
+        if resolved.data.kind() != kind {
             return Err(ObjectError::TypeMismatch);
         }
         Ok(resolved.reached)
     }
 
-    /// The canonical path's kind, or `None` if no entry has that path.
-    fn kind_of(&self, path: &[u16]) -> Option<EntryKind> {
+    /// The canonical path's entry data, or `None` if no entry has that path.
+    fn entry_data_of(&self, path: &[u16]) -> Option<EntryData> {
         if path == ROOT {
-            return Some(EntryKind::Directory);
+            return Some(EntryData::Directory);
         }
         self.entries
             .iter()
             .rev()
             .find(|entry| child_path(&entry.parent, &entry.name) == path)
-            .map(|entry| entry.kind)
+            .map(|entry| entry.data.clone())
+    }
+
+    /// The canonical path's kind, or `None` if no entry has that path.
+    fn kind_of(&self, path: &[u16]) -> Option<EntryKind> {
+        self.entry_data_of(path).map(|data| data.kind())
     }
 
     /// The newest entry named `element` directly under `dir`.
@@ -367,23 +458,61 @@ impl Namespace {
         })
     }
 
-    /// Resolves as much of `name` as exists, mirroring `lookup_named_object`.
-    fn walk<'a>(
+    /// Expands at most one link, without resolving a link reached in its target.
+    fn walk_resolving_one_symbolic_link(
         &self,
         root: Option<&[u16]>,
-        name: &'a [u16],
+        name: &[u16],
         case_insensitive: bool,
-    ) -> Result<Walk<'a>, ObjectError> {
-        let (mut reached, mut kind, mut rest) = match root {
+        follow_final_link: bool,
+    ) -> Result<Walk, ObjectError> {
+        let initial_walk = self.walk(root, name, case_insensitive)?;
+        let root_is_symbolic_link = match root {
             Some(root_path) => {
-                let root_kind = self.kind_of(root_path).ok_or(ObjectError::InvalidHandle)?;
+                initial_walk.reached.as_slice() == root_path
+                    && initial_walk.data.kind() == EntryKind::SymbolicLink
+            }
+            None => false,
+        };
+        let has_suffix = !initial_walk.left.is_empty();
+        let follow_link = matches!(&initial_walk.data, EntryData::SymbolicLink { .. })
+            && !root_is_symbolic_link
+            && (has_suffix || follow_final_link);
+
+        if follow_link {
+            if let EntryData::SymbolicLink { target } = &initial_walk.data {
+                let mut expanded_name = target.clone();
+                if has_suffix {
+                    if expanded_name.last() != Some(&BACKSLASH) {
+                        expanded_name.push(BACKSLASH);
+                    }
+                    expanded_name.extend_from_slice(&initial_walk.left);
+                }
+                return self.walk(None, &expanded_name, case_insensitive);
+            }
+        }
+        Ok(initial_walk)
+    }
+
+    /// Resolves as much of `name` as exists, mirroring `lookup_named_object`.
+    fn walk(
+        &self,
+        root: Option<&[u16]>,
+        name: &[u16],
+        case_insensitive: bool,
+    ) -> Result<Walk, ObjectError> {
+        let (mut reached, mut data, mut rest) = match root {
+            Some(root_path) => {
+                let root_data = self
+                    .entry_data_of(root_path)
+                    .ok_or(ObjectError::InvalidHandle)?;
                 if name.first() == Some(&BACKSLASH) {
                     return Err(ObjectError::PathSyntaxBad);
                 }
-                (root_path.to_vec(), root_kind, non_empty(name))
+                (root_path.to_vec(), root_data, non_empty(name))
             }
             None => match name.split_first() {
-                Some((&BACKSLASH, tail)) => (ROOT.to_vec(), EntryKind::Directory, non_empty(tail)),
+                Some((&BACKSLASH, tail)) => (ROOT.to_vec(), EntryData::Directory, non_empty(tail)),
                 _ => return Err(ObjectError::PathSyntaxBad),
             },
         };
@@ -391,12 +520,12 @@ impl Namespace {
         // Wine's `lookup_named_object` sets TYPE_MISMATCH for an empty path
         // whose start is not a directory. Only the start of the walk can be
         // empty here. A separator consumed earlier leaves `Some(&[])` instead.
-        if rest.is_none() && kind != EntryKind::Directory {
+        if rest.is_none() && data.kind() != EntryKind::Directory {
             return Err(ObjectError::TypeMismatch);
         }
 
         while let Some(remaining) = rest {
-            if kind != EntryKind::Directory {
+            if data.kind() != EntryKind::Directory {
                 break;
             }
             let (element, after) = match remaining.iter().position(|unit| *unit == BACKSLASH) {
@@ -405,7 +534,7 @@ impl Namespace {
             };
             if let Some(entry) = self.find_child(&reached, element, case_insensitive) {
                 reached = child_path(&reached, &entry.name);
-                kind = entry.kind;
+                data = entry.data.clone();
                 rest = after;
             } else if element.is_empty() {
                 return Err(ObjectError::NameInvalid);
@@ -418,8 +547,8 @@ impl Namespace {
 
         Ok(Walk {
             reached,
-            kind,
-            left: rest.unwrap_or(&[]),
+            data,
+            left: rest.unwrap_or(&[]).to_vec(),
         })
     }
 }

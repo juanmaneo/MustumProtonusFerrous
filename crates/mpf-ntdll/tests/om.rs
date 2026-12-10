@@ -4,16 +4,26 @@
 //! ported to the in-memory namespace. The `test_model_*` cases cover the
 //! behaviour that the Wine rules imply but no Wine test names.
 //!
-//! Not ported, because they need live kernel objects, handles, or the OS:
-//! `test_namespace_pipe` and the `\??\PIPE\om.c-mutant` row of
+//! `test_symboliclink` covers the named-link subset: create a link with a
+//! non-empty UTF-16 target, open the link itself, check `OBJ_OPENIF`, collision,
+//! and type-mismatch statuses, then create and open an object through one
+//! absolute target. The model deterministically reports
+//! `STATUS_OBJECT_NAME_EXISTS` for `OBJ_OPENIF` (Wine accepts that or success
+//! across Windows versions). Link privilege/security checks, pointer and handle
+//! faults, OS-version-dependent nameless-create behavior, OS-backed `\DosDevices`,
+//! `\??\`, and `NUL` resolution, recursive links, wineserver handle lifetime,
+//! and concurrent namespace operations remain unmodelled.
+//!
+//! Other cases are not ported, because they need live kernel objects, handles,
+//! or the OS: `test_namespace_pipe` and the `\??\PIPE\om.c-mutant` row of
 //! `test_name_collisions` (`\??\` is not modelled), `test_all_kernel_objects`,
-//! `test_symboliclink`, `test_query_object`, `test_null_device`,
-//! `test_process`, `test_token`, `test_duplicate_object`, `test_object_types`,
-//! `test_get_next_*`, `test_globalroot`, `test_object_identity`,
-//! `test_query_directory`, `test_object_permanence`, `test_zero_access`,
-//! `test_NtAllocateReserveObject`, the handle-level `test_type_mismatch`,
-//! the pointer-misalignment rows (`0xdeadbeef`, `DATATYPE_MISALIGNMENT`), and
-//! the checks that a name disappears after its handle closes.
+//! `test_query_object`, `test_null_device`, `test_process`, `test_token`,
+//! `test_duplicate_object`, `test_object_types`, `test_get_next_*`,
+//! `test_globalroot`, `test_object_identity`, `test_query_directory`,
+//! `test_object_permanence`, `test_zero_access`, `test_NtAllocateReserveObject`,
+//! the handle-level `test_type_mismatch`, the pointer-misalignment rows
+//! (`0xdeadbeef`, `DATATYPE_MISALIGNMENT`), and the checks that a name
+//! disappears after its handle closes.
 
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER,
@@ -22,13 +32,14 @@ use mpf_ntdll::ntstatus::{
     STATUS_OBJECT_TYPE_MISMATCH, STATUS_SUCCESS,
 };
 use mpf_ntdll::om::{
-    names_equal, validate_object_attributes, CreateOutcome, EntryKind, Namespace, ObjectAttributes,
-    ObjectError, ObjectName, OBJECT_ATTRIBUTES_SIZE, OBJECT_NAME_LENGTH_LIMIT,
-    OBJ_CASE_INSENSITIVE, OBJ_OPENIF,
+    CreateOutcome, EntryKind, Namespace, OBJ_CASE_INSENSITIVE, OBJ_OPENIF, OBJECT_ATTRIBUTES_SIZE,
+    OBJECT_NAME_LENGTH_LIMIT, ObjectAttributes, ObjectError, ObjectName, names_equal,
+    validate_object_attributes,
 };
 
 const DIR: EntryKind = EntryKind::Directory;
 const MUTANT: EntryKind = EntryKind::Object(1);
+const SYMBOLIC_LINK: EntryKind = EntryKind::SymbolicLink;
 const EVENT: EntryKind = EntryKind::Object(2);
 
 fn utf16(s: &str) -> Vec<u16> {
@@ -168,6 +179,158 @@ fn test_name_collisions() {
         create_at(&mut ns, None, path, EVENT, OBJ_OPENIF),
         Err(ObjectError::TypeMismatch)
     );
+}
+
+#[test]
+fn test_symboliclink() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\BaseNamedObjects\om.c-test");
+    make_dir(&mut ns, r"\DosDevices");
+
+    let link_path = r"\DosDevices\test_link";
+    let link_target = utf16(r"\BaseNamedObjects");
+    let target_object_path = r"\BaseNamedObjects\om.c-test\test_object";
+    let path_through_link = r"\DosDevices\test_link\om.c-test\test_object";
+    let link_name_units = utf16(link_path);
+    let link_attrs = ObjectAttributes::new(Some(name_of(&link_name_units)), None, 0);
+    let created_link = ns
+        .create_symbolic_link(Some(&link_attrs), &link_target)
+        .expect("creating a named link should succeed");
+    assert_eq!(
+        created_link,
+        CreateOutcome::Created(utf16(link_path)),
+        "Wine's named link create should store the link at its requested path"
+    );
+    assert_eq!(created_link.status(), STATUS_SUCCESS);
+
+    assert_eq!(
+        open_at(&ns, None, link_path, SYMBOLIC_LINK, 0),
+        Ok(utf16(link_path)),
+        "opening a symbolic-link object should return the link itself"
+    );
+
+    let opening_link_as_object_error = open_at(&ns, None, link_path, MUTANT, 0)
+        .expect_err("opening a link to a directory as an object should mismatch types");
+    assert_eq!(opening_link_as_object_error, ObjectError::TypeMismatch);
+    assert_eq!(
+        opening_link_as_object_error.status(),
+        STATUS_OBJECT_TYPE_MISMATCH
+    );
+
+    let open_if_attrs = ObjectAttributes::new(Some(name_of(&link_name_units)), None, OBJ_OPENIF);
+    let existing_link = ns
+        .create_symbolic_link(Some(&open_if_attrs), &link_target)
+        .expect("OBJ_OPENIF should find the existing symbolic link");
+    assert_eq!(existing_link, CreateOutcome::Existing(utf16(link_path)));
+    assert_eq!(existing_link.status(), STATUS_OBJECT_NAME_EXISTS);
+
+    let duplicate_link_error = ns
+        .create_symbolic_link(Some(&link_attrs), &link_target)
+        .expect_err("creating an existing symbolic link without OBJ_OPENIF should collide");
+    assert_eq!(duplicate_link_error, ObjectError::NameCollision);
+    assert_eq!(duplicate_link_error.status(), STATUS_OBJECT_NAME_COLLISION);
+
+    let empty_target_error = ns
+        .create_symbolic_link(Some(&link_attrs), &[])
+        .expect_err("Wine rejects a symbolic link with an empty target");
+    assert_eq!(empty_target_error, ObjectError::InvalidParameter);
+    assert_eq!(empty_target_error.status(), STATUS_INVALID_PARAMETER);
+
+    let missing_target_error = ns
+        .create(Some(&link_attrs), SYMBOLIC_LINK)
+        .expect_err("a symbolic-link kind must be created with a target");
+    assert_eq!(missing_target_error, ObjectError::InvalidParameter);
+    assert_eq!(missing_target_error.status(), STATUS_INVALID_PARAMETER);
+
+    let root_name_units = utf16(r"\");
+    let root_open_if_attrs =
+        ObjectAttributes::new(Some(name_of(&root_name_units)), None, OBJ_OPENIF);
+    let directory_mismatch_error = ns
+        .create_symbolic_link(Some(&root_open_if_attrs), &link_target)
+        .expect_err("OBJ_OPENIF cannot return the root directory as a symbolic link");
+    assert_eq!(directory_mismatch_error, ObjectError::TypeMismatch);
+    assert_eq!(
+        directory_mismatch_error.status(),
+        STATUS_OBJECT_TYPE_MISMATCH
+    );
+
+    let created_through_link = create_at(&mut ns, None, path_through_link, MUTANT, 0)
+        .expect("creating an object through one symbolic link should succeed");
+    assert_eq!(
+        created_through_link,
+        CreateOutcome::Created(utf16(target_object_path))
+    );
+    assert_eq!(
+        open_at(&ns, None, path_through_link, MUTANT, 0),
+        Ok(utf16(target_object_path)),
+        "opening through the link should resolve to the canonical target path"
+    );
+
+    let direct_target_collision = create_at(&mut ns, None, target_object_path, MUTANT, 0)
+        .expect_err("the target object should be the same entry created through the link");
+    assert_eq!(direct_target_collision, ObjectError::NameCollision);
+    assert_eq!(
+        direct_target_collision.status(),
+        STATUS_OBJECT_NAME_COLLISION
+    );
+
+    let link_root_open_error = open_at(&ns, Some(link_path), r"om.c-test\test_object", MUTANT, 0)
+        .expect_err("a symbolic-link handle is not a directory root");
+    assert_eq!(link_root_open_error, ObjectError::TypeMismatch);
+    assert_eq!(link_root_open_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+
+    let link_root_create_error = create_at(
+        &mut ns,
+        Some(link_path),
+        r"om.c-test\test_object",
+        MUTANT,
+        0,
+    )
+    .expect_err("a symbolic-link handle cannot be used to create a relative child");
+    assert_eq!(link_root_create_error, ObjectError::TypeMismatch);
+    assert_eq!(link_root_create_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+}
+
+#[test]
+fn test_model_symboliclink_resolution_stops_after_one_link() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let first_link_path = r"\Links\first";
+    let first_link_name = utf16(first_link_path);
+    let first_link_attrs = ObjectAttributes::new(Some(name_of(&first_link_name)), None, 0);
+    let first_link_target = utf16(r"\BaseNamedObjects");
+    ns.create_symbolic_link(Some(&first_link_attrs), &first_link_target)
+        .expect("creating the first link should succeed");
+
+    let second_link_path = r"\Links\second";
+    let second_link_name = utf16(second_link_path);
+    let second_link_attrs = ObjectAttributes::new(Some(name_of(&second_link_name)), None, 0);
+    ns.create_symbolic_link(Some(&second_link_attrs), &first_link_name)
+        .expect("creating a link whose target is another link should succeed");
+
+    let second_link_open_error = open_at(&ns, None, second_link_path, DIR, 0)
+        .expect_err("the in-memory model must not recursively expand the target link");
+    assert_eq!(second_link_open_error, ObjectError::TypeMismatch);
+    assert_eq!(second_link_open_error.status(), STATUS_OBJECT_TYPE_MISMATCH);
+}
+
+#[test]
+fn test_model_symboliclink_missing_target_intermediate_is_path_not_found() {
+    let mut ns = base_namespace();
+    make_dir(&mut ns, r"\Links");
+
+    let broken_link_path = r"\Links\broken";
+    let broken_link_name = utf16(broken_link_path);
+    let broken_link_attrs = ObjectAttributes::new(Some(name_of(&broken_link_name)), None, 0);
+    let missing_target = utf16(r"\Missing\child");
+    ns.create_symbolic_link(Some(&broken_link_attrs), &missing_target)
+        .expect("creating a link to a missing target should succeed");
+
+    let missing_target_error = open_at(&ns, None, broken_link_path, DIR, 0)
+        .expect_err("a missing intermediate target element should fail resolution");
+    assert_eq!(missing_target_error, ObjectError::PathNotFound);
+    assert_eq!(missing_target_error.status(), STATUS_OBJECT_PATH_NOT_FOUND);
 }
 
 #[test]
