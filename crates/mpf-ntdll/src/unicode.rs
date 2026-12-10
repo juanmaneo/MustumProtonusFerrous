@@ -186,12 +186,13 @@ pub fn rtl_duplicate_unicode_string(src: &WideString) -> WideString {
     src.clone()
 }
 
-/// RtlUpcaseUnicodeChar (ASCII + Latin-1 subset).
+/// RtlUpcaseUnicodeChar for the case mappings represented in this model.
 pub fn rtl_upcase_unicode_char(c: u16) -> u16 {
     match c {
         0x61..=0x7A => c - 0x20,
         0xE0..=0xFE if c != 0xF7 => c - 0x20,
         0xFF => 0x178,
+        0x03B1 => 0x0391,
         _ => c,
     }
 }

@@ -305,6 +305,13 @@ fn test_query_unicode() {
 }
 
 #[test]
+fn ours_query_unicode_matches_greek_case_insensitive_name() {
+    let block = block_from(&["α=value"]);
+    let env = Environment::from_units(&block).expect("Greek environment block is well-formed");
+    query_env_var(&env, "Α", Some("value"));
+}
+
+#[test]
 fn test_query_counted() {
     let g_value = "a".repeat(250);
     check_query(

@@ -42,6 +42,21 @@ fn upcase_unicode_char_maps_y_diaeresis_to_capital_y_diaeresis() {
 }
 
 #[test]
+fn upcase_unicode_char_maps_greek_alpha_to_capital_alpha() {
+    assert_eq!(
+        rtl_upcase_unicode_char(0x03B1),
+        0x0391,
+        "Wine's uppercase NLS table maps U+03B1 to U+0391"
+    );
+    let text = WideString::from_utf8("α");
+    assert_eq!(
+        rtl_upcase_unicode_string(&text).to_string_lossy(),
+        "Α",
+        "uppercasing a string should use Wine's Greek alpha mapping"
+    );
+}
+
+#[test]
 fn base_zero_uses_decimal_without_a_radix_prefix() {
     let decimal = WideString::from_utf8("123");
     assert_eq!(
