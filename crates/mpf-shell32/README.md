@@ -2,6 +2,21 @@
 
 Safe, host-independent helpers for the shell32 PIDL byte-layout subset.
 
+## Cached ANSI FINDDATA
+
+`sh_get_data_from_id_list_a` extracts the cached `SHGDFIL_FINDDATA` fields from
+an ANSI filesystem PIDL's first item, returning owned `PidlFindDataA` data or a
+`PidlDataError`. It follows Wine 11.22's `SHGetDataFromIDListA` layout for
+`PT_FOLDER1` (0x30), `PT_FOLDER` (0x31), `PT_VALUE` (0x32), `PT_IESPECIAL1`
+(0x61), and `PT_IESPECIAL2` (0xb1). The byte-array names remain raw ANSI bytes;
+no code-page conversion, COM, filesystem access, or ABI-layout guarantee is
+provided. The entire PIDL structure is validated, while only the first item's
+contents are interpreted. Cached DOS timestamps are converted to FILETIME ticks;
+invalid dates and times are reported rather than silently returning zero.
+
+`tests/pidl_data.rs` exercises the exported API, Wine field offsets and type
+behavior, name truncation, timestamp conversion, and malformed-input errors.
+
 ## PIDL stream records
 
 `il_save_to_stream` and `il_load_from_stream` implement the record format used by
