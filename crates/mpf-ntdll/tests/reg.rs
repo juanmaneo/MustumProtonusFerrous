@@ -46,7 +46,6 @@
 //! Each deviation is covered by an `ours_*` test. See the `reg` module docs
 //! for the full list.
 //!
-//! - `NOVALUE` with a name reads the named value.
 //! - A `REQUIRED` entry with a usable default succeeds.
 //! - A `REG_QWORD` default of 26 bytes is written into a typed buffer.
 
@@ -949,8 +948,8 @@ fn test_nt_reg_query_novalue_named() {
     assert_eq!(result, Ok(()), "a named NOVALUE entry should succeed");
     assert_eq!(
         calls.into_inner(),
-        vec![call(Some("WindowsDrive"), RegType::SZ, wide_nul("C:"))],
-        "the named value should be read normally"
+        vec![call(Some("WindowsDrive"), RegType::NONE, Vec::new())],
+        "Wine should pass the entry name without reading its value"
     );
 }
 
@@ -2196,6 +2195,25 @@ fn ours_reg_novalue_subkey_without_routine_is_ok() {
         walk(&mut registry, WINETEST, &mut table),
         Ok(()),
         "a NOVALUE subkey without a routine should be entered and skipped"
+    );
+}
+
+#[test]
+fn ours_reg_novalue_subkey_callback_receives_name_without_value() {
+    let mut registry = FakeRegistry::winetest();
+    let calls = RefCell::new(Vec::new());
+    let result = {
+        let mut routine = recorder(&calls, STATUS_SUCCESS);
+        let mut table = [QueryEntry::new(Some("subkey"))
+            .with_flags(QueryFlags::SUBKEY | QueryFlags::NOVALUE)
+            .with_routine(&mut routine)];
+        walk(&mut registry, WINETEST, &mut table)
+    };
+    assert_eq!(result, Ok(()), "a named NOVALUE subkey should succeed");
+    assert_eq!(
+        calls.into_inner(),
+        vec![call(Some("subkey"), RegType::NONE, Vec::new())],
+        "Wine should pass the subkey name without enumerating or reading values"
     );
 }
 

@@ -13,10 +13,11 @@
 //!
 //! The `RTL_QUERY_REGISTRY_*` flag values come from
 //! `target/wine/include/winternl.h`. `TYPECHECK` is accepted and ignored.
+//! `NOVALUE` calls the entry's routine with its name (if any), `REG_NONE`, and
+//! empty data without looking up a registry value.
 //!
 //! # Deviations
 //!
-//! - `NOVALUE` with a name is ignored: the named value is read normally.
 //! - A `REG_NONE` default is ignored. It causes no routine call and no write
 //!   to a direct target. C calls the routine once and writes the default into
 //!   binary targets.
@@ -124,8 +125,8 @@ impl QueryFlags {
     /// `RTL_QUERY_REGISTRY_REQUIRED`: the walk fails when the value or the
     /// enumeration finds nothing.
     pub const REQUIRED: Self = Self(0x04);
-    /// `RTL_QUERY_REGISTRY_NOVALUE`: without a name, the routine is called once
-    /// with no value.
+    /// `RTL_QUERY_REGISTRY_NOVALUE`: the routine is called once with the entry
+    /// name, if any, and no value.
     pub const NOVALUE: Self = Self(0x08);
     /// `RTL_QUERY_REGISTRY_NOEXPAND`: `REG_EXPAND_SZ` and `REG_MULTI_SZ` are not
     /// expanded or split.
@@ -682,9 +683,10 @@ impl<'a> DefaultValue<'a> {
     }
 }
 
-/// The routine that receives each value of a query entry. It gets the value
-/// name (`None` for a `NOVALUE` call), the type and the data. It returns an
-/// NTSTATUS. `STATUS_SUCCESS` and `STATUS_BUFFER_TOO_SMALL` continue the walk.
+/// The routine that receives each value of a query entry. It gets the entry
+/// name (or `None` if unnamed), the type and the data. A `NOVALUE` call receives
+/// `RegType::NONE` and empty data regardless of whether it has a name. It returns
+/// an NTSTATUS. `STATUS_SUCCESS` and `STATUS_BUFFER_TOO_SMALL` continue the walk.
 pub type QueryRoutine<'a> = dyn FnMut(Option<&str>, RegType, &[u8]) -> NtStatus + 'a;
 
 /// One entry of a query table, as `RTL_QUERY_REGISTRY_TABLE`.
@@ -858,9 +860,9 @@ pub fn query_registry_values<S: RegistrySource>(
             entry.name
         };
 
-        if name.is_none() && entry.flags.contains(QueryFlags::NOVALUE) {
+        if entry.flags.contains(QueryFlags::NOVALUE) {
             if let Some(routine) = entry.routine.as_deref_mut() {
-                routine_result(routine(None, RegType::NONE, &[]))?;
+                routine_result(routine(entry.name, RegType::NONE, &[]))?;
             }
         } else if let Some(value_name) = name {
             query_named(source, &key, value_name, entry, environment)?;
