@@ -28,8 +28,8 @@
 //!   (lines 1277-1389). They use callback instances and disassociation.
 //! - `test_tp_timer` (lines 1390-1419 and the semaphore waits in 1431-1486).
 //!   The state checks at lines 1420-1470 are ported in
-//!   `test_nt_tp_timer_states`. Lines 1512-1530 call `TpSetTimerEx`, which
-//!   this model covers through `TimerQueue::set`. No separate test is written.
+//!   `test_nt_tp_timer_states`. Lines 1512-1530 are ported in
+//!   `test_nt_tp_set_timer_ex`.
 //! - `test_tp_timer` periodic firing (lines 1476-1510). Lines 1488-1508 are
 //!   ported in `test_nt_tp_timer_periodic`. The `GetTickCount` check
 //!   (lines 1495-1503) measures wall-clock time and is not ported.
@@ -357,6 +357,55 @@ fn test_nt_tp_timer_periodic() {
         timers.next_timeout(),
         None,
         "no timeout should remain after cancel"
+    );
+}
+
+/// Port of Wine's `TpSetTimerEx` calls, lines 1512-1530. C shares one body
+/// between `TpSetTimer` and `TpSetTimerEx`. The model has one `set`, which
+/// returns the value that `TpSetTimerEx` returns.
+#[test]
+fn test_nt_tp_set_timer_ex() {
+    let mut timers = TimerQueue::default();
+    let timer = timers.alloc();
+    // C 1517-1518: a new timer is not set.
+    assert_eq!(
+        timers.is_set(timer),
+        Ok(false),
+        "a new timer should not be set"
+    );
+
+    // C 1519-1523: a relative timeout of 200 ms with a period of 200 ms. The
+    // call returns the previous set state, which is FALSE.
+    let now: u64 = 10_000_000;
+    assert_eq!(
+        timers.set(timer, Some(-2_000_000), 200, 0, now),
+        Ok(false),
+        "TpSetTimerEx should return FALSE when the timer was not set"
+    );
+    assert_eq!(
+        timers.is_set(timer),
+        Ok(true),
+        "a timer given a timeout should be set"
+    );
+
+    // C 1526-1529: a NULL timeout cancels the timer. The call returns the
+    // previous set state, which is TRUE.
+    assert_eq!(
+        timers.set(timer, None, 0, 0, now),
+        Ok(true),
+        "TpSetTimerEx should return TRUE when the timer was set"
+    );
+    assert_eq!(
+        timers.is_set(timer),
+        Ok(false),
+        "a cancelled timer should not be set"
+    );
+
+    // C 1530 waits with cancel = TRUE, so the firing queued by the first call
+    // must not run after the cancel.
+    assert!(
+        timers.fire_due(now + 2_000_000).is_empty(),
+        "a cancelled timer should not fire when its first firing was due"
     );
 }
 
