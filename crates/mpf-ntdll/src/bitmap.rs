@@ -507,6 +507,14 @@ pub fn rtl_clear_bits(bitmap: &mut RtlBitMap, start: u32, count: u32) {
     bitmap.clear_bits(start, count);
 }
 
+/// Finds `count` consecutive clear bits beginning at or after `hint` (`RtlFindClearBits`).
+///
+/// Returns `None` when no block fits, corresponding to Wine's `~0U` sentinel.
+#[must_use]
+pub fn rtl_find_clear_bits(bitmap: &RtlBitMap, count: u32, hint: u32) -> Option<u32> {
+    bitmap.find_clear_bits(count, hint)
+}
+
 /// Finds `count` consecutive set bits beginning at or after `hint` (`RtlFindSetBits`).
 ///
 /// Returns `None` when no block fits, corresponding to Wine's `~0U` sentinel.

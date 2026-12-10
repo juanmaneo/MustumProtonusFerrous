@@ -7,7 +7,7 @@
 
 use mpf_ntdll::bitmap::{
     find_least_significant_bit, find_most_significant_bit, rtl_are_bits_clear, rtl_are_bits_set,
-    rtl_clear_all_bits, rtl_clear_bits, rtl_find_least_significant_bit,
+    rtl_clear_all_bits, rtl_clear_bits, rtl_find_clear_bits, rtl_find_least_significant_bit,
     rtl_find_most_significant_bit, rtl_find_set_bits, rtl_number_of_clear_bits,
     rtl_number_of_set_bits, rtl_set_all_bits, rtl_set_bits, BitmapError, RtlBitMap, RtlBitmapRun,
 };
@@ -1432,6 +1432,43 @@ fn find_clear_bits_ignores_padding_bits() {
         bitmap(60, vec![u32::MAX, 0x0FFF_FFFF]).find_clear_bits(1, 0),
         None,
         "clear bits in the padding past the size should not be found"
+    );
+}
+
+#[test]
+fn rtl_find_clear_bits_export_honors_hint_and_does_not_mutate() {
+    let mut bitmap = filled(64);
+    bitmap.clear_bits(0, 4);
+    bitmap.clear_bits(20, 4);
+    let before_search = bitmap.buffer().to_vec();
+    assert_eq!(
+        rtl_find_clear_bits(&bitmap, 4, 5),
+        Some(20),
+        "the exported search should find the next clear block after its hint"
+    );
+    assert_eq!(
+        rtl_find_clear_bits(&bitmap, 4, 30),
+        Some(0),
+        "the exported search should wrap to an earlier clear block"
+    );
+    assert_eq!(
+        bitmap.buffer(),
+        before_search.as_slice(),
+        "finding a clear block should not mutate the bitmap"
+    );
+}
+
+#[test]
+fn rtl_find_clear_bits_export_maps_not_found_to_none() {
+    assert_eq!(
+        rtl_find_clear_bits(&filled(64), 1, 0),
+        None,
+        "a search with no matching clear block should map Wine's sentinel to None"
+    );
+    assert_eq!(
+        rtl_find_clear_bits(&zeroed(64), 0, 0),
+        None,
+        "a zero-length search should map to None"
     );
 }
 
