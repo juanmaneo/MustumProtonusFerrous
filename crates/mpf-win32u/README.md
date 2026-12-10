@@ -1,0 +1,68 @@
+# mpf-win32u
+
+A partial, safe Rust implementation of deterministic Wine `win32u` helpers:
+affine transform inversion, gamma-ramp validation, and rectangular-region geometry.
+This is not a complete `win32u` DLL port.
+
+## Rectangular-region API
+
+`Rect` stores raw signed 32-bit edges. `RectRegion` represents either an empty
+region or one normalized rectangle, without allocation or a GDI handle.
+
+- `RectRegion::new` and `set_rect` reorder reversed edges independently on each
+  axis. Zero width or height becomes an empty region with all-zero bounds.
+- `bounds`, `is_empty`, and equality expose the geometry of `GetRgnBox`,
+  `NULLREGION` / `SIMPLEREGION`, and `EqualRgn` for this subset.
+- `contains_point` includes left/top and excludes right/bottom edges.
+- `intersects_rect` normalizes query edges and tests partial overlap. Wine does
+  **not** reject degenerate query rectangles up front: zero-width/height queries
+  strictly inside a nonempty region can match, while a query lying only on an
+  outer boundary does not. Constructing a region from such a query still makes
+  an empty region.
+- `intersection` implements the single-rectangle subset of `CombineRgn(AND)`.
+  Disjoint and touching-only intersections become canonical empty regions.
+- `try_offset` moves all four edges atomically. Any unrepresentable edge returns
+  `RegionError::CoordinateOverflow` without mutation. Empty regions accept any
+  offsets and keep zero bounds.
+
+All `i32` input edges are supported; no 27-bit restriction is imposed by this
+source subset. Translation agrees with Wine only when all resulting edges fit
+in `i32`; Wine's unchecked signed-overflow behavior is deliberately not emulated.
+The typed arithmetic error implements `std::error::Error` directly, keeping this
+crate dependency-free.
+
+There is no handle validation/allocation, last-error state, syscall ABI, device
+context, clipping state, complex-region union/difference/XOR, polygon, ellipse,
+rounded-rectangle rasterization, or serialized `RGNDATA` support here.
+
+## Source evidence
+
+Oracle: [`wine-11.22/dlls/win32u/region.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/region.c),
+discovered through the GitHub directory API at the pinned tag. The API reports
+Git blob SHA `35ef4a22256596b13213b81b3283a7fbd547d256`.
+
+| Rust behavior | Wine source evidence (1-based lines) |
+| --- | --- |
+| Strict rectangle overlap | `overlapping`, 119-123 |
+| Canonical empty bounds; half-open points | `empty_region`, 161-165; `is_in_rect`, 167-170 |
+| Translation; no movement of empty bounds | `REGION_OffsetRegion`, 492-517; `NtGdiOffsetRgn`, 537 onward |
+| Bounds retrieval | `NtGdiGetRgnBox`, immediately following `NtGdiOffsetRgn` |
+| Rectangle construction and normalization | `NtGdiCreateRectRgn`, immediately before `NtGdiSetRectRgn`; `NtGdiSetRectRgn`, 643-667 |
+| Normalized and degenerate rectangle queries | `NtGdiRectInRegion`, 997-1033 |
+| Equality, including all empty regions | `NtGdiEqualRgn`, 1047-1083 |
+| Rectangle intersection | `REGION_IntersectO`, 1806-1849; `REGION_IntersectRegion`, 1854-1873 |
+
+`tests/rect_regions.rs` contains public integration tests derived from these
+source branches, including positive cases, every translation overflow exit,
+atomicity, reversed/degenerate edges, edge contact, and signed-coordinate limits.
+These are source-derived expectations, not results from executing a Wine DLL.
+
+## Narrow validation
+
+Run from the workspace root:
+
+```sh
+cargo test -p mpf-win32u --test rect_regions
+```
+
+The focused test target uses the workspace's existing target directory.

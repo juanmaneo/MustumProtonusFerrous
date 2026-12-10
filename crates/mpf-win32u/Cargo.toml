@@ -3,6 +3,9 @@ name = "mpf-win32u"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Win32u GDI affine transform inversion from Wine"
+description = "Portable GDI transform, gamma-ramp and rectangular-region helpers from Wine"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,5 +1,10 @@
 //! Portable, deterministic GDI helpers from Wine `win32u`.
-//! Device contexts and user/GDI syscall dispatch are not implemented.
+//! Includes affine inversion, gamma-ramp validation, and value-based rectangular
+//! regions. Device contexts and user/GDI syscall dispatch are not implemented.
+
+mod region;
+
+pub use region::{Rect, RectRegion, RegionError};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Xform {
