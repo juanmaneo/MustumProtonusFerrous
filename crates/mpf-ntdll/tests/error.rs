@@ -14,7 +14,7 @@
 //! NTSTATUS values and Win32 codes are taken from `target/wine/include/ntstatus.h`
 //! and `target/wine/include/winerror.h`, respectively.
 
-use mpf_ntdll::error::rtl_nt_status_to_dos_error_no_teb;
+use mpf_ntdll::error::{rtl_nt_status_to_dos_error, rtl_nt_status_to_dos_error_no_teb};
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_BREAKPOINT, STATUS_BUFFER_OVERFLOW,
     STATUS_CTL_FILE_NOT_SUPPORTED, STATUS_DATATYPE_MISALIGNMENT,
@@ -8296,6 +8296,21 @@ fn wine_error_tests_pairs() {
 #[test]
 fn success_status_maps_to_zero() {
     assert_eq!(rtl_nt_status_to_dos_error_no_teb(STATUS_SUCCESS), 0);
+}
+
+#[test]
+fn rtl_nt_status_to_dos_error_export_updates_last_status_and_returns_mapping() {
+    let mut last_status = STATUS_SUCCESS;
+    let mapped_error = rtl_nt_status_to_dos_error(STATUS_ACCESS_VIOLATION, &mut last_status);
+
+    assert_eq!(
+        last_status, STATUS_ACCESS_VIOLATION,
+        "the export should record the status in the caller's LastStatusValue slot"
+    );
+    assert_eq!(
+        mapped_error, ERROR_NOACCESS,
+        "the export should return the Win32 mapping for the supplied status"
+    );
 }
 
 #[test]

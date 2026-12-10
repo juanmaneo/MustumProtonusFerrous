@@ -17,12 +17,13 @@
 //!
 //! # Out of scope
 //!
-//! Wine's other `error.c` entry points read or write the thread's TEB
-//! last-status and last-error slots: `RtlNtStatusToDosError`,
-//! `RtlGetLastNtStatus`, `RtlGetLastWin32Error`, `RtlSetLastWin32Error`,
-//! `RtlRestoreLastWin32Error` and `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`.
-//! They are not ported. Only the pure mapping is modelled, as
-//! [`rtl_nt_status_to_dos_error_no_teb`].
+//! `RtlNtStatusToDosError` also updates the calling thread's `LastStatusValue`.
+//! Its safe model receives that slot explicitly instead of using global state.
+//! The remaining entry points that read or write the TEB's last-status and
+//! last-error slots—`RtlGetLastNtStatus`, `RtlGetLastWin32Error`,
+//! `RtlSetLastWin32Error`, `RtlRestoreLastWin32Error` and
+//! `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`—are not ported. The pure mapping
+//! is modelled as [`rtl_nt_status_to_dos_error_no_teb`].
 
 use crate::ntstatus::NtStatus;
 
@@ -1138,6 +1139,20 @@ pub fn rtl_nt_status_to_dos_error_no_teb(status: NtStatus) -> u32 {
         0xC001 | 0x8007 | 0xC007 => bits & 0xFFFF,
         _ => map_status(bits),
     }
+}
+
+/// Converts `status` to a Win32 error code (`RtlNtStatusToDosError`) and updates
+/// the caller's per-thread `LastStatusValue` slot.
+///
+/// The safe model takes the slot explicitly instead of accessing global thread state.
+///
+/// # Errors
+///
+/// None. The mapping is total over all `i32` inputs.
+#[must_use = "the mapped Win32 error code is returned to the caller"]
+pub fn rtl_nt_status_to_dos_error(status: NtStatus, last_status: &mut NtStatus) -> u32 {
+    *last_status = status;
+    rtl_nt_status_to_dos_error_no_teb(status)
 }
 
 /// Looks `status` up in `RANGES` and `ERROR_MAP`, as the C `map_status` does.
