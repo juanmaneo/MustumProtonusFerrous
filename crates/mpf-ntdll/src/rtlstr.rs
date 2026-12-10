@@ -19,10 +19,10 @@
 //!   index where C would have set `*terminator`.
 //!
 //! # Deviations
-//! - Initializers copy source data into owned buffers. `RtlInitString` keeps the
-//!   full C string and wraps its 16-bit length fields like Wine; the
-//!   `RtlInitAnsiString` model still clamps to 0xFFFE bytes. Extended
-//!   initializers report `NameTooLong` past their safe limits.
+//! - Initializers copy source data into owned buffers. `RtlInitAnsiString` and
+//!   `RtlInitString` keep full C strings and wrap their 16-bit length fields
+//!   like Wine. Extended initializers report `NameTooLong` past their safe
+//!   limits.
 //! - A NULL buffer where C would dereference it returns `AccessViolation`.
 //!   A NULL struct pointer has no equivalent in the typed API.
 //! - Case folding is ASCII-only, including `rtl_equal_computer_name` and
@@ -458,7 +458,7 @@ fn init_ansi(input: &[u8]) -> AnsiString {
     }
 }
 
-/// Builds `RtlInitString`'s full copied C string, preserving C's 16-bit wrap.
+/// Builds a full copied C ANSI string, preserving its 16-bit field wrap.
 fn init_unclamped_ansi(input: &[u8]) -> AnsiString {
     let bytes = c_len(input);
     let length = low_u16(bytes.len());
@@ -870,13 +870,13 @@ pub fn rtl_erase_unicode_string(text: &mut UnicodeString) {
     }
 }
 
-/// Initialises an `AnsiString` from a C string. `None` gives an empty string
-/// with no buffer. The input is copied, clamped to 0xFFFE bytes, and gets
-/// one NUL slot.
+/// Initialises an `AnsiString` as Wine `RtlInitAnsiString` does. `None` gives
+/// an empty string with no buffer. The full C string is copied; its 16-bit
+/// length fields wrap as they do in the C structure.
 pub fn rtl_init_ansi_string(input: Option<&[u8]>) -> AnsiString {
     match input {
         None => AnsiString::default(),
-        Some(text) => init_ansi(text),
+        Some(text) => init_unclamped_ansi(text),
     }
 }
 

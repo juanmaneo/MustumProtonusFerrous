@@ -36,7 +36,7 @@ use mpf_ntdll::rtlstr::{
     rtl_copy_unicode_string, rtl_create_unicode_string, rtl_duplicate_unicode_string,
     rtl_equal_computer_name, rtl_equal_domain_name, rtl_equal_string, rtl_erase_unicode_string,
     rtl_find_char_in_unicode_string, rtl_free_ansi_string, rtl_free_oem_string,
-    rtl_free_unicode_string, rtl_guid_from_string, rtl_hash_unicode_string,
+    rtl_free_unicode_string, rtl_guid_from_string, rtl_hash_unicode_string, rtl_init_ansi_string,
     rtl_init_ansi_string_ex, rtl_init_string, rtl_init_unicode_string, rtl_init_unicode_string_ex,
     rtl_integer_to_char, rtl_integer_to_unicode_string, rtl_ipv4_address_to_string_a,
     rtl_ipv4_address_to_string_ex, rtl_ipv4_address_to_string_ex_a, rtl_ipv4_address_to_string_w,
@@ -828,6 +828,40 @@ fn check_int_to_char(base: u32, value: u32, capacity: u16, text: &str, status: S
         dst,
         char_expected(text),
         "buffer for base {base} value {value}"
+    );
+}
+
+/// Not from Wine.
+#[test]
+fn ours_init_ansi_string_keeps_full_input_and_wraps_ushort_fields() {
+    assert_eq!(
+        rtl_init_ansi_string(None),
+        AnsiString::default(),
+        "a missing ANSI input should initialize an empty string"
+    );
+
+    let string = rtl_init_ansi_string(Some(WILD_ANSI));
+    assert_eq!(string.length, 16);
+    assert_eq!(string.maximum_length, 17);
+    assert_eq!(string.buffer.as_deref(), Some(WILD_ANSI));
+
+    let mut source = vec![b'X'; usize::from(u16::MAX)];
+    source.push(0);
+    let string = rtl_init_ansi_string(Some(&source));
+
+    assert_eq!(
+        string.length,
+        u16::MAX,
+        "Length should retain the low 16 bits of the full C-string length"
+    );
+    assert_eq!(
+        string.maximum_length, 0,
+        "MaximumLength should wrap when the full length plus NUL exceeds u16::MAX"
+    );
+    assert_eq!(
+        string.buffer.as_deref(),
+        Some(source.as_slice()),
+        "the safe model should preserve the entire source and its terminator"
     );
 }
 
