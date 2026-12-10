@@ -94,3 +94,16 @@ pub fn rtl_move_memory(
     buffer.copy_within(source_start..source_end, destination_start);
     Some(())
 }
+
+/// Copies exactly `length` bytes from `source` to `destination`.
+///
+/// Matches Wine `RtlCopyMemory` for non-overlapping memory. Rust's distinct
+/// shared and mutable borrows enforce that contract. Returns `None` if either
+/// slice is shorter than `length`, without modifying the destination.
+#[must_use]
+pub fn rtl_copy_memory(destination: &mut [u8], source: &[u8], length: usize) -> Option<()> {
+    let source_bytes = source.get(..length)?;
+    let destination_bytes = destination.get_mut(..length)?;
+    destination_bytes.copy_from_slice(source_bytes);
+    Some(())
+}
