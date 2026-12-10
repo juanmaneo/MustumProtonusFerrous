@@ -63,7 +63,7 @@ fn rtl_compare_memory_ulong_rejects_missing_complete_words_only() {
 
 #[test]
 fn rtl_fill_memory_ulong_writes_only_complete_words() {
-    let original = *b"This is a test!\\0";
+    let original = *b"This is a test!\0";
 
     for (length, bytes_written) in [(0, 0), (1, 0), (3, 0), (4, 4), (5, 4), (8, 8), (9, 8)] {
         let mut destination = original;
