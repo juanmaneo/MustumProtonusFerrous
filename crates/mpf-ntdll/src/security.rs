@@ -364,7 +364,8 @@ pub fn rtl_absolute_to_self_relative_security_descriptor(
 /// with the target ABI size of [`SecurityDescriptor`], count owner and group SIDs when supplied,
 /// and count each ACL only when its PRESENT control bit is set. Relative descriptors start with
 /// the 20-byte relative header and count components according to their offsets and control bits.
-/// The absolute safe view cannot represent a serialized relative header; set its `SE_SELF_RELATIVE`
+/// Neither layout validates the revision byte, matching Wine. The absolute safe view cannot
+/// represent a serialized relative header; set its `SE_SELF_RELATIVE`
 /// bit only through [`SecurityDescriptorLengthSource::Relative`].
 ///
 /// The slice-backed model reports [`STATUS_INVALID_SECURITY_DESCR`] for truncated or malformed

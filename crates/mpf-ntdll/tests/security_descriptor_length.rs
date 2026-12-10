@@ -57,13 +57,16 @@ fn rtl_length_security_descriptor_handles_null_and_empty_absolute_inputs() {
         "Wine reports zero for a null security descriptor"
     );
 
-    let empty_descriptor = empty_absolute_descriptor(0);
+    let empty_descriptor = AbsoluteSecurityDescriptorData {
+        revision: 0,
+        ..empty_absolute_descriptor(0)
+    };
     assert_eq!(
         rtl_length_security_descriptor(Some(SecurityDescriptorLengthSource::Absolute(
             empty_descriptor,
         ))),
         Ok(size_of::<SecurityDescriptor>() as u32),
-        "an empty absolute descriptor has the target ABI header size"
+        "length calculation should not validate revision"
     );
 }
 
@@ -122,7 +125,7 @@ fn rtl_length_security_descriptor_counts_relative_components() {
     let sacl = [2, 0, 8, 0, 0, 0, 0, 0];
     let dacl = [2, 0, 8, 0, 0, 0, 0, 0];
     let relative_header = relative_descriptor_header(
-        SECURITY_DESCRIPTOR_REVISION,
+        2,
         0,
         SE_SELF_RELATIVE | SE_SACL_PRESENT | SE_DACL_PRESENT,
         [20, 32, 40, 48],
