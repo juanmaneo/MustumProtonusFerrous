@@ -41,5 +41,6 @@ pub mod threadpool;
 pub mod time;
 pub mod unicode;
 pub mod unwind;
+pub mod version;
 pub mod virtual_memory;
 pub mod wow64;
