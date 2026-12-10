@@ -111,6 +111,13 @@ pub struct ImageRect {
     pub bottom: i32,
 }
 
+fn validate_dimensions(width: i32, height: i32) -> Result<(), ImageListMetadataError> {
+    if width <= 0 || height <= 0 {
+        return Err(ImageListMetadataError::InvalidDimensions { width, height });
+    }
+    Ok(())
+}
+
 /// Logical image count, reservation, and geometry for a positive-size DIB image list.
 ///
 /// This owns no image pixels or OS resources. A successful operation describes the
@@ -123,6 +130,7 @@ pub struct ImageListMetadata {
     height: i32,
     image_count: u32,
     capacity: u32,
+    initial_capacity: u32,
     grow_increment: u32,
 }
 
@@ -160,19 +168,19 @@ impl ImageListMetadata {
         initial: u32,
         grow: i32,
     ) -> Result<Self, ImageListMetadataError> {
-        if width <= 0 || height <= 0 {
-            return Err(ImageListMetadataError::InvalidDimensions { width, height });
-        }
+        validate_dimensions(width, height)?;
         let rounded_grow = grow
             .max(1)
             .checked_add(3)
             .ok_or(ImageListMetadataError::GrowIncrementTooLarge { grow })?;
         let grow_increment = (rounded_grow.unsigned_abs() & !3 & u32::from(u16::MAX)).min(256);
+        let capacity = initial.min(u32::from(u16::MAX)) + 1;
         Ok(Self {
             width,
             height,
             image_count: 0,
-            capacity: initial.min(u32::from(u16::MAX)) + 1,
+            capacity,
+            initial_capacity: capacity,
             grow_increment,
         })
     }
@@ -203,6 +211,27 @@ impl ImageListMetadata {
     #[must_use]
     pub fn grow_increment(&self) -> u32 {
         self.grow_increment
+    }
+
+    /// Replaces the image size, removes every live image, and restores the reservation
+    /// made at construction.
+    ///
+    /// This follows `ImageList_SetIconSize`, which sets `cMaxImage = cInitial + 1` and
+    /// `cCurImage = 0`; the grow increment is kept. Wine's function does not check
+    /// the size, but this positive-size DIB model rejects nonpositive dimensions so
+    /// the geometry stays valid. No bitmap is reallocated or checked.
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::InvalidDimensions`] if either dimension is
+    /// zero or negative. Errors leave the list unchanged.
+    #[must_use = "a rejected size leaves the metadata unchanged"]
+    pub fn set_icon_size(&mut self, width: i32, height: i32) -> Result<(), ImageListMetadataError> {
+        validate_dimensions(width, height)?;
+        self.width = width;
+        self.height = height;
+        self.image_count = 0;
+        self.capacity = self.initial_capacity;
+        Ok(())
     }
 
     /// Sets the live count and replaces capacity with `count + 1`, even when shrinking.

@@ -15,8 +15,8 @@
 //! - `string.c` pointer helpers: [`str_get_ptr_a`], [`str_set_ptr_a`], [`str_get_ptr_w`],
 //!   [`str_set_ptr_w`]
 //! - `imagelist.c` positive-size DIB metadata: [`ImageListMetadata`], [`ImageRect`],
-//!   [`ImageListMetadataError`]. Explicit count resizing, append growth, removal, and
-//!   four-column image rectangles are modeled without allocating bitmap storage.
+//!   [`ImageListMetadataError`]. Explicit count resizing, icon-size reset, append growth,
+//!   removal, and four-column image rectangles are modeled without allocating bitmap storage.
 //! - `comctl32.spec` export table: [`EXPORTS`], [`Export`], [`ExportKind`], [`export_kind`],
 //!   [`export_by_ordinal`]
 //! - `@ stub -noname` exports and the `__wine_spec_unimplemented_stub` record they raise:

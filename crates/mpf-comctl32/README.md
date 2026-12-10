@@ -21,6 +21,12 @@ multiple of four, truncated to a `WORD`, then limited to 256. The order is obser
 `65533` becomes `0`, not `256`. `new` uses grow four. `grow_increment()` exposes the
 result; rounding that overflows `INT` is rejected rather than wrapped.
 
+`set_icon_size(width, height)` follows `ImageList_SetIconSize`: it stores the new size,
+removes every live image, and restores `cMaxImage = cInitial + 1` from construction,
+so a previously grown or count-changed capacity is discarded. The grow increment is kept.
+Nonpositive dimensions are rejected, which Wine's function does not check; the rejection
+leaves the list unchanged. Tests are in `tests/imagelist_icon_size.rs`.
+
 `add_images(count)` models the metadata of `ImageList_Add` (the caller supplies the
 whole-image count) and of an appending `ImageList_ReplaceIcon`. Following
 `IMAGELIST_InternalExpandBitmaps`, when `image_count + count >= capacity`, capacity
@@ -103,6 +109,7 @@ Run from the workspace root:
 
 ```text
 cargo test -p mpf-comctl32 --test imagelist_metadata
+cargo test -p mpf-comctl32 --test imagelist_icon_size
 cargo test -p mpf-comctl32
 cargo clippy -p mpf-comctl32 --all-targets -- -D warnings
 ```
