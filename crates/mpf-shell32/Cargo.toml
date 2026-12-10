@@ -6,3 +6,6 @@ license.workspace = true
 description = "shell32 PIDL byte-layout subset for MPF"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -4,6 +4,12 @@
 //! a two-byte zero terminator. Wine's pointer-based exports assume valid
 //! memory; these slice-based equivalents return `None` for truncated or
 //! malformed input rather than reading outside the supplied slice.
+//! [`il_save_to_stream`] and [`il_load_from_stream`] provide the bounded,
+//! length-prefixed PIDL stream format with typed validation and I/O errors.
+
+mod pidl_stream;
+
+pub use pidl_stream::{il_load_from_stream, il_save_to_stream, PidlStreamError};
 
 /// Clones a complete terminated PIDL; malformed or truncated input returns `None`.
 pub fn il_clone(pidl: &[u8]) -> Option<Vec<u8>> {
