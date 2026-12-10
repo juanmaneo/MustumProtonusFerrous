@@ -370,6 +370,50 @@ pub fn rtl_get_group_security_descriptor(
     STATUS_SUCCESS
 }
 
+/// Returns the DACL presence flag, component pointer, and defaulted flag.
+///
+/// Matches Wine `RtlGetDaclSecurityDescriptor`: an unsupported revision returns
+/// [`STATUS_UNKNOWN_REVISION`] without writing outputs. A valid descriptor with
+/// no `DACL_PRESENT` bit writes false, a null component, and false. Rust output
+/// references are required because Wine dereferences all three output pointers.
+#[must_use]
+pub fn rtl_get_dacl_security_descriptor(
+    descriptor: SecurityDescriptorView<'_>,
+    dacl_present_output: &mut bool,
+    dacl_output: &mut SecurityDescriptorComponent,
+    dacl_defaulted_output: &mut bool,
+) -> NtStatus {
+    let (revision, control_flags, dacl_component, null_component) = match descriptor {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => (
+            absolute_descriptor.revision,
+            absolute_descriptor.control,
+            SecurityDescriptorComponent::AbsolutePointer(absolute_descriptor.dacl),
+            SecurityDescriptorComponent::AbsolutePointer(None),
+        ),
+        SecurityDescriptorView::Relative(relative_descriptor) => (
+            relative_descriptor.revision,
+            relative_descriptor.control,
+            SecurityDescriptorComponent::RelativeOffset(
+                (relative_descriptor.dacl_offset != 0).then_some(relative_descriptor.dacl_offset),
+            ),
+            SecurityDescriptorComponent::RelativeOffset(None),
+        ),
+    };
+    if revision != SECURITY_DESCRIPTOR_REVISION {
+        return STATUS_UNKNOWN_REVISION;
+    }
+
+    let dacl_present = control_flags & SE_DACL_PRESENT != 0;
+    *dacl_present_output = dacl_present;
+    *dacl_output = if dacl_present {
+        dacl_component
+    } else {
+        null_component
+    };
+    *dacl_defaulted_output = dacl_present && control_flags & SE_DACL_DEFAULTED != 0;
+    STATUS_SUCCESS
+}
+
 /// `GENERIC_READ` access-mask bit.
 pub const GENERIC_READ: u32 = 0x8000_0000;
 /// `GENERIC_WRITE` access-mask bit.
