@@ -19,10 +19,10 @@
 //!
 //! `RtlNtStatusToDosError`, `RtlGetLastNtStatus`, `RtlSetLastWin32Error` and
 //! `RtlGetLastWin32Error` use explicit references to per-thread status/error
-//! slots instead of global state. The remaining TEB accessors—
-//! `RtlRestoreLastWin32Error` and `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`—
-//! are not ported. The pure mapping is modelled as
-//! [`rtl_nt_status_to_dos_error_no_teb`].
+//! slots instead of global state. `RtlRestoreLastWin32Error` is an alias of the
+//! setter in Wine and uses the same safe model. The remaining TEB accessor,
+//! `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`, is not ported. The pure mapping
+//! is modelled as [`rtl_nt_status_to_dos_error_no_teb`].
 
 use crate::ntstatus::NtStatus;
 
@@ -1168,6 +1168,13 @@ pub fn rtl_get_last_nt_status(last_status: &NtStatus) -> NtStatus {
 /// The safe model receives the slot explicitly instead of accessing global thread state.
 pub fn rtl_set_last_win32_error(last_error: &mut u32, error: u32) {
     *last_error = error;
+}
+
+/// Restores the caller's per-thread `LastErrorValue` slot
+/// (`RtlRestoreLastWin32Error`). Wine exports this as an alias of
+/// `RtlSetLastWin32Error`.
+pub fn rtl_restore_last_win32_error(last_error: &mut u32, error: u32) {
+    rtl_set_last_win32_error(last_error, error);
 }
 
 /// Returns the caller's current per-thread `LastErrorValue` slot

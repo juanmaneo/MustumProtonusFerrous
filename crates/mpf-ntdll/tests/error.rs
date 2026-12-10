@@ -16,7 +16,7 @@
 
 use mpf_ntdll::error::{
     rtl_get_last_nt_status, rtl_get_last_win32_error, rtl_nt_status_to_dos_error,
-    rtl_nt_status_to_dos_error_no_teb, rtl_set_last_win32_error,
+    rtl_nt_status_to_dos_error_no_teb, rtl_restore_last_win32_error, rtl_set_last_win32_error,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_BREAKPOINT, STATUS_BUFFER_OVERFLOW,
@@ -8336,6 +8336,18 @@ fn rtl_set_last_win32_error_export_updates_last_error() {
     assert_eq!(
         last_error, ERROR_NOACCESS,
         "the export should write the error to the caller's LastErrorValue slot"
+    );
+}
+
+#[test]
+fn rtl_restore_last_win32_error_export_matches_setter_alias() {
+    let mut last_error = ERROR_NOACCESS;
+
+    rtl_restore_last_win32_error(&mut last_error, ERROR_MR_MID_NOT_FOUND);
+
+    assert_eq!(
+        last_error, ERROR_MR_MID_NOT_FOUND,
+        "the alias should restore the requested LastErrorValue"
     );
 }
 
