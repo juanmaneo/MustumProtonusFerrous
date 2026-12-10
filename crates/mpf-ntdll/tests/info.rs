@@ -20,8 +20,9 @@
 //!
 //! # Skipped Wine cases
 //!
-//! - `test_query_basic` (lines 138-328). `SystemBasicInformation` reports the
-//!   host page size, CPU count and memory limits.
+//! - The host values in `test_query_basic` (lines 138-328). `basic_information`
+//!   takes the page size, CPU count and memory limits as input. The layout, the
+//!   size rules and the WOW64 limit choice are ported.
 //! - The host CPU checks in `test_query_cpu` (lines 330-401 and 468-470) depend
 //!   on Wine's host CPU detection. The fixed `SYSTEM_CPU_INFORMATION` layout and
 //!   emulation architecture mapping are tested with supplied fields; the feature,
@@ -50,14 +51,14 @@
 //!   check the host.
 
 use mpf_ntdll::info::{
-    code_integrity_information, emulation_processor_information, extended_handle_information,
-    file_cache_information, handle_information, kernel_debugger_information,
-    kernel_debugger_information_ex, leap_second_information, module_information,
-    module_information_ex, processor_brand_string, processor_features, processor_features_bitmap,
-    processor_information, processor_performance, recommended_shared_data_alignment,
-    registry_quota_information, time_adjustment_query, time_of_day, ExtendedHandleEntry,
-    HandleEntry, InfoError, ProcessorInformation, ProcessorPerformance, QueryBuffer, TimeOfDay,
-    CPU_NAME_LEN,
+    basic_information, code_integrity_information, emulation_processor_information,
+    extended_handle_information, file_cache_information, handle_information,
+    kernel_debugger_information, kernel_debugger_information_ex, leap_second_information,
+    module_information, module_information_ex, processor_brand_string, processor_features,
+    processor_features_bitmap, processor_information, processor_performance,
+    recommended_shared_data_alignment, registry_quota_information, time_adjustment_query,
+    time_of_day, BasicInformation, ExtendedHandleEntry, HandleEntry, InfoError,
+    ProcessorInformation, ProcessorPerformance, QueryBuffer, TimeOfDay, CPU_NAME_LEN,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
@@ -82,6 +83,16 @@ const CPUS: [ProcessorPerformance; 2] = [
         user_time: 0x60,
     },
 ];
+
+const BASIC: BasicInformation = BasicInformation {
+    page_size: 0x1000,
+    highest_physical_page: 0x0008_0000,
+    allocation_granularity: 0x1_0000,
+    user_space_limit: 0x0000_7FFF_FFFF_0000,
+    wow64_user_space_limit: 0x0000_0000_8000_0000,
+    active_processors_affinity_mask: 0xF,
+    number_of_processors: 4,
+};
 
 const PROCESSOR_INFO: ProcessorInformation = ProcessorInformation {
     processor_architecture: 0x1234,
@@ -242,6 +253,79 @@ fn test_nt_info_time_of_day() {
 
     assert_eq!(time_of_day(buf(&mut store), SAMPLE_TIME), mismatch(0));
     assert_eq!(time_of_day(buf(&mut store[..48]), SAMPLE_TIME), Ok(48));
+}
+
+/// Port of Wine's basic information query, lines 138-208 and 226-245. The host
+/// values are supplied, so the test checks the layout, the size rules and the
+/// WOW64 limit choice rather than the host.
+#[test]
+fn test_nt_info_basic_information() {
+    let mut store = filled(65, 0xAA);
+    assert_eq!(basic_information(buf(&mut []), BASIC, false), mismatch(64));
+    assert_eq!(
+        basic_information(buf(&mut store[..63]), BASIC, false),
+        mismatch(64)
+    );
+    assert_eq!(&store[..63], &[0xAA; 63]);
+
+    assert_eq!(
+        basic_information(buf(&mut store[..64]), BASIC, false),
+        Ok(64)
+    );
+    assert_eq!(&store[..8], &[0u8; 8]);
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 8)), BASIC.page_size);
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 12)), 0x0007_FFFF);
+    assert_eq!(u32::from_le_bytes(bytes_at(&store, 16)), 1);
+    assert_eq!(
+        u32::from_le_bytes(bytes_at(&store, 20)),
+        BASIC.highest_physical_page
+    );
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(&store, 24)),
+        BASIC.allocation_granularity
+    );
+    assert_eq!(u64::from_le_bytes(bytes_at(&store, 32)), 0x1_0000);
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(&store, 40)),
+        0x0000_7FFF_FFFE_FFFF
+    );
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(&store, 48)),
+        BASIC.active_processors_affinity_mask
+    );
+    assert_eq!(store[56], 4);
+    assert_eq!(&store[57..64], &[0u8; 7]);
+    assert_eq!(&store[64..], &[0xAA]);
+
+    assert_eq!(
+        basic_information(buf(&mut store), BASIC, false),
+        mismatch(64)
+    );
+    assert_eq!(&store[64..], &[0xAA]);
+
+    assert_eq!(
+        basic_information(buf(&mut store[..64]), BASIC, true),
+        Ok(64)
+    );
+    assert_eq!(
+        u64::from_le_bytes(bytes_at(&store, 40)),
+        0x0000_0000_7FFF_FFFF
+    );
+}
+
+/// A NULL buffer gives `AccessViolation` only when the size is exactly 64.
+#[test]
+fn ours_basic_information_null_buffer() {
+    assert_eq!(
+        basic_information(null(64), BASIC, false),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(
+        basic_information(null(64), BASIC, true),
+        Err(InfoError::AccessViolation)
+    );
+    assert_eq!(basic_information(null(63), BASIC, false), mismatch(64));
+    assert_eq!(basic_information(null(65), BASIC, false), mismatch(64));
 }
 
 /// Port of Wine's `SystemCpuInformation` query using deterministic CPU fields.

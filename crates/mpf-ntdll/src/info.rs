@@ -13,8 +13,9 @@
 //!   is 16. Reserved and unfilled fields are zero, as the C structs are after
 //!   `memset` or `= { 0 }`.
 //! - Host values are parameters: the clock, per-CPU counters, CPU information
-//!   and brand, recommended shared-data alignment, feature bits and handle
-//!   lists. Nothing is read from the kernel or the wineserver.
+//!   and brand, basic memory and processor limits, recommended shared-data
+//!   alignment, feature bits and handle lists. Nothing is read from the kernel
+//!   or the wineserver.
 //! - [`module_information`] and [`module_information_ex`] return Wine's fixed
 //!   fake module list rather than enumerating modules from the host.
 //! - The size rules are the C ones. `Exact` is `size == sizeof`, `AtLeast` is
@@ -62,6 +63,12 @@ use crate::ntstatus::{
 
 /// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
 const TIME_OF_DAY_LEN: usize = 48;
+/// `sizeof(SYSTEM_BASIC_INFORMATION)` for the x64 layout.
+const BASIC_INFORMATION_LEN: usize = 64;
+/// `LowestUserAddress` as Wine reports it.
+const LOWEST_USER_ADDRESS: u64 = 0x1_0000;
+/// `MmLowestPhysicalPage` as Wine reports it.
+const LOWEST_PHYSICAL_PAGE: u32 = 1;
 /// `sizeof(SYSTEM_CPU_INFORMATION)`.
 const SYSTEM_CPU_INFORMATION_LEN: usize = 12;
 /// `PROCESSOR_ARCHITECTURE_INTEL`.
@@ -256,6 +263,27 @@ pub struct TimeOfDay {
     pub system_time: i64,
     /// `TimeZoneBias`.
     pub time_zone_bias: i64,
+}
+
+/// The host values that Wine's `virtual_get_system_info` reads for
+/// `SYSTEM_BASIC_INFORMATION`. Each limit is exclusive, so the highest user
+/// address is the limit minus one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BasicInformation {
+    /// `PageSize`.
+    pub page_size: u32,
+    /// `MmHighestPhysicalPage`. Wine's host query reports at least 1.
+    pub highest_physical_page: u32,
+    /// `AllocationGranularity`.
+    pub allocation_granularity: u64,
+    /// The exclusive end of the user address space of a native process.
+    pub user_space_limit: u64,
+    /// The exclusive end of the user address space of a WOW64 process.
+    pub wow64_user_space_limit: u64,
+    /// `ActiveProcessorsAffinityMask`.
+    pub active_processors_affinity_mask: u64,
+    /// `NumberOfProcessors`.
+    pub number_of_processors: u8,
 }
 
 /// The `SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION` fields for one CPU. Times are
@@ -519,6 +547,48 @@ pub fn time_of_day(buf: QueryBuffer<'_>, time: TimeOfDay) -> Result<usize, InfoE
     }
     copy_out(buf, &encode_time_of_day(time))?;
     Ok(size)
+}
+
+/// `SystemBasicInformation` (class 0). `SystemEmulationBasicInformation`
+/// (class 62) uses the same record, with the process's WOW64 state as `wow64`.
+/// Wine chooses the user-space limit with that flag, so class 0 passes `false`.
+///
+/// `MmNumberOfPhysicalPages` is `highest_physical_page - 1` in unsigned
+/// arithmetic, as in C. `KeMaximumIncrement` is zero, which is Wine's FIXME.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with `return_length` 64 unless the
+/// size is exactly 64, and [`InfoError::AccessViolation`] for a NULL buffer of
+/// that size.
+pub fn basic_information(
+    buf: QueryBuffer<'_>,
+    host: BasicInformation,
+    wow64: bool,
+) -> Result<usize, InfoError> {
+    let user_space_limit = if wow64 {
+        host.wow64_user_space_limit
+    } else {
+        host.user_space_limit
+    };
+    let mut record = Vec::with_capacity(BASIC_INFORMATION_LEN);
+    record.extend_from_slice(&[0; 8]);
+    record.extend_from_slice(&host.page_size.to_le_bytes());
+    record.extend_from_slice(
+        &host
+            .highest_physical_page
+            .wrapping_sub(LOWEST_PHYSICAL_PAGE)
+            .to_le_bytes(),
+    );
+    record.extend_from_slice(&LOWEST_PHYSICAL_PAGE.to_le_bytes());
+    record.extend_from_slice(&host.highest_physical_page.to_le_bytes());
+    record.extend_from_slice(&host.allocation_granularity.to_le_bytes());
+    record.extend_from_slice(&LOWEST_USER_ADDRESS.to_le_bytes());
+    record.extend_from_slice(&user_space_limit.wrapping_sub(1).to_le_bytes());
+    record.extend_from_slice(&host.active_processors_affinity_mask.to_le_bytes());
+    record.push(host.number_of_processors);
+    record.resize(BASIC_INFORMATION_LEN, 0);
+    fixed(buf, SizeRule::Exact, &record)
 }
 
 /// `SystemCpuInformation` (class 1). The caller supplies Wine's host-derived
