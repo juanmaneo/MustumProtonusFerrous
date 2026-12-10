@@ -3018,17 +3018,42 @@ fn ours_copy_unicode_exact_fit_does_not_write_a_nul() {
 }
 
 #[test]
-fn ours_duplicate_unicode_reports_nul_length_overflow() {
+fn ours_duplicate_unicode_wraps_maximum_length_when_adding_nul() {
     let source = UnicodeString {
         length: u16::MAX - 1,
         maximum_length: u16::MAX - 1,
-        buffer: Some(vec![b'a' as u16; usize::from(u16::MAX - 1) / 2]),
+        buffer: Some(vec![u16::from(b'a'); usize::from(u16::MAX - 1) / 2]),
     };
+    let duplicate = rtl_duplicate_unicode_string(1, Some(&source))
+        .expect("Wine duplicates the string and wraps its 16-bit maximum length");
 
     assert_eq!(
-        rtl_duplicate_unicode_string(1, Some(&source)),
-        Err(RtlStrError::InvalidParameter),
-        "adding a NUL to a maximum-length Unicode string should report length overflow"
+        duplicate.length,
+        u16::MAX - 1,
+        "the duplicate should retain the source's byte length"
+    );
+    assert_eq!(
+        duplicate.maximum_length, 0,
+        "the NUL-extended 65,536-byte maximum should wrap to zero"
+    );
+    let duplicate_buffer = duplicate
+        .buffer
+        .as_deref()
+        .expect("the duplicate should own its allocated buffer");
+    assert_eq!(
+        duplicate_buffer.len(),
+        usize::from(u16::MAX - 1) / 2 + 1,
+        "the backing allocation should retain space for the NUL"
+    );
+    assert_eq!(
+        duplicate_buffer.first().copied(),
+        Some(u16::from(b'a')),
+        "the duplicated contents should start with the source data"
+    );
+    assert_eq!(
+        duplicate_buffer.last().copied(),
+        Some(0),
+        "the allocated final unit should contain the NUL"
     );
 }
 

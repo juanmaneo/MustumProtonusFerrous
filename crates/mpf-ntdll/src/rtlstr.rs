@@ -7,7 +7,8 @@
 //! - `ANSI_STRING` and `UNICODE_STRING` become [`AnsiString`] and
 //!   [`UnicodeString`]. `Length` and `MaximumLength` stay byte counts, as in C.
 //!   `Buffer` becomes `Option<Vec<_>>`, where `None` is a NULL buffer. The
-//!   buffer length is the capacity that `MaximumLength` refers to.
+//!   buffer normally spans `MaximumLength`; duplication retains its larger
+//!   backing allocation when the 16-bit field wraps.
 //! - Unicode units are little-endian `u16` values. Byte-level inputs are read
 //!   as LE pairs, and odd byte lengths floor to whole units.
 //! - C out-parameters become return values. Input strings are slices. C-string
@@ -17,6 +18,8 @@
 //!   maps them back to the Wine code.
 //! - IP parsers return a typed [`AddressParseError`] that carries the unit
 //!   index where C would have set `*terminator`.
+//! - `rtl_duplicate_unicode_string` wraps the 16-bit `MaximumLength` when an
+//!   added NUL grows a 65,534-byte string to a 65,536-byte allocation, as C does.
 //!
 //! # Deviations
 //! - Initializers copy source data into owned buffers. `RtlInitAnsiString` and
@@ -39,9 +42,7 @@
 //!   returns NTSTATUS, where zero means equal.
 //! - `rtl_find_char_in_unicode_string` returns `Err(NotFound)` where C sets
 //!   `pos` to 0 and returns `STATUS_NOT_FOUND`.
-//! - `rtl_duplicate_unicode_string` returns `InvalidParameter` if `Length`
-//!   would overflow `u16`. Nonzero `Length` with no buffer returns
-//!   `AccessViolation`.
+//! - Nonzero `Length` with no buffer returns `AccessViolation`.
 //! - Byte comparisons use signed-char arithmetic, as C `char` does.
 //!   `rtl_char_to_integer` treats bytes of 0x80 and above as whitespace.
 //! - UTF-8 APIs use typed slices. A missing destination means a size query;
@@ -792,12 +793,13 @@ pub fn rtl_copy_unicode_string(
 
 /// Returns a new string holding a copy of `source`. `add_nul` is 0 for no
 /// NUL, 1 to add a NUL slot, or 3 to always create a copy, even when empty.
-/// Other values are rejected.
+/// Other values are rejected. When the NUL-extended allocation reaches 65,536
+/// bytes, `MaximumLength` wraps to zero, as in C.
 ///
 /// # Errors
 /// - `InvalidParameter` if `source` is missing, `add_nul` is not 0, 1 or 3,
-///   `Length` exceeds `MaximumLength`, the source is empty with a nonzero
-///   capacity and no buffer, or the NUL-extended length overflows.
+///   `Length` exceeds `MaximumLength`, or the source is empty with a nonzero
+///   capacity and no buffer.
 /// - `AccessViolation` if `Length` is nonzero and there is no buffer.
 pub fn rtl_duplicate_unicode_string(
     add_nul: i32,
@@ -823,7 +825,7 @@ pub fn rtl_duplicate_unicode_string(
         length
     } else {
         buffer.push(0);
-        length.checked_add(2).ok_or(RtlStrError::InvalidParameter)?
+        length.wrapping_add(2)
     };
     Ok(UnicodeString {
         length,
