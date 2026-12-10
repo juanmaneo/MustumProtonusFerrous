@@ -247,6 +247,8 @@ pub struct CreateOptions {
     read_mode: ReadMode,
     completion_mode: CompletionMode,
     max_instances: u32,
+    inbound_quota: Option<u32>,
+    outbound_quota: Option<u32>,
 }
 
 impl CreateOptions {
@@ -254,6 +256,8 @@ impl CreateOptions {
     ///
     /// `pipe_type` accepts 0 for byte mode and 1 for message mode; the mode
     /// fields accept 0 or 1. `sharing` accepts READ=1, WRITE=2, or both=3.
+    /// Inbound and outbound quotas remain unspecified unless supplied with
+    /// [`Self::with_quotas`].
     ///
     /// # Errors
     ///
@@ -298,6 +302,8 @@ impl CreateOptions {
             read_mode: parsed_read_mode,
             completion_mode: parsed_completion,
             max_instances,
+            inbound_quota: None,
+            outbound_quota: None,
         })
     }
 
@@ -314,6 +320,17 @@ impl CreateOptions {
     /// Returns the configured maximum instance count.
     pub fn max_instances(self) -> u32 {
         self.max_instances
+    }
+
+    /// Sets the explicit inbound and outbound buffer quotas.
+    ///
+    /// Local-information queries return these values as `Some`; until this
+    /// method is called, the model reports the quotas as unknown.
+    #[must_use]
+    pub fn with_quotas(mut self, inbound_quota: u32, outbound_quota: u32) -> Self {
+        self.inbound_quota = Some(inbound_quota);
+        self.outbound_quota = Some(outbound_quota);
+        self
     }
 }
 
@@ -390,6 +407,39 @@ pub enum PipeState {
     Connected,
     /// The peer closed while the other end may still have queued data.
     Closing,
+}
+
+/// Read and completion modes returned by `FilePipeInformation`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PipeInformation {
+    /// Whether reads use byte or message framing.
+    pub read_mode: ReadMode,
+    /// Whether empty reads wait or return immediately.
+    pub completion_mode: CompletionMode,
+}
+
+/// Host-independent fields modeled from `FILE_PIPE_LOCAL_INFORMATION`.
+///
+/// The model omits `CurrentInstances`, `ReadDataAvailable`, and
+/// `WriteQuotaAvailable`: the first depends on named-object lifetime, while
+/// the latter two require native queue and quota accounting not derived from
+/// this model's message queues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PipeLocalInformation {
+    /// Pipe write framing type (`NamedPipeType`).
+    pub pipe_type: PipeType,
+    /// Server direction configuration (`NamedPipeConfiguration`).
+    pub configuration: PipeConfiguration,
+    /// Configured maximum number of instances.
+    pub maximum_instances: u32,
+    /// Explicit inbound quota, or `None` when it was not supplied to the model.
+    pub inbound_quota: Option<u32>,
+    /// Explicit outbound quota, or `None` when it was not supplied to the model.
+    pub outbound_quota: Option<u32>,
+    /// Current modeled pipe state (`NamedPipeState`).
+    pub state: PipeState,
+    /// Endpoint represented by the query (`NamedPipeEnd`).
+    pub end: Side,
 }
 
 /// Result of an operation that can remain pending in blocking mode.
@@ -515,6 +565,10 @@ struct End {
 pub struct PipeInstance {
     state: PipeState,
     pipe_type: PipeType,
+    configuration: PipeConfiguration,
+    maximum_instances: u32,
+    inbound_quota: Option<u32>,
+    outbound_quota: Option<u32>,
     server: End,
     client: End,
 }
@@ -525,6 +579,10 @@ impl PipeInstance {
         Self {
             state: PipeState::Disconnected,
             pipe_type: options.pipe_type,
+            configuration: options.sharing.configuration(),
+            maximum_instances: options.max_instances,
+            inbound_quota: options.inbound_quota,
+            outbound_quota: options.outbound_quota,
             server: End {
                 read_mode: options.read_mode,
                 completion_mode: options.completion_mode,
@@ -541,6 +599,54 @@ impl PipeInstance {
     /// Returns the current instance state.
     pub fn state(&self) -> PipeState {
         self.state
+    }
+
+    fn validate_information_query(&self, side: Side) -> Result<(), PipeError> {
+        if self.state == PipeState::Disconnected && side == Side::Client {
+            Err(PipeError::PipeDisconnected)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Returns the modeled host-independent local information for one endpoint.
+    ///
+    /// Queue- and handle-lifetime-dependent fields are intentionally omitted
+    /// from the returned snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PipeError::PipeDisconnected`] when querying a disconnected
+    /// client endpoint.
+    pub fn query_local_information(&self, side: Side) -> Result<PipeLocalInformation, PipeError> {
+        self.validate_information_query(side)?;
+        Ok(PipeLocalInformation {
+            pipe_type: self.pipe_type,
+            configuration: self.configuration,
+            maximum_instances: self.maximum_instances,
+            inbound_quota: self.inbound_quota,
+            outbound_quota: self.outbound_quota,
+            state: self.state,
+            end: side,
+        })
+    }
+
+    /// Returns read and completion modes for one endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PipeError::PipeDisconnected`] when querying a disconnected
+    /// client endpoint.
+    pub fn query_pipe_information(&self, side: Side) -> Result<PipeInformation, PipeError> {
+        self.validate_information_query(side)?;
+        let end = match side {
+            Side::Server => &self.server,
+            Side::Client => &self.client,
+        };
+        Ok(PipeInformation {
+            read_mode: end.read_mode,
+            completion_mode: end.completion_mode,
+        })
     }
 
     /// Starts or repeats a server listen request.
@@ -604,6 +710,19 @@ impl PipeInstance {
     ///
     /// Returns PIPE_DISCONNECTED when no connected peer exists.
     pub fn close_client(&mut self) -> Result<(), PipeError> {
+        if self.state != PipeState::Connected {
+            return Err(PipeError::PipeDisconnected);
+        }
+        self.state = PipeState::Closing;
+        Ok(())
+    }
+
+    /// Marks a connected server end closed, leaving queued client-side data readable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PipeError::PipeDisconnected`] unless the instance is connected.
+    pub fn close_server(&mut self) -> Result<(), PipeError> {
         if self.state != PipeState::Connected {
             return Err(PipeError::PipeDisconnected);
         }

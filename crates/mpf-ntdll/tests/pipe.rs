@@ -1,6 +1,6 @@
 //! Integration tests for `mpf_ntdll::pipe`.
 //!
-//! Tests named `test_nt_pipe_*` port cases from Wine's
+//! Tests named `test_nt_pipe_*` port deterministic portions of cases from Wine's
 //! `dlls/ntdll/tests/pipe.c`. Tests named `ours_*` exercise model behaviour
 //! that Wine does not isolate as a pure operation.
 //!
@@ -12,16 +12,23 @@
 //!   and `test_cancelsynchronousio` (lines 365-825): real asynchronous I/O,
 //!   APCs, events, threads, and cancellation.
 //! - `test_filepipeinfo`'s exact structure-length validation and handle-rights
-//!   checks (lines 844-1032). The safe model covers flag and disconnected-state
-//!   rules only.
+//!   checks (lines 844-1032). The safe model covers mode values and
+//!   disconnected-state rules only.
 //! - `test_peek` and the peek subcases in `read_pipe_test` (lines 1042-1100,
 //!   1183-1232): FSCTL output layouts and pending I/O.
 //! - `test_transceive` (lines 1435-1464), `test_completion` (lines 1496-1768),
 //!   and `test_blocking` (lines 1770-1897): FSCTL, completion-port and wait
 //!   behavior.
-//! - `test_volume_info`, `test_file_info`, `test_security_info`, pipe-local
-//!   information and async-close cancellation (lines 1899-2671, 3031-3142):
-//!   filesystem, security, handle and cancellation behavior.
+//! - `test_volume_info`, `test_file_info`, and `test_security_info`: filesystem,
+//!   security, and real-handle behavior.
+//! - `test_pipe_local_info` (lines 2332-2435) is partially ported: configured
+//!   type, configuration, maximum instances, explicit quotas, state/end, and
+//!   read/completion modes are checked. `CurrentInstances` and incompatible-
+//!   instance creation require named-object/handle-lifetime tracking;
+//!   `ReadDataAvailable` and `WriteQuotaAvailable` require native queue/quota
+//!   accounting that the in-memory model does not query.
+//! - Async-close cancellation (lines 3031-3142): live handle and cancellation
+//!   behavior.
 //! - `test_empty_name` (lines 2759-2948): object-directory and wait operations.
 //! - `test_pipe_names`' Win32 path translation and real open checks (lines
 //!   2950-3029). Only the literal NT object-name prefix and remainder are
@@ -45,8 +52,8 @@ use mpf_ntdll::ntstatus::{
 };
 use mpf_ntdll::pipe::{
     check_client_open, check_existing, relative_timeout, validate_pipe_name, ClientAccess,
-    CreateOptions, PipeConfiguration, PipeError, PipeInstance, PipeLimits, PipeState, PipeType,
-    Request, Sharing, Side,
+    CompletionMode, CreateOptions, PipeConfiguration, PipeError, PipeInformation, PipeInstance,
+    PipeLimits, PipeLocalInformation, PipeState, PipeType, ReadMode, Request, Sharing, Side,
 };
 
 fn options(
@@ -78,6 +85,39 @@ fn connected_pipe(pipe_type: u32, read_mode: u32, completion: u32) -> PipeInstan
     }
     pipe.connect().expect("listening pipe connects");
     pipe
+}
+
+fn wine_local_info_options() -> CreateOptions {
+    CreateOptions::new(0x4010_0080, 1, 2, 1, 0, 0, 1)
+        .expect("Wine local-information pipe options are valid")
+        .with_quotas(100, 200)
+}
+
+fn assert_wine_local_information(pipe: &PipeInstance, side: Side, expected_state: PipeState) {
+    let expected_local_information = PipeLocalInformation {
+        pipe_type: PipeType::Message,
+        configuration: PipeConfiguration::Outbound,
+        maximum_instances: 1,
+        inbound_quota: Some(100),
+        outbound_quota: Some(200),
+        state: expected_state,
+        end: side,
+    };
+    assert_eq!(
+        pipe.query_local_information(side),
+        Ok(expected_local_information),
+        "Wine reports these local fields for {side:?} in {expected_state:?} state"
+    );
+
+    let expected_pipe_information = PipeInformation {
+        read_mode: ReadMode::Byte,
+        completion_mode: CompletionMode::Blocking,
+    };
+    assert_eq!(
+        pipe.query_pipe_information(side),
+        Ok(expected_pipe_information),
+        "Wine reports byte reads and blocking completion for {side:?}"
+    );
 }
 
 #[test]
@@ -422,6 +462,111 @@ fn test_nt_pipe_set_information_flags_and_byte_type() {
     assert_eq!(
         PipeError::InvalidParameter.status(),
         STATUS_INVALID_PARAMETER
+    );
+}
+
+#[test]
+fn test_nt_pipe_local_information_matches_wine_configuration_and_states() {
+    let creation_options = wine_local_info_options();
+    let mut pipe = PipeInstance::new(&creation_options);
+
+    assert_eq!(
+        pipe.listen(Side::Server),
+        Ok(Request::Pending),
+        "the initial server listen enters Wine's listening state"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Listening);
+    assert_eq!(
+        pipe.listen(Side::Server),
+        Ok(Request::Pending),
+        "repeated blocking listens remain pending"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Listening);
+
+    assert_eq!(
+        pipe.connect(),
+        Ok(()),
+        "a listening server accepts the Wine test client"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Connected);
+    assert_wine_local_information(&pipe, Side::Client, PipeState::Connected);
+
+    assert_eq!(
+        pipe.close_client(),
+        Ok(()),
+        "closing the client leaves the server end in Wine's closing state"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Closing);
+    assert_eq!(
+        pipe.disconnect(),
+        Ok(()),
+        "the server disconnects the closing instance"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Disconnected);
+
+    let mut server_closed_pipe = PipeInstance::new(&creation_options);
+    assert_eq!(
+        server_closed_pipe.listen(Side::Server),
+        Ok(Request::Pending),
+        "the second server enters Wine's listening state"
+    );
+    assert_eq!(
+        server_closed_pipe.connect(),
+        Ok(()),
+        "the second server accepts its client"
+    );
+    assert_eq!(
+        server_closed_pipe.close_server(),
+        Ok(()),
+        "closing the server leaves the client in Wine's closing state"
+    );
+    assert_wine_local_information(&server_closed_pipe, Side::Client, PipeState::Closing);
+}
+
+#[test]
+fn test_nt_pipe_local_information_disconnected_client_errors() {
+    let creation_options = wine_local_info_options();
+    let mut pipe = PipeInstance::new(&creation_options);
+    assert_eq!(
+        pipe.close_server(),
+        Err(PipeError::PipeDisconnected),
+        "closing an unconnected server reports STATUS_PIPE_DISCONNECTED"
+    );
+    assert_eq!(
+        pipe.listen(Side::Server),
+        Ok(Request::Pending),
+        "the server listens before connecting a client"
+    );
+    assert_eq!(
+        pipe.connect(),
+        Ok(()),
+        "the disconnected-client query case starts with a connected client"
+    );
+    assert_eq!(
+        pipe.disconnect(),
+        Ok(()),
+        "disconnecting the server returns the client end to Wine's disconnected state"
+    );
+    assert_wine_local_information(&pipe, Side::Server, PipeState::Disconnected);
+    assert_eq!(
+        pipe.query_local_information(Side::Client),
+        Err(PipeError::PipeDisconnected),
+        "Wine reports STATUS_PIPE_DISCONNECTED for local information on a disconnected client"
+    );
+    assert_eq!(
+        pipe.query_pipe_information(Side::Client),
+        Err(PipeError::PipeDisconnected),
+        "Wine reports STATUS_PIPE_DISCONNECTED for pipe information on a disconnected client"
+    );
+    assert_eq!(
+        pipe.set_information(Side::Server, 0, 0),
+        Ok(()),
+        "Wine accepts unchanged pipe modes on the disconnected server"
+    );
+    assert_eq!(
+        pipe.set_information(Side::Client, 0, 0),
+        Err(PipeError::PipeDisconnected),
+        "Wine rejects pipe-mode updates on a disconnected client"
     );
 }
 
