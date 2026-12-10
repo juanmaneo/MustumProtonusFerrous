@@ -1,5 +1,13 @@
 //! Port of the portable logic in Wine's `dlls/vdmdbg/vdmdbg.c` and `dlls/vdmdbg/vdmdbg.spec`.
 //!
+//! # Wine 11.22 compatibility limit
+//!
+//! The two C functions are unconditional zero-returning stubs; all other exports are
+//! `@ stub` declarations. There is no selector translation, VDM context/structure
+//! implementation, or DOS execution to port from this DLL in that release. The Rust
+//! helpers below model return values and exception metadata, not native DLL calls.
+//! See the crate README for pinned source evidence and the implementation blocker.
+//!
 //! Ported:
 //! - `VDMEnumProcessWOW` and `VDMEnumTaskWOW` (`@ stdcall`), which return 0 without calling
 //!   their callback: [`vdm_enum_process_wow`], [`vdm_enum_task_wow`]

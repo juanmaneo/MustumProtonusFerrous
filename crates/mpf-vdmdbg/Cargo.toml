@@ -6,3 +6,6 @@ license.workspace = true
 description = "vdmdbg subset for MPF: VDMEnumProcessWOW and VDMEnumTaskWOW return values, vdmdbg.spec export table, and the @ stub exception records"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
