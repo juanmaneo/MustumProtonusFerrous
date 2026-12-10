@@ -21,8 +21,9 @@
 //!   local/system conversions use is therefore an explicit input.
 //! - The NULL checks of the C API. Rust references cannot be null.
 //!
-//! C out-parameters are returned by value. C `BOOLEAN` results are `Option`,
-//! and C `NTSTATUS` results are `Result<_, NtStatus>`.
+//! Most C out-parameters are returned by value. C `BOOLEAN` results are
+//! `Option`, and C `NTSTATUS` results are `Result<_, NtStatus>`. The elapsed-time
+//! helper also has a mutable-output form to preserve Wine's untouched `Weekday`.
 //!
 //! Where the C code has undefined behaviour or always succeeds, this port
 //! returns `None` or an error instead. These cases are noted on each function.
@@ -201,25 +202,39 @@ pub fn time_fields_to_time(fields: &TimeFields) -> Option<i64> {
 /// Converts a time into elapsed-time fields (`RtlTimeToElapsedTimeFields`).
 ///
 /// `day` holds the whole number of days. It is a `CSHORT` in C, so it wraps
-/// to 16 bits after 32767 days. `year` and `month` are 0.
-///
-/// C leaves `weekday` untouched. This port has no caller-supplied value to
-/// keep, so it sets `weekday` to 0.
+/// to 16 bits after 32767 days. `year` and `month` are 0. This return-by-value
+/// form initializes `weekday` to 0; use [`time_to_elapsed_time_fields_into`]
+/// to preserve a caller's existing `weekday` value, as Wine does.
 pub fn time_to_elapsed_time_fields(time: i64) -> TimeFields {
+    let mut fields = TimeFields {
+        year: 0,
+        month: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        milliseconds: 0,
+        weekday: 0,
+    };
+    time_to_elapsed_time_fields_into(time, &mut fields);
+    fields
+}
+
+/// Writes elapsed-time fields into `fields` (`RtlTimeToElapsedTimeFields`).
+///
+/// All fields are overwritten except `weekday`, which Wine leaves unchanged.
+pub fn time_to_elapsed_time_fields_into(time: i64, fields: &mut TimeFields) {
     let total_seconds = time / TICKS_PER_SECOND;
     let seconds_in_day = total_seconds % SECONDS_PER_DAY;
     let minutes_in_day = seconds_in_day / SECONDS_PER_MINUTE;
 
-    TimeFields {
-        year: 0,
-        month: 0,
-        day: c_short(total_seconds / SECONDS_PER_DAY),
-        hour: c_short(minutes_in_day / MINUTES_PER_HOUR),
-        minute: c_short(minutes_in_day % MINUTES_PER_HOUR),
-        second: c_short(seconds_in_day % SECONDS_PER_MINUTE),
-        milliseconds: c_short((time % TICKS_PER_SECOND) / TICKS_PER_MILLISECOND),
-        weekday: 0,
-    }
+    fields.year = 0;
+    fields.month = 0;
+    fields.day = c_short(total_seconds / SECONDS_PER_DAY);
+    fields.hour = c_short(minutes_in_day / MINUTES_PER_HOUR);
+    fields.minute = c_short(minutes_in_day % MINUTES_PER_HOUR);
+    fields.second = c_short(seconds_in_day % SECONDS_PER_MINUTE);
+    fields.milliseconds = c_short((time % TICKS_PER_SECOND) / TICKS_PER_MILLISECOND);
 }
 
 /// Converts a time to a count of seconds since 1970 (`RtlTimeToSecondsSince1970`).

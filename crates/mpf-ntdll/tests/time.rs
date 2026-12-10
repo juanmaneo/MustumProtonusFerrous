@@ -9,8 +9,8 @@ use mpf_ntdll::time::{
     interrupt_time_from_halves, local_time_to_system_time, performance_frequency,
     seconds_since_1970_to_time, seconds_since_1980_to_time, set_time_zone_information,
     system_time_to_local_time, time_fields_to_time, time_to_elapsed_time_fields,
-    time_to_seconds_since_1970, time_to_seconds_since_1980, time_to_time_fields, TimeFields,
-    TICKS_PER_SECOND,
+    time_to_elapsed_time_fields_into, time_to_seconds_since_1970, time_to_seconds_since_1980,
+    time_to_time_fields, TimeFields, TICKS_PER_SECOND,
 };
 
 const TICKS_PER_DAY: i64 = 864_000_000_000;
@@ -723,6 +723,38 @@ fn elapsed_fields_have_zero_year_month_and_weekday() {
         (fields.year, fields.month, fields.weekday),
         (0, 0, 0),
         "elapsed time fields should have year, month and weekday all zero"
+    );
+}
+
+#[test]
+fn elapsed_into_preserves_weekday_and_overwrites_other_fields() {
+    let mut output_fields = TimeFields {
+        year: -1,
+        month: -1,
+        day: -1,
+        hour: -1,
+        minute: -1,
+        second: -1,
+        milliseconds: -1,
+        weekday: 6,
+    };
+    time_to_elapsed_time_fields_into(
+        3 * TICKS_PER_DAY + 3_723 * TICKS_PER_SECOND + 12_340_000,
+        &mut output_fields,
+    );
+    assert_eq!(
+        output_fields,
+        TimeFields {
+            year: 0,
+            month: 0,
+            day: 3,
+            hour: 1,
+            minute: 2,
+            second: 4,
+            milliseconds: 234,
+            weekday: 6,
+        },
+        "elapsed-time conversion should overwrite every field except weekday"
     );
 }
 
