@@ -132,13 +132,8 @@ impl Error for PidlDataError {}
 /// timestamp is zero. February 29 in non-leap years is accepted and mapped to
 /// March 1.
 pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlDataError> {
-    il_get_size(pidl).ok_or(PidlDataError::InvalidPidl)?;
-    // Structural validation makes the cb header and entire first item in-bounds.
-    let first_size = usize::from(u16::from_le_bytes([pidl[0], pidl[1]]));
-    if first_size == 0 {
-        return Err(PidlDataError::DesktopPidl);
-    }
-    let first_item = &pidl[..first_size];
+    let first_item = first_item_bytes(pidl)?;
+    let first_size = first_item.len();
     let item_type = *first_item
         .get(2)
         .ok_or(PidlDataError::TruncatedFileItem { size: first_size })?;
@@ -192,6 +187,19 @@ pub fn sh_get_data_from_id_list_a(pidl: &[u8]) -> Result<PidlFindDataA, PidlData
     let short_count = short_name.len().min(result.alternate_file_name.len() - 1);
     result.alternate_file_name[..short_count].copy_from_slice(&short_name[..short_count]);
     Ok(result)
+}
+
+/// Validates the whole PIDL and returns the bytes of its first item, `cb` header included.
+///
+/// Fails with [`PidlDataError::DesktopPidl`] when the first item is the terminator.
+pub(crate) fn first_item_bytes(pidl: &[u8]) -> Result<&[u8], PidlDataError> {
+    il_get_size(pidl).ok_or(PidlDataError::InvalidPidl)?;
+    // Structural validation makes the cb header and entire first item in-bounds.
+    let first_size = usize::from(u16::from_le_bytes([pidl[0], pidl[1]]));
+    if first_size == 0 {
+        return Err(PidlDataError::DesktopPidl);
+    }
+    Ok(&pidl[..first_size])
 }
 
 /// Returns the FILETIME ticks for a DOS date/time, or zero when the fields are invalid.

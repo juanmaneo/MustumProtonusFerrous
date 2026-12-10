@@ -23,6 +23,24 @@ behavior (including network PIDLs and drive/special-folder rejection), name
 truncation, timestamp conversion and invalid-date behavior, and malformed-input
 errors.
 
+## Cached file attributes
+
+`il_get_file_attributes` follows Wine 11.22's `_ILGetFileAttributes`
+([`pidl.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/shell32/pidl.c)).
+It returns the cached attribute WORD (item offset 12) widened to `u32`, plus
+letters `R`, `H`, `S`, `A`, `C` (0x1, 0x2, 0x4, 0x20, 0x800) in that order.
+Only `PT_FOLDER` (0x31) and `PT_VALUE` (0x32) carry attributes; all other item
+types and the desktop PIDL give zero and no letters, not an error, as in Wine.
+
+Known differences: Wine writes the letters only when the caller's buffer is at
+least six bytes; this API always returns them. Wine reads past the item's
+declared size for a short `PT_FOLDER`/`PT_VALUE`; this API returns
+`PidlDataError::TruncatedFileItem`. The whole PIDL is validated with
+`il_get_size` (`PidlDataError::InvalidPidl`), which Wine's attribute reader does
+not do. `PT_FOLDER1` (0x30) yields zero here, as it does for Wine's FINDDATA.
+For desktop, Wine returns before writing the output buffer; this API returns an
+empty flag string. `tests/pidl_attributes.rs` covers these cases.
+
 ## PIDL stream records
 
 `il_save_to_stream` and `il_load_from_stream` implement the record format used by
