@@ -1,7 +1,8 @@
 //! Integration tests for `mpf_ntdll::rtlstr`.
 //!
 //! The `test_*` functions are one per Wine case in `dlls/ntdll/tests/rtlstr.c`,
-//! named after that case. The `ours_*` functions cover behaviour that Wine's
+//! named after that case, except the IPv4 and IPv6 cases, which are in
+//! `dlls/ntdll/tests/rtl.c`. The `ours_*` functions cover behaviour that Wine's
 //! test does not check. They are not from Wine.
 //!
 //! # Skipped Wine cases
@@ -1953,6 +1954,7 @@ fn ours_ipv4_address_to_string_ex_a_reports_required_size_without_writing() {
     );
 }
 
+/// Port of Wine's `test_RtlIpv4AddressToString`, lines 841-877.
 #[test]
 fn test_rtl_ipv4_address_to_string_a_returns_terminator_offset() {
     let mut buffer = [b'#'; 20];
@@ -1985,8 +1987,9 @@ fn ours_ipv4_address_to_string_a_rejects_short_buffer() {
     );
 }
 
+/// Not from Wine: Wine's `test_RtlIpv4AddressToString` only calls the ANSI formatter.
 #[test]
-fn test_rtl_ipv4_address_to_string_w_returns_terminator_offset() {
+fn ours_ipv4_address_to_string_w_returns_terminator_offset() {
     let mut buffer = [0x23; 20];
     let address = Ipv4Addr::new(255, 255, 255, 255);
     let terminator_offset = rtl_ipv4_address_to_string_w(address, &mut buffer)
