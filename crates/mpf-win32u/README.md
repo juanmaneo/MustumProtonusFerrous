@@ -43,6 +43,15 @@ There is no handle validation/allocation, last-error state, syscall ABI, device
 context, clipping state, polygon, ellipse, rounded-rectangle rasterization, or
 serialized `RGNDATA` support here.
 
+## Window-to-viewport transform
+
+`WindowViewport::to_xform` ports `construct_window_to_viewport()` from
+`dlls/win32u/dc.c` at Wine 11.22 (page-to-device mapping, `GetTransform` 0x304).
+It applies the `LAYOUT_RTL` X mirror (in `f32`, as Wine mirrors the stored
+`eDx`) and returns `None` for a zero window extent, where Wine would divide by
+zero. Coefficients are computed in `f64` and stored as `f32`. This is not
+`DC_UpdateXforms`: world transform, DC state, and syscalls are not implemented.
+
 ## Source evidence
 
 Oracle: [`wine-11.22/dlls/win32u/region.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/region.c),
@@ -66,6 +75,7 @@ Git blob SHA `35ef4a22256596b13213b81b3283a7fbd547d256`.
 source branches, including positive cases, every translation overflow exit,
 atomicity, reversed/degenerate edges, edge contact, and signed-coordinate limits.
 `tests/regions.rs` exercises `Region` through the public API.
+`tests/window_viewport.rs` covers the mapping transform above.
 These are source-derived expectations, not results from executing a Wine DLL.
 
 ## Narrow validation
@@ -73,7 +83,7 @@ These are source-derived expectations, not results from executing a Wine DLL.
 Run from the workspace root:
 
 ```sh
-cargo test -p mpf-win32u --test rect_regions --test regions
+cargo test -p mpf-win32u --test rect_regions --test regions --test window_viewport
 ```
 
 The focused test target uses the workspace's existing target directory.

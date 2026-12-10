@@ -1,9 +1,12 @@
 //! Portable, deterministic GDI helpers from Wine `win32u`.
-//! Includes affine inversion, gamma-ramp validation, and canonical value-based
-//! regions. Device contexts and user/GDI syscall dispatch are not implemented.
+//! Includes affine inversion, window-to-viewport mapping, gamma-ramp validation,
+//! and canonical value-based regions. Device contexts and user/GDI syscall
+//! dispatch are not implemented.
 
+mod mapping;
 mod region;
 
+pub use mapping::WindowViewport;
 pub use region::{Rect, RectRegion, Region, RegionError};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
