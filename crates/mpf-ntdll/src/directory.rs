@@ -25,9 +25,9 @@
 //! - [`DirectoryError::BufferTooLarge`] has no counterpart in Wine. It rejects
 //!   lengths above `isize::MAX`, so the arithmetic in the model cannot
 //!   overflow.
-//! - The model checks the class before the buffer length. Wine checks the
-//!   length first (`unix/file.c` lines 2603-2611). Classes that Wine handles
-//!   and this model does not return [`DirectoryError::InvalidInfoClass`].
+//! - [`DirInfoClass::from_raw`] is only a class mapper. [`DirCache::query_raw`]
+//!   models class 29's length-first invalid-class check; classes 32 and 33
+//!   still lack their corresponding Wine size checks.
 //!
 //! # Out of scope
 //!
@@ -36,9 +36,9 @@
 //! - The `NtQueryDirectoryFile` syscall, its `IO_STATUS_BLOCK`, and the
 //!   wineserver handle state.
 //! - Reparse points, redirection, and `NtSetEaFile`.
-//! - Information classes 29 (`FileObjectIdInformation`), 32
-//!   (`FileQuotaInformation`) and 33 (`FileReparsePointInformation`) are not
-//!   directory classes.
+//! - Class 29 (`FileObjectIdInformation`) is modelled only for its
+//!   length-first invalid-class status; its data is not a directory entry.
+//!   The size checks for non-directory classes 32 and 33 remain unported.
 //! - Directory classes that Wine implements and this model does not (see
 //!   Deviations).
 
@@ -53,6 +53,11 @@ use crate::ntstatus::{
 /// Largest buffer that an allocation can hold. Each query checks the buffer
 /// length against it before any arithmetic on it.
 const MAX_BUFFER_LEN: usize = isize::MAX.cast_unsigned();
+/// Raw `FILE_INFORMATION_CLASS` value for `FileObjectIdInformation`.
+const FILE_OBJECT_ID_CLASS: u32 = 29;
+/// `sizeof(FILE_OBJECTID_INFORMATION)`: a 64-bit reference and four 16-byte identifiers.
+const FILE_OBJECT_ID_INFORMATION_SIZE: usize =
+    std::mem::size_of::<i64>() + 4 * std::mem::size_of::<[u8; 16]>();
 
 const STAR: u16 = b'*' as u16;
 const QUESTION: u16 = b'?' as u16;
@@ -205,6 +210,40 @@ impl DirCache {
         Self { case, slot: None }
     }
 
+    /// Runs one `NtQueryDirectoryFile` step using a raw information-class value.
+    ///
+    /// Wine requires class 29 to have exactly `sizeof(FILE_OBJECTID_INFORMATION)`
+    /// bytes before it returns `STATUS_INVALID_INFO_CLASS`. Supported directory
+    /// classes continue through [`DirCache::query`].
+    ///
+    /// # Errors
+    ///
+    /// - [`DirectoryError::InfoLengthMismatch`] for class 29 with a non-exact
+    ///   length, or a supported class below its minimum buffer length.
+    /// - [`DirectoryError::InvalidInfoClass`] for class 29 with its exact size
+    ///   and for every other unsupported class.
+    /// - [`DirectoryError::BufferTooLarge`], [`DirectoryError::NoSuchFile`] or
+    ///   [`DirectoryError::NoMoreFiles`] as described by [`DirCache::query`].
+    pub fn query_raw(
+        &mut self,
+        source: &[Vec<u16>],
+        mask: Option<&[u16]>,
+        raw_class: u32,
+        buffer_len: usize,
+        single_entry: bool,
+        restart_scan: bool,
+    ) -> Result<DirQuery, DirectoryError> {
+        if raw_class == FILE_OBJECT_ID_CLASS {
+            if buffer_len != FILE_OBJECT_ID_INFORMATION_SIZE {
+                return Err(DirectoryError::InfoLengthMismatch);
+            }
+            return Err(DirectoryError::InvalidInfoClass);
+        }
+
+        let class = DirInfoClass::from_raw(raw_class)?;
+        self.query(source, mask, class, buffer_len, single_entry, restart_scan)
+    }
+
     /// Runs one `NtQueryDirectoryFile` step against this cache.
     ///
     /// `source` holds the directory's names without `.` and `..`, which the
@@ -308,7 +347,7 @@ pub enum DirectoryError {
     /// `STATUS_INVALID_INFO_CLASS`: the class is not a supported directory
     /// class.
     InvalidInfoClass,
-    /// `STATUS_INFO_LENGTH_MISMATCH`: the buffer is below the class minimum.
+    /// `STATUS_INFO_LENGTH_MISMATCH`: the buffer length violates the class-specific size rule.
     InfoLengthMismatch,
     /// `STATUS_NO_SUCH_FILE`: a fresh handle has no name that matches the mask.
     NoSuchFile,
@@ -339,7 +378,7 @@ impl fmt::Display for DirectoryError {
         match self {
             Self::InvalidInfoClass => f.write_str("invalid directory information class"),
             Self::InfoLengthMismatch => {
-                f.write_str("buffer length is below the minimum for the class")
+                f.write_str("buffer length does not match the information class")
             }
             Self::NoSuchFile => f.write_str("no file matches the mask"),
             Self::NoMoreFiles => f.write_str("no more files"),

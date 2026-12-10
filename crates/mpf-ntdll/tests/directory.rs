@@ -23,8 +23,9 @@
 //! - `test_directory_sort` on a real system directory (the `sysdir` open at
 //!   lines 290-300). Its order check is ported with a fixed name list.
 //! - `test_NtQueryDirectoryFile_classes` (lines 348-468). It runs one real
-//!   syscall per class. The port checks the same classes through the model.
-//!   Classes 29, 32 and 33 are not directory classes and are not ported.
+//!   syscall per class. The port checks supported directory classes through the
+//!   model; `ours_directory_file_object_id_length_status` covers class 29's
+//!   size-first invalid-class result. Classes 32 and 33 remain unported.
 //! - `test_redirection` (lines 1228-1362), `test_info_classes` (lines
 //!   1394-1711), `init_reparse_custom` and `NtSetEaFile`. They need real
 //!   reparse points, redirection and extended attributes.
@@ -36,8 +37,8 @@
 //!   row's comment says so.
 //! - The 8.3 mask at line 686 is replaced by `longfilename.tmp`, because the
 //!   test names are fixed and have no 8.3 short names.
-//! - Classes that Wine implements and the model does not return
-//!   `InvalidInfoClass`. The class is checked before the length, unlike Wine.
+//! - Class 29's size-first invalid-class result is ported. Classes 32 and 33
+//!   still return `InvalidInfoClass` regardless of their structure sizes.
 
 use mpf_ntdll::directory::{Case, DirCache, DirEntry, DirInfoClass, DirQuery, DirectoryError};
 use mpf_ntdll::ntstatus::{
@@ -720,10 +721,82 @@ fn test_nt_directory_case_insensitive_mask() {
     assert_eq!(names, vec![wide("TesT")], "the name should keep its case");
 }
 
+/// `FileObjectIdInformation` from `include/winternl.h`.
+const FILE_OBJECT_ID_CLASS: u32 = 29;
+/// `sizeof(FILE_OBJECTID_INFORMATION)` from `include/winternl.h`.
+const FILE_OBJECT_ID_INFORMATION_SIZE: usize =
+    std::mem::size_of::<i64>() + 4 * std::mem::size_of::<[u8; 16]>();
+
+#[test]
+fn ours_directory_file_object_id_length_status() {
+    let mut cache = DirCache::new(Case::Insensitive);
+
+    for buffer_len in [
+        0_usize,
+        FILE_OBJECT_ID_INFORMATION_SIZE - 1,
+        FILE_OBJECT_ID_INFORMATION_SIZE + 1,
+    ] {
+        let result = cache.query_raw(&[], None, FILE_OBJECT_ID_CLASS, buffer_len, false, true);
+        assert_eq!(
+            result,
+            Err(DirectoryError::InfoLengthMismatch),
+            "a {buffer_len}-byte class-29 buffer should fail its exact-size check"
+        );
+        assert_eq!(
+            result
+                .expect_err("a non-exact class-29 length should fail")
+                .status(),
+            STATUS_INFO_LENGTH_MISMATCH,
+            "Wine returns STATUS_INFO_LENGTH_MISMATCH before rejecting class 29"
+        );
+    }
+
+    let result = cache.query_raw(
+        &[],
+        None,
+        FILE_OBJECT_ID_CLASS,
+        FILE_OBJECT_ID_INFORMATION_SIZE,
+        false,
+        true,
+    );
+    assert_eq!(
+        result,
+        Err(DirectoryError::InvalidInfoClass),
+        "an exact-size class-29 query should then be rejected as non-directory information"
+    );
+    assert_eq!(
+        result
+            .expect_err("class 29 is not a supported directory output")
+            .status(),
+        STATUS_INVALID_INFO_CLASS,
+        "Wine returns STATUS_INVALID_INFO_CLASS at the exact structure size"
+    );
+}
+
+#[test]
+fn ours_directory_query_raw_rejects_unknown_classes() {
+    let mut cache = DirCache::new(Case::Insensitive);
+    assert_eq!(
+        cache.query_raw(&[], None, 0, 0, false, true),
+        Err(DirectoryError::InvalidInfoClass),
+        "unknown raw information classes should remain invalid"
+    );
+}
+
+#[test]
+fn ours_directory_query_raw_delegates_supported_classes() {
+    let mut cache = DirCache::new(Case::Insensitive);
+    assert_eq!(
+        cache.query_raw(&[], None, 1, 0, false, true),
+        Err(DirectoryError::InfoLengthMismatch),
+        "a supported raw class should use the existing minimum-length check"
+    );
+}
+
 #[test]
 fn test_nt_directory_class_mapping() {
     for raw in 0..84 {
-        // Classes 29, 32 and 33 are not directory classes (see the module doc).
+        // Class 29's raw length status is tested separately; 32 and 33 are not mapped.
         if [29, 32, 33].contains(&raw) {
             continue;
         }
@@ -1304,7 +1377,7 @@ fn ours_directory_error_status_and_text() {
         (
             DirectoryError::InfoLengthMismatch,
             STATUS_INFO_LENGTH_MISMATCH,
-            "buffer length is below the minimum for the class",
+            "buffer length does not match the information class",
         ),
         (
             DirectoryError::NoSuchFile,
