@@ -44,6 +44,9 @@
 //!   `todo_wine`.
 //! - [`Pool::set_min_threads`] returns `()`. Thread creation can fail in C, but
 //!   the model creates no threads.
+//! - `TpSetPoolStackInformation` and `TpQueryPoolStackInformation` return
+//!   `STATUS_INVALID_PARAMETER` for a NULL pointer. The model passes the sizes
+//!   by value, so it has no NULL case.
 //! - [`ThreadpoolError::NotRunning`] has no direct C equivalent. The model needs
 //!   it to report a completion that has no running call.
 //! - [`TimerQueue::next_timeout`] is computed from the whole queue on each call,
@@ -153,6 +156,16 @@ struct WorkItem {
     running: u32,
 }
 
+/// Stack sizes that a pool gives its worker threads, the model of
+/// `TP_POOL_STACK_INFORMATION`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackInformation {
+    /// Bytes reserved for a worker's stack, `StackReserve`.
+    pub reserve: u64,
+    /// Bytes committed for a worker's stack, `StackCommit`.
+    pub commit: u64,
+}
+
 /// A thread pool's work queue and thread counts, the model of `TP_POOL`.
 #[derive(Debug, Clone)]
 pub struct Pool {
@@ -161,29 +174,38 @@ pub struct Pool {
     workers: u32,
     busy: u32,
     running_workers: u32,
+    stack: StackInformation,
     items: Vec<WorkItem>,
     lanes: [VecDeque<WorkId>; LANE_COUNT],
 }
 
-impl Default for Pool {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Pool {
     /// Creates a pool with no workers, a minimum of 0 and a maximum of 500, as
-    /// `TpAllocPool` does.
-    pub fn new() -> Self {
+    /// `TpAllocPool` does. C copies the stack sizes from the executable's
+    /// header, so `stack` is an input here.
+    pub fn new(stack: StackInformation) -> Self {
         Self {
             min_workers: 0,
             max_workers: DEFAULT_MAX_THREADS,
             workers: 0,
             busy: 0,
             running_workers: 0,
+            stack,
             items: Vec::new(),
             lanes: std::array::from_fn(|_| VecDeque::new()),
         }
+    }
+
+    /// Replaces the stack sizes that new workers use, as
+    /// `TpSetPoolStackInformation` does. The sizes are stored without a check.
+    pub fn set_stack_information(&mut self, stack: StackInformation) {
+        self.stack = stack;
+    }
+
+    /// Returns the stack sizes that new workers use, as
+    /// `TpQueryPoolStackInformation` does.
+    pub fn stack_information(&self) -> StackInformation {
+        self.stack
     }
 
     /// Sets the maximum number of workers, as `TpSetPoolMaxThreads` does. A

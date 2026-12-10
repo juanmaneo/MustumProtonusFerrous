@@ -11,10 +11,11 @@
 //!
 //! - `test_RtlQueueWorkItem` (lines 137-210) and `test_RtlRegisterWait`
 //!   (lines 211-586). They run real worker threads and real waits.
-//! - `test_tp_simple` (lines 587-633, 646-647 and 656-727). Its callbacks run on
-//!   worker threads and it waits on semaphores. Lines 634-645 are ported in
-//!   `test_nt_tp_simple_priority_check`, and lines 648-655 in
-//!   `test_nt_tp_simple_version_9999_follows_c`.
+//! - `test_tp_simple` (lines 587-633, 646-647, 656-693 and 710-714). Its
+//!   callbacks run on worker threads, it waits on semaphores, or it uses cleanup
+//!   groups. Lines 634-645 are ported in `test_nt_tp_simple_priority_check`,
+//!   lines 648-655 in `test_nt_tp_simple_version_9999_follows_c`, and lines
+//!   694-708 in `test_nt_tp_simple_stack_information`.
 //! - `test_tp_work` (lines 728-771). The callbacks run on a worker thread, so
 //!   the counts depend on timing. Lines 753-765 are ported as exact counts in
 //!   `test_nt_tp_work_max_threads_one`.
@@ -57,7 +58,14 @@
 
 use mpf_ntdll::ntstatus::{STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER};
 use mpf_ntdll::threadpool::{
-    environment_priority, Pool, Priority, ThreadpoolError, TimerQueue, WorkId,
+    environment_priority, Pool, Priority, StackInformation, ThreadpoolError, TimerQueue, WorkId,
+};
+
+// Stands in for the stack sizes of the test executable's header, which C reads
+// when it allocates a pool.
+const IMAGE_STACK: StackInformation = StackInformation {
+    reserve: 0x0010_0000,
+    commit: 0x0000_1000,
 };
 
 /// Runs every pending call of `pool`, completing each one at once, and returns
@@ -112,9 +120,34 @@ fn test_nt_tp_simple_version_9999_follows_c() {
     );
 }
 
+/// Port of Wine's stack size checks in `test_tp_simple`, lines 694-708.
+#[test]
+fn test_nt_tp_simple_stack_information() {
+    let mut pool = Pool::new(IMAGE_STACK);
+    // C 695-697: a new pool reports the stack sizes of the executable's header.
+    assert_eq!(
+        pool.stack_information(),
+        IMAGE_STACK,
+        "a new pool should report the image's stack sizes"
+    );
+
+    // C 701-708: the threadpool does not validate the sizes, so one byte each is
+    // stored unchanged.
+    let tiny = StackInformation {
+        reserve: 1,
+        commit: 1,
+    };
+    pool.set_stack_information(tiny);
+    assert_eq!(
+        pool.stack_information(),
+        tiny,
+        "a stack size of one byte should be stored unchanged"
+    );
+}
+
 #[test]
 fn test_nt_tp_work_max_threads_one() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(1);
     let work = pool.alloc_work(Priority::Normal);
 
@@ -161,7 +194,7 @@ fn test_nt_tp_work_max_threads_one() {
 
 #[test]
 fn test_nt_tp_work_scheduler_interleave() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(1);
     let work = pool.alloc_work(Priority::Normal);
     let work2 = pool.alloc_work(Priority::Normal);
@@ -473,7 +506,7 @@ fn test_nt_tp_window_length_merged() {
 
 #[test]
 fn ours_pool_defaults() {
-    let pool = Pool::new();
+    let pool = Pool::new(IMAGE_STACK);
     assert_eq!(
         pool.min_workers(),
         0,
@@ -486,25 +519,18 @@ fn ours_pool_defaults() {
     );
     assert_eq!(pool.worker_count(), 0, "a new pool should have no workers");
     assert_eq!(pool.busy_count(), 0, "a new pool should have no busy work");
-
-    let by_default = Pool::default();
-    assert_eq!(
-        by_default.max_workers(),
-        500,
-        "Pool::default should match Pool::new"
-    );
 }
 
 #[test]
 fn ours_set_max_threads_zero_becomes_one() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(0);
     assert_eq!(pool.max_workers(), 1, "a maximum of 0 should become 1");
 }
 
 #[test]
 fn ours_set_max_threads_clamps_min() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_min_threads(4);
     assert_eq!(
         pool.worker_count(),
@@ -526,7 +552,7 @@ fn ours_set_max_threads_clamps_min() {
 
 #[test]
 fn ours_set_min_threads_raises_max() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(3);
     pool.set_min_threads(8);
     assert_eq!(
@@ -548,7 +574,7 @@ fn ours_set_min_threads_raises_max() {
 
 #[test]
 fn ours_alloc_work_starts_one_worker() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.alloc_work(Priority::Normal);
     assert_eq!(
         pool.worker_count(),
@@ -565,7 +591,7 @@ fn ours_alloc_work_starts_one_worker() {
 
 #[test]
 fn ours_post_adds_worker_only_up_to_max() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(2);
     let a = pool.alloc_work(Priority::Normal);
     let b = pool.alloc_work(Priority::Normal);
@@ -601,7 +627,7 @@ fn ours_post_adds_worker_only_up_to_max() {
 
 #[test]
 fn ours_priority_order_high_first() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let low = pool.alloc_work(Priority::Low);
     let normal = pool.alloc_work(Priority::Normal);
     let high = pool.alloc_work(Priority::High);
@@ -621,7 +647,7 @@ fn ours_priority_order_high_first() {
 
 #[test]
 fn ours_fifo_within_lane() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let a = pool.alloc_work(Priority::Normal);
     let b = pool.alloc_work(Priority::Normal);
     pool.post(a)
@@ -638,7 +664,7 @@ fn ours_fifo_within_lane() {
 
 #[test]
 fn ours_start_next_respects_max_workers() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.set_max_threads(1);
     let work = pool.alloc_work(Priority::Normal);
     for _ in 0..2 {
@@ -667,7 +693,7 @@ fn ours_start_next_respects_max_workers() {
 
 #[test]
 fn ours_repeat_post_counts_pending_then_requeues() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let work = pool.alloc_work(Priority::Normal);
     for _ in 0..3 {
         pool.post(work)
@@ -744,7 +770,7 @@ fn ours_repeat_post_counts_pending_then_requeues() {
 
 #[test]
 fn ours_complete_releases_busy() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let work = pool.alloc_work(Priority::Normal);
     pool.post(work)
         .expect("posting to a known work item should succeed");
@@ -774,7 +800,7 @@ fn ours_complete_releases_busy() {
 
 #[test]
 fn ours_complete_without_running_is_rejected() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let work = pool.alloc_work(Priority::Normal);
     assert_eq!(
         pool.complete(work),
@@ -796,7 +822,7 @@ fn ours_complete_without_running_is_rejected() {
 
 #[test]
 fn ours_cancel_drops_pending_and_keeps_busy_count() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let a = pool.alloc_work(Priority::Normal);
     let b = pool.alloc_work(Priority::Normal);
     for _ in 0..3 {
@@ -831,7 +857,7 @@ fn ours_cancel_drops_pending_and_keeps_busy_count() {
 
 #[test]
 fn ours_cancel_leaves_running_call() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     let work = pool.alloc_work(Priority::Normal);
     pool.post(work)
         .expect("posting to a known work item should succeed");
@@ -863,7 +889,7 @@ fn ours_cancel_leaves_running_call() {
 
 #[test]
 fn ours_start_next_on_empty_pool_is_none() {
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     assert_eq!(
         pool.start_next(),
         None,
@@ -873,12 +899,12 @@ fn ours_start_next_on_empty_pool_is_none() {
 
 #[test]
 fn ours_unknown_work_id_is_rejected_by_every_call() {
-    let mut other = Pool::new();
+    let mut other = Pool::new(IMAGE_STACK);
     other.alloc_work(Priority::Normal);
     other.alloc_work(Priority::Normal);
     let stray = other.alloc_work(Priority::Normal);
 
-    let mut pool = Pool::new();
+    let mut pool = Pool::new(IMAGE_STACK);
     pool.alloc_work(Priority::Normal);
     assert_eq!(
         pool.post(stray),
