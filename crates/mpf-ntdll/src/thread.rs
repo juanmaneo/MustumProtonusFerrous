@@ -1,6 +1,7 @@
 //! Safe model of the pure parts of Wine's thread information handling:
-//! `ThreadIsIoPending`, `ThreadHideFromDebugger`, and `ThreadIdealProcessorEx`
-//! queries, `ThreadHideFromDebugger` setting, and the `THREAD_CREATE_FLAGS_*` bits that
+//! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
+//! `ThreadIdealProcessorEx` queries; `ThreadHideFromDebugger` and
+//! `ThreadPriorityBoost` settings; and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
@@ -8,22 +9,21 @@
 //! and flag bits come from `include/winternl.h`.
 //!
 //! Port notes:
-//! - [`Thread`] is the debug-hidden bit of one thread, held as an owned value.
-//!   The C code keeps the bit on the wineserver thread object (`dbg_hidden`).
+//! - [`Thread`] holds the debug-hidden and priority-boost-disabled state of
+//!   one thread. Wine stores corresponding values in its thread object.
 //! - [`ThreadQueryBuffer`] represents a C output pointer and its `length`.
 //!   [`ThreadQueryBuffer::Data`] uses the slice length;
 //!   [`ThreadQueryBuffer::Null`] carries the length separately.
-//! - [`Thread::query_information`] returns the number of bytes written, where
-//!   the C code writes `*ret_len`.
+//! - [`Thread::query_information`] returns the value Wine writes to `*ret_len`.
+//!   A query with a NULL data pointer can still report a nonzero length.
 //!
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   other than 7, 13, 16, 17 and 33. Wine implements several of the others,
+//!   other than 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
 //!   so that answer is not Wine's for them.
-//! - Only `ThreadHideFromDebugger` is settable. Wine's set path for other
-//!   classes is not modelled, and [`Thread::set_hide_from_debugger`] is the
-//!   only setter.
+//! - Only `ThreadHideFromDebugger` and `ThreadPriorityBoost` are settable.
+//!   Wine's set paths for other classes are not modelled.
 //! - [`ThreadCreateFlags`] keeps bits it does not name, and only
 //!   `HIDE_FROM_DEBUGGER` affects the state. `CREATE_SUSPENDED` and the other
 //!   flags have no effect here.
@@ -43,8 +43,8 @@
 //! - `BYPASS_PROCESS_FREEZE` and `NtSuspendProcess`.
 //! - `SKIP_THREAD_ATTACH` and `SKIP_LOADER_INIT`: their effect on DLL attach
 //!   and on the TEB flags.
-//! - Priority, base priority, affinity mask, ideal processor and stack size
-//!   rounding. `tests/thread.c` does not exercise them, so they are not ported.
+//! - `ThreadPriority`, `ThreadBasePriority`, affinity masks, ideal processor
+//!   selection, and stack-size rounding.
 //! - `ret_len` being NULL, and the `FIXME` logging.
 
 use std::fmt;
@@ -52,11 +52,13 @@ use std::ops::BitOr;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
 };
 
 /// `sizeof(BOOLEAN)`, the only buffer length `ThreadHideFromDebugger` accepts.
 const BOOLEAN_LEN: usize = 1;
+/// `sizeof(ULONG)` and `sizeof(DWORD)` for `ThreadPriorityBoost`.
+const ULONG_LEN: usize = std::mem::size_of::<u32>();
 /// `sizeof(BOOL)`, the only buffer length `ThreadIsIoPending` accepts.
 const BOOL_LEN: usize = std::mem::size_of::<i32>();
 /// `sizeof(PROCESSOR_NUMBER)`, the only buffer length `ThreadIdealProcessorEx` accepts.
@@ -66,6 +68,8 @@ const PROCESSOR_NUMBER_LEN: usize = 4;
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
 /// `ThreadIdealProcessor` in `winternl.h`.
 const CLASS_IDEAL_PROCESSOR: u32 = 13;
+/// `ThreadPriorityBoost` in `winternl.h`.
+const CLASS_PRIORITY_BOOST: u32 = 14;
 /// `ThreadIsIoPending` in `winternl.h`.
 const CLASS_IS_IO_PENDING: u32 = 16;
 /// `ThreadHideFromDebugger` in `winternl.h`.
@@ -126,14 +130,30 @@ pub enum ThreadQueryBuffer<'a> {
     Data(&'a mut [u8]),
 }
 
+/// A safe representation of the input pointer and `length` for
+/// `NtSetInformationThread`.
+///
+/// A non-null input buffer uses [`Self::Data`], where the slice length is the C
+/// `length` argument. [`Self::Null`] carries that length separately.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ThreadSetBuffer<'a> {
+    /// A NULL C input pointer and its `length` argument.
+    Null { length: usize },
+    /// A non-null C input pointer; the slice length is the C `length` argument.
+    Data(&'a [u8]),
+}
+
 /// Why a thread information call failed. [`ThreadError::status`] gives the
 /// status code Wine returns, or the access-violation code raised by a pointer fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ThreadError {
-    /// The buffer length does not match the class (`STATUS_INFO_LENGTH_MISMATCH`).
+    /// The buffer length is invalid for the information class (`STATUS_INFO_LENGTH_MISMATCH`).
     InfoLengthMismatch,
-    /// No output buffer was given (`STATUS_ACCESS_VIOLATION`).
+    /// The input length is invalid for a set operation (`STATUS_INVALID_PARAMETER`).
+    InvalidParameter,
+    /// A required input or output buffer was NULL (`STATUS_ACCESS_VIOLATION`).
     NullBuffer,
     /// No output buffer was given (`STATUS_ACCESS_DENIED`).
     NullBufferAccessDenied,
@@ -149,6 +169,7 @@ impl ThreadError {
     pub fn status(self) -> NtStatus {
         match self {
             Self::InfoLengthMismatch => STATUS_INFO_LENGTH_MISMATCH,
+            Self::InvalidParameter => STATUS_INVALID_PARAMETER,
             Self::NullBuffer => STATUS_ACCESS_VIOLATION,
             Self::NullBufferAccessDenied => STATUS_ACCESS_DENIED,
             Self::InvalidInfoClass(_) => STATUS_INVALID_INFO_CLASS,
@@ -163,7 +184,10 @@ impl fmt::Display for ThreadError {
             Self::InfoLengthMismatch => {
                 f.write_str("buffer length does not match the information class")
             }
-            Self::NullBuffer => f.write_str("no output buffer was given"),
+            Self::InvalidParameter => {
+                f.write_str("input length is invalid for the information class")
+            }
+            Self::NullBuffer => f.write_str("a required buffer was not given"),
             Self::NullBufferAccessDenied => {
                 f.write_str("no output buffer was given (access denied)")
             }
@@ -179,40 +203,47 @@ impl fmt::Display for ThreadError {
 
 impl std::error::Error for ThreadError {}
 
-/// The debug-hidden state of one thread, as `ThreadHideFromDebugger` reads
-/// and writes it.
+/// The debug-hidden and priority-boost-disabled state of one thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     hidden_from_debugger: bool,
+    priority_boost_disabled: bool,
 }
 
 impl Thread {
     /// Creates a thread with the given `NtCreateThreadEx` flags. The thread is
-    /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set.
+    /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set; its
+    /// priority-boost-disabled state starts clear.
     #[must_use]
     pub fn new(flags: ThreadCreateFlags) -> Self {
         Self {
             hidden_from_debugger: flags.contains(ThreadCreateFlags::HIDE_FROM_DEBUGGER),
+            priority_boost_disabled: false,
         }
     }
 
-    /// Queries an information class into `data`, as `NtQueryInformationThread`
-    /// does. Returns the number of bytes written.
+    /// Queries an information class, as `NtQueryInformationThread` does.
+    /// Returns the value Wine writes to `*ret_len`, which can be nonzero even
+    /// when the class accepts a NULL output pointer.
     ///
-    /// Only classes 7, 13, 16, 17 and 33 are modelled. Class 16 is
-    /// `ThreadIsIoPending` and writes a four-byte `BOOL` set to `FALSE`. Class
-    /// 17 is `ThreadHideFromDebugger` and writes one `BOOLEAN`, `0` or `1`.
-    /// Class 33 is `ThreadIdealProcessorEx` and writes a zeroed four-byte
-    /// `PROCESSOR_NUMBER`. `ThreadQueryBuffer::Null` retains the C `length`
-    /// argument so each class's length check runs before its NULL-buffer check.
+    /// Classes 7, 13, 14, 16, 17 and 33 are modelled. Class 14 is
+    /// `ThreadPriorityBoost`; it writes a four-byte `ULONG` containing zero or
+    /// one when an output buffer is present. Class 16 is `ThreadIsIoPending`
+    /// and writes a four-byte `BOOL` set to `FALSE`. Class 17 is
+    /// `ThreadHideFromDebugger` and writes one `BOOLEAN`, `0` or `1`. Class 33
+    /// is `ThreadIdealProcessorEx` and writes a zeroed four-byte
+    /// `PROCESSOR_NUMBER`.
+    ///
+    /// `ThreadQueryBuffer::Null` retains the C `length` argument so Wine's
+    /// length checks run before any NULL-buffer behavior.
     ///
     /// # Errors
     ///
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
     /// - [`ThreadError::NotImplemented`] for every other class.
-    /// - [`ThreadError::InfoLengthMismatch`] when classes 16 or 33 get a length
-    ///   other than four bytes, or class 17 gets a length other than one byte.
+    /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16 or 33 get a
+    ///   length other than four bytes, or class 17 gets a length other than one.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
     ///   four-byte length and a NULL buffer.
     /// - [`ThreadError::NullBuffer`] for class 17 with a one-byte length and a
@@ -223,6 +254,7 @@ impl Thread {
         data: ThreadQueryBuffer<'_>,
     ) -> Result<usize, ThreadError> {
         match class {
+            CLASS_PRIORITY_BOOST => self.query_priority_boost(data),
             CLASS_IS_IO_PENDING => Self::query_is_io_pending(data),
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
             CLASS_IDEAL_PROCESSOR_EX => Self::query_ideal_processor_ex(data),
@@ -230,6 +262,35 @@ impl Thread {
                 Err(ThreadError::InvalidInfoClass(class))
             }
             _ => Err(ThreadError::NotImplemented(class)),
+        }
+    }
+
+    /// Sets `ThreadPriorityBoost`, as `NtSetInformationThread` does. Any
+    /// nonzero four-byte DWORD disables priority boosting; zero enables it.
+    ///
+    /// # Errors
+    ///
+    /// - [`ThreadError::InvalidParameter`] when the input length is not four
+    ///   bytes. Wine checks the length before using the input pointer.
+    /// - [`ThreadError::NullBuffer`] when a NULL input pointer has a four-byte
+    ///   length and Wine's input dereference faults.
+    pub fn set_priority_boost_disabled(
+        &mut self,
+        input: ThreadSetBuffer<'_>,
+    ) -> Result<(), ThreadError> {
+        match input {
+            ThreadSetBuffer::Null {
+                length: actual_length,
+            } if actual_length != ULONG_LEN => Err(ThreadError::InvalidParameter),
+            ThreadSetBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadSetBuffer::Data(input_bytes) => {
+                let [first, second, third, fourth] = input_bytes else {
+                    return Err(ThreadError::InvalidParameter);
+                };
+                self.priority_boost_disabled =
+                    u32::from_le_bytes([*first, *second, *third, *fourth]) != 0;
+                Ok(())
+            }
         }
     }
 
@@ -246,6 +307,27 @@ impl Thread {
         }
         self.hidden_from_debugger = true;
         Ok(())
+    }
+
+    fn query_priority_boost(&self, output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        match output {
+            ThreadQueryBuffer::Null {
+                length: actual_length,
+            } if actual_length != ULONG_LEN => Err(ThreadError::InfoLengthMismatch),
+            ThreadQueryBuffer::Null { .. } => Ok(ULONG_LEN),
+            ThreadQueryBuffer::Data(buffer) if buffer.len() != ULONG_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadQueryBuffer::Data(output_bytes) => {
+                let disabled = if self.priority_boost_disabled {
+                    1_u32
+                } else {
+                    0_u32
+                };
+                output_bytes.copy_from_slice(&disabled.to_le_bytes());
+                Ok(ULONG_LEN)
+            }
+        }
     }
 
     fn query_is_io_pending(output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {

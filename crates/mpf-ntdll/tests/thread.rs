@@ -31,10 +31,16 @@ use std::error::Error;
 
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_INVALID_INFO_CLASS, STATUS_NOT_IMPLEMENTED,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
 };
-use mpf_ntdll::thread::{Thread, ThreadCreateFlags, ThreadError, ThreadQueryBuffer};
+use mpf_ntdll::thread::{
+    Thread, ThreadCreateFlags, ThreadError, ThreadQueryBuffer, ThreadSetBuffer,
+};
 
+/// `ThreadPriorityBoost` from `include/winternl.h`.
+const CLASS_PRIORITY_BOOST: u32 = 14;
+/// `sizeof(ULONG)`/`sizeof(DWORD)` for `ThreadPriorityBoost`.
+const PRIORITY_BOOST_LEN: usize = std::mem::size_of::<u32>();
 /// `ThreadHideFromDebugger` from `include/winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 /// `ThreadIdealProcessor` from `include/winternl.h`.
@@ -62,6 +68,19 @@ fn query_hidden(thread: &Thread) -> u8 {
     buf[0]
 }
 
+/// Queries whether priority boosting is disabled through the public thread model.
+fn query_priority_boost_disabled(thread: &Thread) -> u32 {
+    let mut buf = [0xcc_u8; PRIORITY_BOOST_LEN];
+    let written = thread
+        .query_information(CLASS_PRIORITY_BOOST, ThreadQueryBuffer::Data(&mut buf))
+        .expect("ThreadPriorityBoost should accept a four-byte output buffer");
+    assert_eq!(
+        written, PRIORITY_BOOST_LEN,
+        "ThreadPriorityBoost should report one ULONG"
+    );
+    u32::from_le_bytes(buf)
+}
+
 #[test]
 fn test_nt_thread_dbg_hidden_default_clear() {
     let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
@@ -80,6 +99,129 @@ fn test_nt_thread_dbg_hidden_creation_flag() {
         query_hidden(&thread),
         1,
         "a thread created with HIDE_FROM_DEBUGGER should be hidden"
+    );
+}
+
+#[test]
+fn ours_thread_priority_boost_starts_enabled() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(
+        query_priority_boost_disabled(&thread),
+        0,
+        "a new thread should start with priority boosting enabled"
+    );
+}
+
+#[test]
+fn ours_thread_priority_boost_set_and_query_normalize_dword_values() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    for (input, expected) in [
+        ([0_u8, 0, 0, 0], 0_u32),
+        ([2_u8, 0, 0, 0], 1_u32),
+        ([0_u8, 0, 0, 0], 0_u32),
+    ] {
+        assert_eq!(
+            thread.set_priority_boost_disabled(ThreadSetBuffer::Data(&input)),
+            Ok(()),
+            "a four-byte ThreadPriorityBoost DWORD should be accepted"
+        );
+        assert_eq!(
+            query_priority_boost_disabled(&thread),
+            expected,
+            "ThreadPriorityBoost should normalize its DWORD to zero or one"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_priority_boost_query_accepts_null_output() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(
+        thread.query_information(
+            CLASS_PRIORITY_BOOST,
+            ThreadQueryBuffer::Null {
+                length: PRIORITY_BOOST_LEN,
+            },
+        ),
+        Ok(PRIORITY_BOOST_LEN),
+        "Wine should report the ULONG length even when ThreadPriorityBoost has no output buffer"
+    );
+}
+
+#[test]
+fn ours_thread_priority_boost_query_rejects_wrong_lengths_without_writing() {
+    let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+
+    for length in [0_usize, 3, 5, 8] {
+        let mut buffer = vec![0xcc_u8; length];
+        let result =
+            thread.query_information(CLASS_PRIORITY_BOOST, ThreadQueryBuffer::Data(&mut buffer));
+        assert_eq!(
+            result,
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte ThreadPriorityBoost output buffer should be rejected"
+        );
+        assert!(
+            buffer.iter().all(|&byte| byte == 0xcc),
+            "a rejected {length}-byte ThreadPriorityBoost output buffer should remain untouched"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_priority_boost_set_rejects_wrong_lengths_without_mutation() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let initially_disabled = [1_u8, 0, 0, 0];
+    thread
+        .set_priority_boost_disabled(ThreadSetBuffer::Data(&initially_disabled))
+        .expect("a four-byte setup value should be accepted");
+
+    for length in [0_usize, 3, 5, 8] {
+        let input = vec![0_u8; length];
+        assert_eq!(
+            thread.set_priority_boost_disabled(ThreadSetBuffer::Data(&input)),
+            Err(ThreadError::InvalidParameter),
+            "a {length}-byte ThreadPriorityBoost input should be invalid"
+        );
+    }
+    assert_eq!(
+        query_priority_boost_disabled(&thread),
+        1,
+        "rejected ThreadPriorityBoost inputs should not change the disabled state"
+    );
+}
+
+#[test]
+fn ours_thread_priority_boost_set_null_buffer_is_access_violation() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    let result = thread.set_priority_boost_disabled(ThreadSetBuffer::Null {
+        length: PRIORITY_BOOST_LEN,
+    });
+
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "Wine's exact-size ThreadPriorityBoost input dereference should fault on NULL"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL ThreadPriorityBoost input should fail")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "a NULL ThreadPriorityBoost input should be reported as an access violation"
+    );
+}
+
+#[test]
+fn ours_thread_priority_boost_set_checks_length_before_null_buffer() {
+    let mut thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
+    assert_eq!(
+        thread.set_priority_boost_disabled(ThreadSetBuffer::Null {
+            length: PRIORITY_BOOST_LEN - 1,
+        }),
+        Err(ThreadError::InvalidParameter),
+        "Wine should reject the wrong ThreadPriorityBoost length before dereferencing NULL"
     );
 }
 
@@ -312,6 +454,7 @@ fn ours_thread_query_null_buffer_checks_length_before_pointer() {
 
     for (class, length) in [
         (CLASS_HIDE_FROM_DEBUGGER, 0_usize),
+        (CLASS_PRIORITY_BOOST, PRIORITY_BOOST_LEN - 1),
         (CLASS_IS_IO_PENDING, std::mem::size_of::<i32>() - 1),
         (CLASS_IDEAL_PROCESSOR_EX, PROCESSOR_NUMBER_LEN + 1),
     ] {
@@ -348,6 +491,11 @@ fn ours_thread_error_status_matches_ntstatus() {
         ThreadError::InfoLengthMismatch.status(),
         STATUS_INFO_LENGTH_MISMATCH,
         "InfoLengthMismatch should map to STATUS_INFO_LENGTH_MISMATCH"
+    );
+    assert_eq!(
+        ThreadError::InvalidParameter.status(),
+        STATUS_INVALID_PARAMETER,
+        "InvalidParameter should map to STATUS_INVALID_PARAMETER"
     );
     assert_eq!(
         ThreadError::NullBufferAccessDenied.status(),
@@ -465,6 +613,7 @@ fn ours_thread_set_rejects_input_and_keeps_state() {
 fn ours_thread_error_display_names_the_problem() {
     let errors = [
         ThreadError::InfoLengthMismatch,
+        ThreadError::InvalidParameter,
         ThreadError::NullBuffer,
         ThreadError::NullBufferAccessDenied,
         ThreadError::InvalidInfoClass(CLASS_IDEAL_PROCESSOR),
