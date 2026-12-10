@@ -4,9 +4,9 @@ use mpf_ntdll::ntstatus::{STATUS_SUCCESS, STATUS_UNKNOWN_REVISION};
 use mpf_ntdll::security::{
     rtl_are_all_accesses_granted, rtl_are_any_accesses_granted, rtl_copy_luid,
     rtl_copy_luid_and_attributes_array, rtl_create_security_descriptor, rtl_equal_luid,
-    rtl_map_generic_mask, rtl_valid_security_descriptor, GenericMapping, Luid, LuidAndAttributes,
-    LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ,
-    GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION,
+    rtl_get_control_security_descriptor, rtl_map_generic_mask, rtl_valid_security_descriptor,
+    GenericMapping, Luid, LuidAndAttributes, LuidArrayCopyError, SecurityDescriptor, GENERIC_ALL,
+    GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE, SECURITY_DESCRIPTOR_REVISION,
 };
 
 #[test]
@@ -449,5 +449,56 @@ fn rtl_valid_security_descriptor_matches_wine_null_revision_and_created_cases() 
     assert!(
         rtl_valid_security_descriptor(Some(&initialized_descriptor)),
         "a revision-1 descriptor should be valid, even when its components are null"
+    );
+}
+
+#[test]
+fn rtl_get_control_security_descriptor_returns_outputs_in_wine_order() {
+    let descriptor = SecurityDescriptor {
+        revision: SECURITY_DESCRIPTOR_REVISION,
+        control: 0xA55A,
+        ..SecurityDescriptor::default()
+    };
+    let mut control_output = 0xFFFF;
+    let mut revision_output = u32::MAX;
+
+    assert_eq!(
+        rtl_get_control_security_descriptor(&descriptor, &mut control_output, &mut revision_output),
+        STATUS_SUCCESS,
+        "revision 1 should return the descriptor control successfully"
+    );
+    assert_eq!(
+        control_output, 0xA55A,
+        "the descriptor control should be returned"
+    );
+    assert_eq!(
+        revision_output,
+        u32::from(SECURITY_DESCRIPTOR_REVISION),
+        "the descriptor revision should be returned as a DWORD"
+    );
+}
+
+#[test]
+fn rtl_get_control_security_descriptor_writes_revision_before_rejecting_it() {
+    let descriptor = SecurityDescriptor {
+        revision: 2,
+        control: 0xA55A,
+        ..SecurityDescriptor::default()
+    };
+    let mut control_output = 0xFFFF;
+    let mut revision_output = u32::MAX;
+
+    assert_eq!(
+        rtl_get_control_security_descriptor(&descriptor, &mut control_output, &mut revision_output),
+        STATUS_UNKNOWN_REVISION,
+        "an unsupported revision should return STATUS_UNKNOWN_REVISION"
+    );
+    assert_eq!(
+        revision_output, 2,
+        "Wine writes the revision before validation"
+    );
+    assert_eq!(
+        control_output, 0xFFFF,
+        "Wine leaves the control output unchanged for an unsupported revision"
     );
 }
