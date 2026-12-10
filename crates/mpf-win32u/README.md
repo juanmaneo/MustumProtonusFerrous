@@ -31,9 +31,17 @@ in `i32`; Wine's unchecked signed-overflow behavior is deliberately not emulated
 The typed arithmetic error implements `std::error::Error` directly, keeping this
 crate dependency-free.
 
+## Complex-region API
+
+`Region` stores canonical y/x-banded rectangles and provides union, intersection,
+difference, XOR, bounds, point and rectangle queries, and atomic checked offsets.
+`Region::new` normalizes its rectangle like `SetRectRgn`; `Region::from_rects`
+discards reversed or empty rectangles like the untransformed `ExtCreateRegion`
+path and does not parse `RGNDATA`. Allocation uses normal `Vec` behavior.
+
 There is no handle validation/allocation, last-error state, syscall ABI, device
-context, clipping state, complex-region union/difference/XOR, polygon, ellipse,
-rounded-rectangle rasterization, or serialized `RGNDATA` support here.
+context, clipping state, polygon, ellipse, rounded-rectangle rasterization, or
+serialized `RGNDATA` support here.
 
 ## Source evidence
 
@@ -51,10 +59,13 @@ Git blob SHA `35ef4a22256596b13213b81b3283a7fbd547d256`.
 | Normalized and degenerate rectangle queries | `NtGdiRectInRegion`, 997-1033 |
 | Equality, including all empty regions | `NtGdiEqualRgn`, 1047-1083 |
 | Rectangle intersection | `REGION_IntersectO`, 1806-1849; `REGION_IntersectRegion`, 1854-1873 |
+| Complex bands and Boolean operations | `REGION_Coalesce`, `REGION_RegionOp`, `REGION_UnionRegion`, `REGION_SubtractRegion`, `REGION_XorRegion` |
+| Raw rectangle filtering | `NtGdiExtCreateRegion`, untransformed path |
 
 `tests/rect_regions.rs` contains public integration tests derived from these
 source branches, including positive cases, every translation overflow exit,
 atomicity, reversed/degenerate edges, edge contact, and signed-coordinate limits.
+`tests/regions.rs` exercises `Region` through the public API.
 These are source-derived expectations, not results from executing a Wine DLL.
 
 ## Narrow validation
@@ -62,7 +73,7 @@ These are source-derived expectations, not results from executing a Wine DLL.
 Run from the workspace root:
 
 ```sh
-cargo test -p mpf-win32u --test rect_regions
+cargo test -p mpf-win32u --test rect_regions --test regions
 ```
 
 The focused test target uses the workspace's existing target directory.
