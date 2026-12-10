@@ -1,8 +1,12 @@
-//! Portable context/pbuffer handle table from Wine 11.22's `opengl32/wgl.c`.
+//! Portable handle tables and bounded context-attribute parsing from Wine 11.22.
 //! Use one table per handle kind. Mutable access replaces Wine's exclusive SRW lock.
+//! [`context_attribs`] models only local request parsing/normalization, not creation.
 //! OpenGL contexts, drivers and dispatch are not implemented here.
 // Copyright (c) 1999 Lionel Ulmer
 // Copyright (c) 2005 Raphael Junqueira
+
+/// Bounded `wglCreateContextAttribsARB` request parsing and local validation.
+pub mod context_attribs;
 
 /// Maximum number of simultaneously allocated handles in one table.
 pub const HANDLE_CAPACITY: usize = 1024;
