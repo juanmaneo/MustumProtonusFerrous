@@ -2,8 +2,8 @@
 //! `ThreadIsIoPending`, `ThreadPriorityBoost`, `ThreadHideFromDebugger`, and
 //! `ThreadIdealProcessorEx` queries; `ThreadHideFromDebugger` and
 //! `ThreadPriorityBoost` settings; validation-only setters for
-//! `ThreadIdealProcessor` and `ThreadEnableAlignmentFaultFixup`; and the
-//! `THREAD_CREATE_FLAGS_*` bits that
+//! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
+//! `ThreadPowerThrottlingState`; and the `THREAD_CREATE_FLAGS_*` bits that
 //! `NtCreateThreadEx` gives a new thread.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
@@ -25,8 +25,9 @@
 //!   other than 7, 13, 14, 16, 17 and 33. Wine implements several of the others,
 //!   so that answer is not Wine's for them.
 //! - `ThreadHideFromDebugger` and `ThreadPriorityBoost` mutate model state.
-//!   `ThreadIdealProcessor` and `ThreadEnableAlignmentFaultFixup` are modelled
-//!   only as validation-only setters; other set-information classes are not.
+//!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
+//!   `ThreadPowerThrottlingState` are modelled only as validation-only setters;
+//!   other set-information classes are not.
 //! - [`ThreadCreateFlags`] keeps bits it does not name, and only
 //!   `HIDE_FROM_DEBUGGER` affects the state. `CREATE_SUSPENDED` and the other
 //!   flags have no effect here.
@@ -62,6 +63,8 @@ use crate::ntstatus::{
 const BOOLEAN_LEN: usize = 1;
 /// `sizeof(ULONG)` and `sizeof(DWORD)` for `ThreadPriorityBoost`.
 const ULONG_LEN: usize = std::mem::size_of::<u32>();
+/// Three `ULONG` fields in `THREAD_POWER_THROTTLING_STATE`.
+const POWER_THROTTLING_STATE_LEN: usize = std::mem::size_of::<[u32; 3]>();
 /// `MAXIMUM_PROCESSORS` follows `MAXIMUM_PROC_PER_GROUP` in `winnt.h`.
 const MAXIMUM_PROCESSORS: u32 = if usize::BITS == 64 { 64 } else { 32 };
 /// `sizeof(BOOL)`, the only buffer length `ThreadIsIoPending` accepts.
@@ -267,6 +270,32 @@ impl Thread {
                 Err(ThreadError::InvalidInfoClass(class))
             }
             _ => Err(ThreadError::NotImplemented(class)),
+        }
+    }
+
+    /// Validates Wine's `ThreadPowerThrottlingState` setter stub. Its
+    /// three-`ULONG` payload is ignored when a valid input pointer is supplied.
+    ///
+    /// # Errors
+    ///
+    /// - [`ThreadError::InfoLengthMismatch`] when the input length is not the
+    ///   size of `THREAD_POWER_THROTTLING_STATE`.
+    /// - [`ThreadError::NullBuffer`] when the pointer is NULL after the length
+    ///   check.
+    pub fn set_power_throttling_state(input: ThreadSetBuffer<'_>) -> Result<(), ThreadError> {
+        match input {
+            ThreadSetBuffer::Null {
+                length: actual_length,
+            } if actual_length != POWER_THROTTLING_STATE_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadSetBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadSetBuffer::Data(input_bytes)
+                if input_bytes.len() != POWER_THROTTLING_STATE_LEN =>
+            {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadSetBuffer::Data(_) => Ok(()),
         }
     }
 

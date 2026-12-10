@@ -41,6 +41,8 @@ use mpf_ntdll::thread::{
 const CLASS_PRIORITY_BOOST: u32 = 14;
 /// `sizeof(ULONG)`/`sizeof(DWORD)` for `ThreadPriorityBoost`.
 const PRIORITY_BOOST_LEN: usize = std::mem::size_of::<u32>();
+/// Three `ULONG` fields in `THREAD_POWER_THROTTLING_STATE`.
+const POWER_THROTTLING_STATE_LEN: usize = std::mem::size_of::<[u32; 3]>();
 /// `ThreadHideFromDebugger` from `include/winternl.h`.
 const CLASS_HIDE_FROM_DEBUGGER: u32 = 17;
 /// `ThreadIdealProcessor` from `include/winternl.h`.
@@ -518,6 +520,57 @@ fn ours_thread_error_status_matches_ntstatus() {
         ThreadError::NotImplemented(0).status(),
         STATUS_NOT_IMPLEMENTED,
         "NotImplemented should map to STATUS_NOT_IMPLEMENTED"
+    );
+}
+
+#[test]
+fn ours_thread_power_throttling_set_stub_accepts_the_full_structure() {
+    let input = [0xcc_u8; POWER_THROTTLING_STATE_LEN];
+    assert_eq!(
+        Thread::set_power_throttling_state(ThreadSetBuffer::Data(&input)),
+        Ok(()),
+        "Wine should accept any non-NULL full-size power-throttling structure"
+    );
+}
+
+#[test]
+fn ours_thread_power_throttling_set_stub_checks_length_before_null() {
+    for length in [
+        0_usize,
+        POWER_THROTTLING_STATE_LEN - 1,
+        POWER_THROTTLING_STATE_LEN + 1,
+    ] {
+        assert_eq!(
+            Thread::set_power_throttling_state(ThreadSetBuffer::Null { length }),
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte NULL power-throttling input should fail its length check"
+        );
+
+        let input = vec![0xcc_u8; length];
+        assert_eq!(
+            Thread::set_power_throttling_state(ThreadSetBuffer::Data(&input)),
+            Err(ThreadError::InfoLengthMismatch),
+            "a {length}-byte power-throttling input should mismatch"
+        );
+    }
+}
+
+#[test]
+fn ours_thread_power_throttling_set_stub_null_input_is_access_violation() {
+    let result = Thread::set_power_throttling_state(ThreadSetBuffer::Null {
+        length: POWER_THROTTLING_STATE_LEN,
+    });
+    assert_eq!(
+        result,
+        Err(ThreadError::NullBuffer),
+        "Wine should reject a NULL power-throttling structure pointer"
+    );
+    assert_eq!(
+        result
+            .expect_err("a NULL power-throttling input should fail")
+            .status(),
+        STATUS_ACCESS_VIOLATION,
+        "a NULL power-throttling input should map to STATUS_ACCESS_VIOLATION"
     );
 }
 
