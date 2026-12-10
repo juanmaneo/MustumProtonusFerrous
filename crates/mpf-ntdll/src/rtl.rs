@@ -476,6 +476,50 @@ pub fn rtl_decompress_buffer(
     }
 }
 
+/// Implements Wine's `RtlDecompressFragment` behavior with safe slices.
+///
+/// `offset` is measured in decompressed bytes. `None` represents a null
+/// final-size or workspace pointer. Engine flags are ignored. A short output
+/// is successful and stores the bytes written in `final_size` when present.
+/// When decoding a compressed
+/// chunk intersected by a nonzero offset, the safe implementation requires a
+/// 4 KiB workspace: a missing workspace returns
+/// [`crate::ntstatus::STATUS_ACCESS_VIOLATION`] and a short workspace returns
+/// [`crate::ntstatus::STATUS_INVALID_PARAMETER`]. Wine 11.22 does not validate
+/// workspace length. `COMPRESSION_FORMAT_NONE` and
+/// `COMPRESSION_FORMAT_DEFAULT` also return
+/// [`crate::ntstatus::STATUS_INVALID_PARAMETER`]; unsupported formats return
+/// [`crate::ntstatus::STATUS_UNSUPPORTED_COMPRESSION`], and malformed input
+/// returns [`crate::ntstatus::STATUS_BAD_COMPRESSION_BUFFER`]. Errors leave
+/// `final_size` unchanged, though already-written bytes may remain. Offsets or
+/// final sizes that do not fit the target integer types return
+/// [`crate::ntstatus::STATUS_INTEGER_OVERFLOW`].
+#[must_use]
+pub fn rtl_decompress_fragment(
+    format: u16,
+    uncompressed: &mut [u8],
+    compressed: &[u8],
+    offset: u32,
+    final_size: Option<&mut u32>,
+    workspace: Option<&mut [u8]>,
+) -> NtStatus {
+    let Ok(output_offset) = usize::try_from(offset) else {
+        return STATUS_INTEGER_OVERFLOW;
+    };
+    match decompress_fragment(format, uncompressed, compressed, output_offset, workspace) {
+        Ok(uncompressed_length) => {
+            if let Some(output) = final_size {
+                let Ok(final_size_value) = u32::try_from(uncompressed_length) else {
+                    return STATUS_INTEGER_OVERFLOW;
+                };
+                *output = final_size_value;
+            }
+            STATUS_SUCCESS
+        }
+        Err(error) => error.status(),
+    }
+}
+
 /// Returns the device family and form that Wine reports: the desktop family
 /// with an unknown form.
 pub fn get_device_family_info_enum() -> DeviceFamilyInfo {

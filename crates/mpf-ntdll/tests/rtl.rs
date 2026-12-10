@@ -39,11 +39,11 @@ use mpf_ntdll::ntstatus::{
 use mpf_ntdll::rtl::{
     compress_buffer, convert_device_family_info_to_string, decompress_buffer, decompress_fragment,
     get_compression_workspace_size, get_device_family_info_enum, rtl_compress_buffer,
-    rtl_compute_crc32, rtl_decode_pointer, rtl_decompress_buffer, rtl_encode_pointer,
-    rtl_get_compression_workspace_size, rtl_query_process_placeholder_compatibility_mode,
-    rtl_random, rtl_random_ex, rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform,
-    rtl_ushort_byte_swap, CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId,
-    GenericTable, RandomState,
+    rtl_compute_crc32, rtl_decode_pointer, rtl_decompress_buffer, rtl_decompress_fragment,
+    rtl_encode_pointer, rtl_get_compression_workspace_size,
+    rtl_query_process_placeholder_compatibility_mode, rtl_random, rtl_random_ex,
+    rtl_ulong_byte_swap, rtl_ulonglong_byte_swap, rtl_uniform, rtl_ushort_byte_swap,
+    CompressionError, DeviceFamilyError, DeviceFamilyInfo, ElementId, GenericTable, RandomState,
 };
 
 const FORMAT_NONE: u16 = 0;
@@ -994,6 +994,241 @@ fn test_rtl_decompress_fragment_workspace() {
         fragment_prefix(PLAIN, 1, BUFFER_CAPACITY),
         Ok(b"ine".to_vec())
     );
+}
+
+#[test]
+fn test_rtl_decompress_fragment_lznt1_table_maps_status_and_size() {
+    for (index, case) in LZNT1_CASES.iter().enumerate() {
+        let mut uncompressed = vec![SENTINEL; BUFFER_CAPACITY];
+        let mut final_size = 0xdead_beef;
+        let status = rtl_decompress_fragment(
+            FORMAT_LZNT1_MAXIMUM,
+            &mut uncompressed,
+            case.compressed,
+            0,
+            Some(&mut final_size),
+            None,
+        );
+        match case.expected {
+            Ok(expected) => {
+                let expected_size =
+                    u32::try_from(expected.len()).expect("Wine fixture output fits in ULONG");
+                assert_eq!(status, STATUS_SUCCESS, "row {index}: fragment status");
+                assert_eq!(final_size, expected_size, "row {index}: fragment size");
+                assert_eq!(
+                    &uncompressed[..expected.len()],
+                    expected,
+                    "row {index}: fragment bytes"
+                );
+                assert_eq!(
+                    uncompressed[expected.len()],
+                    SENTINEL,
+                    "row {index}: output past fragment bytes"
+                );
+            }
+            Err(error) => {
+                assert_eq!(
+                    error,
+                    CompressionError::BadCompressionBuffer,
+                    "row {index}: malformed fixture error"
+                );
+                assert_eq!(
+                    status, STATUS_BAD_COMPRESSION_BUFFER,
+                    "row {index}: malformed fragment status"
+                );
+                assert_eq!(
+                    final_size, 0xdead_beef,
+                    "row {index}: malformed input must preserve final size"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_rtl_decompress_fragment_format_errors_preserve_outputs() {
+    for (format, expected_status) in [
+        (FORMAT_NONE, STATUS_INVALID_PARAMETER),
+        (FORMAT_DEFAULT, STATUS_INVALID_PARAMETER),
+        (FORMAT_UNKNOWN, STATUS_UNSUPPORTED_COMPRESSION),
+    ] {
+        let mut uncompressed = [SENTINEL; 8];
+        let mut final_size = 0xdead_beef;
+        assert_eq!(
+            rtl_decompress_fragment(
+                format,
+                &mut uncompressed,
+                LZNT1_CASES[0].compressed,
+                1,
+                Some(&mut final_size),
+                None,
+            ),
+            expected_status,
+            "format {format:#06x} should return its matching NTSTATUS"
+        );
+        assert_eq!(
+            final_size, 0xdead_beef,
+            "format error must preserve final size"
+        );
+        assert!(
+            uncompressed.iter().all(|&byte| byte == SENTINEL),
+            "format errors must not write fragment bytes"
+        );
+    }
+}
+
+#[test]
+fn test_rtl_decompress_fragment_workspace_statuses() {
+    const COMPRESSED: &[u8] = &[0x04, 0xb0, 0x00, b'W', b'i', b'n', b'e'];
+
+    let mut uncompressed = [SENTINEL; 8];
+    let mut final_size = 0xdead_beef;
+    assert_eq!(
+        rtl_decompress_fragment(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            COMPRESSED,
+            1,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_ACCESS_VIOLATION,
+        "partial compressed chunks require a workspace"
+    );
+    assert_eq!(final_size, 0xdead_beef, "failure must preserve final size");
+    assert!(
+        uncompressed.iter().all(|&byte| byte == SENTINEL),
+        "missing workspace must not write output"
+    );
+
+    let mut small_workspace = [0u8; 0x800];
+    assert_eq!(
+        rtl_decompress_fragment(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            COMPRESSED,
+            1,
+            Some(&mut final_size),
+            Some(&mut small_workspace),
+        ),
+        STATUS_INVALID_PARAMETER,
+        "a workspace shorter than 4 KiB must be rejected safely"
+    );
+    assert_eq!(final_size, 0xdead_beef, "failure must preserve final size");
+
+    let mut full_workspace = [0u8; LZNT1_WORKSPACE_LEN];
+    assert_eq!(
+        rtl_decompress_fragment(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            COMPRESSED,
+            1,
+            Some(&mut final_size),
+            Some(&mut full_workspace),
+        ),
+        STATUS_SUCCESS,
+        "a 4 KiB workspace should allow partial decompression"
+    );
+    assert_eq!(
+        final_size, 3,
+        "fragment size should exclude the skipped byte"
+    );
+    assert_eq!(&uncompressed[..3], b"ine");
+    assert_eq!(uncompressed[3], SENTINEL);
+}
+
+#[test]
+fn test_rtl_decompress_fragment_offsets_and_chunk_boundaries() {
+    const PLAIN: &[u8] = &[0x03, 0x30, b'W', b'i', b'n', b'e'];
+    const TWO_PLAIN_CHUNKS: &[u8] = &[
+        0x03, 0x30, b'W', b'i', b'n', b'e', 0x03, 0x30, b'W', b'i', b'n', b'e',
+    ];
+    let cases: [(u32, &[u8]); 5] = [
+        (0, b"Wine"),
+        (1, b"ine"),
+        (4095, b""),
+        (4096, b""),
+        (u32::MAX, b""),
+    ];
+    for (offset, expected) in cases {
+        let mut uncompressed = vec![SENTINEL; BUFFER_CAPACITY];
+        let mut final_size = u32::MAX;
+        assert_eq!(
+            rtl_decompress_fragment(
+                FORMAT_LZNT1,
+                &mut uncompressed,
+                PLAIN,
+                offset,
+                Some(&mut final_size),
+                None,
+            ),
+            STATUS_SUCCESS,
+            "offset {offset} should succeed for a complete plain chunk"
+        );
+        let expected_size = u32::try_from(expected.len()).expect("fixture output fits in ULONG");
+        assert_eq!(final_size, expected_size, "offset {offset}: output size");
+        assert_eq!(
+            &uncompressed[..expected.len()],
+            expected,
+            "offset {offset}: output bytes"
+        );
+        assert_eq!(
+            uncompressed[expected.len()],
+            SENTINEL,
+            "offset {offset}: output past reported size"
+        );
+    }
+
+    let mut uncompressed = vec![SENTINEL; BUFFER_CAPACITY];
+    let mut final_size = u32::MAX;
+    assert_eq!(
+        rtl_decompress_fragment(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            TWO_PLAIN_CHUNKS,
+            4096,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_SUCCESS,
+        "offset 4096 should begin at the second chunk"
+    );
+    assert_eq!(final_size, 4, "second chunk should report four bytes");
+    assert_eq!(&uncompressed[..4], b"Wine");
+    assert_eq!(uncompressed[4], SENTINEL);
+}
+
+#[test]
+fn test_rtl_decompress_fragment_partial_output_is_successful() {
+    const PLAIN: &[u8] = &[0x03, 0x30, b'W', b'i', b'n', b'e'];
+    let mut uncompressed = [SENTINEL; 2];
+    let mut final_size = u32::MAX;
+    assert_eq!(
+        rtl_decompress_fragment(
+            FORMAT_LZNT1,
+            &mut uncompressed,
+            PLAIN,
+            1,
+            Some(&mut final_size),
+            None,
+        ),
+        STATUS_SUCCESS,
+        "partial output should not be reported as a buffer error"
+    );
+    assert_eq!(final_size, 2, "final size should report bytes written");
+    assert_eq!(&uncompressed, b"in");
+}
+
+#[test]
+fn test_rtl_decompress_fragment_accepts_missing_final_size() {
+    const PLAIN: &[u8] = &[0x03, 0x30, b'W', b'i', b'n', b'e'];
+    let mut uncompressed = [SENTINEL; 3];
+    assert_eq!(
+        rtl_decompress_fragment(FORMAT_LZNT1, &mut uncompressed, PLAIN, 1, None, None),
+        STATUS_SUCCESS,
+        "final-size and workspace pointers may be absent"
+    );
+    assert_eq!(&uncompressed, b"ine");
 }
 
 // Port-specific: the cases below exercise the fragment offset and padding paths
