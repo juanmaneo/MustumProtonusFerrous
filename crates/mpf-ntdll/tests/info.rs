@@ -24,7 +24,7 @@
 //!   host page size, CPU count and memory limits.
 //! - The host CPU identification in `test_query_cpu` (lines 330-401 and
 //!   468-470). The feature, bitmap and brand-string cases in lines 402-467 are
-//!   ported.
+//!   ported; Wine supports the brand-string query only on x86 and x86_64.
 //! - `test_query_performance` (lines 471-497). The counters are host values.
 //! - `test_query_process_info` (lines 544-754). It lists live process and
 //!   thread records.
@@ -355,7 +355,8 @@ fn test_nt_info_processor_features_bitmap() {
 
 /// Port of Wine's processor brand string query, lines 446-467. The buffer
 /// must be 4-byte aligned. The test builds an aligned and a misaligned slice
-/// from one allocation.
+/// from one allocation. Wine supports this query only on x86 and x86_64.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[test]
 fn test_nt_info_processor_brand_string() {
     let name = cpu_name("Test CPU");
@@ -380,6 +381,20 @@ fn test_nt_info_processor_brand_string() {
         processor_brand_string(buf(&mut store[mis..mis + 49]), &name),
         Err(InfoError::DatatypeMisalignment)
     );
+}
+
+/// Wine returns `STATUS_NOT_SUPPORTED` before inspecting inputs on unsupported architectures.
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+#[test]
+fn test_nt_info_processor_brand_string() {
+    let name = cpu_name("Test CPU");
+    let mut store = filled(64, 0xAA);
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store), &name),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(&store, &[0xAA; 64]);
 }
 
 /// Port of Wine's file cache query, lines 1050-1088.
@@ -913,12 +928,11 @@ fn ours_info_error_display() {
     assert_eq!(err.to_string(), "information class is not supported");
 }
 
-/// A NULL buffer with a valid size gives `AccessViolation` in every fixed-size
-/// class. A NULL buffer with a bad size gives the mismatch, because the size is
-/// checked first.
+/// A NULL buffer with a valid size gives `AccessViolation` in the fixed-size
+/// classes asserted here. A NULL buffer with a bad size gives the mismatch,
+/// because the size is checked first.
 #[test]
 fn ours_null_buffer_access_violation() {
-    let name = cpu_name("Test CPU");
     assert_eq!(
         kernel_debugger_information(null(2)),
         Err(InfoError::AccessViolation)
@@ -945,10 +959,6 @@ fn ours_null_buffer_access_violation() {
     );
     assert_eq!(
         processor_features_bitmap(null(16), BITMAP),
-        Err(InfoError::AccessViolation)
-    );
-    assert_eq!(
-        processor_brand_string(null(49), &name),
         Err(InfoError::AccessViolation)
     );
     assert_eq!(
@@ -1058,6 +1068,7 @@ fn ours_processor_features_bitmap_layout() {
 
 /// The brand is checked before the alignment, and the alignment before the
 /// size, as in the C code.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[test]
 fn ours_processor_brand_string_order() {
     let empty = cpu_name("");
@@ -1084,6 +1095,7 @@ fn ours_processor_brand_string_order() {
     );
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[test]
 fn ours_processor_brand_string_null() {
     let name = cpu_name("Test CPU");
@@ -1092,6 +1104,40 @@ fn ours_processor_brand_string_null() {
         Err(InfoError::AccessViolation)
     );
     assert_eq!(processor_brand_string(null(48), &name), mismatch(49));
+}
+
+/// Unsupported architectures return `NotSupported` before checking the brand,
+/// alignment, size or NULL pointer, and leave caller buffers untouched.
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+#[test]
+fn ours_processor_brand_string_unsupported_architecture() {
+    let name = cpu_name("Test CPU");
+    let empty = cpu_name("");
+    let mut store = filled(64, 0xAA);
+    let off = align_offset(&store);
+    let mis = off + 1;
+
+    assert_eq!(
+        processor_brand_string(buf(&mut store[mis..mis + 48]), &name),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(buf(&mut store[off..off + 48]), &name),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(buf(&mut store[mis..mis + 48]), &empty),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(null(49), &name),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(
+        processor_brand_string(null(0), &name),
+        Err(InfoError::NotSupported)
+    );
+    assert_eq!(&store, &[0xAA; 64]);
 }
 
 #[test]

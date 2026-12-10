@@ -35,8 +35,9 @@
 //! - Processor performance takes one record per CPU from the host. C reads
 //!   `/proc/stat` and, with no CPU data, fakes values that change on every call.
 //!   The fake values are not reproduced.
-//! - A NULL brand-string buffer is reported as `AccessViolation`. C would crash
-//!   while copying.
+//! - On x86 and x86_64, a NULL brand-string buffer is reported as
+//!   `AccessViolation`; C would crash while copying. Other architectures return
+//!   `NotSupported` before inspecting the query.
 //!
 //! # Out of scope
 //!
@@ -173,6 +174,7 @@ impl QueryBuffer<'_> {
     }
 
     /// Returns the address of the buffer, or `0` for a NULL pointer.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     fn address(&self) -> usize {
         match self {
             Self::Null { .. } => 0,
@@ -684,8 +686,9 @@ pub fn processor_features_bitmap(buf: QueryBuffer<'_>, bits: [u64; 2]) -> Result
 /// `SystemProcessorBrandString` (class 105). `cpu_name` is the NUL-terminated
 /// brand string, as Wine's 49-byte buffer holds it.
 ///
-/// Checks run in the order of the C code: an empty brand, then the 4-byte
-/// alignment of the buffer, then the size.
+/// On x86 and x86_64, checks run in the order of the C code: an empty brand,
+/// then the 4-byte alignment of the buffer, then the size. Other architectures
+/// return `NotSupported` before inspecting either input or writing the buffer.
 ///
 /// # Errors
 ///
@@ -693,6 +696,7 @@ pub fn processor_features_bitmap(buf: QueryBuffer<'_>, bits: [u64; 2]) -> Result
 /// [`InfoError::DatatypeMisalignment`] when the buffer address is not 4-byte
 /// aligned, [`InfoError::InfoLengthMismatch`] when the size is under 49, and
 /// [`InfoError::AccessViolation`] for a NULL buffer.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn processor_brand_string(
     buf: QueryBuffer<'_>,
     cpu_name: &[u8; CPU_NAME_LEN],
@@ -704,6 +708,21 @@ pub fn processor_brand_string(
         return Err(InfoError::DatatypeMisalignment);
     }
     fixed(buf, SizeRule::AtLeast, cpu_name)
+}
+
+/// `SystemProcessorBrandString` (class 105) is not supported on architectures
+/// other than x86 and x86_64. This mirrors Wine's early return without
+/// inspecting the query or modifying its buffer.
+///
+/// # Errors
+///
+/// Always returns [`InfoError::NotSupported`].
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+pub fn processor_brand_string(
+    _: QueryBuffer<'_>,
+    _: &[u8; CPU_NAME_LEN],
+) -> Result<usize, InfoError> {
+    Err(InfoError::NotSupported)
 }
 
 /// `SystemFileCacheInformation` (class 21). Wine returns an all-zero
