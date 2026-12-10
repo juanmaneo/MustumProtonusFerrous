@@ -12,9 +12,10 @@
 //! - The PEB lock that C takes around each call is not modelled. `&mut self`
 //!   gives exclusive access and `&self` gives shared read access.
 //! - C out-parameters become return values. `RtlQueryEnvironmentVariable_U`
-//!   and `RtlQueryEnvironmentVariable` differ only in the `required` length
-//!   that they report on `BufferTooSmall`. The `_U` form reports the value
-//!   length. The counted form reports the value length plus the NUL.
+//!   wraps the value's byte length to 16 bits before checking the buffer or
+//!   copying; `RtlQueryEnvironmentVariable` uses the full length. On
+//!   `BufferTooSmall`, the `_U` form reports its wrapped value length in units,
+//!   while the counted form reports the full value length plus the NUL.
 //! - `RtlExpandEnvironmentStrings` returns the total length in units, including
 //!   the terminating NUL. [`Environment::expand_strings`] returns that total in
 //!   both the `Ok` and `Err` cases. The `_U` form also rejects totals above
@@ -173,28 +174,33 @@ impl Environment {
     /// Copies the value of `name` into `value`, as `RtlQueryEnvironmentVariable_U`
     /// does. The name matches case-insensitively.
     ///
-    /// On success the value is written, followed by a NUL when there is room.
-    /// Returns the value length in units, without the NUL.
+    /// Returns the value length in units, without the NUL, after wrapping its
+    /// byte length to 16 bits (the unit length is modulo 32,768). On success,
+    /// copies that many units and one extra unit when there is room. Normally
+    /// the extra unit is the terminating NUL; if the length wrapped, it is
+    /// another unit from the stored value, not a synthetic terminator.
     ///
     /// # Errors
     ///
     /// Returns [`EnvError::VariableNotFound`] if `name` is empty or not
     /// defined. Returns [`EnvError::BufferTooSmall`] with `required` set to the
-    /// value length if `value` cannot hold the value. In that case nothing is
-    /// written.
+    /// wrapped value length if `value` cannot hold that prefix. In that case
+    /// nothing is written.
     pub fn query_variable_unicode(
         &self,
         name: &[u16],
         value: &mut [u16],
     ) -> Result<usize, EnvError> {
         let text = find_value(&self.block, name).ok_or(EnvError::VariableNotFound)?;
-        if text.len() > value.len() {
-            return Err(EnvError::BufferTooSmall {
-                required: text.len(),
-            });
+        // Wine assigns the byte length to a USHORT before the comparison and
+        // copy, so overflow changes both the required size and the copied prefix.
+        let length = text.len() % (UNICODE_STRING_MAX_CHARS + 1);
+        if length > value.len() {
+            return Err(EnvError::BufferTooSmall { required: length });
         }
-        write_with_terminator(value, text);
-        Ok(text.len())
+        let copy_length = value.len().min(length + 1);
+        write_with_terminator(&mut value[..copy_length], text);
+        Ok(length)
     }
 
     /// Copies the value of `name` into `value`, as `RtlQueryEnvironmentVariable`

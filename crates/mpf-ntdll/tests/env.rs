@@ -305,6 +305,114 @@ fn test_query_unicode() {
 }
 
 #[test]
+fn query_unicode_wraps_long_value_lengths_but_counted_query_does_not() {
+    // Wine 11.22 env.c narrows wcslen(var) * sizeof(WCHAR) to USHORT.
+    // These extend testQuery's exact-fit and returned-length checks across
+    // that boundary, including a second wrap.
+    let boundaries = [
+        (32_767, 32_767),
+        (32_768, 0),
+        (32_769, 1),
+        (65_535, 32_767),
+        (65_536, 0),
+    ];
+    let variable_name = wide("LONG");
+    for (value_length, reported_length) in boundaries {
+        let value_units = vec![u16::from(b'v'); value_length];
+        let mut block_units = wide("LONG=");
+        block_units.extend_from_slice(&value_units);
+        block_units.extend_from_slice(&[0, 0]);
+        let environment =
+            Environment::from_units(&block_units).expect("the long value block is terminated");
+
+        let mut unicode_output = vec![SENTINEL; reported_length + 1];
+        assert_eq!(
+            environment.query_variable_unicode(
+                &variable_name,
+                &mut unicode_output[..reported_length]
+            ),
+            Ok(reported_length),
+            "the Unicode length should wrap before checking an exact-fit buffer for {value_length} units"
+        );
+        assert_eq!(
+            &unicode_output[..reported_length],
+            &value_units[..reported_length],
+            "an exact-fit Unicode query should copy only the reported prefix for {value_length} units"
+        );
+        assert_eq!(
+            unicode_output[reported_length], SENTINEL,
+            "an exact-fit Unicode query must not write outside its buffer, even at a zero-length wrap"
+        );
+
+        let mut counted_output = vec![SENTINEL; value_length + 2];
+        assert_eq!(
+            environment.query_variable(&variable_name, &mut counted_output[..value_length + 1]),
+            Ok(value_length),
+            "the counted query should retain the full {value_length}-unit length"
+        );
+        assert_eq!(
+            &counted_output[..value_length],
+            value_units.as_slice(),
+            "the counted query should copy the entire long value"
+        );
+        assert_eq!(
+            &counted_output[value_length..],
+            &[0, SENTINEL],
+            "the counted query should terminate the full value without writing past its buffer"
+        );
+    }
+}
+
+#[test]
+fn query_unicode_uses_wrapped_length_for_errors_and_copy_limits() {
+    let mut block_units = wide("LONG=head");
+    block_units.resize(5 + 32_771, u16::from(b'v'));
+    block_units.extend_from_slice(&[0, 0]);
+    let environment =
+        Environment::from_units(&block_units).expect("the long value block is terminated");
+    let variable_name = wide("LONG");
+    let cases = [
+        (0, Err(EnvError::BufferTooSmall { required: 3 }), ""),
+        (1, Err(EnvError::BufferTooSmall { required: 3 }), ""),
+        (2, Err(EnvError::BufferTooSmall { required: 3 }), ""),
+        (3, Ok(3), "hea"),
+        (4, Ok(3), "head"),
+        (5, Ok(3), "head"),
+    ];
+    for (capacity, expected_result, expected_text) in cases {
+        let mut unicode_output = [SENTINEL; 6];
+        assert_eq!(
+            environment.query_variable_unicode(&variable_name, &mut unicode_output[..capacity]),
+            expected_result,
+            "a {capacity}-unit Unicode buffer should be checked against the wrapped three-unit length"
+        );
+        let expected_units = wide(expected_text);
+        assert_eq!(
+            &unicode_output[..expected_units.len()],
+            expected_units.as_slice(),
+            "a successful Unicode query should copy the stored prefix, not synthesize a NUL"
+        );
+        assert!(
+            unicode_output[expected_units.len()..]
+                .iter()
+                .all(|&unit| unit == SENTINEL),
+            "a Unicode query must leave all units beyond its bounded copy unchanged at capacity {capacity}"
+        );
+
+        let mut counted_output = [SENTINEL; 6];
+        assert_eq!(
+            environment.query_variable(&variable_name, &mut counted_output[..capacity]),
+            Err(EnvError::BufferTooSmall { required: 32_772 }),
+            "the counted query should still require the full value plus its NUL at capacity {capacity}"
+        );
+        assert_eq!(
+            counted_output, [SENTINEL; 6],
+            "a failing counted query must not copy even a prefix of the long value"
+        );
+    }
+}
+
+#[test]
 fn ours_query_unicode_matches_greek_case_insensitive_name() {
     let block = block_from(&["α=value"]);
     let env = Environment::from_units(&block).expect("Greek environment block is well-formed");
