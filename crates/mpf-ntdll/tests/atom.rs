@@ -26,7 +26,8 @@
 //!   port follows the C code.
 
 use mpf_ntdll::atom::{
-    rtl_destroy_atom_table, AtomError, AtomInfo, AtomName, AtomTable, RtlAtom, MAXINTATOM,
+    rtl_destroy_atom_table, rtl_empty_atom_table, AtomError, AtomInfo, AtomName, AtomTable,
+    AtomTableEmptyMode, RtlAtom, MAXINTATOM,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER, STATUS_NO_MEMORY,
@@ -185,6 +186,25 @@ fn test_nt_atom_pinned_query_reports_counts_and_name() {
 }
 
 #[test]
+fn test_nt_atom_empty_null_table_returns_invalid_parameter() {
+    assert_eq!(
+        rtl_empty_atom_table(None, AtomTableEmptyMode::KeepPinned),
+        STATUS_INVALID_PARAMETER,
+        "emptying a null table should return STATUS_INVALID_PARAMETER",
+    );
+}
+
+#[test]
+fn test_nt_atom_empty_empty_table_succeeds() {
+    let mut table = AtomTable::new(0);
+    assert_eq!(
+        rtl_empty_atom_table(Some(&mut table), AtomTableEmptyMode::KeepPinned),
+        STATUS_SUCCESS,
+        "emptying a valid empty table should return STATUS_SUCCESS",
+    );
+}
+
+#[test]
 fn test_nt_atom_empty_keeps_pinned_atom() {
     let mut table = AtomTable::new(37);
     table
@@ -195,7 +215,11 @@ fn test_nt_atom_empty_keeps_pinned_atom() {
         .expect("add second name");
     table.pin(atom2);
 
-    table.empty(false);
+    assert_eq!(
+        rtl_empty_atom_table(Some(&mut table), AtomTableEmptyMode::KeepPinned),
+        STATUS_SUCCESS,
+        "emptying a table while keeping pinned atoms should succeed",
+    );
 
     let (info, name) = query_full(&table, atom2);
     assert_eq!(
@@ -323,7 +347,11 @@ fn test_nt_atom_empty_delete_pinned_removes_pinned() {
         .add(AtomName::Str(&wide(TEST_ATOM_3)))
         .expect("add third name");
 
-    table.empty(true);
+    assert_eq!(
+        rtl_empty_atom_table(Some(&mut table), AtomTableEmptyMode::DeletePinned),
+        STATUS_SUCCESS,
+        "emptying a table and deleting pinned atoms should succeed",
+    );
 
     assert_eq!(
         table.lookup(AtomName::Str(&wide(TEST_ATOM_2))),

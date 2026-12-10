@@ -1,7 +1,7 @@
 //! Safe model of Wine `dlls/ntdll/atom.c`: the atom table behind
 //! `RtlAddAtomToAtomTable`, `RtlLookupAtomInAtomTable`,
 //! `RtlQueryAtomInAtomTable`, `RtlDeleteAtomFromAtomTable`,
-//! `RtlPinAtomInAtomTable` and `RtlEmptyAtomTable`.
+//! `RtlPinAtomInAtomTable`, `RtlEmptyAtomTable` and `RtlDestroyAtomTable`.
 //!
 //! Port notes:
 //! - The C `RTL_ATOM_TABLE` is a heap object guarded by a critical section.
@@ -40,8 +40,9 @@
 //!   not modelled. [`AtomTable::new`] applies the bucket-count clamp.
 //! - There is no locking. The table is `&mut`, so the critical section is not
 //!   needed.
-//! - [`AtomTable::empty`] and [`AtomTable::pin`] return `()`. Their C forms
-//!   can only fail on a NULL table, and an owned table cannot be NULL.
+//! - [`AtomTable::empty`] and [`AtomTable::pin`] return `()`. The export-shaped
+//!   [`rtl_empty_atom_table`] and [`rtl_destroy_atom_table`] wrappers model a NULL table with
+//!   `Option`; malformed native signatures cannot be represented by the owned type.
 //!
 //! # Out of scope
 //!
@@ -99,6 +100,16 @@ pub struct AtomInfo {
     /// Bytes written to the buffer, not counting the NUL. `0` when no buffer
     /// was given.
     pub name_len: usize,
+}
+
+/// Controls which atoms [`rtl_empty_atom_table`] removes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AtomTableEmptyMode {
+    /// Remove unpinned atoms and retain pinned atoms, matching `delete_pinned = FALSE`.
+    KeepPinned,
+    /// Remove pinned and unpinned atoms, matching `delete_pinned = TRUE`.
+    DeletePinned,
 }
 
 /// Failure of an atom table call. [`AtomError::status`] gives the NTSTATUS
@@ -386,6 +397,28 @@ impl AtomTable {
         let atom = self.find_atom(bucket, text)?;
         self.entries.get_mut(&atom)
     }
+}
+
+/// Empties an owned atom table and returns its NTSTATUS.
+///
+/// Mirrors Wine's `RtlEmptyAtomTable`: `None` models a null table pointer and returns
+/// [`STATUS_INVALID_PARAMETER`]. For a valid table, [`AtomTableEmptyMode`] selects whether pinned
+/// entries are retained, and the function returns [`STATUS_SUCCESS`]. This safe owned model cannot
+/// represent a non-null table with a corrupted native signature.
+///
+/// # Returns
+///
+/// `STATUS_INVALID_PARAMETER` for `None`; otherwise `STATUS_SUCCESS`.
+#[must_use]
+pub fn rtl_empty_atom_table(
+    atom_table: Option<&mut AtomTable>,
+    mode: AtomTableEmptyMode,
+) -> NtStatus {
+    let Some(table_ref) = atom_table else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    table_ref.empty(matches!(mode, AtomTableEmptyMode::DeletePinned));
+    STATUS_SUCCESS
 }
 
 /// Consumes and destroys an owned atom table.
