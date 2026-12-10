@@ -1,6 +1,8 @@
 //! Conformance tests for safe ntdll memory helpers.
 
-use mpf_ntdll::memory::{rtl_compare_memory, rtl_fill_memory, rtl_zero_memory};
+use mpf_ntdll::memory::{
+    rtl_compare_memory, rtl_compare_memory_ulong, rtl_fill_memory, rtl_zero_memory,
+};
 
 #[test]
 fn rtl_fill_memory_repeats_the_value_over_the_entire_destination() {
@@ -37,6 +39,25 @@ fn rtl_compare_memory_rejects_a_length_outside_either_slice() {
 
     assert_eq!(rtl_compare_memory(&first, &second, 3), None);
     assert_eq!(rtl_compare_memory(&first, &second, 4), None);
+}
+
+#[test]
+fn rtl_compare_memory_ulong_counts_matching_full_words_in_bytes() {
+    let source = [0x23, 0x01, 0x00, 0x00, 0x67, 0x45, 0x00, 0x00];
+
+    assert_eq!(rtl_compare_memory_ulong(&source, 0, 0x0123), Some(0));
+    assert_eq!(rtl_compare_memory_ulong(&source, 3, 0x0123), Some(0));
+    assert_eq!(rtl_compare_memory_ulong(&source, 5, 0x0123), Some(4));
+    assert_eq!(rtl_compare_memory_ulong(&source, 8, 0x0123), Some(4));
+    assert_eq!(rtl_compare_memory_ulong(&source, 4, 0x0127), Some(0));
+}
+
+#[test]
+fn rtl_compare_memory_ulong_rejects_missing_complete_words_only() {
+    let source = [0x23, 0x01, 0x00, 0x00];
+
+    assert_eq!(rtl_compare_memory_ulong(&source, 5, 0x0123), Some(4));
+    assert_eq!(rtl_compare_memory_ulong(&source, 8, 0x0123), None);
 }
 
 #[test]

@@ -35,3 +35,26 @@ pub fn rtl_compare_memory(first: &[u8], second: &[u8], length: usize) -> Option<
             .count(),
     )
 }
+
+/// Returns the matching prefix length in bytes when comparing 32-bit words.
+///
+/// Matches Wine `RtlCompareMemoryUlong`: only complete words in `length` are
+/// examined, and a trailing partial word is ignored. The byte slice is decoded
+/// as little-endian, matching Windows `ULONG` storage. Returns `None` if the
+/// slice does not contain all complete words that would be read.
+#[must_use]
+pub fn rtl_compare_memory_ulong(source: &[u8], length: usize, value: u32) -> Option<usize> {
+    const ULONG_SIZE: usize = std::mem::size_of::<u32>();
+
+    let compared_length = length / ULONG_SIZE * ULONG_SIZE;
+    let compared_bytes = source.get(..compared_length)?;
+    Some(
+        compared_bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take_while(|word| u32::from_le_bytes(**word) == value)
+            .count()
+            * ULONG_SIZE,
+    )
+}
