@@ -15,8 +15,8 @@
 //! and `target/wine/include/winerror.h`, respectively.
 
 use mpf_ntdll::error::{
-    rtl_get_last_win32_error, rtl_nt_status_to_dos_error, rtl_nt_status_to_dos_error_no_teb,
-    rtl_set_last_win32_error,
+    rtl_get_last_nt_status, rtl_get_last_win32_error, rtl_nt_status_to_dos_error,
+    rtl_nt_status_to_dos_error_no_teb, rtl_set_last_win32_error,
 };
 use mpf_ntdll::ntstatus::{
     STATUS_ACCESS_VIOLATION, STATUS_BREAKPOINT, STATUS_BUFFER_OVERFLOW,
@@ -8313,6 +8313,17 @@ fn rtl_nt_status_to_dos_error_export_updates_last_status_and_returns_mapping() {
     assert_eq!(
         mapped_error, ERROR_NOACCESS,
         "the export should return the Win32 mapping for the supplied status"
+    );
+}
+
+#[test]
+fn rtl_get_last_nt_status_export_returns_current_last_status() {
+    let last_status = STATUS_ACCESS_VIOLATION;
+
+    assert_eq!(
+        rtl_get_last_nt_status(&last_status),
+        STATUS_ACCESS_VIOLATION,
+        "the export should return the caller's current LastStatusValue"
     );
 }
 

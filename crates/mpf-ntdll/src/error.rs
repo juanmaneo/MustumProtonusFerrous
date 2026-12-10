@@ -17,12 +17,12 @@
 //!
 //! # Out of scope
 //!
-//! `RtlNtStatusToDosError`, `RtlSetLastWin32Error` and
+//! `RtlNtStatusToDosError`, `RtlGetLastNtStatus`, `RtlSetLastWin32Error` and
 //! `RtlGetLastWin32Error` use explicit references to per-thread status/error
 //! slots instead of global state. The remaining TEB accessors—
-//! `RtlGetLastNtStatus`, `RtlRestoreLastWin32Error` and
-//! `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`—are not ported. The pure mapping
-//! is modelled as [`rtl_nt_status_to_dos_error_no_teb`].
+//! `RtlRestoreLastWin32Error` and `RtlSetLastWin32ErrorAndNtStatusFromNtStatus`—
+//! are not ported. The pure mapping is modelled as
+//! [`rtl_nt_status_to_dos_error_no_teb`].
 
 use crate::ntstatus::NtStatus;
 
@@ -1152,6 +1152,15 @@ pub fn rtl_nt_status_to_dos_error_no_teb(status: NtStatus) -> u32 {
 pub fn rtl_nt_status_to_dos_error(status: NtStatus, last_status: &mut NtStatus) -> u32 {
     *last_status = status;
     rtl_nt_status_to_dos_error_no_teb(status)
+}
+
+/// Returns the caller's current per-thread `LastStatusValue` slot
+/// (`RtlGetLastNtStatus`).
+///
+/// The safe model receives the slot explicitly instead of accessing global thread state.
+#[must_use = "the current last status is the return value"]
+pub fn rtl_get_last_nt_status(last_status: &NtStatus) -> NtStatus {
+    *last_status
 }
 
 /// Sets the caller's per-thread `LastErrorValue` slot (`RtlSetLastWin32Error`).
