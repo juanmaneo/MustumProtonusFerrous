@@ -73,8 +73,8 @@
 //!   `RtlUpcaseUnicodeString`, `RtlDowncaseUnicodeString`. These need the
 //!   locale case tables, which are not in the tree.
 //! - `RtlCreateUnicodeStringFromAsciiz` needs the OS codepage tables. The safe
-//!   `RtlCreateUnicodeString` and [`rtl_free_unicode_string`] use owned storage
-//!   instead of the process heap.
+//!   `RtlCreateUnicodeString`, `RtlFreeAnsiString`, and `RtlFreeUnicodeString`
+//!   use owned storage instead of the process heap.
 
 //! - `RtlFormatMessage*`. It is varargs and allocates on the process heap.
 //! - ANSI IP wrappers widen ASCII bytes directly; locale-specific code-page
@@ -811,6 +811,16 @@ pub fn rtl_duplicate_unicode_string(
         maximum_length,
         buffer: Some(buffer),
     })
+}
+
+/// Releases the owned buffer in `text` (`RtlFreeAnsiString`).
+///
+/// When a buffer is present, the buffer is dropped and the string is reset to its default zero
+/// state. A missing buffer leaves all fields unchanged, matching Wine.
+pub fn rtl_free_ansi_string(text: &mut AnsiString) {
+    if text.buffer.is_some() {
+        *text = AnsiString::default();
+    }
 }
 
 /// Releases the owned buffer in `text` (`RtlFreeUnicodeString`).
