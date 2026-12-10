@@ -6,3 +6,6 @@ license.workspace = true
 description = "WGL client handle allocation and lookup from Wine"
 
 [dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
