@@ -21,10 +21,13 @@
 //! - `RtlGetFullPathName_UEx` returns the path type through its `type` output.
 //!   Here it is [`FullPath::path_type`].
 //!
+//! # Environment-dependent behavior
+//! - Wine's `get_unix_full_path` (`\\\\.\\unix\\...` and `/`-rooted names) uses
+//!   `NtOpenFile`/`NtQueryObject` to resolve a Unix name to its NT object path.
+//!   [`rtl_get_full_path_name_with_unix_path_mapper`] makes that boundary explicit;
+//!   returning `None` models Wine's fallback to ordinary DOS path handling.
+//!
 //! # Out of scope
-//! - `get_unix_full_path` (`\\.\unix\...` and `/`-rooted names): needs the Unix
-//!   path mapping and `NtOpenFile`/`NtQueryObject`. Such names take the ordinary
-//!   path here.
 //! - The directory check for device names in DOS to NT conversion
 //!   (`is_valid_directory`): needs `NtOpenFile`.
 //! - `RtlDoesFileExists_U`: needs filesystem access. Search-path existence
@@ -233,7 +236,40 @@ pub fn rtl_get_full_path_name(
     size: usize,
     cd: &CurrentDirectory,
 ) -> Result<FullPath, PathError> {
-    let resolved = resolve(name, cd)?;
+    rtl_get_full_path_name_with_unix_path_mapper(name, size, cd, |_| None)
+}
+
+/// Mirrors `RtlGetFullPathName_UEx`, with the Unix path lookup supplied by the caller.
+///
+/// Wine calls `get_unix_full_path` for names beginning with `/` and for
+/// `\\\\.\\unix` followed by either separator. The helper opens the Unix name
+/// and queries the resulting NT object name, so this API leaves those
+/// environment-dependent operations to `map_unix_path`. The callback receives
+/// the NUL-free Unix path in UTF-16 units: the complete name for slash-rooted
+/// inputs, or the suffix beginning at the separator after `unix` for device
+/// inputs. It returns the full mapped path as Wine would expose it, or `None`
+/// when resolution fails; `None` falls through to ordinary DOS path handling.
+/// The special `unix` prefix comparison is case-sensitive, matching Wine 11.22.
+///
+/// `size` is the output buffer capacity in UTF-16 units, including the NUL.
+/// A mapped result is returned as-is because Wine's object query has already
+/// resolved the filesystem path; ordinary path collapsing is not applied to it.
+///
+/// # Errors
+///
+/// Returns [`PathError::EmptyName`] for an empty or all-space input, or
+/// [`PathError::BufferTooSmall`] when the selected output path plus its NUL does
+/// not fit in `size`.
+pub fn rtl_get_full_path_name_with_unix_path_mapper<F>(
+    name: &[u16],
+    size: usize,
+    cd: &CurrentDirectory,
+    mut map_unix_path: F,
+) -> Result<FullPath, PathError>
+where
+    F: FnMut(&[u16]) -> Option<WideString>,
+{
+    let resolved = resolve_with_unix_path_mapper(name, cd, &mut map_unix_path)?;
     check_capacity(resolved.path.len(), size)?;
     Ok(FullPath {
         path: WideString::from_slice(&resolved.path),
@@ -451,6 +487,17 @@ struct Resolved {
 
 /// The shared `RtlGetFullPathName_UEx` steps: device names, joining, collapsing.
 fn resolve(name: &[u16], cd: &CurrentDirectory) -> Result<Resolved, PathError> {
+    resolve_with_unix_path_mapper(name, cd, &mut |_| None)
+}
+
+fn resolve_with_unix_path_mapper<F>(
+    name: &[u16],
+    cd: &CurrentDirectory,
+    map_unix_path: &mut F,
+) -> Result<Resolved, PathError>
+where
+    F: FnMut(&[u16]) -> Option<WideString>,
+{
     let text = c_units(name);
     if text.iter().all(|&c| c == SPACE) {
         return Err(PathError::EmptyName);
@@ -466,6 +513,19 @@ fn resolve(name: &[u16], cd: &CurrentDirectory) -> Result<Resolved, PathError> {
         });
     }
 
+    if let Some(unix_name) = unix_path_for_full_path(text, path_type) {
+        if let Some(mapped_path) = map_unix_path(unix_name) {
+            let mapped_units = c_units(mapped_path.as_slice());
+            let path = mapped_units.to_vec();
+            let file_part = file_part_index(&path);
+            return Ok(Resolved {
+                path,
+                path_type,
+                file_part,
+            });
+        }
+    }
+
     let (mut path, mark) = join(text, path_type, cd);
     collapse_path(&mut path, mark);
     if path.is_empty() {
@@ -477,6 +537,23 @@ fn resolve(name: &[u16], cd: &CurrentDirectory) -> Result<Resolved, PathError> {
         path_type,
         file_part,
     })
+}
+
+/// Returns the Unix path passed to `get_unix_full_path`, when Wine dispatches it.
+fn unix_path_for_full_path(text: &[u16], path_type: PathType) -> Option<&[u16]> {
+    match path_type {
+        PathType::LocalDevice
+            if unit(text, 4) == u16::from(b'u')
+                && unit(text, 5) == u16::from(b'n')
+                && unit(text, 6) == u16::from(b'i')
+                && unit(text, 7) == u16::from(b'x')
+                && is_sep(unit(text, 8)) =>
+        {
+            Some(&text[8..])
+        }
+        PathType::Rooted if unit(text, 0) == SLASH => Some(text),
+        _ => None,
+    }
 }
 
 fn determine(text: &[u16]) -> PathType {
