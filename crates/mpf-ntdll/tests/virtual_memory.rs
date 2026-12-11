@@ -858,6 +858,11 @@ fn ours_allocate_top_down_alone_fails() {
 fn ours_allocate_unsupported_features() {
     for flag in [MEM_PHYSICAL, MEM_LARGE_PAGES, MEM_WRITE_WATCH] {
         let mut space = AddressSpace::default();
+        let expected_error = if flag == MEM_LARGE_PAGES {
+            VmError::InvalidParameter
+        } else {
+            VmError::NotSupported
+        };
         assert_eq!(
             space.allocate(
                 0,
@@ -866,7 +871,7 @@ fn ours_allocate_unsupported_features() {
                 MEM_RESERVE | flag,
                 PAGE_READWRITE,
             ),
-            Err(VmError::NotSupported),
+            Err(expected_error),
             "flag {flag:#x}"
         );
         assert_eq!(

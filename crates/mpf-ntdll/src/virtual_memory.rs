@@ -25,8 +25,10 @@
 //! - A size above [`USER_SPACE_LIMIT`] returns `InvalidParameter`. C returns
 //!   `STATUS_WORKING_SET_LIMIT_RANGE`, which needs a working-set limit that this
 //!   model does not have.
-//! - `MEM_PHYSICAL`, `MEM_LARGE_PAGES` and `MEM_WRITE_WATCH` return
-//!   `NotSupported` from [`AddressSpace::allocate`]. C validates them further.
+//! - `MEM_PHYSICAL` and `MEM_WRITE_WATCH` return `NotSupported` from
+//!   [`AddressSpace::allocate`]. Large-page allocations validate the commit flag
+//!   and rounded size; valid requests return `PrivilegeNotHeld` because the
+//!   model does not hold the required privilege.
 //! - [`AddressSpace::free`] returns `InvalidParameter` when the range overflows
 //!   the address space. C wraps the size around.
 //! - [`AddressSpace::protect`] rejects `size == 0` with `InvalidParameter`. In C
@@ -50,8 +52,8 @@
 //!   working-set limit.
 //! - Cross-process allocation, which needs a process handle other than the
 //!   current process and the wineserver APC.
-//! - Stack and guard-page allocation, image views, execution writes, write
-//!   watch and large pages.
+//! - Stack and guard-page allocation, image views, execution writes and write
+//!   watch.
 //! - The length checks of `NtQueryVirtualMemory` for partial buffers.
 //! - A NULL old-protection pointer. Rust returns the old protection in `Ok`.
 
@@ -61,7 +63,8 @@ use crate::ntstatus::{
     NtStatus, STATUS_CONFLICTING_ADDRESSES, STATUS_FREE_VM_NOT_AT_BASE, STATUS_INVALID_ADDRESS,
     STATUS_INVALID_PAGE_PROTECTION, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3,
     STATUS_INVALID_PARAMETER_4, STATUS_MEMORY_NOT_ALLOCATED, STATUS_NOT_COMMITTED,
-    STATUS_NOT_MAPPED_VIEW, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY, STATUS_UNABLE_TO_FREE_VM,
+    STATUS_NOT_MAPPED_VIEW, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY, STATUS_PRIVILEGE_NOT_HELD,
+    STATUS_UNABLE_TO_FREE_VM,
 };
 
 /// An address in the simulated user address space.
@@ -126,7 +129,8 @@ const ALLOC_TYPE_MASK: u32 = MEM_COMMIT
     | MEM_LARGE_PAGES
     | MEM_WRITE_WATCH;
 /// Allocation types that the model does not implement.
-const ALLOC_UNSUPPORTED: u32 = MEM_PHYSICAL | MEM_LARGE_PAGES | MEM_WRITE_WATCH;
+const ALLOC_UNSUPPORTED: u32 = MEM_PHYSICAL | MEM_WRITE_WATCH;
+const LARGE_PAGE_MINIMUM: u64 = 2 * 1024 * 1024;
 const RELEASE_PRESERVE: u32 = MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER;
 const RELEASE_COALESCE: u32 = MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS;
 const GRANULARITY_MASK: u64 = ALLOCATION_GRANULARITY - 1;
@@ -233,6 +237,8 @@ pub enum VmError {
     InvalidAddress,
     /// `STATUS_NOT_SUPPORTED`: the request needs a feature this model lacks.
     NotSupported,
+    /// `STATUS_PRIVILEGE_NOT_HELD`: a valid large-page allocation needs a privilege this model lacks.
+    PrivilegeNotHeld,
 }
 
 impl VmError {
@@ -252,6 +258,7 @@ impl VmError {
             Self::NotCommitted => STATUS_NOT_COMMITTED,
             Self::InvalidAddress => STATUS_INVALID_ADDRESS,
             Self::NotSupported => STATUS_NOT_SUPPORTED,
+            Self::PrivilegeNotHeld => STATUS_PRIVILEGE_NOT_HELD,
         }
     }
 }
@@ -272,6 +279,7 @@ impl fmt::Display for VmError {
             Self::NotCommitted => f.write_str("range is not committed"),
             Self::InvalidAddress => f.write_str("invalid address"),
             Self::NotSupported => f.write_str("operation is not supported"),
+            Self::PrivilegeNotHeld => f.write_str("large-page allocation privilege is not held"),
         }
     }
 }
@@ -562,9 +570,11 @@ impl AddressSpace {
     /// an overflowing hint range, a type with none of `MEM_COMMIT`,
     /// `MEM_RESERVE` or `MEM_RESET`, or a type bit outside the non-Ex mask.
     /// Returns `InvalidParameter3` when `zero_bits` is 22 to 31 or 33 to
-    /// `0xfffe`. Returns `NotSupported` for `MEM_PHYSICAL`, `MEM_LARGE_PAGES`
-    /// and `MEM_WRITE_WATCH`. Returns `InvalidPageProtection` for a protection
-    /// that is not a valid non-copy-on-write access. Returns `NoMemory` when no
+    /// `0xfffe`. Large-page requests without `MEM_COMMIT` or with an effective
+    /// size not divisible by 2 MiB return `InvalidParameter`; a valid large-page
+    /// request returns `PrivilegeNotHeld`. Returns `NotSupported` for
+    /// `MEM_PHYSICAL` and `MEM_WRITE_WATCH`. Returns `InvalidPageProtection` for
+    /// a protection that is not a valid non-copy-on-write access. Returns `NoMemory` when no
     /// gap fits. Returns `ConflictingAddresses` when a reserved hint overlaps a
     /// view. Returns `NotMappedView` when a hinted range without `MEM_RESERVE`
     /// is not inside one view.
@@ -609,10 +619,26 @@ impl AddressSpace {
         if alloc_type & (MEM_COMMIT | MEM_RESERVE | MEM_RESET) == 0 {
             return Err(VmError::InvalidParameter);
         }
+        let commit = alloc_type & MEM_COMMIT != 0;
+        if alloc_type & MEM_LARGE_PAGES != 0 && alloc_type & MEM_PHYSICAL == 0 {
+            if !commit {
+                return Err(VmError::InvalidParameter);
+            }
+            let effective_size = match hinted {
+                Some(range) => range.size,
+                None => match requested_size.checked_next_multiple_of(PAGE_SIZE) {
+                    Some(size) => size,
+                    None => return Err(VmError::InvalidParameter),
+                },
+            };
+            if effective_size % LARGE_PAGE_MINIMUM != 0 {
+                return Err(VmError::InvalidParameter);
+            }
+            return Err(VmError::PrivilegeNotHeld);
+        }
         if alloc_type & ALLOC_UNSUPPORTED != 0 {
             return Err(VmError::NotSupported);
         }
-        let commit = alloc_type & MEM_COMMIT != 0;
         match hinted {
             None => {
                 let page_protect = PageProtect::from_win32(protect)?;
