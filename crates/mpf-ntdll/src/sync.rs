@@ -284,7 +284,29 @@ impl Event {
     }
 }
 
-/// Mutant (mutex) state, as in `server/mutex.c`.
+/// `MutantBasicInformation` class from `NtQueryMutant`.
+///
+/// This typed result reports the mutant's count, whether the supplied caller
+/// owns it, and whether it is abandoned. It is not an ABI-layout structure;
+/// Wine's information record is 8 bytes because its two `BOOLEAN` fields are
+/// followed by ABI padding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MutantBasicInformation {
+    /// The mutant recursion count reported by `NtQueryMutant`.
+    pub current_count: i32,
+    /// Whether the thread supplied to the query owns the mutant.
+    pub owned_by_caller: bool,
+    /// Whether the mutant is abandoned.
+    pub abandoned_state: bool,
+}
+
+/// `MutantBasicInformation` information class (`winternl.h`).
+pub const MUTANT_BASIC_INFORMATION_CLASS: u32 = 0;
+/// Exact `sizeof(MUTANT_BASIC_INFORMATION)`: a `LONG`, two `BOOLEAN`s and
+/// ABI padding to the record's 4-byte alignment.
+pub const MUTANT_BASIC_INFORMATION_SIZE: usize = 2 * std::mem::size_of::<u32>();
+
+/// NT mutant state, modelled as a mutex using `server/mutex.c` semantics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mutex {
     /// Recursion count. Zero means the mutant is free.
@@ -313,6 +335,45 @@ impl Mutex {
     /// Returns whether `thread` owns the mutant.
     pub fn is_owned_by(&self, thread: ThreadId) -> bool {
         self.owner == Some(thread)
+    }
+
+    /// Queries basic mutant information, modeling `NtQueryMutant`.
+    ///
+    /// Wine 11.22 accepts information class
+    /// [`MUTANT_BASIC_INFORMATION_CLASS`] and requires the buffer length to be
+    /// exactly [`MUTANT_BASIC_INFORMATION_SIZE`]. It checks the class before
+    /// checking the length. On success, `return_length` is set to the exact
+    /// information size; class and length errors leave it untouched. Passing
+    /// `None` models a null `ReturnLength` pointer. Handle and access
+    /// validation are outside this object-level model.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SyncError::InvalidInfoClass`] for any other class, or
+    /// [`SyncError::InfoLengthMismatch`] unless the buffer length is exact.
+    pub fn query_basic_information(
+        &self,
+        information_class: u32,
+        buffer_length: usize,
+        caller: ThreadId,
+        return_length: Option<&mut usize>,
+    ) -> Result<MutantBasicInformation, SyncError> {
+        if information_class != MUTANT_BASIC_INFORMATION_CLASS {
+            return Err(SyncError::InvalidInfoClass);
+        }
+        if buffer_length != MUTANT_BASIC_INFORMATION_SIZE {
+            return Err(SyncError::InfoLengthMismatch);
+        }
+
+        let information = MutantBasicInformation {
+            current_count: self.current_count(),
+            owned_by_caller: self.is_owned_by(caller),
+            abandoned_state: self.abandoned,
+        };
+        if let Some(return_length) = return_length {
+            *return_length = MUTANT_BASIC_INFORMATION_SIZE;
+        }
+        Ok(information)
     }
 
     /// Returns whether the mutant was abandoned by its owner and not yet
