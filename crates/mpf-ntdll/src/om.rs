@@ -11,16 +11,22 @@
 //! - `server/object.c`, `lookup_named_object` and `create_object_with_name`, and
 //!   `server/symlink.c`, `symlink_lookup_name`: path syntax, recursive
 //!   symbolic-link expansion and its depth limit, and create/open outcomes.
-//! - `server/directory.c`, `directory_lookup_name`: per-element lookup,
-//!   including the trailing-separator and double-separator rules.
+//! - `server/directory.c`, `directory_lookup_name` and `find_object_index`:
+//!   per-element lookup, including the trailing-separator and double-separator
+//!   rules, and the ordering of directory enumeration.
+//! - `server/object.c`, `namespace_add`, `find_object_index`, and
+//!   `server/unicode.c`, `hash_strW`: the default seven-bucket directory
+//!   enumeration order.
 //! - `server/handle.c`, `open_object`: opening a parent with an empty name.
 //! - `include/winternl.h`: the `OBJ_*` attribute bits and the size of
 //!   `OBJECT_ATTRIBUTES`.
 //!
 //! Lookup is exact unless `OBJ_CASE_INSENSITIVE` is set. Then the newest
-//! matching entry wins, as the server's hash lookup does. Symbolic-link targets
-//! resolve independently before an original path suffix is resumed; target paths
-//! must be absolute, so relative targets fail with `STATUS_OBJECT_PATH_SYNTAX_BAD`.
+//! matching entry wins, as the server's hash lookup does. Directory enumeration
+//! visits default-size hash buckets in ascending order and entries within each
+//! bucket newest-first. Symbolic-link targets resolve independently before an
+//! original path suffix is resumed; target paths must be absolute, so relative
+//! targets fail with `STATUS_OBJECT_PATH_SYNTAX_BAD`.
 //!
 //! # Deviations from Wine
 //!
@@ -30,8 +36,10 @@
 //!   `crate::object`, and this module does not call into it.
 //! - A name buffer shorter than its `Length` is reported as
 //!   [`ObjectError::AccessViolation`]. Wine takes a fault instead.
-//! - Case folding uses `rtl_upcase_unicode_char`, which covers ASCII and
-//!   Latin-1 only.
+//! - Name comparison and hash folding use the crate's Unicode case mappings,
+//!   which cover ASCII and Latin-1 only.
+//! - Directories use Wine's default seven-bucket hash size; special directories
+//!   created with a different hash size are not represented.
 //! - A create under a non-directory parent is rejected with
 //!   [`ObjectError::PathNotFound`]. Wine links the new object under that parent
 //!   without a type check, because `directory_link_name` assumes a directory.
@@ -63,7 +71,7 @@ use crate::ntstatus::{
     STATUS_OBJECT_PATH_NOT_FOUND, STATUS_OBJECT_PATH_SYNTAX_BAD, STATUS_OBJECT_TYPE_MISMATCH,
     STATUS_SUCCESS,
 };
-use crate::unicode::rtl_upcase_unicode_char;
+use crate::unicode::{rtl_downcase_unicode_char, rtl_upcase_unicode_char};
 use std::fmt;
 
 /// `sizeof(OBJECT_ATTRIBUTES)` on 64-bit targets (`include/winternl.h:2702`).
@@ -76,6 +84,7 @@ pub const OBJECT_NAME_LENGTH_LIMIT: u16 = 65534;
 pub const DIRECTORY_BASIC_INFORMATION_SIZE: usize = 32;
 
 const WCHAR_SIZE: usize = std::mem::size_of::<u16>();
+const DIRECTORY_HASH_SIZE: u32 = 7;
 // `ntstatus` does not expose this success status, which directory queries use for partial pages.
 const STATUS_MORE_ENTRIES: NtStatus = 0x0000_0105;
 /// Wine's `lookup_named_object` rejects symbolic-link expansion past this depth.
@@ -307,8 +316,8 @@ pub struct DirectoryQueryResult {
 /// newest first. Opening a final symbolic link as [`EntryKind::SymbolicLink`]
 /// or with [`OBJ_OPENLINK`] returns the link itself; otherwise it follows link
 /// targets recursively, up to Wine's recursion limit. Directory queries enumerate
-/// direct stored children in newest-first order and do not follow child symbolic
-/// links.
+/// direct stored children in Wine's default hash-bucket order and do not follow
+/// child symbolic links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Namespace {
     entries: Vec<Entry>,
@@ -531,8 +540,9 @@ impl Namespace {
 
     /// Enumerates the direct children of an exact canonical directory path.
     ///
-    /// Entries use the namespace's newest-first lookup order and retain their
-    /// stored leaf-name casing. A child symbolic link is reported as a link;
+    /// Entries use Wine's default seven-bucket hash order, with newest entries
+    /// first within a bucket, and retain their stored leaf-name casing. A child
+    /// symbolic link is reported as a link;
     /// neither the directory path nor its children are followed through links.
     /// `context` is a zero-based entry offset. `Restart` ignores it to choose the
     /// first entry, while a result of `Success` or `MoreEntries` updates it to
@@ -566,12 +576,14 @@ impl Namespace {
             DirectoryQueryScan::Continue => context,
             DirectoryQueryScan::Restart => 0,
         };
-        let mut remaining_entries = self
+        let mut directory_entries: Vec<&Entry> = self
             .entries
             .iter()
             .rev()
             .filter(|entry| entry.parent.as_slice() == directory)
-            .skip(starting_context);
+            .collect();
+        directory_entries.sort_by_key(|entry| directory_entry_bucket(&entry.name));
+        let mut remaining_entries = directory_entries.into_iter().skip(starting_context);
         let first_entry = match remaining_entries.next() {
             Some(entry) => entry,
             None => {
@@ -770,6 +782,13 @@ impl Namespace {
             left: rest.unwrap_or(&[]).to_vec(),
         })
     }
+}
+
+fn directory_entry_bucket(name: &[u16]) -> u32 {
+    name.iter().fold(0_u32, |hash, unit| {
+        hash.wrapping_mul(65_599)
+            .wrapping_add(u32::from(rtl_downcase_unicode_char(*unit)))
+    }) % DIRECTORY_HASH_SIZE
 }
 
 fn directory_query_entry_size(entry: &Entry) -> usize {
