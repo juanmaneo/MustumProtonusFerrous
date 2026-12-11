@@ -108,6 +108,24 @@ pub fn rtl_copy_memory(destination: &mut [u8], source: &[u8], length: usize) -> 
     Some(())
 }
 
+/// Copies bytes within one backing buffer using Wine 11.22's overlap behavior.
+///
+/// Wine 11.22's `RtlCopyMemory` calls Wine's `memcpy`, whose source explicitly
+/// says it behaves like `memmove`. This models that implementation detail, not
+/// the documented `RtlCopyMemory` contract, which requires non-overlapping
+/// ranges. The offsets are byte offsets into `buffer`. Returns `None` if a
+/// non-empty source or destination range overflows or lies outside the buffer.
+/// A zero-length copy returns `Some(())` without checking either offset.
+#[must_use]
+pub fn rtl_copy_memory_within(
+    buffer: &mut [u8],
+    destination_start: usize,
+    source_start: usize,
+    length: usize,
+) -> Option<()> {
+    rtl_move_memory(buffer, destination_start, source_start, length)
+}
+
 /// Copies bytes using Wine's `RtlCopyMemoryNonTemporal` alias.
 ///
 /// The Wine spec exposes this x86_64 export as an alias of `RtlCopyMemory`.
