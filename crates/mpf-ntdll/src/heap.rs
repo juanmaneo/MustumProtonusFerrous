@@ -1,4 +1,4 @@
-//! Process heap: `RtlAllocateHeap` / `RtlFreeHeap` equivalents.
+//! Process heap: `RtlAllocateHeap` / `RtlFreeHeap` / `RtlSizeHeap` equivalents.
 //!
 //! Mirrors `dlls/ntdll/heap.c` in reference Wine at the API level. The
 //! backing store is Rust's global allocator; block layouts are tracked so
@@ -10,8 +10,13 @@ use std::sync::{Mutex, OnceLock};
 
 const HEAP_ALIGN: usize = 16;
 
+struct Block {
+    layout: Layout,
+    requested_size: usize,
+}
+
 pub struct Heap {
-    blocks: Mutex<HashMap<usize, Layout>>,
+    blocks: Mutex<HashMap<usize, Block>>,
 }
 
 impl Heap {
@@ -36,7 +41,13 @@ impl Heap {
         if zero_memory {
             unsafe { ptr.write_bytes(0, size) };
         }
-        self.blocks.lock().unwrap().insert(ptr as usize, layout);
+        self.blocks.lock().unwrap().insert(
+            ptr as usize,
+            Block {
+                layout,
+                requested_size: size,
+            },
+        );
         ptr
     }
 
@@ -50,8 +61,8 @@ impl Heap {
         match block {
             // Free exactly the block registered by `allocate`, never an
             // arbitrary caller-supplied pointer.
-            Some((addr, layout)) => {
-                unsafe { dealloc(addr as *mut u8, layout) };
+            Some((addr, block)) => {
+                unsafe { dealloc(addr as *mut u8, block.layout) };
                 true
             }
             None => false,
@@ -63,7 +74,7 @@ impl Heap {
             .lock()
             .unwrap()
             .get(&(ptr as usize))
-            .map(|l| l.size())
+            .map(|block| block.requested_size)
     }
 }
 
@@ -81,6 +92,14 @@ pub fn rtl_process_heap() -> &'static Heap {
 
 pub fn rtl_allocate_heap(heap: &Heap, size: usize, zero_memory: bool) -> *mut u8 {
     heap.allocate(size, zero_memory)
+}
+
+/// Returns the requested size of a live allocation, or `usize::MAX` for an
+/// invalid or unknown pointer, matching `RtlSizeHeap`'s `~(SIZE_T)0` failure
+/// value. The lookup uses the allocation registry and never dereferences `ptr`.
+#[must_use]
+pub fn rtl_size_heap(heap: &Heap, ptr: *const u8) -> usize {
+    heap.size_of(ptr).unwrap_or(usize::MAX)
 }
 
 /// Returns the 8-bit `BOOLEAN` result used by `RtlFreeHeap`: `1` on success
