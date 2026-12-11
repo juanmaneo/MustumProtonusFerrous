@@ -15,6 +15,8 @@
 //!   initialisation, locating features, the feature mask and copying between
 //!   contexts ([`extended_context_length`], [`initialize_extended_context`],
 //!   [`copy_context`] and the functions around them);
+//! - exception-code labels from Wine's `debugstr_exception_code`, through
+//!   [`exception_code_name`];
 //! - the vectored exception handler lists and the unhandled-exception filter,
 //!   through [`ExceptionDispatcher`].
 //!
@@ -75,6 +77,49 @@ pub const EXCEPTION_ILLEGAL_INSTRUCTION: u32 = 0xC000_001D;
 /// Marker code for a Rust panic crossing the boundary
 /// (STATUS_FAIL_FAST_EXCEPTION territory; we keep it distinct).
 pub const EXCEPTION_RUST_PANIC: u32 = 0xE000_0001;
+
+/// Returns Wine's diagnostic name for a recognised exception code, or
+/// `"unknown"` when Wine's `debugstr_exception_code()` has no label for it.
+///
+/// This is a diagnostic-only Rust helper, exposed for internal use and
+/// integration testing. It mirrors the names and fallback in Wine 11.22's
+/// `dlls/ntdll/exception.c`; it is not an ntdll entry point or a Windows ABI.
+pub const fn exception_code_name(code: u32) -> &'static str {
+    match code {
+        0xC000_013A => "CONTROL_C_EXIT",
+        0x4001_0005 => "DBG_CONTROL_C",
+        0x4001_0006 => "DBG_PRINTEXCEPTION_C",
+        0x4001_000A => "DBG_PRINTEXCEPTION_WIDE_C",
+        EXCEPTION_ACCESS_VIOLATION => "EXCEPTION_ACCESS_VIOLATION",
+        0xC000_008C => "EXCEPTION_ARRAY_BOUNDS_EXCEEDED",
+        0x8000_0003 => "EXCEPTION_BREAKPOINT",
+        0x8000_0002 => "EXCEPTION_DATATYPE_MISALIGNMENT",
+        0xC000_008D => "EXCEPTION_FLT_DENORMAL_OPERAND",
+        0xC000_008E => "EXCEPTION_FLT_DIVIDE_BY_ZERO",
+        0xC000_008F => "EXCEPTION_FLT_INEXACT_RESULT",
+        0xC000_0090 => "EXCEPTION_FLT_INVALID_OPERATION",
+        0xC000_0091 => "EXCEPTION_FLT_OVERFLOW",
+        0xC000_0092 => "EXCEPTION_FLT_STACK_CHECK",
+        0xC000_0093 => "EXCEPTION_FLT_UNDERFLOW",
+        0x8000_0001 => "EXCEPTION_GUARD_PAGE",
+        EXCEPTION_ILLEGAL_INSTRUCTION => "EXCEPTION_ILLEGAL_INSTRUCTION",
+        0xC000_0006 => "EXCEPTION_IN_PAGE_ERROR",
+        0xC000_0094 => "EXCEPTION_INT_DIVIDE_BY_ZERO",
+        0xC000_0095 => "EXCEPTION_INT_OVERFLOW",
+        0xC000_0026 => "EXCEPTION_INVALID_DISPOSITION",
+        0xC000_0008 => "EXCEPTION_INVALID_HANDLE",
+        0xC000_0025 => "EXCEPTION_NONCONTINUABLE_EXCEPTION",
+        0xC000_0096 => "EXCEPTION_PRIV_INSTRUCTION",
+        0x8000_0004 => "EXCEPTION_SINGLE_STEP",
+        0xC000_00FD => "EXCEPTION_STACK_OVERFLOW",
+        0x8000_0101 => "EXCEPTION_WINE_ASSERTION",
+        0xE06D_7363 => "EXCEPTION_WINE_CXX_EXCEPTION",
+        0x406D_1388 => "EXCEPTION_WINE_NAME_THREAD",
+        0x8000_0100 => "EXCEPTION_WINE_STUB",
+        0x0000_06BA => "RPC_S_SERVER_UNAVAILABLE",
+        _ => "unknown",
+    }
+}
 
 // `u32 -> usize` and `i32 -> isize` must be lossless for the `as` casts in
 // `widen` and `resolve`. Both hold on every target this crate builds for.
