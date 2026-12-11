@@ -58,6 +58,7 @@
 
 use std::cmp::Ordering;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_BAD_COMPRESSION_BUFFER, STATUS_BUFFER_TOO_SMALL,
@@ -883,9 +884,15 @@ impl Node {
 /// its element is deleted, even if the slot is later reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ElementId {
+    table_id: usize,
     index: usize,
     generation: u64,
 }
+
+/// Assigns identities so handles from different tables cannot alias merely
+/// because their arena slots and generations match. A pointer-sized counter is
+/// used so this module also builds on targets without 64-bit atomics.
+static NEXT_GENERIC_TABLE_ID: AtomicUsize = AtomicUsize::new(1);
 
 /// A splay tree of byte-string elements, ordered by a caller-supplied
 /// comparison. It ports `RtlInitializeGenericTable` and the functions around it.
@@ -902,6 +909,7 @@ pub struct ElementId {
 /// Never. Internal links always refer to live arena slots.
 pub struct GenericTable<F> {
     compare: F,
+    table_id: usize,
     nodes: Vec<Node>,
     free: Vec<usize>,
     root: Option<usize>,
@@ -913,6 +921,7 @@ impl<F> GenericTable<F> {
     pub fn new(compare: F) -> Self {
         Self {
             compare,
+            table_id: NEXT_GENERIC_TABLE_ID.fetch_add(1, AtomicOrdering::Relaxed),
             nodes: Vec::new(),
             free: Vec::new(),
             root: None,
@@ -959,12 +968,16 @@ impl<F> GenericTable<F> {
 
     fn id(&self, index: usize) -> ElementId {
         ElementId {
+            table_id: self.table_id,
             index,
             generation: self.nodes[index].generation,
         }
     }
 
     fn live(&self, id: ElementId) -> Option<&Node> {
+        if id.table_id != self.table_id {
+            return None;
+        }
         self.nodes
             .get(id.index)
             .filter(|node| node.generation == id.generation)
