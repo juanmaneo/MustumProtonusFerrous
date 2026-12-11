@@ -3,8 +3,9 @@
 Port strategy: incremental, per-component, with Wine's own test suite as the
 conformance target. We do not mechanically translate C; each component is
 re-implemented in safe Rust with `unsafe` confined to FFI/loader edges, and the
-reference tree (`../repos/wine`, tag `wine-11.22`) stays mounted side-by-side
-in the dev container for direct comparison.
+reference target is Wine tag `wine-11.22`. A local tree (`../repos/wine`) can be
+mounted in the dev container for direct comparison; disk-light source inspection
+is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
 
 ## Phase 0 — scaffold (done)
 
@@ -72,17 +73,65 @@ in the dev container for direct comparison.
       with `--watch`
 - [x] first port: `dlls/shlwapi` path helpers as `mpf-shlwapi`
       (string-only subset, conformance case seeded from `dlls/shlwapi/tests`)
-- [x] `cargo xtask coverage` gate: every file of every crate at 100% of
-      regions, lines and functions
-- [x] 747 of 747 `dlls/` components have a port crate (723 partial, 24
-      fully ported); none are marked `native` or remain unported
-- [ ] all 747 `dlls/` components ported, each with conformance cases
-      seeded from its `dlls/<dll>/tests`
+- [x] `cargo xtask coverage` gate implemented: requires every file of every
+      crate at 100% of regions, lines and functions (not a claim of a passing run)
+- [x] all 747 total mapped components have port crates: 744 DLL directories
+      plus `loader`, `programs/wineboot` and `include`. Full mapping:
+      723 partial + 24 marked `ported`; DLL-only: 722 partial + 22 marked `ported`.
+      None are marked `native` or remain unported; labels are not conformance proof
+- [ ] finish all 747 mapped components, including all 744 DLL directories,
+      with source-seeded conformance cases and live Wine proof
 
-Definition of done for Phase 5: every `dlls/` component is ported (no
-permanent skip or `out-of-scope` status), each port has conformance cases,
-and all gates are green. Components skipped during triage stay open until
-ported. Alias and forwarder DLLs (for example `d3dx9_24` or `msvcr70`) also
+Current ntdll work remains **partial**: the shared blocking in-process
+`mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
+across clones, with rights-preserving/reducing duplicates, condition-variable
+host waits, atomic wait-all, alias-aware wait-any and relative monotonic timeouts. It is not an NT
+ABI or wineserver; mutant abandonment is explicit. Separately, `Thread::suspend`
+and `Thread::resume` model previous-count results, the 127 suspend limit,
+zero-count resume and terminated-thread rules, without host scheduling or
+lifecycle changes. These additions do not finish ntdll.
+
+Evidence is distinct: Wine `wine-11.22` source-seeded cases describe expected
+behavior; public-API host runtime tests exercise the Rust models. Four Runtime
+cases are registered in the default `mpf-conformance` harness (events/rights,
+semaphores, atomic multiwait, cross-thread wakeups). Neither source seeding nor
+host/CLI tests establish live Wine agreement.
+
+The opt-in `crates/mpf-ntdll/tests/live_runtime_oracle.rs` was explicitly run
+successfully against installed Wine reporting `wine-11.22`: **55 named
+observations matched**, normalizing only line endings, with raw Wine/Runtime
+traces retained in `target/live-runtime-oracle/`. This is narrow real live
+synchronization proof (aliases, event/semaphore state, access ordering and mutant
+permissions), not full ntdll or DLL proof. Queued timeout races and abandonment
+remain unverified live. The dedicated prefix occupies about **381 MiB**; no
+checkout, image or download is needed. See
+[README.md](README.md#conformance-evidence-and-oracle) for the bounded,
+`--offline --locked` reproduction command and prerequisites.
+
+The separate container `--oracle <dll>` path requires a real Wine probe in a
+local image. Its runtime/image overrides preserve `OsString` bytes, default only
+when unset, and fail when empty. The invocation is
+`<runtime> run --rm --pull=never --network none -- <image> <dll>`; missing images
+fail rather than pull or skip.
+
+**Validation status:** ntdll + conformance: **2,156 passed**, including the
+doctest; one opt-in test is ignored by default but separately passed above.
+Workspace check/Clippy/fmt are clean. Workspace tests: **14,597 passed, 41 failed
+across 39 targets**, all failures due to missing fixtures. Scoped coverage:
+`thread.rs`/`cases.rs` 100% regions/lines/functions; `runtime.rs` 90.99% regions,
+97.09% lines, 100% functions; `oracle.rs` 99.57% regions. The unchanged per-file
+**100% coverage gate remains unmet**; full coverage has **not passed**.
+
+**Remaining blockers:** absent `target/wine` source/test fixtures and
+`target/oracle` Wine runner/DLL/probe/prefix fixtures block workspace fixture
+tests. The absent `oracle/wine` build context and local Docker image
+`mpf-wine-oracle:bookworm` block the container oracle, not the working focused
+installed-Wine oracle. ntdll remains partial and Phase 5 remains open.
+
+Definition of done for Phase 5: all 747 mapped components, including every
+`dlls/` component, are ported (no permanent skip or `out-of-scope` status), each
+port has source-seeded conformance cases and live Wine proof, and all gates are
+green. Components skipped during triage stay open until ported. Alias and forwarder DLLs (for example `d3dx9_24` or `msvcr70`) also
 get their own port crate, each with a conformance case that proves the alias
 resolves to the ported implementation. `native` is not a final status for
 them.
