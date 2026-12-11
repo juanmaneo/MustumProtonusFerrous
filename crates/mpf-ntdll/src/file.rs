@@ -798,6 +798,117 @@ pub struct FileState {
     pub position: u64,
 }
 
+/// The result of a `FilePositionInformation` query.
+///
+/// `current_byte_offset` is `None` on failure. Wine 11.22 zeros
+/// `IoStatus.Information` before checking the class size and handle, so
+/// `information` is zero on failure and eight on success. The function and
+/// `IoStatus.Status` have the same value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionInformationQuery {
+    /// The current file pointer, when the query succeeds.
+    pub current_byte_offset: Option<u64>,
+    /// The `IoStatus.Information` byte count.
+    pub information: usize,
+    /// The function return status and `IoStatus.Status`.
+    pub status: NtStatus,
+}
+
+/// The result of a `FilePositionInformation` set request.
+///
+/// Wine 11.22 looks up the handle before validating the buffer. An invalid
+/// handle therefore writes its error to `IoStatus.Status` but leaves
+/// `IoStatus.Information` untouched (`io_status` is `Some` and `information`
+/// is `None`). Once the handle is valid, it writes `IoStatus.Information = 0`
+/// and the resulting status, including on short buffers and invalid offsets. A
+/// failed set preserves the supplied file state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionInformationSet {
+    /// The file state, when the handle represented a modeled file.
+    pub state: Option<FileState>,
+    /// The function return status.
+    pub status: NtStatus,
+    /// `IoStatus.Status`, which Wine writes even when handle lookup fails.
+    pub io_status: Option<NtStatus>,
+    /// `IoStatus.Information`, or `None` when Wine returns before writing it.
+    pub information: Option<usize>,
+}
+
+/// Models the query of `FilePositionInformation` (class 14).
+///
+/// The 8-byte size check precedes handle validation, matching Wine 11.22's
+/// `NtQueryInformationFile`. `None` represents an invalid handle; a supplied
+/// [`FileState`] represents a file descriptor for which `lseek` succeeds.
+#[must_use]
+pub fn query_position_information(
+    state: Option<FileState>,
+    len: usize,
+) -> PositionInformationQuery {
+    if let Err(error) = check_query_length(14, len) {
+        return PositionInformationQuery {
+            current_byte_offset: None,
+            information: 0,
+            status: error.status(),
+        };
+    }
+
+    match state {
+        Some(state) => PositionInformationQuery {
+            current_byte_offset: Some(state.position),
+            information: 8,
+            status: STATUS_SUCCESS,
+        },
+        None => PositionInformationQuery {
+            current_byte_offset: None,
+            information: 0,
+            status: STATUS_INVALID_HANDLE,
+        },
+    }
+}
+
+/// Models the set of `FilePositionInformation` (class 14).
+///
+/// A valid handle with a full-size buffer accepts any nonnegative byte offset,
+/// including one past EOF. A negative offset maps to `STATUS_INVALID_PARAMETER`
+/// (`lseek` fails with `EINVAL`). Handle validation precedes buffer validation,
+/// as it does in Wine 11.22's `NtSetInformationFile`.
+#[must_use]
+pub fn set_position_information(
+    current: Option<FileState>,
+    requested_offset: i64,
+    len: usize,
+) -> PositionInformationSet {
+    let Some(current) = current else {
+        return PositionInformationSet {
+            state: None,
+            status: STATUS_INVALID_HANDLE,
+            io_status: Some(STATUS_INVALID_HANDLE),
+            information: None,
+        };
+    };
+
+    let status = match check_set_info_length(SetInfoClass::Position, len) {
+        Err(error) => error.status(),
+        Ok(()) if requested_offset < 0 => FileError::InvalidParameter.status(),
+        Ok(()) => STATUS_SUCCESS,
+    };
+    let state = if status == STATUS_SUCCESS {
+        FileState {
+            end_of_file: current.end_of_file,
+            position: requested_offset.cast_unsigned(),
+        }
+    } else {
+        current
+    };
+
+    PositionInformationSet {
+        state: Some(state),
+        status,
+        io_status: Some(status),
+        information: Some(0),
+    }
+}
+
 /// The outcome of a read or write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transfer {
