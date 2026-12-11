@@ -4,7 +4,7 @@ Portable comctl32 array and string helpers, export metadata, stub exception reco
 and a resource-free image-list metadata model. The existing array/string APIs use
 allocation callbacks; `ImageListMetadata` performs no allocation.
 
-## Image-list count, growth, removal, and rectangle metadata
+## Image-list count, growth, removal, rectangle, and overlay metadata
 
 `ImageListMetadata::new(width, height, initial)` creates an empty positive-size DIB
 image list with `min(initial, 65535) + 1` reserved slots. Initial reservation never
@@ -43,10 +43,20 @@ rectangles in Wine's four-column bitmap layout:
 - `left = (index % 4) * width`, `top = (index / 4) * height`;
 - `right = left + width`, `bottom = top + height`.
 
+`set_overlay_image(image_index, overlay_index)` models `ImageList_SetOverlayImage`'s
+metadata: slots are one-based `1..=15`, and image index `-1` clears a slot. Wine accepts
+image indices `0..=image_count` inclusive, even though the boundary index is not a live
+image. `overlay_index(image_index)` models the IImageList2 `GetOverlayImage` query: it
+returns the lowest one-based slot assigned to that image, or an error if none is assigned.
+The query accepts image indices `0..=image_count` too. Count resizing and single-image
+removal keep slot assignments; `set_icon_size` and removing all images from a nonempty
+list reset them. Clearing an already-empty list leaves them unchanged.
+
 Failures use `ImageListMetadataError`, implementing `std::error::Error`:
 nonpositive dimensions, a count whose extra slot exceeds `INT_MAX`, grow rounding or
-automatic growth exceeding `INT_MAX`, an invalid live index, or coordinate overflow.
-Rejected changes leave all metadata intact.
+automatic growth exceeding `INT_MAX`, an invalid operation-specific image index or overlay
+slot, a query for an unassigned overlay image, or coordinate overflow. Rejected changes
+leave all metadata intact.
 
 ### Exact Wine 11.22 evidence
 
@@ -65,6 +75,13 @@ Production oracle:
   except for DDB lists, zero dimensions.
 - Lines 3666-3676: initial reservation is capped at `USHRT_MAX`, then `cMaxImage`
   is set to `initial + 1`. This constructor models the fresh, empty instance.
+- `ImageList_SetOverlayImage`: only overlay slots 1 through `MAX_OVERLAYIMAGE` are
+  accepted; target `-1` clears the slot, and the `iImage > cCurImage` check makes the
+  live-count boundary inclusive. `ImageListImpl_GetOverlayImage` accepts that same
+  boundary, scans all 15 slots in order, and returns the first match as a one-based slot.
+- `ImageListImpl_Initialize`, `ImageList_SetIconSize`, and `ImageList_Remove(-1)` initialize
+  or reset all 15 overlay mappings to `-1`. Explicit image-count changes and single-image
+  removal do not update those mappings.
 
 Upstream test evidence:
 [`dlls/comctl32/tests/imagelist.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/comctl32/tests/imagelist.c)
@@ -84,16 +101,19 @@ Growth, removal, and clearing follow `ImageListImpl_Initialize`,
 
 The public integration tests in `tests/imagelist_metadata.rs` reproduce the upstream
 metadata cases. Exact four-column rectangles, reservation truncation boundaries,
-unchanged-count resizing, and additional grow normalization, append growth, removal,
-and arithmetic-limit cases are derived from the cited production code; they are not
-claimed as upstream test vectors. Overflow errors
-are deliberate safe-Rust boundaries, not claims about Wine's overflow behavior.
+unchanged-count resizing, grow normalization, append growth, removal, arithmetic limits,
+and overlay-index boundaries are derived from the cited production code; they are not
+claimed as upstream test vectors. Overflow errors are deliberate safe-Rust boundaries,
+not claims about Wine's overflow behavior.
 
 ### Limitations
 
 This is a metadata component, not an implementation of the OS-backed `ImageList_*`
-exports. It has no bitmap pixels, handles, GDI operations/failures, masks, flags,
-overlays, per-image flags, or serialization.
+exports. Overlay slot-to-image-index mappings are modeled, but they do not establish that
+an image has backing pixels: Wine accepts the current live-count boundary, and count
+changes can leave mappings temporarily out of query range. There are no bitmap pixels,
+handles, GDI operations/failures, masks, flags, overlay compositing, per-image flags, or
+serialization.
 It does not validate whether a backing bitmap could actually be allocated. Wine's
 resource-copying and allocation-failure behavior is not simulated, and no allocator
 callback or testing hook is added.

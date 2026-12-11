@@ -1,15 +1,19 @@
 //! Allocation-free image-list metadata from Wine 11.22's `dlls/comctl32/imagelist.c`.
 //!
 //! This models positive-size DIB lists only, not bitmap storage, rendering, flags,
-//! overlays, handles, or GDI failures. Initial reservation and grow normalization
-//! follow `ImageListImpl_Initialize`. Explicit resizing, automatic append growth,
-//! and removal follow `ImageList_SetImageCount`, `IMAGELIST_InternalExpandBitmaps`,
-//! and `ImageList_Remove`. Rectangles follow `imagelist_point_from_index` and
-//! `ImageList_GetImageInfo`'s four-column layout.
+//! handles, or GDI failures. Overlay slot-to-image-index metadata is included, but
+//! overlay composition is not. Initial reservation and grow normalization follow
+//! `ImageListImpl_Initialize`. Explicit resizing, automatic append growth, and removal
+//! follow `ImageList_SetImageCount`, `IMAGELIST_InternalExpandBitmaps`, and
+//! `ImageList_Remove`. Rectangles follow `imagelist_point_from_index` and
+//! `ImageList_GetImageInfo`'s four-column layout. Overlay mappings follow
+//! `ImageList_SetOverlayImage` and `ImageListImpl_GetOverlayImage`.
 
 use std::fmt;
 
 const TILE_COUNT: i32 = 4;
+const MAX_OVERLAY_INDEX: i32 = 15;
+const OVERLAY_SLOT_COUNT: usize = 15;
 
 /// A failure to create, change, or query image-list metadata.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +49,16 @@ pub enum ImageListMetadataError {
         index: i32,
         /// Current live image count.
         count: u32,
+    },
+    /// The one-based overlay slot is outside Wine's supported range of one through fifteen.
+    InvalidOverlayIndex {
+        /// Requested overlay slot.
+        index: i32,
+    },
+    /// No overlay slot is assigned to the requested image index.
+    OverlayImageNotFound {
+        /// Requested image index.
+        image_index: i32,
     },
     /// An image rectangle coordinate does not fit Wine's signed 32-bit `RECT`.
     CoordinateOverflow {
@@ -84,6 +98,18 @@ impl fmt::Display for ImageListMetadataError {
                 write!(
                     formatter,
                     "image index {index} is outside the live image count {count}"
+                )
+            }
+            Self::InvalidOverlayIndex { index } => {
+                write!(
+                    formatter,
+                    "overlay index {index} is outside the supported range 1 through 15"
+                )
+            }
+            Self::OverlayImageNotFound { image_index } => {
+                write!(
+                    formatter,
+                    "image index {image_index} has no assigned overlay index"
                 )
             }
             Self::CoordinateOverflow { index } => {
@@ -132,6 +158,7 @@ pub struct ImageListMetadata {
     capacity: u32,
     initial_capacity: u32,
     grow_increment: u32,
+    overlay_images: [i32; OVERLAY_SLOT_COUNT],
 }
 
 impl ImageListMetadata {
@@ -182,6 +209,7 @@ impl ImageListMetadata {
             capacity,
             initial_capacity: capacity,
             grow_increment,
+            overlay_images: [-1; OVERLAY_SLOT_COUNT],
         })
     }
 
@@ -231,6 +259,7 @@ impl ImageListMetadata {
         self.height = height;
         self.image_count = 0;
         self.capacity = self.initial_capacity;
+        self.overlay_images = [-1; OVERLAY_SLOT_COUNT];
         Ok(())
     }
 
@@ -327,7 +356,83 @@ impl ImageListMetadata {
         if self.image_count != 0 {
             self.image_count = 0;
             self.capacity = self.grow_increment;
+            self.overlay_images = [-1; OVERLAY_SLOT_COUNT];
         }
+    }
+
+    /// Assigns an image index to one of Wine's one-based overlay slots.
+    ///
+    /// Slots range from 1 through 15. `image_index == -1` clears the selected
+    /// slot; otherwise Wine accepts indices from zero through `image_count`
+    /// inclusive. That upper boundary is not necessarily a live image. This
+    /// stores only the index mapping and does not draw or composite bitmaps.
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::InvalidOverlayIndex`] for a slot outside
+    /// 1 through 15, or [`ImageListMetadataError::InvalidImageIndex`] for an image
+    /// index below -1 or above the live count. Rejected assignments leave the
+    /// metadata unchanged.
+    #[must_use = "overlay slot and target validation can fail"]
+    pub fn set_overlay_image(
+        &mut self,
+        image_index: i32,
+        overlay_index: i32,
+    ) -> Result<(), ImageListMetadataError> {
+        if !(1..=MAX_OVERLAY_INDEX).contains(&overlay_index) {
+            return Err(ImageListMetadataError::InvalidOverlayIndex {
+                index: overlay_index,
+            });
+        }
+        if image_index < -1 || (image_index >= 0 && image_index.unsigned_abs() > self.image_count) {
+            return Err(ImageListMetadataError::InvalidImageIndex {
+                index: image_index,
+                count: self.image_count,
+            });
+        }
+
+        let selected_slot = self
+            .overlay_images
+            .iter_mut()
+            .zip(1..=MAX_OVERLAY_INDEX)
+            .find_map(|(stored_image, current_slot)| {
+                if current_slot == overlay_index {
+                    Some(stored_image)
+                } else {
+                    None
+                }
+            })
+            .ok_or(ImageListMetadataError::InvalidOverlayIndex {
+                index: overlay_index,
+            })?;
+        *selected_slot = image_index;
+        Ok(())
+    }
+
+    /// Returns the first overlay slot assigned to an image index.
+    ///
+    /// This models IImageList2's `GetOverlayImage` query, whose input is the
+    /// image index and whose output is the one-based overlay slot. Wine accepts
+    /// indices from zero through `image_count` inclusive here as well. If an
+    /// image is assigned to multiple slots, the lowest slot is returned.
+    ///
+    /// # Errors
+    /// Returns [`ImageListMetadataError::InvalidImageIndex`] for a negative index
+    /// or an index above the live count, and
+    /// [`ImageListMetadataError::OverlayImageNotFound`] if no slot maps to it.
+    #[must_use = "the image index may be invalid or have no overlay slot"]
+    pub fn overlay_index(&self, image_index: i32) -> Result<usize, ImageListMetadataError> {
+        if image_index < 0 || image_index.unsigned_abs() > self.image_count {
+            return Err(ImageListMetadataError::InvalidImageIndex {
+                index: image_index,
+                count: self.image_count,
+            });
+        }
+
+        self.overlay_images
+            .iter()
+            .position(|mapped_image| *mapped_image == image_index)
+            .map(|slot| slot + 1)
+            .ok_or(ImageListMetadataError::OverlayImageNotFound { image_index })
     }
 
     /// Returns the live image's rectangle in Wine's four-column tile layout.

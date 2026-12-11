@@ -633,6 +633,194 @@ fn clearing_an_empty_list_keeps_its_reservation() {
 }
 
 #[test]
+fn overlay_slots_are_one_based_and_queries_return_the_first_matching_slot() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(3).expect("fixture count is valid");
+
+    assert_eq!(
+        metadata.overlay_index(1),
+        Err(ImageListMetadataError::OverlayImageNotFound { image_index: 1 }),
+        "an unassigned image has no overlay slot"
+    );
+    metadata
+        .set_overlay_image(1, 12)
+        .expect("overlay slot twelve is valid");
+    metadata
+        .set_overlay_image(1, 3)
+        .expect("overlay slot three is valid");
+    metadata
+        .set_overlay_image(0, 15)
+        .expect("overlay slot fifteen is valid");
+
+    assert_eq!(
+        metadata.overlay_index(1),
+        Ok(3),
+        "the query returns the first one-based slot assigned to the image"
+    );
+    assert_eq!(
+        metadata.overlay_index(0),
+        Ok(15),
+        "the last supported overlay slot is queryable"
+    );
+}
+
+#[test]
+fn overlay_operations_follow_wines_inclusive_count_and_clear_values() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(2).expect("fixture count is valid");
+
+    metadata
+        .set_overlay_image(2, 15)
+        .expect("Wine accepts an image index equal to the live count");
+    assert_eq!(metadata.overlay_index(2), Ok(15));
+    assert_eq!(
+        metadata.image_rect(2),
+        Err(ImageListMetadataError::InvalidImageIndex { index: 2, count: 2 }),
+        "an overlay target at the inclusive boundary is not a live image"
+    );
+
+    metadata
+        .set_overlay_image(-1, 15)
+        .expect("minus one clears an overlay slot");
+    assert_eq!(
+        metadata.overlay_index(2),
+        Err(ImageListMetadataError::OverlayImageNotFound { image_index: 2 }),
+        "clearing the slot removes its image mapping"
+    );
+    assert_eq!(
+        metadata.overlay_index(-1),
+        Err(ImageListMetadataError::InvalidImageIndex {
+            index: -1,
+            count: 2
+        }),
+        "the query itself does not accept negative image indices"
+    );
+}
+
+#[test]
+fn invalid_overlay_slots_and_targets_leave_metadata_unchanged() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(2).expect("fixture count is valid");
+    metadata
+        .set_overlay_image(1, 4)
+        .expect("fixture overlay is valid");
+    let before = metadata.clone();
+
+    for overlay_index in [i32::MIN, -1, 0, 16, i32::MAX] {
+        assert_eq!(
+            metadata.set_overlay_image(1, overlay_index),
+            Err(ImageListMetadataError::InvalidOverlayIndex {
+                index: overlay_index
+            }),
+            "overlay index {overlay_index} is outside one through fifteen"
+        );
+        assert_eq!(
+            metadata, before,
+            "a rejected slot leaves metadata unchanged"
+        );
+    }
+    for image_index in [i32::MIN, -2, 3, i32::MAX] {
+        assert_eq!(
+            metadata.set_overlay_image(image_index, 5),
+            Err(ImageListMetadataError::InvalidImageIndex {
+                index: image_index,
+                count: 2
+            }),
+            "image index {image_index} is outside minus one through the live count"
+        );
+        assert_eq!(
+            metadata, before,
+            "a rejected target leaves metadata unchanged"
+        );
+    }
+    assert_eq!(
+        metadata.overlay_index(3),
+        Err(ImageListMetadataError::InvalidImageIndex { index: 3, count: 2 }),
+        "the query accepts no image index greater than the live count"
+    );
+}
+
+#[test]
+fn overlay_assignments_survive_count_changes_but_remove_all_clears_them() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(3).expect("fixture count is valid");
+    metadata
+        .set_overlay_image(1, 4)
+        .expect("fixture overlay is valid");
+
+    metadata.remove(0).expect("single removal is valid");
+    assert_eq!(
+        metadata.overlay_index(1),
+        Ok(4),
+        "single-image removal does not rewrite stored overlay indices"
+    );
+    metadata
+        .set_image_count(0)
+        .expect("shrinking the count is valid");
+    assert_eq!(
+        metadata.overlay_index(1),
+        Err(ImageListMetadataError::InvalidImageIndex { index: 1, count: 0 }),
+        "a retained mapping is not queryable while its index exceeds the count"
+    );
+    metadata
+        .set_image_count(2)
+        .expect("growing the count is valid");
+    assert_eq!(
+        metadata.overlay_index(1),
+        Ok(4),
+        "explicit count changes preserve overlay slots"
+    );
+
+    metadata.remove(-1).expect("remove all is valid");
+    metadata
+        .set_image_count(2)
+        .expect("the list can be repopulated by count metadata");
+    assert_eq!(
+        metadata.overlay_index(1),
+        Err(ImageListMetadataError::OverlayImageNotFound { image_index: 1 }),
+        "removing all images resets overlay slots"
+    );
+}
+
+#[test]
+fn changing_icon_size_clears_overlay_assignments() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata.set_image_count(1).expect("fixture count is valid");
+    metadata
+        .set_overlay_image(0, 2)
+        .expect("fixture overlay is valid");
+
+    metadata
+        .set_icon_size(8, 8)
+        .expect("positive dimensions are accepted");
+    metadata
+        .set_image_count(1)
+        .expect("fixture count can be restored");
+
+    assert_eq!(
+        metadata.overlay_index(0),
+        Err(ImageListMetadataError::OverlayImageNotFound { image_index: 0 }),
+        "changing icon size resets all overlay slots"
+    );
+}
+
+#[test]
+fn clearing_an_empty_list_preserves_overlay_assignments() {
+    let mut metadata = ImageListMetadata::new(16, 16, 0).expect("fixture dimensions are valid");
+    metadata
+        .set_overlay_image(0, 1)
+        .expect("Wine accepts image index zero at live count zero");
+
+    metadata.clear();
+
+    assert_eq!(
+        metadata.overlay_index(0),
+        Ok(1),
+        "Wine's empty Remove(-1) returns before resetting overlay slots"
+    );
+}
+
+#[test]
 fn metadata_errors_preserve_context_in_their_display_messages() {
     let cases = [
         (
@@ -652,6 +840,14 @@ fn metadata_errors_preserve_context_in_their_display_messages() {
                 count: 3,
             },
             "image index -1 is outside the live image count 3",
+        ),
+        (
+            ImageListMetadataError::InvalidOverlayIndex { index: 16 },
+            "overlay index 16 is outside the supported range 1 through 15",
+        ),
+        (
+            ImageListMetadataError::OverlayImageNotFound { image_index: 2 },
+            "image index 2 has no assigned overlay index",
         ),
         (
             ImageListMetadataError::CoordinateOverflow { index: 4 },
