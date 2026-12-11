@@ -34,6 +34,13 @@ impl Heap {
         let Ok(layout) = Layout::from_size_align(allocation_size, HEAP_ALIGN) else {
             return core::ptr::null_mut();
         };
+        let mut blocks = match self.blocks.lock() {
+            Ok(blocks) => blocks,
+            Err(_) => return core::ptr::null_mut(),
+        };
+        if blocks.try_reserve(1).is_err() {
+            return core::ptr::null_mut();
+        }
         let ptr = unsafe { alloc(layout) };
         if ptr.is_null() {
             return core::ptr::null_mut();
@@ -41,7 +48,7 @@ impl Heap {
         if zero_memory {
             unsafe { ptr.write_bytes(0, size) };
         }
-        self.blocks.lock().unwrap().insert(
+        blocks.insert(
             ptr as usize,
             Block {
                 layout,
@@ -57,7 +64,10 @@ impl Heap {
         if ptr.is_null() {
             return false;
         }
-        let block = self.blocks.lock().unwrap().remove_entry(&(ptr as usize));
+        let block = match self.blocks.lock() {
+            Ok(mut blocks) => blocks.remove_entry(&(ptr as usize)),
+            Err(_) => return false,
+        };
         match block {
             // Free exactly the block registered by `allocate`, never an
             // arbitrary caller-supplied pointer.
@@ -70,11 +80,92 @@ impl Heap {
     }
 
     pub fn size_of(&self, ptr: *const u8) -> Option<usize> {
-        self.blocks
-            .lock()
-            .unwrap()
-            .get(&(ptr as usize))
-            .map(|block| block.requested_size)
+        match self.blocks.lock() {
+            Ok(blocks) => blocks
+                .get(&(ptr as usize))
+                .map(|block| block.requested_size),
+            Err(_) => None,
+        }
+    }
+
+    /// Resizes a live allocation, preserving its contents up to the smaller of
+    /// its old and new sizes. Newly exposed bytes are zeroed when requested.
+    /// Returns null for null or unknown pointers, invalid sizes, and allocation
+    /// failure; on failure the original allocation remains live and unchanged.
+    pub fn reallocate(&self, ptr: *mut u8, size: usize, zero_memory: bool) -> *mut u8 {
+        self.reallocate_inner(ptr, size, zero_memory)
+    }
+
+    fn reallocate_inner(&self, ptr: *mut u8, size: usize, zero_memory: bool) -> *mut u8 {
+        if ptr.is_null() {
+            return core::ptr::null_mut();
+        }
+
+        let Ok(new_layout) = Layout::from_size_align(size.max(1), HEAP_ALIGN) else {
+            return core::ptr::null_mut();
+        };
+        let mut blocks = match self.blocks.lock() {
+            Ok(blocks) => blocks,
+            Err(_) => return core::ptr::null_mut(),
+        };
+        let old_address = ptr as usize;
+        let Some(old_block) = blocks.get(&old_address) else {
+            return core::ptr::null_mut();
+        };
+        let old_size = old_block.requested_size;
+        let old_layout = old_block.layout;
+
+        if new_layout.size() <= old_layout.size() {
+            if zero_memory && size > old_size {
+                unsafe { ptr.add(old_size).write_bytes(0, size - old_size) };
+            }
+            if let Some(block) = blocks.get_mut(&old_address) {
+                block.requested_size = size;
+                return ptr;
+            }
+            return core::ptr::null_mut();
+        }
+
+        if blocks.try_reserve(1).is_err() {
+            return core::ptr::null_mut();
+        }
+        let new_ptr = unsafe { alloc(new_layout) };
+        if new_ptr.is_null() {
+            return core::ptr::null_mut();
+        }
+        let new_address = new_ptr as usize;
+        if blocks.contains_key(&new_address) {
+            unsafe { dealloc(new_ptr, new_layout) };
+            return core::ptr::null_mut();
+        }
+
+        unsafe {
+            core::ptr::copy_nonoverlapping(ptr, new_ptr, old_size.min(size));
+            if zero_memory && size > old_size {
+                new_ptr.add(old_size).write_bytes(0, size - old_size);
+            }
+        }
+
+        let Some(removed_block) = blocks.remove(&old_address) else {
+            unsafe { dealloc(new_ptr, new_layout) };
+            return core::ptr::null_mut();
+        };
+        let replaced_block = blocks.insert(
+            new_address,
+            Block {
+                layout: new_layout,
+                requested_size: size,
+            },
+        );
+        if let Some(replaced_block) = replaced_block {
+            blocks.insert(new_address, replaced_block);
+            blocks.insert(old_address, removed_block);
+            unsafe { dealloc(new_ptr, new_layout) };
+            return core::ptr::null_mut();
+        }
+
+        unsafe { dealloc(ptr, removed_block.layout) };
+        new_ptr
     }
 }
 
@@ -94,12 +185,19 @@ pub fn rtl_allocate_heap(heap: &Heap, size: usize, zero_memory: bool) -> *mut u8
     heap.allocate(size, zero_memory)
 }
 
+pub fn rtl_reallocate_heap(heap: &Heap, ptr: *mut u8, size: usize, zero_memory: bool) -> *mut u8 {
+    heap.reallocate(ptr, size, zero_memory)
+}
+
 /// Returns the requested size of a live allocation, or `usize::MAX` for an
 /// invalid or unknown pointer, matching `RtlSizeHeap`'s `~(SIZE_T)0` failure
 /// value. The lookup uses the allocation registry and never dereferences `ptr`.
 #[must_use]
 pub fn rtl_size_heap(heap: &Heap, ptr: *const u8) -> usize {
-    heap.size_of(ptr).unwrap_or(usize::MAX)
+    match heap.size_of(ptr) {
+        Some(size) => size,
+        None => usize::MAX,
+    }
 }
 
 /// Returns the 8-bit `BOOLEAN` result used by `RtlFreeHeap`: `1` on success
