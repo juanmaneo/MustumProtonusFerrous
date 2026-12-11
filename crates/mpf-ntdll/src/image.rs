@@ -29,6 +29,11 @@ const IMAGE_DATA_DIRECTORY_ENTRY_SIZE: u64 = 8;
 const IMAGE_DATA_DIRECTORY_SIZE_OFFSET: u64 = 4;
 const IMAGE_DIRECTORY_ENTRY_EXPORT: u16 = 0;
 const IMAGE_DIRECTORY_ENTRY_RESOURCE: u16 = 2;
+const IMAGE_RESOURCE_DIRECTORY_SIZE: usize = 16;
+const IMAGE_RESOURCE_DIRECTORY_ENTRY_SIZE: usize = 8;
+const IMAGE_RESOURCE_DIRECTORY_FLAG: u32 = 0x8000_0000;
+const IMAGE_RESOURCE_OFFSET_MASK: u32 = 0x7FFF_FFFF;
+const LANGUAGE_PRIMARY_ID_MASK: u16 = 0x03FF;
 const IMAGE_EXPORT_DIRECTORY_SIZE: u32 = 40;
 const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_FUNCTIONS_OFFSET: u64 = 20;
 const IMAGE_EXPORT_DIRECTORY_NUMBER_OF_NAMES_OFFSET: u64 = 24;
@@ -333,6 +338,369 @@ impl fmt::Display for ResourceAccessError {
 }
 
 impl std::error::Error for ResourceAccessError {}
+
+/// Identifies a resource directory entry by its numeric ID or its exact UTF-16 name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceIdentifier<'a> {
+    /// A 16-bit resource ID.
+    Id(u16),
+    /// A resource name, without a trailing NUL terminator.
+    Name(&'a [u16]),
+}
+
+/// Errors from [`ldr_find_resource_entry`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResourceLookupError {
+    /// The image has no resolvable resource data directory.
+    ResourceDirectoryNotFound,
+    /// The resource data directory declares fewer bytes than an `IMAGE_RESOURCE_DIRECTORY` header.
+    ResourceDirectoryTooSmall {
+        /// Declared resource-directory size.
+        size: u32,
+    },
+    /// A resource-directory header is not fully backed by the image slice.
+    DirectoryHeaderOutOfBounds {
+        /// Image-relative offset of the directory header.
+        offset: usize,
+    },
+    /// The sum of named and ID entry counts cannot be represented as a `usize`.
+    DirectoryEntryCountOverflow {
+        /// Image-relative offset of the directory header.
+        directory_offset: usize,
+    },
+    /// A resource directory entry read by the search is not fully backed.
+    DirectoryEntryOutOfBounds {
+        /// Image-relative offset of the directory containing the entry.
+        directory_offset: usize,
+        /// Index of the unreadable entry.
+        index: usize,
+    },
+    /// A length-prefixed UTF-16 resource name is truncated.
+    ResourceNameOutOfBounds {
+        /// Image-relative offset of the name string.
+        offset: usize,
+    },
+    /// A root-relative resource offset cannot be represented on this target.
+    ResourceOffsetNotRepresentable {
+        /// Resource-directory-relative offset from the PE entry.
+        offset: u32,
+    },
+    /// Adding a root-relative resource offset to the root would overflow `usize`.
+    ResourceOffsetOverflow {
+        /// Image-relative offset of the resource-directory root.
+        root_offset: usize,
+        /// Resource-directory-relative offset from the PE entry.
+        relative_offset: u32,
+    },
+    /// The requested type entry is absent or is not a directory.
+    ResourceTypeNotFound,
+    /// The requested name entry is absent or is not a directory.
+    ResourceNameNotFound,
+    /// No requested language was found and neutral-language fallback did not apply.
+    ResourceLanguageNotFound,
+}
+
+impl fmt::Display for ResourceLookupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ResourceDirectoryNotFound => {
+                write!(f, "image has no resolvable resource directory")
+            }
+            Self::ResourceDirectoryTooSmall { size } => {
+                write!(
+                    f,
+                    "resource directory size {size} is smaller than its header"
+                )
+            }
+            Self::DirectoryHeaderOutOfBounds { offset } => {
+                write!(
+                    f,
+                    "resource directory header at {offset:#x} is not fully backed"
+                )
+            }
+            Self::DirectoryEntryCountOverflow { directory_offset } => write!(
+                f,
+                "resource directory at {directory_offset:#x} has an unrepresentable entry count"
+            ),
+            Self::DirectoryEntryOutOfBounds {
+                directory_offset,
+                index,
+            } => write!(
+                f,
+                "resource directory entry {index} at directory {directory_offset:#x} is not backed"
+            ),
+            Self::ResourceNameOutOfBounds { offset } => {
+                write!(f, "resource name at {offset:#x} is not fully backed")
+            }
+            Self::ResourceOffsetNotRepresentable { offset } => {
+                write!(
+                    f,
+                    "resource-relative offset {offset:#x} is not representable"
+                )
+            }
+            Self::ResourceOffsetOverflow {
+                root_offset,
+                relative_offset,
+            } => write!(
+                f,
+                "resource-relative offset {relative_offset:#x} overflows root {root_offset:#x}"
+            ),
+            Self::ResourceTypeNotFound => write!(f, "resource type was not found"),
+            Self::ResourceNameNotFound => write!(f, "resource name was not found"),
+            Self::ResourceLanguageNotFound => write!(f, "resource language was not found"),
+        }
+    }
+}
+
+impl std::error::Error for ResourceLookupError {}
+
+/// Finds a PE resource data entry by type, name, and language, returning its image-relative offset.
+///
+/// This walks the resource directory tree as Wine's `LdrFindResource_U` does. Type and name entries
+/// must point to subdirectories; the selected language entry must point to an
+/// `IMAGE_RESOURCE_DATA_ENTRY`. Numeric IDs and UTF-16 names are looked up in their respective
+/// sorted entry ranges. `language_candidates` is the caller's ordered language preference list (the
+/// equivalent of Wine's `get_resource_lcids` result). If the requested language is neutral and none
+/// of those candidates matches, the first language entry that points to data is selected, as in
+/// Wine. `MappedFile` uses image-layout directory RVAs for an untagged handle; `DataFile` translates
+/// the resource directory RVA through the section table. The returned offset can be passed to
+/// [`ldr_access_resource`] with the same mapping.
+///
+/// Unlike Wine's page-fault boundary, malformed or truncated directory structures return a typed
+/// error. Resource subdirectory and name offsets are relative to the resource-directory root, and
+/// only bytes actually read by the search need to be backed.
+///
+/// Oracle: Wine 11.22 `dlls/ntdll/resource.c`, `find_entry_by_id`, `find_entry_by_name`, and
+/// `find_entry`.
+pub fn ldr_find_resource_entry(
+    image: &[u8],
+    mapping: ImageMapping,
+    resource_type: ResourceIdentifier<'_>,
+    name: ResourceIdentifier<'_>,
+    language: u16,
+    language_candidates: &[u16],
+) -> Result<usize, ResourceLookupError> {
+    let directory_mapping = match mapping {
+        ImageMapping::DataFile => ImageMapping::DataFile,
+        _ => ImageMapping::MappedImage,
+    };
+    let mut directory_size = 0;
+    let root_offset = rtl_image_directory_entry_to_data(
+        Some(image),
+        directory_mapping,
+        IMAGE_DIRECTORY_ENTRY_RESOURCE,
+        &mut directory_size,
+    )
+    .ok_or(ResourceLookupError::ResourceDirectoryNotFound)?;
+    if directory_size < 16 {
+        return Err(ResourceLookupError::ResourceDirectoryTooSmall {
+            size: directory_size,
+        });
+    }
+
+    let type_directory =
+        find_resource_directory_entry(image, root_offset, root_offset, resource_type, true)?
+            .ok_or(ResourceLookupError::ResourceTypeNotFound)?;
+    let name_directory =
+        find_resource_directory_entry(image, root_offset, type_directory, name, true)?
+            .ok_or(ResourceLookupError::ResourceNameNotFound)?;
+
+    for &language_candidate in language_candidates {
+        if let Some(data_entry_offset) = find_resource_directory_entry(
+            image,
+            root_offset,
+            name_directory,
+            ResourceIdentifier::Id(language_candidate),
+            false,
+        )? {
+            return Ok(data_entry_offset);
+        }
+    }
+
+    if language & LANGUAGE_PRIMARY_ID_MASK == 0 {
+        return find_first_resource_data_entry(image, root_offset, name_directory)?
+            .ok_or(ResourceLookupError::ResourceLanguageNotFound);
+    }
+
+    Err(ResourceLookupError::ResourceLanguageNotFound)
+}
+
+#[derive(Clone, Copy)]
+struct ResourceDirectoryEntry {
+    name: u32,
+    target: u32,
+}
+
+fn read_resource_directory_counts(
+    image: &[u8],
+    directory_offset: usize,
+) -> Result<(usize, usize, usize), ResourceLookupError> {
+    let header = image
+        .get(directory_offset..)
+        .and_then(<[u8]>::first_chunk::<IMAGE_RESOURCE_DIRECTORY_SIZE>)
+        .ok_or(ResourceLookupError::DirectoryHeaderOutOfBounds {
+            offset: directory_offset,
+        })?;
+    let named_count = usize::from(u16::from_le_bytes([header[12], header[13]]));
+    let id_count = usize::from(u16::from_le_bytes([header[14], header[15]]));
+    let entry_count = named_count
+        .checked_add(id_count)
+        .ok_or(ResourceLookupError::DirectoryEntryCountOverflow { directory_offset })?;
+    Ok((named_count, id_count, entry_count))
+}
+
+fn read_resource_directory_entry(
+    image: &[u8],
+    directory_offset: usize,
+    index: usize,
+) -> Result<ResourceDirectoryEntry, ResourceLookupError> {
+    let entry_offset = index
+        .checked_mul(IMAGE_RESOURCE_DIRECTORY_ENTRY_SIZE)
+        .and_then(|relative_offset| {
+            directory_offset
+                .checked_add(IMAGE_RESOURCE_DIRECTORY_SIZE)?
+                .checked_add(relative_offset)
+        })
+        .ok_or(ResourceLookupError::DirectoryEntryOutOfBounds {
+            directory_offset,
+            index,
+        })?;
+    let bytes = image
+        .get(entry_offset..)
+        .and_then(<[u8]>::first_chunk::<IMAGE_RESOURCE_DIRECTORY_ENTRY_SIZE>)
+        .ok_or(ResourceLookupError::DirectoryEntryOutOfBounds {
+            directory_offset,
+            index,
+        })?;
+    Ok(ResourceDirectoryEntry {
+        name: u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+        target: u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+    })
+}
+
+fn find_resource_directory_entry(
+    image: &[u8],
+    root_offset: usize,
+    directory_offset: usize,
+    identifier: ResourceIdentifier<'_>,
+    want_directory: bool,
+) -> Result<Option<usize>, ResourceLookupError> {
+    let (named_count, _, entry_count) = read_resource_directory_counts(image, directory_offset)?;
+    let (mut low, mut high) = match identifier {
+        ResourceIdentifier::Id(_) => (named_count, entry_count),
+        ResourceIdentifier::Name(_) => (0, named_count),
+    };
+
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let entry = read_resource_directory_entry(image, directory_offset, middle)?;
+        let ordering = match identifier {
+            ResourceIdentifier::Id(requested_id) => {
+                let [id_low, id_high, _, _] = entry.name.to_le_bytes();
+                requested_id.cmp(&u16::from_le_bytes([id_low, id_high]))
+            }
+            ResourceIdentifier::Name(requested_name) => {
+                let entry_name = read_resource_name(image, root_offset, entry.name)?;
+                requested_name
+                    .iter()
+                    .copied()
+                    .cmp(resource_name_units(entry_name))
+            }
+        };
+        match ordering {
+            std::cmp::Ordering::Less => high = middle,
+            std::cmp::Ordering::Greater => low = middle + 1,
+            std::cmp::Ordering::Equal => {
+                let is_directory = entry.target & IMAGE_RESOURCE_DIRECTORY_FLAG != 0;
+                if is_directory != want_directory {
+                    return Ok(None);
+                }
+                let relative_offset = entry.target & IMAGE_RESOURCE_OFFSET_MASK;
+                return Ok(Some(resource_root_relative_offset(
+                    root_offset,
+                    relative_offset,
+                )?));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn find_first_resource_data_entry(
+    image: &[u8],
+    root_offset: usize,
+    directory_offset: usize,
+) -> Result<Option<usize>, ResourceLookupError> {
+    let (_, _, entry_count) = read_resource_directory_counts(image, directory_offset)?;
+    for index in 0..entry_count {
+        let entry = read_resource_directory_entry(image, directory_offset, index)?;
+        if entry.target & IMAGE_RESOURCE_DIRECTORY_FLAG == 0 {
+            let relative_offset = entry.target & IMAGE_RESOURCE_OFFSET_MASK;
+            return resource_root_relative_offset(root_offset, relative_offset).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+fn resource_root_relative_offset(
+    root_offset: usize,
+    relative_offset: u32,
+) -> Result<usize, ResourceLookupError> {
+    let relative_offset_usize = usize::try_from(relative_offset).map_err(|_| {
+        ResourceLookupError::ResourceOffsetNotRepresentable {
+            offset: relative_offset,
+        }
+    })?;
+    root_offset.checked_add(relative_offset_usize).ok_or(
+        ResourceLookupError::ResourceOffsetOverflow {
+            root_offset,
+            relative_offset,
+        },
+    )
+}
+
+fn read_resource_name(
+    image: &[u8],
+    root_offset: usize,
+    name_field: u32,
+) -> Result<&[u8], ResourceLookupError> {
+    let relative_offset = name_field & IMAGE_RESOURCE_OFFSET_MASK;
+    let name_offset = resource_root_relative_offset(root_offset, relative_offset)?;
+    let length_bytes = image
+        .get(name_offset..)
+        .and_then(<[u8]>::first_chunk::<2>)
+        .ok_or(ResourceLookupError::ResourceNameOutOfBounds {
+            offset: name_offset,
+        })?;
+    let length = usize::from(u16::from_le_bytes([length_bytes[0], length_bytes[1]]));
+    let name_bytes_offset =
+        name_offset
+            .checked_add(2)
+            .ok_or(ResourceLookupError::ResourceNameOutOfBounds {
+                offset: name_offset,
+            })?;
+    let name_bytes_length =
+        length
+            .checked_mul(2)
+            .ok_or(ResourceLookupError::ResourceNameOutOfBounds {
+                offset: name_offset,
+            })?;
+    image
+        .get(name_bytes_offset..)
+        .and_then(|remaining| remaining.get(..name_bytes_length))
+        .ok_or(ResourceLookupError::ResourceNameOutOfBounds {
+            offset: name_offset,
+        })
+}
+
+fn resource_name_units(name_bytes: &[u8]) -> impl Iterator<Item = u16> + '_ {
+    name_bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|unit| u16::from_le_bytes(*unit))
+}
 
 /// Borrows a PE resource payload, modeling Wine's `LdrAccessResource` with both outputs requested.
 ///
