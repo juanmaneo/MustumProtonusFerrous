@@ -70,6 +70,9 @@ use crate::ntstatus::{
 /// than `UNICODE_STRING_MAX_CHARS`, so the environment reports the overflow.
 const EXPAND_CAPACITY: usize = 0x8000;
 
+/// `NtQueryValueKey`'s maximum value-name length in Wine 11.22.
+const MAX_VALUE_NAME_LENGTH: usize = 16_383 * size_of::<u16>();
+
 /// A registry value type (`REG_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RegType(u32);
@@ -197,12 +200,17 @@ pub const KEY_VALUE_PARTIAL_INFORMATION_ALIGN64_HEADER_SIZE: usize = 2 * size_of
 pub enum KeyValueBasicInformationError {
     /// The UTF-16 name byte length does not fit `UNICODE_STRING.Length`.
     NameTooLong,
+    /// The value name exceeds the registry's maximum value-name length.
+    RegistryNameTooLong,
 }
 
 impl fmt::Display for KeyValueBasicInformationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NameTooLong => f.write_str("value name exceeds the UNICODE_STRING length limit"),
+            Self::RegistryNameTooLong => {
+                f.write_str("value name exceeds the registry length limit")
+            }
         }
     }
 }
@@ -215,6 +223,8 @@ impl std::error::Error for KeyValueBasicInformationError {}
 pub enum KeyValueFullInformationError {
     /// The UTF-16 name byte length does not fit `UNICODE_STRING.Length`.
     NameTooLong,
+    /// The value name exceeds the registry's maximum value-name length.
+    RegistryNameTooLong,
     /// A value field or complete record length does not fit a native 32-bit field.
     ValueTooLarge,
 }
@@ -223,6 +233,9 @@ impl fmt::Display for KeyValueFullInformationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NameTooLong => f.write_str("value name exceeds the UNICODE_STRING length limit"),
+            Self::RegistryNameTooLong => {
+                f.write_str("value name exceeds the registry length limit")
+            }
             Self::ValueTooLarge => f.write_str(
                 "value data, data offset, or record length exceeds the native 32-bit limit",
             ),
@@ -324,6 +337,24 @@ fn write_full_value_information_header(
     buffer[..header_bytes_to_copy].copy_from_slice(&header[..header_bytes_to_copy]);
 }
 
+enum ValueNameLengthError {
+    NativeLimit,
+    RegistryLimit,
+}
+
+fn checked_value_name_length(name: &[u16]) -> Result<u16, ValueNameLengthError> {
+    let byte_length = name
+        .len()
+        .checked_mul(size_of::<u16>())
+        .ok_or(ValueNameLengthError::NativeLimit)?;
+    let native_length =
+        u16::try_from(byte_length).map_err(|_| ValueNameLengthError::NativeLimit)?;
+    if byte_length > MAX_VALUE_NAME_LENGTH {
+        return Err(ValueNameLengthError::RegistryLimit);
+    }
+    Ok(native_length)
+}
+
 /// Writes the `KeyValueBasicInformation` record for `name` and `value`.
 ///
 /// The `value` data is not included in this information class; only its type is
@@ -340,20 +371,23 @@ fn write_full_value_information_header(
 /// # Errors
 ///
 /// Returns [`KeyValueBasicInformationError::NameTooLong`] if the UTF-16 name
-/// length cannot fit the native `UNICODE_STRING.Length` field. The buffer is
-/// unchanged in that case.
+/// length cannot fit `UNICODE_STRING.Length`, or
+/// [`KeyValueBasicInformationError::RegistryNameTooLong`] if it exceeds Wine's
+/// registry value-name limit. The buffer is unchanged on either error.
 #[must_use = "check the NTSTATUS and required output length"]
 pub fn query_value_key_basic_information(
     name: &[u16],
     value: &RegValue,
     buffer: &mut [u8],
 ) -> Result<KeyValueBasicInformationQueryResult, KeyValueBasicInformationError> {
-    let name_length_bytes = match name.len().checked_mul(size_of::<u16>()) {
-        Some(byte_length) => match u16::try_from(byte_length) {
-            Ok(byte_length_u16) => byte_length_u16,
-            Err(_) => return Err(KeyValueBasicInformationError::NameTooLong),
-        },
-        None => return Err(KeyValueBasicInformationError::NameTooLong),
+    let name_length_bytes = match checked_value_name_length(name) {
+        Ok(byte_length) => byte_length,
+        Err(ValueNameLengthError::NativeLimit) => {
+            return Err(KeyValueBasicInformationError::NameTooLong);
+        }
+        Err(ValueNameLengthError::RegistryLimit) => {
+            return Err(KeyValueBasicInformationError::RegistryNameTooLong);
+        }
     };
     let required_length =
         match KEY_VALUE_BASIC_INFORMATION_HEADER_SIZE.checked_add(usize::from(name_length_bytes)) {
@@ -404,7 +438,9 @@ pub fn query_value_key_basic_information(
 /// # Errors
 ///
 /// Returns [`KeyValueFullInformationError::NameTooLong`] if the UTF-16 name
-/// length cannot fit the native `UNICODE_STRING.Length` field, or
+/// length cannot fit `UNICODE_STRING.Length`,
+/// [`KeyValueFullInformationError::RegistryNameTooLong`] if it exceeds Wine's
+/// registry value-name limit, or
 /// [`KeyValueFullInformationError::ValueTooLarge`] if a native 32-bit value or
 /// record length cannot represent the data. The buffer is unchanged on error.
 #[must_use = "check the NTSTATUS and required output length"]
@@ -413,14 +449,16 @@ pub fn query_value_key_full_information(
     value: &RegValue,
     buffer: &mut [u8],
 ) -> Result<KeyValueFullInformationQueryResult, KeyValueFullInformationError> {
-    let name_byte_length = match name.len().checked_mul(size_of::<u16>()) {
-        Some(byte_length) => byte_length,
-        None => return Err(KeyValueFullInformationError::NameTooLong),
+    let name_length_u16 = match checked_value_name_length(name) {
+        Ok(byte_length) => byte_length,
+        Err(ValueNameLengthError::NativeLimit) => {
+            return Err(KeyValueFullInformationError::NameTooLong);
+        }
+        Err(ValueNameLengthError::RegistryLimit) => {
+            return Err(KeyValueFullInformationError::RegistryNameTooLong);
+        }
     };
-    let name_length_u16 = match u16::try_from(name_byte_length) {
-        Ok(converted_name_length) => converted_name_length,
-        Err(_) => return Err(KeyValueFullInformationError::NameTooLong),
-    };
+    let name_byte_length = usize::from(name_length_u16);
     let data_offset = match KEY_VALUE_FULL_INFORMATION_HEADER_SIZE.checked_add(name_byte_length) {
         Some(offset) => offset,
         None => return Err(KeyValueFullInformationError::ValueTooLarge),
