@@ -431,3 +431,145 @@ pub fn rtl_sub_authority_sid(sid: &[u8], index: usize) -> Result<u32, SidError> 
         _ => Err(SidError::Truncated),
     }
 }
+
+const SERVICE_SID_SUB_AUTHORITY_COUNT: u8 = 6;
+const SERVICE_SID_LENGTH: usize = 8 + 4 * 6;
+const SECURITY_SERVICE_ID_BASE_RID: u32 = 80;
+
+/// Creates a service SID from a counted UTF-16 service name, following Wine's
+/// `RtlCreateServiceSid` layout and hashing algorithm.
+///
+/// `sid_length` is an in/out byte capacity. If it or the actual `sid_output`
+/// slice is too small, it is set to the required SID size and the output is not
+/// modified. The hash input is the service name uppercased using the Unicode
+/// mappings currently represented by [`crate::unicode::rtl_upcase_unicode_char`]
+/// (ASCII and a Latin-1 subset); other units are preserved.
+///
+/// # Errors
+/// Returns `STATUS_BUFFER_TOO_SMALL` if either the declared capacity or backing
+/// slice cannot hold the SID, `STATUS_NO_MEMORY` if a temporary allocation
+/// fails, and `STATUS_INVALID_PARAMETER` if the UTF-16 byte or SHA-1 bit length
+/// cannot be represented.
+#[must_use]
+pub fn rtl_create_service_sid(
+    service_name: &[u16],
+    sid_output: &mut [u8],
+    sid_length: &mut u32,
+) -> NtStatus {
+    let required_length = match u32::try_from(SERVICE_SID_LENGTH) {
+        Ok(length) => length,
+        Err(_) => return STATUS_INVALID_PARAMETER,
+    };
+    if *sid_length < required_length || sid_output.len() < SERVICE_SID_LENGTH {
+        *sid_length = required_length;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    let Some(name_byte_length) = service_name.len().checked_mul(2) else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    let mut uppercase_name = Vec::new();
+    if uppercase_name.try_reserve_exact(name_byte_length).is_err() {
+        return STATUS_NO_MEMORY;
+    }
+    for &unit in service_name {
+        let uppercase_unit = crate::unicode::rtl_upcase_unicode_char(unit);
+        uppercase_name.extend_from_slice(&uppercase_unit.to_le_bytes());
+    }
+
+    let digest = match sha1_digest(&uppercase_name) {
+        Ok(digest) => digest,
+        Err(status) => return status,
+    };
+
+    sid_output[..HEADER_LENGTH].copy_from_slice(&[
+        SID_REVISION,
+        SERVICE_SID_SUB_AUTHORITY_COUNT,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+    ]);
+    sid_output[HEADER_LENGTH..HEADER_LENGTH + SUB_AUTHORITY_LENGTH]
+        .copy_from_slice(&SECURITY_SERVICE_ID_BASE_RID.to_le_bytes());
+    sid_output[HEADER_LENGTH + SUB_AUTHORITY_LENGTH..SERVICE_SID_LENGTH].copy_from_slice(&digest);
+    *sid_length = required_length;
+    STATUS_SUCCESS
+}
+
+fn sha1_digest(message: &[u8]) -> Result<[u8; 20], NtStatus> {
+    let bit_length = u64::try_from(message.len())
+        .ok()
+        .and_then(|length| length.checked_mul(8))
+        .ok_or(STATUS_INVALID_PARAMETER)?;
+    let padded_length = message
+        .len()
+        .checked_add(9)
+        .and_then(|length| length.checked_add(63))
+        .map(|length| (length / 64) * 64)
+        .ok_or(STATUS_INVALID_PARAMETER)?;
+
+    let mut padded = Vec::new();
+    padded
+        .try_reserve_exact(padded_length)
+        .map_err(|_| STATUS_NO_MEMORY)?;
+    padded.resize(padded_length, 0);
+    padded[..message.len()].copy_from_slice(message);
+    padded[message.len()] = 0x80;
+    padded[padded_length - 8..].copy_from_slice(&bit_length.to_be_bytes());
+
+    let mut state = [
+        0x6745_2301_u32,
+        0xEFCD_AB89,
+        0x98BA_DCFE,
+        0x1032_5476,
+        0xC3D2_E1F0,
+    ];
+    for block in padded.as_chunks::<64>().0 {
+        let mut schedule = [0_u32; 80];
+        for (word, bytes) in schedule[..16].iter_mut().zip(block.as_chunks::<4>().0) {
+            *word = u32::from_be_bytes(*bytes);
+        }
+        for index in 16..80 {
+            schedule[index] = (schedule[index - 3]
+                ^ schedule[index - 8]
+                ^ schedule[index - 14]
+                ^ schedule[index - 16])
+                .rotate_left(1);
+        }
+
+        let [mut a, mut b, mut c, mut d, mut e] = state;
+        for (index, &word) in schedule.iter().enumerate() {
+            let (function, constant) = match index {
+                0..=19 => ((b & c) | (!b & d), 0x5A82_7999),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC),
+                _ => (b ^ c ^ d, 0xCA62_C1D6),
+            };
+            let next = a
+                .rotate_left(5)
+                .wrapping_add(function)
+                .wrapping_add(e)
+                .wrapping_add(constant)
+                .wrapping_add(word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = next;
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+    }
+
+    let mut digest = [0_u8; 20];
+    for (bytes, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+        *bytes = word.to_be_bytes();
+    }
+    Ok(digest)
+}
