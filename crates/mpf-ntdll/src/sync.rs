@@ -101,8 +101,10 @@ impl fmt::Display for SyncError {
             Self::MutantNotOwned => f.write_str("mutant is not owned by the calling thread"),
             Self::MutantLimitExceeded => f.write_str("mutant recursion count limit exceeded"),
             Self::SemaphoreLimitExceeded => f.write_str("semaphore count would exceed its maximum"),
-            Self::InvalidInfoClass => f.write_str("unsupported event information class"),
-            Self::InfoLengthMismatch => f.write_str("event information buffer length mismatch"),
+            Self::InvalidInfoClass => f.write_str("unsupported synchronization information class"),
+            Self::InfoLengthMismatch => {
+                f.write_str("synchronization information buffer length mismatch")
+            }
         }
     }
 }
@@ -398,6 +400,25 @@ impl Mutex {
     }
 }
 
+/// `SemaphoreBasicInformation` class from `NtQuerySemaphore`.
+///
+/// The current and maximum semaphore counts returned by `NtQuerySemaphore`.
+///
+/// This typed result uses the semaphore model's validated `i32` count domain;
+/// the Wine information record contains two 32-bit fields and is 8 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SemaphoreBasicInformation {
+    /// The number of currently available semaphore units.
+    pub current_count: i32,
+    /// The maximum number of semaphore units.
+    pub maximum_count: i32,
+}
+
+/// `SemaphoreBasicInformation` information class (`winternl.h`).
+pub const SEMAPHORE_BASIC_INFORMATION_CLASS: u32 = 0;
+/// Exact `sizeof(SEMAPHORE_BASIC_INFORMATION)`: two `ULONG` fields.
+pub const SEMAPHORE_BASIC_INFORMATION_SIZE: usize = 2 * std::mem::size_of::<u32>();
+
 /// Semaphore state, as in `server/semaphore.c`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Semaphore {
@@ -430,6 +451,41 @@ impl Semaphore {
     /// Returns the maximum count.
     pub fn maximum_count(&self) -> i32 {
         self.maximum
+    }
+
+    /// Queries basic semaphore information, modeling `NtQuerySemaphore`.
+    ///
+    /// Wine 11.22 accepts information class
+    /// [`SEMAPHORE_BASIC_INFORMATION_CLASS`] and requires the buffer length to
+    /// be exactly [`SEMAPHORE_BASIC_INFORMATION_SIZE`]. It checks the class
+    /// before checking the length. On success, `return_length` is set to the
+    /// exact information size; class and length errors leave it untouched.
+    /// Passing `None` models a null `ReturnLength` pointer. Handle and access
+    /// validation are outside this object-level model.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SyncError::InvalidInfoClass`] for any other class, or
+    /// [`SyncError::InfoLengthMismatch`] unless the buffer length is exact.
+    pub fn query_basic_information(
+        &self,
+        information_class: u32,
+        buffer_length: usize,
+        return_length: Option<&mut usize>,
+    ) -> Result<SemaphoreBasicInformation, SyncError> {
+        if information_class != SEMAPHORE_BASIC_INFORMATION_CLASS {
+            return Err(SyncError::InvalidInfoClass);
+        }
+        if buffer_length != SEMAPHORE_BASIC_INFORMATION_SIZE {
+            return Err(SyncError::InfoLengthMismatch);
+        }
+        if let Some(return_length) = return_length {
+            *return_length = SEMAPHORE_BASIC_INFORMATION_SIZE;
+        }
+        Ok(SemaphoreBasicInformation {
+            current_count: self.count,
+            maximum_count: self.maximum,
+        })
     }
 
     /// Adds `count` to the semaphore (`NtReleaseSemaphore`) and returns the
