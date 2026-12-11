@@ -33,6 +33,15 @@ Handles are runtime-scoped tokens, not NT ABI handles; there is no wineserver or
 cross-process support, APC/alertable waits, or automatic mutant abandonment on
 host thread exit (abandonment is explicit).
 
+`Runtime::signal_and_wait` signals an event, releases one semaphore unit or
+releases one mutant recursion level, then checks/registers a target wait under
+the same runtime lock. It follows Wine's live-observed in-process validation
+order: signal handle/rights, wait handle/rights, then signal ownership/limits.
+Failed validation does not change signal state; a timeout after signaling does
+not undo that signal. Mutant signaling requires `SYNCHRONIZE`, unlike ordinary
+owner release through a zero-rights handle. This is not a native scheduling or
+thread-handoff guarantee; Wine's server path has different mixed-invalid ordering.
+
 `mpf_ntdll::thread::Thread` separately models suspend counts, not host scheduling.
 `CREATE_SUSPENDED` initializes the count to one; `suspend()` increments it and
 returns the previous count, rejecting counts at or above 127. Suspending a
@@ -69,9 +78,10 @@ These focused checks do not replace the full coverage or live-oracle gates.
   exercise the public Rust models/harness. These and CLI configuration tests are
   not live Wine or NT ABI proof.
 - **Focused live Wine:** `crates/mpf-ntdll/tests/live_runtime_oracle.rs` explicitly
-  passed against installed Wine reporting `wine-11.22`, matching **55 named
-  observations** for wait-any/all aliases, event/semaphore state, access ordering
-  and mutant permissions. Only line endings are normalized; raw Wine/Runtime
+  passed against installed Wine reporting `wine-11.22`, matching **132 named
+  observations** for wait-any/all aliases, event/semaphore state, access ordering,
+  mutant permissions and signal-and-wait. Three unsupported process-signal cases
+  are asserted separately as native ABI observations, not Rust runtime proof. Only line endings are normalized; raw Wine/Runtime
   traces are retained in `target/live-runtime-oracle/{wine,runtime}.trace`.
   This is narrow real synchronization proof, **not full ntdll or DLL proof**;
   queued timeout races and abandonment remain unverified live.
@@ -88,7 +98,7 @@ timeout -k 5s 120s cargo test -p mpf-ntdll --offline --locked --test live_runtim
 
 It requires `/usr/local/bin/wine`, `/usr/bin/x86_64-w64-mingw32-gcc` and GNU
 `timeout`, builds the adjacent C probe, and uses only the dedicated
-`target/live-runtime-oracle/prefix` (about **381 MiB**). It needs no download,
+`target/live-runtime-oracle/prefix` (about **382 MiB**). It needs no download,
 source checkout or container image and retains its artifacts rather than deleting
 them automatically.
 
@@ -103,13 +113,13 @@ automatic image pulls. Missing prerequisites, failed runs, missing
 skip; unknown probes/invalid syntax return 2. See
 [SOURCES.md](SOURCES.md#live-conformance-oracle-configuration) for setup details.
 
-**Validation status:** ntdll + conformance tests: **2,156 passed**, including the
+**Validation status:** ntdll + conformance tests: **2,175 passed**, including the
 doctest; one opt-in test is ignored by default but separately passed above.
-Workspace check/Clippy/fmt are clean. Workspace tests: **14,597 passed, 41 failed
+Workspace check/Clippy/fmt are clean. Workspace tests: **14,616 passed, 41 failed
 across 39 targets**, all failures due to missing fixtures.
 
 Scoped coverage: `thread.rs` and `cases.rs` are at 100% regions/lines/functions;
-`runtime.rs` has 90.99% regions, 97.09% lines, 100% functions; `oracle.rs` has
+`runtime.rs` has 91.14% regions, 97.34% lines, 100% functions; `oracle.rs` has
 99.57% regions. The unchanged per-file **100% gate remains unmet**; full coverage
 has **not passed**.
 

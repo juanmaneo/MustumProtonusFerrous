@@ -1739,6 +1739,758 @@ fn queued_wait_all_preserves_abandonment_until_the_whole_set_is_ready() {
 }
 
 #[test]
+fn signal_and_wait_sets_either_event_kind_before_consuming_the_wait_target() {
+    for kind in [EventKind::Notification, EventKind::Synchronization] {
+        let runtime = Runtime::new();
+        let signal = runtime
+            .create_event(kind, false, AccessMask::ALL)
+            .expect("create signal event");
+        let modifier = runtime
+            .duplicate(&signal, AccessMask::MODIFY_STATE)
+            .expect("grant only signal rights");
+        let target = runtime
+            .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+            .expect("create ready wait target");
+        let waiter = runtime
+            .duplicate(&target, AccessMask::SYNCHRONIZE)
+            .expect("grant only wait rights");
+        assert_eq!(
+            runtime.signal_and_wait(&modifier, &waiter, POLL),
+            Ok(signaled(0)),
+            "signal-and-wait must not require query or wait rights on the signal entry"
+        );
+        assert!(
+            runtime
+                .query_event(&signal)
+                .expect("query successfully signaled event")
+                .event_state
+        );
+        assert!(
+            !runtime
+                .query_event(&target)
+                .expect("query consumed wait target")
+                .event_state
+        );
+    }
+}
+
+#[test]
+fn signal_and_wait_accepts_the_same_event_and_separately_permissioned_aliases() {
+    for kind in [EventKind::Notification, EventKind::Synchronization] {
+        let runtime = Runtime::new();
+        let event = runtime
+            .create_event(kind, false, AccessMask::ALL)
+            .expect("create unsignaled self target");
+        let modifier = runtime
+            .duplicate(&event, AccessMask::MODIFY_STATE)
+            .expect("create signal-only alias");
+        let waiter = runtime
+            .duplicate(&event, AccessMask::SYNCHRONIZE)
+            .expect("create wait-only alias");
+        assert_eq!(
+            runtime.signal_and_wait(&event, &event, POLL),
+            Ok(signaled(0)),
+            "a self target must be checked after signaling"
+        );
+        assert_eq!(
+            runtime
+                .query_event(&event)
+                .expect("query direct self target")
+                .event_state,
+            kind == EventKind::Notification
+        );
+        runtime
+            .reset_event(&event)
+            .expect("reset between direct and aliased self waits");
+        assert_eq!(
+            runtime.signal_and_wait(&modifier, &waiter, POLL),
+            Ok(signaled(0)),
+            "aliases share one model but retain independent permissions"
+        );
+        assert_eq!(
+            runtime
+                .query_event(&event)
+                .expect("query aliased self target")
+                .event_state,
+            kind == EventKind::Notification
+        );
+    }
+}
+
+#[test]
+fn signal_and_wait_releases_exactly_one_semaphore_unit_even_on_timeout() {
+    let runtime = Runtime::new();
+    let semaphore = runtime
+        .create_semaphore(0, 3, AccessMask::ALL)
+        .expect("create semaphore to signal");
+    let modifier = runtime
+        .duplicate(&semaphore, AccessMask::MODIFY_STATE)
+        .expect("create signal-only semaphore alias");
+    let target = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create blocked wait target");
+    assert_eq!(
+        runtime.signal_and_wait(&modifier, &target, POLL),
+        Ok(WaitResult::TimedOut)
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query signal retained after timeout")
+            .current_count,
+        1,
+        "timeout must neither undo nor repeat the release"
+    );
+    runtime.set_event(&target).expect("make wait target ready");
+    assert_eq!(
+        runtime.signal_and_wait(&modifier, &target, POLL),
+        Ok(signaled(0))
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query release on successful wait")
+            .current_count,
+        2
+    );
+}
+
+#[test]
+fn signal_and_wait_semaphore_self_aliases_release_before_acquiring() {
+    let runtime = Runtime::new();
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create empty self-target semaphore");
+    let modifier = runtime
+        .duplicate(&semaphore, AccessMask::MODIFY_STATE)
+        .expect("create signal-only alias");
+    let waiter = runtime
+        .duplicate(&semaphore, AccessMask::SYNCHRONIZE)
+        .expect("create wait-only alias");
+    assert_eq!(
+        runtime.signal_and_wait(&modifier, &waiter, POLL),
+        Ok(signaled(0))
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query consumed self signal")
+            .current_count,
+        0
+    );
+    runtime
+        .release_semaphore(&semaphore, 1)
+        .expect("fill self-target semaphore");
+    assert_eq!(
+        runtime.signal_and_wait(&modifier, &waiter, POLL),
+        Err(RuntimeError::Sync(SyncError::SemaphoreLimitExceeded)),
+        "a full semaphore must fail signaling before a ready self wait can consume a unit"
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query failed self signal")
+            .current_count,
+        1
+    );
+}
+
+#[test]
+fn signal_and_wait_mutant_needs_synchronize_unlike_zero_rights_release() {
+    let runtime = Runtime::new();
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create owned mutant");
+    let powerless = runtime
+        .duplicate(&mutex, AccessMask::NONE)
+        .expect("create zero-rights mutant alias");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready wait target");
+    assert_eq!(
+        runtime.signal_and_wait(&powerless, &target, POLL),
+        Err(RuntimeError::AccessDenied),
+        "Wine mutant signal-and-wait requires SYNCHRONIZE even for the owner"
+    );
+    assert!(
+        runtime
+            .query_mutex(&mutex)
+            .expect("query ownership after denied signal")
+            .owned_by_caller
+    );
+    assert_eq!(
+        runtime.release_mutex(&powerless),
+        Ok(0),
+        "ordinary mutant release still permits a zero-rights owner handle"
+    );
+    assert_eq!(
+        runtime.signal_and_wait(&mutex, &target, POLL),
+        Err(RuntimeError::Sync(SyncError::MutantNotOwned)),
+        "an unowned mutant cannot be signaled even if the wait target is ready"
+    );
+    assert!(
+        runtime
+            .query_event(&target)
+            .expect("query unconsumed target after signal failures")
+            .event_state
+    );
+    assert_eq!(runtime.wait(&mutex, POLL), Ok(signaled(0)));
+    assert_eq!(
+        runtime.signal_and_wait(&mutex, &target, POLL),
+        Ok(signaled(0)),
+        "SYNCHRONIZE suffices without a mutant modify bit"
+    );
+    assert_eq!(
+        runtime
+            .query_mutex(&mutex)
+            .expect("query released mutant")
+            .current_count,
+        1
+    );
+}
+
+#[test]
+fn signal_and_wait_mutant_releases_one_recursion_level_and_can_reacquire_itself() {
+    let runtime = Runtime::new();
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create owned mutant");
+    let alias = runtime
+        .duplicate(&mutex, AccessMask::SYNCHRONIZE)
+        .expect("create mutant signal/wait alias");
+    let target = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create blocked wait target");
+    assert_eq!(runtime.wait(&mutex, POLL), Ok(signaled(0)));
+    assert_eq!(
+        runtime.signal_and_wait(&alias, &target, POLL),
+        Ok(WaitResult::TimedOut)
+    );
+    let retained = runtime
+        .query_mutex(&mutex)
+        .expect("query remaining recursion");
+    assert!(
+        retained.owned_by_caller,
+        "one signal releases only one of two owned recursion levels"
+    );
+    assert_eq!(retained.current_count, 0);
+    assert_eq!(
+        runtime.signal_and_wait(&alias, &mutex, POLL),
+        Ok(signaled(0)),
+        "a mutant can release its last level and then reacquire itself"
+    );
+    let reacquired = runtime
+        .query_mutex(&mutex)
+        .expect("query self reacquisition");
+    assert!(reacquired.owned_by_caller);
+    assert_eq!(reacquired.current_count, 0);
+    assert_eq!(runtime.release_mutex(&mutex), Ok(0));
+}
+
+#[test]
+fn signal_and_wait_nonowner_cannot_release_a_mutant_or_consume_a_ready_target() {
+    let runtime = Runtime::new();
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create parent-owned mutant");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready wait target");
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| runtime.signal_and_wait(&mutex, &target, POLL));
+        let result = worker.join().expect("join nonowner signal-and-wait caller");
+        assert_eq!(result, Err(RuntimeError::Sync(SyncError::MutantNotOwned)));
+    });
+    assert!(
+        runtime
+            .query_mutex(&mutex)
+            .expect("query preserved parent ownership")
+            .owned_by_caller
+    );
+    assert!(
+        runtime
+            .query_event(&target)
+            .expect("query unconsumed wait target")
+            .event_state
+    );
+    assert_eq!(runtime.release_mutex(&mutex), Ok(0));
+}
+
+#[test]
+fn signal_and_wait_bad_wait_handles_prevent_all_signal_transitions() {
+    let runtime = Runtime::new();
+    let other_runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create unsignaled event");
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create empty semaphore");
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create owned mutant");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready wait target");
+    let denied = runtime
+        .duplicate(&target, AccessMask::QUERY_STATE)
+        .expect("create nonwaitable target alias");
+    let closed = runtime
+        .duplicate(&target, AccessMask::SYNCHRONIZE)
+        .expect("create closeable target alias");
+    runtime.close(&closed).expect("invalidate target alias");
+    let foreign = other_runtime
+        .create_event(EventKind::Notification, true, AccessMask::ALL)
+        .expect("create foreign target");
+    for signal in [&event, &semaphore, &mutex] {
+        for (wait, expected) in [
+            (&closed, RuntimeError::InvalidHandle),
+            (&foreign, RuntimeError::InvalidHandle),
+            (&denied, RuntimeError::AccessDenied),
+        ] {
+            assert_eq!(
+                runtime.signal_and_wait(signal, wait, POLL),
+                Err(expected),
+                "wait-handle failures must precede and prevent signaling"
+            );
+        }
+    }
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query unsignaled event")
+            .event_state
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query unreleased semaphore")
+            .current_count,
+        0
+    );
+    let owned = runtime
+        .query_mutex(&mutex)
+        .expect("query unreleased mutant");
+    assert!(owned.owned_by_caller);
+    assert_eq!(owned.current_count, 0);
+    assert!(
+        runtime
+            .query_event(&target)
+            .expect("query preserved target signal")
+            .event_state
+    );
+    assert_eq!(runtime.release_mutex(&mutex), Ok(0));
+}
+
+#[test]
+fn signal_and_wait_uses_live_wine_inproc_signal_access_first_error_ordering() {
+    let runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready event");
+    let denied = runtime
+        .duplicate(&event, AccessMask::QUERY_STATE)
+        .expect("create entry lacking both signal and wait rights");
+    let closed = runtime
+        .duplicate(&event, AccessMask::ALL)
+        .expect("create closeable alias");
+    runtime.close(&closed).expect("invalidate alias");
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create signal semaphore");
+    let denied_semaphore = runtime
+        .duplicate(&semaphore, AccessMask::SYNCHRONIZE)
+        .expect("create semaphore alias without modify rights");
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create owned mutant");
+    let zero_rights = runtime
+        .duplicate(&mutex, AccessMask::NONE)
+        .expect("create zero-rights mutant signal alias");
+    assert_eq!(
+        runtime.signal_and_wait(&closed, &denied, POLL),
+        Err(RuntimeError::InvalidHandle),
+        "live Wine validates signal existence before wait access"
+    );
+    for signal in [&denied, &denied_semaphore, &zero_rights] {
+        assert_eq!(
+            runtime.signal_and_wait(signal, &closed, POLL),
+            Err(RuntimeError::AccessDenied),
+            "live Wine validates event/semaphore/mutant signal access before the wait handle"
+        );
+    }
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query unreleased semaphore")
+            .current_count,
+        0
+    );
+    let preserved = runtime
+        .query_mutex(&mutex)
+        .expect("query preserved mutant ownership");
+    assert!(preserved.owned_by_caller);
+    assert_eq!(preserved.current_count, 0);
+    assert_eq!(runtime.release_mutex(&zero_rights), Ok(0));
+    assert!(
+        runtime
+            .query_event(&event)
+            .expect("query untouched event after dual-invalid calls")
+            .event_state
+    );
+}
+
+#[test]
+fn signal_and_wait_validates_wait_before_signal_ownership_or_limit_checks() {
+    let runtime = Runtime::new();
+    let full = runtime
+        .create_semaphore(1, 1, AccessMask::ALL)
+        .expect("create full signal semaphore");
+    let unowned = runtime
+        .create_mutex(
+            false,
+            AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE),
+        )
+        .expect("create unowned signal mutant");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready wait target");
+    let denied = runtime
+        .duplicate(&target, AccessMask::QUERY_STATE)
+        .expect("create nonwaitable target alias");
+    let closed = runtime
+        .duplicate(&target, AccessMask::SYNCHRONIZE)
+        .expect("create closeable target alias");
+    runtime.close(&closed).expect("invalidate target alias");
+    for signal in [&full, &unowned] {
+        for (wait, expected) in [
+            (&closed, RuntimeError::InvalidHandle),
+            (&denied, RuntimeError::AccessDenied),
+        ] {
+            assert_eq!(
+                runtime.signal_and_wait(signal, wait, POLL),
+                Err(expected),
+                "wait validation follows signal access but precedes semaphore limits and mutant ownership"
+            );
+        }
+    }
+    assert_eq!(
+        runtime
+            .query_semaphore(&full)
+            .expect("query unchanged full semaphore")
+            .current_count,
+        1
+    );
+    assert_eq!(
+        runtime
+            .query_mutex(&unowned)
+            .expect("query unchanged unowned mutant")
+            .current_count,
+        1
+    );
+    assert!(
+        runtime
+            .query_event(&target)
+            .expect("query unconsumed wait target")
+            .event_state
+    );
+}
+
+#[test]
+fn signal_and_wait_invalid_or_denied_signals_do_not_consume_the_wait_target() {
+    let runtime = Runtime::new();
+    let other_runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create signal event");
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create signal semaphore");
+    let denied_event = runtime
+        .duplicate(&event, AccessMask::SYNCHRONIZE)
+        .expect("create event without modify rights");
+    let denied_semaphore = runtime
+        .duplicate(&semaphore, AccessMask::SYNCHRONIZE)
+        .expect("create semaphore without modify rights");
+    let closed = runtime
+        .duplicate(&event, AccessMask::ALL)
+        .expect("create closeable signal alias");
+    runtime.close(&closed).expect("invalidate signal alias");
+    let foreign = other_runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create foreign signal event");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready wait target");
+    for (signal, expected) in [
+        (&denied_event, RuntimeError::AccessDenied),
+        (&denied_semaphore, RuntimeError::AccessDenied),
+        (&closed, RuntimeError::InvalidHandle),
+        (&foreign, RuntimeError::InvalidHandle),
+    ] {
+        assert_eq!(
+            runtime.signal_and_wait(signal, &target, POLL),
+            Err(expected)
+        );
+        assert!(
+            runtime
+                .query_event(&target)
+                .expect("query wait target after failed signal validation")
+                .event_state,
+            "failed signaling must not consume a ready target"
+        );
+    }
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query denied signal event")
+            .event_state
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query denied signal semaphore")
+            .current_count,
+        0
+    );
+    assert!(
+        !other_runtime
+            .query_event(&foreign)
+            .expect("query foreign signal event")
+            .event_state
+    );
+}
+
+#[test]
+fn signal_and_wait_failed_signal_preserves_an_abandoned_wait_target() {
+    let runtime = Runtime::new();
+    let semaphore = runtime
+        .create_semaphore(1, 1, AccessMask::ALL)
+        .expect("create full signal semaphore");
+    let mutex = runtime
+        .create_mutex(true, AccessMask::QUERY_STATE.union(AccessMask::SYNCHRONIZE))
+        .expect("create mutant to abandon");
+    assert_eq!(runtime.abandon_mutex(&mutex), Ok(true));
+    assert_eq!(
+        runtime.signal_and_wait(&semaphore, &mutex, POLL),
+        Err(RuntimeError::Sync(SyncError::SemaphoreLimitExceeded))
+    );
+    let untouched = runtime
+        .query_mutex(&mutex)
+        .expect("query abandonment after failed signal");
+    assert!(
+        untouched.abandoned_state,
+        "failed signaling must not clear target abandonment"
+    );
+    assert_eq!(untouched.current_count, 1);
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query failed release count")
+            .current_count,
+        1
+    );
+    let event = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create valid signal event");
+    assert_eq!(
+        runtime.signal_and_wait(&event, &mutex, POLL),
+        Ok(WaitResult::Satisfied(WaitOutcome::Abandoned(0)))
+    );
+    assert!(
+        runtime
+            .query_event(&event)
+            .expect("query successful event signal")
+            .event_state
+    );
+    let acquired = runtime
+        .query_mutex(&mutex)
+        .expect("query acquired abandoned target");
+    assert!(acquired.owned_by_caller);
+    assert!(!acquired.abandoned_state);
+    assert_eq!(runtime.release_mutex(&mutex), Ok(0));
+}
+
+#[test]
+fn signal_and_wait_finite_timeout_keeps_the_successful_signal() {
+    let runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create signal event");
+    let target = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create blocked target");
+    let started = Instant::now();
+    assert_eq!(
+        runtime.signal_and_wait(
+            &event,
+            &target,
+            WaitTimeout::Finite(Duration::from_millis(20))
+        ),
+        Ok(WaitResult::TimedOut)
+    );
+    assert!(
+        started.elapsed() >= Duration::from_millis(20),
+        "signal-and-wait must block until its original finite deadline"
+    );
+    assert!(
+        runtime
+            .query_event(&event)
+            .expect("query signal retained after timeout")
+            .event_state
+    );
+    assert_eq!(runtime.release_semaphore(&target, 1), Ok(0));
+    assert_eq!(
+        runtime.wait(&target, POLL),
+        Ok(signaled(0)),
+        "timed-out registration cannot consume a future target release"
+    );
+}
+
+#[test]
+fn signal_and_wait_unrepresentable_timeout_changes_neither_object() {
+    let runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create unsignaled source");
+    let target = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create ready target");
+    assert_eq!(
+        runtime.signal_and_wait(&event, &target, WaitTimeout::Finite(Duration::MAX)),
+        Err(RuntimeError::TimeoutOutOfRange)
+    );
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query signal after host timeout failure")
+            .event_state
+    );
+    assert!(
+        runtime
+            .query_event(&target)
+            .expect("query target after host timeout failure")
+            .event_state
+    );
+}
+
+#[test]
+fn signal_and_wait_registration_cannot_miss_an_immediately_reset_reply() {
+    let runtime = Runtime::new();
+    let request = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create request event");
+    let reply = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create transient reply event");
+    let worker_runtime = runtime.clone();
+    let worker_request = request.clone();
+    let worker_reply = reply.clone();
+    let (continue_sender, continue_receiver) = mpsc::channel();
+    thread::scope(|scope| {
+        let worker = scope.spawn(move || {
+            for _ in 0..32 {
+                assert_eq!(
+                    worker_runtime.signal_and_wait(&worker_request, &worker_reply, BOUNDED),
+                    Ok(signaled(0)),
+                    "reply must not slip between request signaling and wait registration"
+                );
+                continue_receiver
+                    .recv_timeout(CHANNEL_LIMIT)
+                    .expect("reply is reset before starting the next round");
+            }
+        });
+        for _ in 0..32 {
+            assert_eq!(
+                runtime.wait(&request, BOUNDED),
+                Ok(signaled(0)),
+                "worker must signal each request before waiting"
+            );
+            assert_eq!(runtime.set_event(&reply), Ok(false));
+            assert_eq!(runtime.reset_event(&reply), Ok(true));
+            continue_sender
+                .send(())
+                .expect("allow next signal-and-wait round");
+        }
+        worker
+            .join()
+            .expect("join bounded signal-and-wait handshake worker");
+    });
+}
+
+#[test]
+fn signal_and_wait_registration_pins_a_closed_wait_target() {
+    let runtime = Runtime::new();
+    let request = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create registration handshake event");
+    let target = runtime
+        .create_event(EventKind::Notification, false, AccessMask::ALL)
+        .expect("create wait target");
+    let modifier = runtime
+        .duplicate(&target, AccessMask::MODIFY_STATE)
+        .expect("retain reply signal entry");
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| runtime.signal_and_wait(&request, &target, BOUNDED));
+        assert_eq!(
+            runtime.wait(&request, BOUNDED),
+            Ok(signaled(0)),
+            "observing the request under the lock establishes that the target wait is registered"
+        );
+        runtime
+            .close(&request)
+            .expect("close source after signaling");
+        runtime
+            .close(&target)
+            .expect("registered wait pins its closed target");
+        assert_eq!(runtime.set_event(&modifier), Ok(false));
+        assert_eq!(runtime.reset_event(&modifier), Ok(true));
+        runtime
+            .close(&modifier)
+            .expect("close final target entry before joining");
+        let result = worker
+            .join()
+            .expect("join signal-and-wait with closed target");
+        assert_eq!(result, Ok(signaled(0)));
+    });
+    assert_eq!(
+        runtime.wait(&target, POLL),
+        Err(RuntimeError::InvalidHandle)
+    );
+}
+
+#[test]
+fn signal_and_wait_self_target_respects_existing_queued_waiters() {
+    let runtime = Runtime::new();
+    let request = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create registration handshake event");
+    let event = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create contended auto-reset event");
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| runtime.signal_and_wait(&request, &event, BOUNDED));
+        assert_eq!(runtime.wait(&request, BOUNDED), Ok(signaled(0)));
+        let result = runtime.signal_and_wait(&event, &event, POLL);
+        let queued_result = worker
+            .join()
+            .expect("join earlier registered self-target competitor");
+        assert_eq!(
+            result,
+            Ok(WaitResult::TimedOut),
+            "the earlier queued waiter consumes the auto-reset signal once"
+        );
+        assert_eq!(queued_result, Ok(signaled(0)));
+    });
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query singly consumed signal")
+            .event_state
+    );
+}
+
+#[test]
 fn runtime_errors_preserve_model_source_and_ntstatus() {
     for (error, expected) in [
         (RuntimeError::InvalidHandle, STATUS_INVALID_HANDLE),

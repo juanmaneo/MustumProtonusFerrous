@@ -85,8 +85,12 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
 across clones, with rights-preserving/reducing duplicates, condition-variable
-host waits, atomic wait-all, alias-aware wait-any and relative monotonic timeouts. It is not an NT
-ABI or wineserver; mutant abandonment is explicit. Separately, `Thread::suspend`
+host waits, atomic wait-all, alias-aware wait-any, relative monotonic timeouts and
+locked signal-and-wait. The latter follows the live-observed in-process
+signal-access-first validation order, preserves signaling on timeout, and requires
+`SYNCHRONIZE` to signal a mutant. It does not promise native scheduling/handoff;
+Wine's server path has different mixed-invalid ordering. This is not an NT ABI or
+wineserver; mutant abandonment is explicit. Separately, `Thread::suspend`
 and `Thread::resume` model previous-count results, the 127 suspend limit,
 zero-count resume and terminated-thread rules, without host scheduling or
 lifecycle changes. These additions do not finish ntdll.
@@ -98,12 +102,13 @@ semaphores, atomic multiwait, cross-thread wakeups). Neither source seeding nor
 host/CLI tests establish live Wine agreement.
 
 The opt-in `crates/mpf-ntdll/tests/live_runtime_oracle.rs` was explicitly run
-successfully against installed Wine reporting `wine-11.22`: **55 named
+successfully against installed Wine reporting `wine-11.22`: **132 named
 observations matched**, normalizing only line endings, with raw Wine/Runtime
 traces retained in `target/live-runtime-oracle/`. This is narrow real live
-synchronization proof (aliases, event/semaphore state, access ordering and mutant
-permissions), not full ntdll or DLL proof. Queued timeout races and abandonment
-remain unverified live. The dedicated prefix occupies about **381 MiB**; no
+synchronization proof (aliases, event/semaphore state, access ordering, mutant
+permissions and signal-and-wait), not full ntdll or DLL proof. Three unsupported
+process-signal cases are asserted as native-only observations, not Rust proof. Queued timeout races and abandonment
+remain unverified live. The dedicated prefix occupies about **382 MiB**; no
 checkout, image or download is needed. See
 [README.md](README.md#conformance-evidence-and-oracle) for the bounded,
 `--offline --locked` reproduction command and prerequisites.
@@ -114,12 +119,12 @@ when unset, and fail when empty. The invocation is
 `<runtime> run --rm --pull=never --network none -- <image> <dll>`; missing images
 fail rather than pull or skip.
 
-**Validation status:** ntdll + conformance: **2,156 passed**, including the
+**Validation status:** ntdll + conformance: **2,175 passed**, including the
 doctest; one opt-in test is ignored by default but separately passed above.
-Workspace check/Clippy/fmt are clean. Workspace tests: **14,597 passed, 41 failed
+Workspace check/Clippy/fmt are clean. Workspace tests: **14,616 passed, 41 failed
 across 39 targets**, all failures due to missing fixtures. Scoped coverage:
-`thread.rs`/`cases.rs` 100% regions/lines/functions; `runtime.rs` 90.99% regions,
-97.09% lines, 100% functions; `oracle.rs` 99.57% regions. The unchanged per-file
+`thread.rs`/`cases.rs` 100% regions/lines/functions; `runtime.rs` 91.14% regions,
+97.34% lines, 100% functions; `oracle.rs` 99.57% regions. The unchanged per-file
 **100% coverage gate remains unmet**; full coverage has **not passed**.
 
 **Remaining blockers:** absent `target/wine` source/test fixtures and

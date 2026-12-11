@@ -23,16 +23,22 @@
 //!   ownership, recursion, abandonment, and release requiring no access bits.
 //! - [`dlls/ntdll/unix/sync.c`](https://github.com/wine-mirror/wine/blob/wine-11.22/dlls/ntdll/unix/sync.c):
 //!   `NtCreateSemaphore`, `NtReleaseSemaphore`, `get_inproc_sync`, `inproc_wait`,
-//!   and `NtWaitForSingleObject`/`NtWaitForMultipleObjects`; waits require
-//!   `SYNCHRONIZE`, and in-flight waits retain objects after handle closure.
+//!   `NtWaitForSingleObject`/`NtWaitForMultipleObjects`, and `inproc_signal_and_wait`:
+//!   waits require `SYNCHRONIZE`, and in-flight waits retain objects after closure.
+//!   Signal-and-wait checks signal existence/type/access before wait access,
+//!   but validates the wait handle before signaling or checking ownership/limits.
+//!   It requires modify rights for events/semaphores and `SYNCHRONIZE` for mutants,
+//!   unlike ordinary mutant release.
 //! - [`server/thread.c`](https://github.com/wine-mirror/wine/blob/wine-11.22/server/thread.c):
 //!   `check_wait`/`end_wait` check and consume a whole wait set atomically;
 //!   wait-any scans original queue order and consumes only the selected entry.
+//!   `select_on(SELECT_SIGNAL_AND_WAIT)` validates/registers the wait target before
+//!   signaling, so a failed wait-handle check cannot change the signal object.
 //!
 //! # Deliberate limits
 //!
 //! This is a safe Rust API, not an NT syscall ABI or a Wine server connection.
-//! There are no APCs, alertable waits, pulse/signal-and-wait operations, names,
+//! There are no APCs, alertable waits, pulse operations, names,
 //! security descriptors, pseudo-handles, inheritance or cross-process handles.
 //! Access masks model only query, modify and synchronize rights; duplication
 //! may preserve/reduce rights, never escalate them through a token/DACL check.
@@ -60,6 +66,14 @@
 //! the owner must call [`Runtime::abandon_mutex`] or release them before exiting.
 //! Poisoning fails closed; allocation failure follows standard collection/Arc
 //! behavior, rather than providing NT allocation-failure recovery.
+//!
+//! Signal-and-wait follows the in-process backend's signal-handle/access-first
+//! validation order, as observed with the installed Wine 11.22 live probe.
+//! The Wine server path checks the wait handle first, so errors involving both
+//! handles are backend-dependent. Neither path mutates signal state until the
+//! wait handle passes validation.
+//! Serializing signaling and wait registration does not promise an immediate
+//! host-thread handoff, fairness, or native scheduling equivalence.
 
 #![forbid(unsafe_code)]
 
@@ -800,6 +814,73 @@ impl Runtime {
         )
     }
 
+    /// Signals one object and checks/registers a wait on another under one lock.
+    /// Events are set, semaphores gain one unit, and mutants release one recursion
+    /// level owned by the caller. Existing queued waits are evaluated before the
+    /// caller checks its target. The two handles may name the same object.
+    ///
+    /// Follows Wine's in-process path: validates signal existence/type/access,
+    /// then the wait handle (`SYNCHRONIZE`), then signal state/ownership/limits.
+    /// This matches the installed Wine 11.22 live probe; Wine's server path checks
+    /// the wait handle first, so mixed-invalid errors are backend-dependent.
+    /// Signaling events/semaphores requires `MODIFY_STATE`; signaling a mutant
+    /// requires `SYNCHRONIZE`, even though [`Self::release_mutex`] permits a
+    /// zero-rights owner handle.
+    /// A failed handle/access check or failed signal changes neither object.
+    /// After a successful signal, timeout or a later wait error does not undo it.
+    /// Relative host timeout validation precedes both handle checks.
+    ///
+    /// No other runtime operation can slip between signaling and wait
+    /// check/registration. This does not promise a host-thread handoff or native
+    /// scheduling equivalence, and there are no alertable waits or APCs.
+    ///
+    /// # Errors
+    /// Returns invalid-handle, access-denied, semaphore-limit or mutant-ownership
+    /// errors before waiting, plus the model/host errors of [`Self::wait_multiple`].
+    pub fn signal_and_wait(
+        &self,
+        signal: &Handle,
+        wait: &Handle,
+        timeout: WaitTimeout,
+    ) -> Result<WaitResult, RuntimeError> {
+        let deadline = timeout.deadline()?;
+        let mut state = self.lock()?;
+        let signal_identity = self.resolve(&state, signal, None, AccessMask::NONE)?;
+        let required = match state.model_mut(&signal_identity)? {
+            Model::Event(_) | Model::Semaphore(_) => AccessMask::MODIFY_STATE,
+            Model::Mutex(_) => AccessMask::SYNCHRONIZE,
+        };
+        drop(self.resolve(&state, signal, None, required)?);
+        let wait_identity = self.resolve(&state, wait, None, AccessMask::SYNCHRONIZE)?;
+        let caller = state.caller()?;
+        let model = state.model_mut(&signal_identity)?;
+        let transitioned_at = Instant::now();
+        match model {
+            Model::Event(event) => {
+                event.set();
+            }
+            Model::Semaphore(semaphore) => {
+                semaphore.release(1)?;
+            }
+            Model::Mutex(mutex) => {
+                mutex.release(caller)?;
+            }
+        }
+        state.satisfy_waiters(transitioned_at);
+        self.shared.changed.notify_all();
+        drop(signal_identity);
+        self.wait_locked(
+            state,
+            vec![WaitTarget {
+                identity: wait_identity,
+                original_index: 0,
+            }],
+            WaitMode::Any,
+            caller,
+            deadline,
+        )
+    }
+
     /// Waits for one object, consuming its existing model state on success.
     ///
     /// # Errors
@@ -850,6 +931,17 @@ impl Runtime {
             });
         }
         let caller = state.caller()?;
+        self.wait_locked(state, targets, mode, caller, deadline)
+    }
+
+    fn wait_locked(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        targets: Vec<WaitTarget>,
+        mode: WaitMode,
+        caller: ThreadId,
+        deadline: Option<Instant>,
+    ) -> Result<WaitResult, RuntimeError> {
         if let Some(outcome) = try_wait(&mut state.objects, &targets, mode, caller)? {
             return Ok(WaitResult::Satisfied(outcome));
         }
