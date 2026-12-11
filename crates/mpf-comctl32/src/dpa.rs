@@ -380,10 +380,13 @@ fn quick_sort(
     }
 }
 
-/// `DPA_Search`. `DPAS_SORTED` selects a binary search, which ignores `start`, and
-/// `DPAS_INSERTBEFORE` or `DPAS_INSERTAFTER` then return the insertion index. Otherwise
-/// the search is linear from `start`. Returns -1 when nothing matches, and for a NULL
-/// handle or a NULL `find` value (0).
+/// `DPA_Search`. `DPAS_SORTED` selects a binary search, which ignores `start`. If no item
+/// matches, either insertion flag (or both) returns the binary-search insertion point; Wine
+/// does not distinguish `DPAS_INSERTBEFORE` from `DPAS_INSERTAFTER`. Otherwise the search is
+/// linear from `start`. The comparator receives `(find, item)` and its sign determines the
+/// binary-search direction. Returns -1 when nothing matches, for a NULL handle or NULL
+/// `find` value (0), and for an invalid item count/storage combination. `start == -1` means
+/// zero; values below -1 are rejected rather than emulating Wine's out-of-bounds access.
 pub fn dpa_search(
     dpa: Option<&Dpa>,
     find: usize,
@@ -395,6 +398,9 @@ pub fn dpa_search(
         Some(dpa) if find != 0 => dpa,
         _ => return -1,
     };
+    if dpa.item_count < 0 || dpa.item_count as usize > dpa.ptrs.len() {
+        return -1;
+    }
     if (options & DPAS_SORTED) != 0 {
         let mut l = 0;
         let mut r = dpa.item_count - 1;
@@ -409,6 +415,8 @@ pub fn dpa_search(
                 l = x + 1;
             }
         }
+        // Wine returns the same lower-bound index for either flag; the flag names do not
+        // cause different before/after placement in DPA_Search itself.
         if (options & (DPAS_INSERTBEFORE | DPAS_INSERTAFTER)) != 0 {
             return l;
         }
