@@ -21,8 +21,8 @@ Supported formats:
 | `B8G8R8A8Unorm`, `D24UnormS8Uint` | 1 x 1 | 4 |
 | `R16G16B16A16Float` | 1 x 1 | 8 |
 | `R32G32B32A32Float` | 1 x 1 | 16 |
-| `Bc1Unorm` | 4 x 4 | 8 |
-| `Bc2Unorm`, `Bc3Unorm` | 4 x 4 | 16 |
+| `Bc1Unorm`, `Bc4Unorm` | 4 x 4 | 8 |
+| `Bc2Unorm`, `Bc3Unorm`, `Bc5Unorm` | 4 x 4 | 16 |
 | `Yuy2`, `Uyvy` | 2 x 1 | 4 |
 | `Nv12`, `Yv12`, `Nv12Planar` | 1 x 1 luma | 1 |
 
@@ -61,8 +61,10 @@ SHA-256 of that file:
 - `formats` and `typed_formats` supply linear byte counts, including inherited
   byte counts for typed formats. `init_format_base_info()` (lines 1943 onward)
   initializes their block dimensions to 1 x 1.
-- `format_block_info` (lines 641-663) supplies BC1's 4 x 4 / 8-byte blocks,
-  BC2/BC3's 4 x 4 / 16-byte blocks and YUY2/UYVY's 2 x 1 / 4-byte blocks.
+- `format_block_info` (lines 641-663) supplies BC1/BC4_UNORM's 4 x 4 /
+  8-byte blocks, BC2/BC3/BC5_UNORM's 4 x 4 / 16-byte blocks and YUY2/UYVY's
+  2 x 1 / 4-byte blocks. In particular, its BC4_UNORM and BC5_UNORM entries
+  confirm the block layouts modeled by `Bc4Unorm` and `Bc5Unorm`.
 - `format_plane_info` identifies NV12's two planes with 2 x 2 UV subsampling;
   `apply_format_fixups()` conditionally applies 3/2 height scaling to legacy
   NV12 and YV12 on OpenGL.
@@ -74,7 +76,8 @@ SHA-256 of that file:
   luma and chroma bytes and ignores depth.
 
 `tests/texture_layout.rs` exercises only the public API, using literal results
-from these rules: every supported format, partial/full/tiny blocks, row padding,
+from these rules: every supported format (including BC4_UNORM and BC5_UNORM),
+partial/full/tiny blocks, row padding,
 multiple slices, zero dimensions, the 32-bit boundaries, every overflow stage,
 invalid alignments, error precedence and typed error diagnostics. These are
 source-derived regressions, not a claim that a Wine binary was executed.

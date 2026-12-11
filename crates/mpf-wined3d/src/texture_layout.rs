@@ -44,6 +44,10 @@ pub enum TextureFormat {
     Bc2Unorm,
     /// `WINED3DFMT_BC3_UNORM`: sixteen bytes per 4-by-4 block.
     Bc3Unorm,
+    /// `WINED3DFMT_BC4_UNORM`: eight bytes per 4-by-4 block.
+    Bc4Unorm,
+    /// `WINED3DFMT_BC5_UNORM`: sixteen bytes per 4-by-4 block.
+    Bc5Unorm,
     /// `WINED3DFMT_YUY2`: four bytes per 2-by-1 packed pixel pair.
     Yuy2,
     /// `WINED3DFMT_UYVY`: four bytes per 2-by-1 packed pixel pair.
@@ -67,8 +71,8 @@ impl TextureFormat {
             Self::B8G8R8A8Unorm | Self::D24UnormS8Uint => (1, 1, 4),
             Self::R16G16B16A16Float => (1, 1, 8),
             Self::R32G32B32A32Float => (1, 1, 16),
-            Self::Bc1Unorm => (4, 4, 8),
-            Self::Bc2Unorm | Self::Bc3Unorm => (4, 4, 16),
+            Self::Bc1Unorm | Self::Bc4Unorm => (4, 4, 8),
+            Self::Bc2Unorm | Self::Bc3Unorm | Self::Bc5Unorm => (4, 4, 16),
             Self::Yuy2 | Self::Uyvy => (2, 1, 4),
         }
     }

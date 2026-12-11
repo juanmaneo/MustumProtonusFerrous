@@ -46,6 +46,71 @@ fn wine_bc_block_sizes_round_both_dimensions_up() {
 }
 
 #[test]
+fn wine_bc4_and_bc5_block_sizes_cover_partial_blocks_padding_and_depth() {
+    for (format, expected) in [
+        (TextureFormat::Bc4Unorm, [16, 32, 96]),
+        (TextureFormat::Bc5Unorm, [32, 64, 192]),
+    ] {
+        assert_layout(format, 4, [5, 5, 3], expected);
+    }
+
+    for (extent, expected) in [
+        ([1, 1, 1], [8, 8, 8]),
+        ([4, 4, 1], [8, 8, 8]),
+        ([5, 4, 1], [16, 16, 16]),
+        ([4, 5, 1], [8, 16, 16]),
+        ([9, 9, 2], [24, 72, 144]),
+    ] {
+        assert_layout(TextureFormat::Bc4Unorm, 1, extent, expected);
+    }
+    for (extent, expected) in [
+        ([1, 1, 1], [16, 16, 16]),
+        ([4, 4, 1], [16, 16, 16]),
+        ([5, 4, 1], [32, 32, 32]),
+        ([4, 5, 1], [16, 32, 32]),
+        ([9, 9, 2], [48, 144, 288]),
+    ] {
+        assert_layout(TextureFormat::Bc5Unorm, 1, extent, expected);
+    }
+
+    assert_layout(TextureFormat::Bc4Unorm, 32, [5, 5, 3], [32, 64, 192]);
+    assert_layout(TextureFormat::Bc5Unorm, 32, [5, 5, 3], [32, 64, 192]);
+}
+
+#[test]
+fn bc4_and_bc5_layouts_retain_checked_u32_overflow_errors() {
+    for (format, width) in [
+        (TextureFormat::Bc4Unorm, 2_147_483_645),
+        (TextureFormat::Bc5Unorm, 1_073_741_821),
+    ] {
+        assert_eq!(
+            calculate_texture_layout(format, 1, width, 1, 1),
+            Err(LayoutError::RowPitchOverflow),
+            "{format:?} row payload overflow must not wrap"
+        );
+    }
+
+    for format in [TextureFormat::Bc4Unorm, TextureFormat::Bc5Unorm] {
+        assert_eq!(
+            calculate_texture_layout(format, 1, 4, 2_147_483_645, 1),
+            Err(LayoutError::SlicePitchOverflow),
+            "{format:?} rounded block rows must be checked"
+        );
+    }
+
+    assert_eq!(
+        calculate_texture_layout(TextureFormat::Bc4Unorm, 1, 4, 4, 536_870_912),
+        Err(LayoutError::SizeOverflow),
+        "BC4 depth multiplication must be checked"
+    );
+    assert_eq!(
+        calculate_texture_layout(TextureFormat::Bc5Unorm, 1, 4, 4, 268_435_456),
+        Err(LayoutError::SizeOverflow),
+        "BC5 depth multiplication must be checked"
+    );
+}
+
+#[test]
 fn bc_rows_count_blocks_instead_of_texels() {
     for (extent, expected) in [
         ([1, 1, 1], [8, 8, 8]),
@@ -91,6 +156,8 @@ fn zero_dimensions_preserve_earlier_pitches_without_a_minimum_block() {
         (TextureFormat::R8Unorm, 8),
         (TextureFormat::Bc1Unorm, 16),
         (TextureFormat::Bc2Unorm, 32),
+        (TextureFormat::Bc4Unorm, 16),
+        (TextureFormat::Bc5Unorm, 32),
         (TextureFormat::Yuy2, 12),
     ] {
         assert_layout(format, 4, [0, 0, 0], [0, 0, 0]);
