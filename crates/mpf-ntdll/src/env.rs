@@ -30,8 +30,11 @@
 //! - Names that contain NUL are rejected with [`EnvError::InvalidName`], and
 //!   values that contain NUL are rejected with [`EnvError::InvalidValue`].
 //!   Wine would write the NUL into the block and corrupt it.
-//! - Name matching upcases with [`rtl_upcase_unicode_char`], which covers ASCII
-//!   and Latin-1 only, not the full NLS case tables.
+//! - Name matching applies Rust's uppercase mapping to each UTF-16 unit and
+//!   accepts only a single result that fits in one `u16`. This covers more
+//!   mappings than the small RTL model, but is not Wine 11.22's NLS table, so
+//!   exact mappings can differ. Processing units independently does not combine
+//!   surrogate pairs or apply expanding mappings.
 //! - [`block_length`] and [`Environment::from_units`] stop at the first empty
 //!   entry. Any units after that point are ignored.
 //!
@@ -65,7 +68,6 @@ use crate::ntstatus::{
     NtStatus, STATUS_BUFFER_TOO_SMALL, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1,
     STATUS_NO_MEMORY, STATUS_VARIABLE_NOT_FOUND,
 };
-use crate::unicode::rtl_upcase_unicode_char;
 
 /// `UNICODE_STRING_MAX_CHARS` from target/wine/include/winnt.h:912.
 const UNICODE_STRING_MAX_CHARS: usize = 32767;
@@ -370,7 +372,28 @@ fn names_equal(a: &[u16], b: &[u16]) -> bool {
     a.len() == b.len()
         && a.iter()
             .zip(b)
-            .all(|(&x, &y)| rtl_upcase_unicode_char(x) == rtl_upcase_unicode_char(y))
+            .all(|(&x, &y)| environment_upcase_char(x) == environment_upcase_char(y))
+}
+
+/// Applies Rust's uppercase mapping to one UTF-16 code unit, accepting only a
+/// single result that fits in one `u16`. Wine compares each WCHAR through its
+/// NLS upcase table, whose exact mappings can differ from Rust's Unicode data.
+fn environment_upcase_char(unit: u16) -> u16 {
+    let Some(character) = char::from_u32(u32::from(unit)) else {
+        return unit;
+    };
+    let mut uppercase = character.to_uppercase();
+    let Some(mapped) = uppercase.next() else {
+        return unit;
+    };
+    if uppercase.next().is_some() {
+        return unit;
+    }
+
+    match u16::try_from(u32::from(mapped)) {
+        Ok(mapped_unit) => mapped_unit,
+        Err(_) => unit,
+    }
 }
 
 fn validate_name(name: &[u16]) -> Result<(), EnvError> {
