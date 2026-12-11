@@ -7,6 +7,8 @@ pub const STATUS_SUCCESS: NtStatus = 0x0000_0000;
 pub const STATUS_WAIT_0: NtStatus = 0x0000_0000;
 /// The wait was satisfied by an abandoned mutant at index 0.
 pub const STATUS_ABANDONED_WAIT_0: NtStatus = 0x0000_0080;
+/// The wait deadline elapsed before an object satisfied the wait.
+pub const STATUS_TIMEOUT: NtStatus = 0x0000_0102;
 /// Some input characters were replaced during conversion.
 pub const STATUS_SOME_NOT_MAPPED: NtStatus = 0x0000_0107;
 pub const STATUS_BUFFER_ALL_ZEROS: NtStatus = 0x0000_0117;
@@ -66,6 +68,8 @@ pub const STATUS_MUTANT_NOT_OWNED: NtStatus = 0xC000_0046u32.cast_signed();
 pub const STATUS_SEMAPHORE_LIMIT_EXCEEDED: NtStatus = 0xC000_0047u32.cast_signed();
 /// The port has already been set.
 pub const STATUS_PORT_ALREADY_SET: NtStatus = 0xC000_0048u32.cast_signed();
+/// The thread's suspend count has reached its maximum.
+pub const STATUS_SUSPEND_COUNT_EXCEEDED: NtStatus = 0xC000_004Au32.cast_signed();
 /// The control file is not supported.
 pub const STATUS_CTL_FILE_NOT_SUPPORTED: NtStatus = 0xC000_0057u32.cast_signed();
 /// The requested security descriptor revision is not supported.
