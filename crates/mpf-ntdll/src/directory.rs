@@ -312,10 +312,12 @@ impl DirCache {
 
     /// Runs one `NtQueryDirectoryFile` step against this cache.
     ///
-    /// `source` holds the directory's names without `.` and `..`, which the
-    /// query adds itself. `mask` is `None` or an empty slice for no filter. A
-    /// restart with a mask that differs from the cached one rebuilds the
-    /// listing. A query that is not a restart keeps its position.
+    /// `source` holds the directory's current names without `.` and `..`, which
+    /// the query adds itself. Cached names are revalidated against `source` as
+    /// they are emitted, so names removed since the previous call are skipped.
+    /// `mask` is `None` or an empty slice for no filter. A restart with a mask
+    /// that differs from the cached one rebuilds the listing. A query that is
+    /// not a restart keeps its position.
     ///
     /// # Errors
     ///
@@ -377,6 +379,16 @@ impl DirCache {
         let mut truncated = false;
         let mut entries = Vec::new();
         while let Some(name) = listing.names.get(listing.pos) {
+            if name != DOT_NAME
+                && name != DOTDOT_NAME
+                && !source.iter().any(|current_name| current_name == name)
+            {
+                // Wine rechecks each cached Unix path before serializing it.
+                // A path that disappeared is consumed without producing an entry.
+                listing.pos += 1;
+                continue;
+            }
+
             match place_entry(class, used, buffer_len, name, entries.is_empty()) {
                 Fit::Full => break,
                 Fit::Placed(placement) => {
