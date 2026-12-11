@@ -24,8 +24,9 @@
 //! # Environment-dependent behavior
 //! - Wine's `get_unix_full_path` (`\\\\.\\unix\\...` and `/`-rooted names) uses
 //!   `NtOpenFile`/`NtQueryObject` to resolve a Unix name to its NT object path.
-//!   [`rtl_get_full_path_name_with_unix_path_mapper`] makes that boundary explicit;
-//!   returning `None` models Wine's fallback to ordinary DOS path handling.
+//!   [`rtl_get_full_path_name_with_unix_path_mapper`] makes that boundary explicit
+//!   and models Wine's retry of the containing directory when the full name misses.
+//!   If neither mapping resolves, it falls back to ordinary DOS path handling.
 //!
 //! # Out of scope
 //! - The directory check for device names in DOS to NT conversion
@@ -244,12 +245,15 @@ pub fn rtl_get_full_path_name(
 /// Wine calls `get_unix_full_path` for names beginning with `/` and for
 /// `\\\\.\\unix` followed by either separator. The helper opens the Unix name
 /// and queries the resulting NT object name, so this API leaves those
-/// environment-dependent operations to `map_unix_path`. The callback receives
-/// the NUL-free Unix path in UTF-16 units: the complete name for slash-rooted
+/// environment-dependent operations to `map_unix_path`. The callback receives the
+/// NUL-free Unix path in UTF-16 units: the complete name for slash-rooted
 /// inputs, or the suffix beginning at the separator after `unix` for device
 /// inputs. It returns the full mapped path as Wine would expose it, or `None`
-/// when resolution fails; `None` falls through to ordinary DOS path handling.
-/// The special `unix` prefix comparison is case-sensitive, matching Wine 11.22.
+/// when resolution fails. After a miss, Wine retries the containing directory
+/// (when it is beyond the Unix root); if that maps, this function appends the
+/// final separator and component. If both lookups miss, it falls through to
+/// ordinary DOS path handling. The special `unix` prefix comparison is
+/// case-sensitive, matching Wine 11.22.
 ///
 /// `size` is the output buffer capacity in UTF-16 units, including the NUL.
 /// A mapped result is returned as-is because Wine's object query has already
@@ -514,9 +518,15 @@ where
     }
 
     if let Some(unix_name) = unix_path_for_full_path(text, path_type) {
-        if let Some(mapped_path) = map_unix_path(unix_name) {
-            let mapped_units = c_units(mapped_path.as_slice());
-            let path = mapped_units.to_vec();
+        let mapped_path = map_unix_path(unix_name).or_else(|| {
+            let (parent, suffix) = unix_path_parent(unix_name)?;
+            let mapped_parent = map_unix_path(parent)?;
+            let mut path = c_units(mapped_parent.as_slice()).to_vec();
+            path.extend(suffix.iter().map(|&c| if c == SLASH { SEP } else { c }));
+            Some(WideString::from_slice(&path))
+        });
+        if let Some(mapped_path) = mapped_path {
+            let path = c_units(mapped_path.as_slice()).to_vec();
             let file_part = file_part_index(&path);
             return Ok(Resolved {
                 path,
@@ -537,6 +547,21 @@ where
         path_type,
         file_part,
     })
+}
+
+/// Returns the parent Unix path and unresolved final suffix for Wine's fallback
+/// open in `get_unix_full_path`. Wine retries only when the parent lies beyond
+/// the `\\??\\unix\\` root (its `i > 9` check).
+fn unix_path_parent(text: &[u16]) -> Option<(&[u16], &[u16])> {
+    let suffix_start = text.iter().rposition(|&c| is_sep(c))?;
+    let mut parent_end = suffix_start;
+    while parent_end > 0 && is_sep(unit(text, parent_end - 1)) {
+        parent_end -= 1;
+    }
+    if parent_end <= 2 {
+        return None;
+    }
+    Some((&text[..parent_end], &text[suffix_start..]))
 }
 
 /// Returns the Unix path passed to `get_unix_full_path`, when Wine dispatches it.
