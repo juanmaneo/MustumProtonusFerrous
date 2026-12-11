@@ -56,6 +56,113 @@ pub struct OsVersionInfoEx {
     pub product_type: u8,
 }
 
+/// Current version values consumed by [`rtl_get_version`].
+///
+/// The CSD version is the fixed-size UTF-16 source field used by Wine's `wcscpy`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RtlGetVersionData {
+    /// Numeric OS version fields.
+    pub version: OsVersionInfoEx,
+    /// Null-terminated UTF-16 service-pack description, or an empty array.
+    pub csd_version: [u16; 128],
+}
+
+impl Default for RtlGetVersionData {
+    fn default() -> Self {
+        Self {
+            version: OsVersionInfoEx::default(),
+            csd_version: [0; 128],
+        }
+    }
+}
+
+/// Safe Rust representation of the caller's `RTL_OSVERSIONINFOEXW` buffer.
+///
+/// `size` models the input `dwOSVersionInfoSize` field. The Rust value always
+/// contains enough storage for every field; this size controls only whether Wine
+/// writes the extended fields.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RtlOsVersionInfo {
+    /// Caller-supplied `dwOSVersionInfoSize`.
+    pub size: u32,
+    /// Major version.
+    pub major: u32,
+    /// Minor version.
+    pub minor: u32,
+    /// Build number.
+    pub build: u32,
+    /// Platform identifier.
+    pub platform_id: u32,
+    /// Null-terminated UTF-16 service-pack description.
+    pub csd_version: [u16; 128],
+    /// Service pack major version; written only for the exact extended size.
+    pub service_pack_major: u16,
+    /// Service pack minor version; written only for the exact extended size.
+    pub service_pack_minor: u16,
+    /// Product suite bits; written only for the exact extended size.
+    pub suite_mask: u16,
+    /// Product type; written only for the exact extended size.
+    pub product_type: u8,
+    /// Reserved byte, which Wine leaves unchanged.
+    pub reserved: u8,
+}
+
+impl Default for RtlOsVersionInfo {
+    fn default() -> Self {
+        Self {
+            size: 0,
+            major: 0,
+            minor: 0,
+            build: 0,
+            platform_id: 0,
+            csd_version: [0; 128],
+            service_pack_major: 0,
+            service_pack_minor: 0,
+            suite_mask: 0,
+            product_type: 0,
+            reserved: 0,
+        }
+    }
+}
+
+/// Size of the base `RTL_OSVERSIONINFOW` structure in bytes.
+pub const RTL_OSVERSIONINFOW_SIZE: u32 = 276;
+/// Size of the extended `RTL_OSVERSIONINFOEXW` structure in bytes.
+pub const RTL_OSVERSIONINFOEXW_SIZE: u32 = std::mem::size_of::<RtlOsVersionInfo>() as u32;
+
+/// Reports explicitly supplied current-version values using Wine's
+/// `RtlGetVersion` behavior.
+///
+/// Wine copies the base fields regardless of `output.size`. It copies the CSD
+/// version through its first UTF-16 NUL, writes the extended fields only when
+/// `size` is exactly [`RTL_OSVERSIONINFOEXW_SIZE`], leaves `size` and `reserved`
+/// unchanged, and returns [`STATUS_SUCCESS`] for every valid Rust reference. The
+/// fixed-size Rust output safely represents the caller buffer even when its
+/// declared size is smaller than the native structure.
+#[must_use]
+pub fn rtl_get_version(current: &RtlGetVersionData, output: &mut RtlOsVersionInfo) -> NtStatus {
+    output.major = current.version.major;
+    output.minor = current.version.minor;
+    output.build = current.version.build;
+    output.platform_id = current.version.platform_id;
+    let csd_length = current
+        .csd_version
+        .iter()
+        .position(|&unit| unit == 0)
+        .map_or(current.csd_version.len(), |terminator| terminator + 1);
+    output.csd_version[..csd_length].copy_from_slice(&current.csd_version[..csd_length]);
+
+    if output.size == RTL_OSVERSIONINFOEXW_SIZE {
+        output.service_pack_major = current.version.service_pack_major;
+        output.service_pack_minor = current.version.service_pack_minor;
+        output.suite_mask = current.version.suite_mask;
+        output.product_type = current.version.product_type;
+    }
+
+    STATUS_SUCCESS
+}
+
 /// Type-mask bits paired with their condition-field shift, highest priority first.
 /// Only the first recognized bit in a type mask contributes to the result.
 const CONDITION_FIELDS: [(u32, u32); 8] = [
