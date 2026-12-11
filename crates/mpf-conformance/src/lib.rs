@@ -54,7 +54,9 @@ pub fn exit_code(failed: usize) -> ExitCode {
 }
 
 /// Runs the binary's command line and returns its exit code: no arguments runs every
-/// case, `--oracle <dll>` compares one probe against Wine in a container.
+/// case, `--oracle <dll>` compares one probe against Wine in a local container image.
+/// The binary reads `MPF_CONTAINER_RUNTIME` and `MPF_WINE_ORACLE_IMAGE` through
+/// [`oracle::Runtime::from_env`]; missing oracle prerequisites fail rather than skip.
 pub fn cli(args: &[String], runtime: &oracle::Runtime) -> u8 {
     match args {
         [] => {
@@ -64,6 +66,7 @@ pub fn cli(args: &[String], runtime: &oracle::Runtime) -> u8 {
         [flag, dll] if flag == "--oracle" => oracle::run_named(dll, runtime),
         _ => {
             eprintln!("usage: mpf-conformance [--oracle shlwapi|shell32|dsound|winhttp|wininet|bcrypt|version|advapi32|amstream|atlthunk|cards|cryptxml|dataexchange|dx8vb|infosoft|l3codecx_ax|msident|msvdsp|mswsock|nddeapi|ntdsapi|wevtapi|wmvdecod]");
+            eprintln!("oracle env: MPF_CONTAINER_RUNTIME=<Docker/Podman executable path>, MPF_WINE_ORACLE_IMAGE=<local image>; see SOURCES.md (no automatic image pulls)");
             2
         }
     }

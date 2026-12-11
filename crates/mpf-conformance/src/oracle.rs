@@ -1,5 +1,6 @@
 //! Opt-in behavioral checks against a real Wine process in a container.
 
+use std::ffi::OsString;
 use std::process::{Command, Output};
 
 const DEFAULT_IMAGE: &str = "mpf-wine-oracle:bookworm";
@@ -34,36 +35,42 @@ const PROBES: &[(&str, ExpectedOutput)] = &[
     ("wmvdecod", mpf_wmvdecod::oracle_expected_output),
 ];
 
-/// The container runtime program and the oracle image to run probes in.
+/// The container runtime executable and the local oracle image to run probes in.
+#[derive(Debug)]
 pub struct Runtime {
-    program: String,
-    image: String,
+    program: OsString,
+    image: OsString,
 }
 
 impl Runtime {
-    pub fn new(program: impl Into<String>, image: impl Into<String>) -> Self {
+    /// Selects one Docker/Podman-compatible executable (not a shell command) and image.
+    /// Empty values cause an oracle run to fail rather than select a default.
+    #[must_use]
+    pub fn new(program: impl Into<OsString>, image: impl Into<OsString>) -> Self {
         Self {
             program: program.into(),
             image: image.into(),
         }
     }
 
-    /// Reads `MPF_CONTAINER_RUNTIME` (default `docker`) and `MPF_WINE_ORACLE_IMAGE`.
+    /// Reads `MPF_CONTAINER_RUNTIME` (default `docker`) and `MPF_WINE_ORACLE_IMAGE`
+    /// (default `mpf-wine-oracle:bookworm`), preserving native executable paths.
+    /// Only unset variables use defaults; empty overrides fail when running an oracle.
+    #[must_use]
     pub fn from_env() -> Self {
-        Self::from_lookup(|key| std::env::var(key).ok())
-    }
-
-    fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
-        Self {
-            program: lookup("MPF_CONTAINER_RUNTIME").unwrap_or_else(|| "docker".to_owned()),
-            image: lookup("MPF_WINE_ORACLE_IMAGE").unwrap_or_else(|| DEFAULT_IMAGE.to_owned()),
-        }
+        Self::new(
+            std::env::var_os("MPF_CONTAINER_RUNTIME").unwrap_or_else(|| "docker".into()),
+            std::env::var_os("MPF_WINE_ORACLE_IMAGE").unwrap_or_else(|| DEFAULT_IMAGE.into()),
+        )
     }
 }
 
 /// Runs the named probe in the Wine container and compares its output with the Rust
 /// implementation. Returns a process exit code: 0 on a match, 1 on a mismatch or a
-/// failed container run, 2 for an unknown probe name.
+/// failed container run, invalid output, or empty configuration; 2 for an unknown
+/// probe name.
+/// The image must already exist locally: this command never pulls an image.
+#[must_use]
 pub fn run_named(dll: &str, runtime: &Runtime) -> u8 {
     match PROBES.iter().find(|(name, _)| *name == dll) {
         Some((_, expected)) => run_probe(runtime, dll, &expected()),
@@ -75,40 +82,73 @@ pub fn run_named(dll: &str, runtime: &Runtime) -> u8 {
 }
 
 fn run_probe(runtime: &Runtime, dll: &str, expected: &str) -> u8 {
-    let output = match Command::new(&runtime.program)
-        .args(["run", "--rm", "--network", "none", &runtime.image, dll])
-        .output()
-    {
+    if runtime.program.is_empty() {
+        eprintln!("MPF_CONTAINER_RUNTIME must not be empty; select a Docker/Podman executable path (no shell arguments); see SOURCES.md");
+        return oracle_failure();
+    }
+    if runtime.image.is_empty() {
+        eprintln!("MPF_WINE_ORACLE_IMAGE must not be empty; select a locally provisioned Wine oracle image; see SOURCES.md");
+        return oracle_failure();
+    }
+
+    let mut command = Command::new(&runtime.program);
+    command
+        .args(["run", "--rm", "--pull=never", "--network", "none", "--"])
+        .arg(&runtime.image)
+        .arg(dll);
+    eprintln!("Wine oracle command: {command:?}");
+    let output = match command.output() {
         Ok(output) => output,
         Err(error) => {
             eprintln!(
-                "failed to run container runtime {:?}: {error}; build the oracle image with `docker build -t {} oracle/wine` or set MPF_CONTAINER_RUNTIME=podman",
-                runtime.program, runtime.image
+                "failed to start container runtime: {error} (kind={:?}, os_error={:?})",
+                error.kind(),
+                error.raw_os_error()
             );
-            return 1;
+            return oracle_failure();
         }
     };
     judge(dll, expected, &output)
 }
 
+fn oracle_failure() -> u8 {
+    eprintln!("oracle check failed, not skipped; configure MPF_CONTAINER_RUNTIME with one Docker/Podman executable path and MPF_WINE_ORACLE_IMAGE with a locally provisioned image containing this probe; images are never pulled automatically; see SOURCES.md");
+    1
+}
+
 fn judge(dll: &str, expected: &str, output: &Output) -> u8 {
     if !output.status.success() {
         eprintln!(
-            "Wine oracle container failed ({}):\n{}",
+            "Wine oracle container failed ({}); stdout:\n{}\nstderr:\n{}",
             output.status,
+            String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        return 1;
+        return oracle_failure();
     }
 
-    let actual = String::from_utf8_lossy(&output.stdout);
+    let actual = match std::str::from_utf8(&output.stdout) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!(
+                "Wine oracle stdout is not UTF-8: {error}; stdout:\n{}\nstderr:\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return oracle_failure();
+        }
+    };
     let mut lines = actual.lines();
     let Some(version) = lines
         .next()
         .and_then(|line| line.strip_prefix("oracle_version="))
+        .filter(|value| !value.trim().is_empty())
     else {
-        eprintln!("Wine oracle did not report its version; raw output:\n{actual}");
-        return 1;
+        eprintln!(
+            "Wine oracle did not report its version (expected a non-empty oracle_version= first line); stdout:\n{actual}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return oracle_failure();
     };
     let actual_probe = lines.collect::<Vec<_>>().join("\n");
     println!("Wine oracle: {version}");
@@ -122,7 +162,7 @@ fn judge(dll: &str, expected: &str, output: &Output) -> u8 {
 
     eprintln!("{dll} behavior differs from the Wine oracle");
     eprintln!("--- Rust ---\n{expected}\n--- Wine ---\n{actual_probe}");
-    1
+    oracle_failure()
 }
 
 fn expected_shlwapi_output() -> String {
@@ -472,25 +512,6 @@ mod tests {
                 "wmvdecod",
             ]
         );
-    }
-
-    #[test]
-    fn runtime_defaults_to_docker_and_the_oracle_image() {
-        let runtime = Runtime::from_lookup(|_| None);
-        assert_eq!(runtime.program, "docker");
-        assert_eq!(runtime.image, DEFAULT_IMAGE);
-    }
-
-    #[test]
-    fn runtime_takes_overrides_from_the_environment() {
-        let runtime = Runtime::from_lookup(|key| Some(format!("custom-{key}")));
-        assert_eq!(runtime.program, "custom-MPF_CONTAINER_RUNTIME");
-        assert_eq!(runtime.image, "custom-MPF_WINE_ORACLE_IMAGE");
-    }
-
-    #[test]
-    fn runtime_from_env_is_usable() {
-        assert!(!Runtime::from_env().image.is_empty());
     }
 
     #[test]

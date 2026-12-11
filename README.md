@@ -84,6 +84,22 @@ It requires `/usr/local/bin/wine`, `/usr/bin/x86_64-w64-mingw32-gcc` and GNU
 source checkout or container image and retains its artifacts rather than deleting
 them automatically.
 
+### Container oracle configuration
+
+`cargo run -p mpf-conformance -- --oracle shlwapi` requests a live Wine probe
+in an already provisioned local image, not a source-seeded Rust-only run.
+
+The container oracle reads `MPF_CONTAINER_RUNTIME` (default `docker`) and
+`MPF_WINE_ORACLE_IMAGE` (default `mpf-wine-oracle:bookworm`) with `var_os`, storing
+`OsString` values so native non-UTF-8 bytes are preserved. The runtime value is
+one executable name/path, not shell text or flags. Defaults apply only when
+variables are unset; empty overrides fail an explicitly requested oracle check.
+It invokes `<runtime> run --rm --pull=never --network none -- <image> <dll>` without
+automatic image pulls. Missing prerequisites, failed runs, missing
+`oracle_version=` headers or observation mismatches fail with exit code 1, not a
+skip; unknown probes/invalid syntax return 2. See
+[SOURCES.md](SOURCES.md#live-conformance-oracle-configuration) for setup details.
+
 ## License
 
 MPF is licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (`LGPL-2.1-or-later`). See [LICENSE](LICENSE).
