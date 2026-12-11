@@ -42,7 +42,7 @@ pub type Atom = u16;
 struct Window {
     class: String,
     class_atom: Option<Atom>,
-    title: String,
+    title: Vec<u16>,
     style: u32,
     rect: Rect,
 }
@@ -71,7 +71,7 @@ fn with_state<R>(f: impl FnOnce(&mut User32State) -> R) -> R {
                 Window {
                     class: "#Desktop".into(),
                     class_atom: None,
-                    title: String::new(),
+                    title: Vec::new(),
                     style: 0,
                     rect: Rect {
                         left: 0,
@@ -85,6 +85,11 @@ fn with_state<R>(f: impl FnOnce(&mut User32State) -> R) -> R {
         }
     });
     f(state)
+}
+
+fn wide_to_units(s: &[u16]) -> Vec<u16> {
+    let end = s.iter().position(|&unit| unit == 0).unwrap_or(s.len());
+    s[..end].to_vec()
 }
 
 fn wide_to_string(s: &[u16]) -> String {
@@ -156,7 +161,7 @@ pub fn create_window<'a>(
     h: i32,
 ) -> Result<Hwnd, ClassError> {
     let identity = class.into();
-    let decoded_title = wide_to_string(title);
+    let decoded_title = wide_to_units(title);
     with_state(|state| {
         let info = class::resolve_class(state, identity)?;
         let class_name = info.name.clone();
@@ -243,7 +248,56 @@ pub fn window_info(hwnd: Hwnd) -> Option<(String, String, u32)> {
     with_state(|st| {
         st.windows
             .get(&hwnd)
-            .map(|w| (w.class.clone(), w.title.clone(), w.style))
+            .map(|w| (w.class.clone(), wide_to_string(&w.title), w.style))
+    })
+}
+
+/// `GetWindowTextW`: copies a window title into a UTF-16 buffer.
+///
+/// The slice length supplies `nMaxCount`: a nonempty buffer is always
+/// NUL-terminated, and at most `buffer.len() - 1` UTF-16 code units are copied.
+/// An empty slice returns zero without being changed. Invalid or destroyed
+/// handles also return zero; with a nonempty buffer its first unit is cleared.
+/// The desktop window has empty text. This Rust API returns the copied length as
+/// `usize` and does not provide Win32's last-error slot.
+#[must_use]
+pub fn get_window_text_w(hwnd: Hwnd, buffer: &mut [u16]) -> usize {
+    if buffer.is_empty() {
+        return 0;
+    }
+
+    buffer[0] = 0;
+    with_state(|state| {
+        let Some(window) = state.windows.get(&hwnd) else {
+            return 0;
+        };
+        let copied_units = window.title.len().min(buffer.len() - 1);
+        buffer[..copied_units].copy_from_slice(&window.title[..copied_units]);
+        buffer[copied_units] = 0;
+        copied_units
+    })
+}
+
+/// `SetWindowTextW`: replaces a live window's UTF-16 title.
+///
+/// Input ends at its first NUL, if any. Returns `false` for invalid or destroyed
+/// handles and leaves all window state unchanged. Wine 11.22 accepts a desktop
+/// window setter but keeps the desktop title empty, which this model mirrors.
+/// The headless model stores the title directly rather than dispatching
+/// `WM_SETTEXT` to a window procedure, and it does not provide Win32's
+/// last-error slot.
+#[must_use]
+pub fn set_window_text_w(hwnd: Hwnd, text: &[u16]) -> bool {
+    let replacement = wide_to_units(text);
+    with_state(|state| {
+        if hwnd == state.desktop {
+            return state.windows.contains_key(&hwnd);
+        }
+        let Some(window) = state.windows.get_mut(&hwnd) else {
+            return false;
+        };
+        window.title = replacement;
+        true
     })
 }
 

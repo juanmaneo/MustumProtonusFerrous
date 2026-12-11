@@ -200,12 +200,12 @@ fn duplicate_and_live_window_failures_report_win32_errors() {
     );
     assert!(destroy_window(window), "window should be destroyed");
     assert_eq!(
-        unregister_class(duplicate),
+        unregister_class("ErrorClassDuplicate"),
         Ok(()),
-        "class should unregister"
+        "class should unregister by its stable name"
     );
     assert_eq!(
-        unregister_class(duplicate)
+        unregister_class("ErrorClassDuplicate")
             .expect_err("second unregister should fail")
             .raw_os_error(),
         1411,

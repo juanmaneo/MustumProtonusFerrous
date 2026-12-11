@@ -54,6 +54,33 @@ geometry stored by the in-memory window record.
 
 Public integration cases live in `tests/window_geometry.rs` and cover desktop, live-window, NULL, invalid, and destroyed handles.
 
+## Window text
+
+`get_window_text_w(hwnd, buffer)` uses the mutable UTF-16 slice length as the
+maximum count, including room for the terminator. A nonempty buffer is
+NUL-terminated and receives at most `buffer.len() - 1` UTF-16 code units; a
+zero-length slice returns zero without writing. Invalid or destroyed handles
+return zero and clear the first unit of a nonempty buffer. The desktop title is
+empty. The return type is `usize`, and this API does not expose Win32's
+last-error slot.
+
+`set_window_text_w(hwnd, text)` stores the UTF-16 units up to the first NUL and
+returns `false` for invalid or destroyed handles without changing window state.
+Wine 11.22 reports success when setting the desktop title, but the desktop
+continues to report empty text; the model mirrors that behavior. For ordinary
+headless windows, setting text updates the in-memory title directly. There is
+no window-procedure/message-dispatch model, so this does not send `WM_SETTEXT`
+or invoke a custom procedure. Invalid/destroyed-handle failure is reported by
+the Rust return value rather than a last-error code.
+
+### Wine 11.22 oracle
+
+- [`dlls/user32/win.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/user32/win.c): `GetWindowTextW` clears the first unit of a positive-length output buffer before querying the title; `SetWindowTextW` rejects invalid handles through its `WM_SETTEXT` path.
+- [`dlls/win32u/window.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/window.c): `NtUserInternalGetWindowText` returns empty text for the desktop and zero for invalid handles.
+- [`dlls/user32/tests/win.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/user32/tests/win.c): public window text behavior is covered by Wine's user32 tests. A local Wine 11.22 probe confirmed desktop `SetWindowTextW` succeeds without changing its text; invalid and destroyed setters fail, and their getters return zero with a cleared first unit.
+
+Public integration cases live in `tests/window_text.rs` and cover live-window UTF-16 round trips, code-unit truncation, terminator and empty-buffer behavior, desktop text, and invalid/destroyed handles.
+
 ## Coordinate mapping
 
 `map_window_points(source, destination, &mut points)` translates between the
