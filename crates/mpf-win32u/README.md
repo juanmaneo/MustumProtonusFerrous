@@ -1,7 +1,7 @@
 # mpf-win32u
 
 A partial, safe Rust implementation of deterministic Wine `win32u` helpers:
-affine transform inversion, gamma-ramp validation, and rectangular-region geometry.
+affine and rounded point transforms, gamma-ramp validation, and rectangular-region geometry.
 This is not a complete `win32u` DLL port.
 
 ## Rectangular-region API
@@ -52,6 +52,19 @@ It applies the `LAYOUT_RTL` X mirror (in `f32`, as Wine mirrors the stored
 zero. Coefficients are computed in `f64` and stored as `f32`. This is not
 `DC_UpdateXforms`: world transform, DC state, and syscalls are not implemented.
 
+## Point transformation
+
+`Xform::transform_point` and `Xform::transform_points` transform integer
+`Point` values in either `TransformMode::LpToDp` or `TransformMode::DpToLp`.
+These operate directly on an `Xform`, including one produced by
+`WindowViewport::to_xform()`. Wine 11.22's `NtGdiTransformPoints` applies the
+forward matrix for LP-to-DP and the stored inverse for DP-to-LP. It evaluates
+the affine coordinates in `double` and rounds each with
+`GDI_ROUND(value) = floor(value + 0.5)`, including negative half values rounding
+toward positive infinity. A singular inverse, non-finite result, or result that
+cannot be represented as `i32` returns `None`; the last two are deliberate safe
+Rust handling for cases where Wine's C float-to-integer conversion is undefined.
+
 ## Source evidence
 
 Oracle: [`wine-11.22/dlls/win32u/region.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/region.c),
@@ -70,13 +83,17 @@ Git blob SHA `35ef4a22256596b13213b81b3283a7fbd547d256`.
 | Rectangle intersection | `REGION_IntersectO`, 1806-1849; `REGION_IntersectRegion`, 1854-1873 |
 | Complex bands and Boolean operations | `REGION_Coalesce`, `REGION_RegionOp`, `REGION_UnionRegion`, `REGION_SubtractRegion`, `REGION_XorRegion` |
 | Raw rectangle filtering | `NtGdiExtCreateRegion`, untransformed path |
+| Forward and inverse point transforms | [`NtGdiTransformPoints`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/mapping.c) |
+| Point rounding by `floor(value + 0.5)` | [`GDI_ROUND`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/ntgdi_private.h) |
 
 `tests/rect_regions.rs` contains public integration tests derived from these
 source branches, including positive cases, every translation overflow exit,
 atomicity, reversed/degenerate edges, edge contact, and signed-coordinate limits.
 `tests/regions.rs` exercises `Region` through the public API.
-`tests/window_viewport.rs` covers the mapping transform above.
-These are source-derived expectations, not results from executing a Wine DLL.
+`tests/window_viewport.rs` covers the mapping transform above, and
+`tests/transform_points.rs` covers affine point transformation, both modes,
+rounding, and safe-range behavior. These are source-derived expectations, not
+results from executing a Wine DLL.
 
 ## Narrow validation
 

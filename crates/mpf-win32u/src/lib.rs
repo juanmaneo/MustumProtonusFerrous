@@ -1,6 +1,6 @@
 //! Portable, deterministic GDI helpers from Wine `win32u`.
-//! Includes affine inversion, window-to-viewport mapping, gamma-ramp validation,
-//! and canonical value-based regions. Device contexts and user/GDI syscall
+//! Includes affine inversion and point transformation, window-to-viewport
+//! mapping, gamma-ramp validation, and canonical value-based regions. Device contexts and user/GDI syscall
 //! dispatch are not implemented.
 
 mod mapping;
@@ -8,6 +8,29 @@ mod region;
 
 pub use mapping::WindowViewport;
 pub use region::{Rect, RectRegion, Region, RegionError};
+
+/// An integer point in logical or device coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Point {
+    #[must_use]
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// Direction to use when transforming points through an [`Xform`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformMode {
+    /// Logical/page coordinates to device coordinates (`NtGdiLPtoDP`).
+    LpToDp,
+    /// Device coordinates to logical/page coordinates (`NtGdiDPtoLP`).
+    DpToLp,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Xform {
@@ -20,6 +43,49 @@ pub struct Xform {
 }
 
 impl Xform {
+    /// Transforms one integer point and rounds each result as Wine's GDI does.
+    ///
+    /// `LpToDp` applies this matrix; `DpToLp` applies its inverse and returns
+    /// `None` when the matrix is singular. Wine 11.22 performs the affine
+    /// calculations in `double` and uses `GDI_ROUND(value) = floor(value + 0.5)`.
+    /// This safe Rust API also returns `None` for non-finite or out-of-range
+    /// results, where Wine's C float-to-integer conversion is undefined.
+    #[must_use]
+    pub fn transform_point(self, point: Point, mode: TransformMode) -> Option<Point> {
+        self.for_mode(mode)?.apply_to_point(point)
+    }
+
+    /// Transforms a slice of points, returning `None` if any result is invalid.
+    ///
+    /// The mode is resolved once for the whole slice. In particular, reverse
+    /// transformation of a singular matrix returns `None` even for an empty
+    /// slice, like Wine's validity check before the `DPtoLP` point loop.
+    #[must_use]
+    pub fn transform_points(self, points: &[Point], mode: TransformMode) -> Option<Vec<Point>> {
+        let transform = self.for_mode(mode)?;
+        points
+            .iter()
+            .copied()
+            .map(|point| transform.apply_to_point(point))
+            .collect()
+    }
+
+    fn for_mode(self, mode: TransformMode) -> Option<Self> {
+        match mode {
+            TransformMode::LpToDp => Some(self),
+            TransformMode::DpToLp => self.inverse(),
+        }
+    }
+
+    fn apply_to_point(self, point: Point) -> Option<Point> {
+        let x = f64::from(point.x);
+        let y = f64::from(point.y);
+        Some(Point {
+            x: gdi_round(x * f64::from(self.m11) + y * f64::from(self.m21) + f64::from(self.dx))?,
+            y: gdi_round(x * f64::from(self.m12) + y * f64::from(self.m22) + f64::from(self.dy))?,
+        })
+    }
+
     pub fn inverse(self) -> Option<Self> {
         // Wine evaluates the float products before promoting their difference to double.
         let determinant = f64::from(self.m11 * self.m22 - self.m12 * self.m21);
@@ -39,6 +105,14 @@ impl Xform {
             dy: -self.dx * m12 - self.dy * m22,
         })
     }
+}
+
+fn gdi_round(value: f64) -> Option<i32> {
+    let rounded = (value + 0.5).floor();
+    if !rounded.is_finite() || rounded < f64::from(i32::MIN) || rounded > f64::from(i32::MAX) {
+        return None;
+    }
+    Some(rounded as i32)
 }
 
 /// Checks whether three 256-entry color gamma ramps are acceptable to Wine.
