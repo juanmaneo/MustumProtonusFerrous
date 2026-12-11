@@ -61,6 +61,29 @@ multiwait and cross-thread wakeups. `crates/mpf-conformance/tests/runtime_cases.
 checks registration and execution through the production harness. These host
 cases do not establish live Wine or NT ABI equivalence.
 
+### Focused installed-Wine comparison
+
+- **Focused live Wine:** `crates/mpf-ntdll/tests/live_runtime_oracle.rs` explicitly
+  passed against installed Wine reporting `wine-11.22`, matching **55 named
+  observations** for wait-any/all aliases, event/semaphore state, access ordering
+  and mutant permissions. Only line endings are normalized; raw Wine/Runtime
+  traces are retained in `target/live-runtime-oracle/{wine,runtime}.trace`.
+  This is narrow real synchronization proof, **not full ntdll or DLL proof**;
+  queued timeout races and abandonment remain unverified live.
+
+Reproduce the focused installed-Wine comparison from the workspace root (ignored
+by default, but separately run successfully):
+
+```sh
+timeout -k 5s 120s cargo test -p mpf-ntdll --offline --locked --test live_runtime_oracle -- --ignored --nocapture
+```
+
+It requires `/usr/local/bin/wine`, `/usr/bin/x86_64-w64-mingw32-gcc` and GNU
+`timeout`, builds the adjacent C probe, and uses only the dedicated
+`target/live-runtime-oracle/prefix` (about **381 MiB**). It needs no download,
+source checkout or container image and retains its artifacts rather than deleting
+them automatically.
+
 ## License
 
 MPF is licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (`LGPL-2.1-or-later`). See [LICENSE](LICENSE).
