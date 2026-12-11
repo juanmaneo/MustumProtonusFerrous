@@ -96,6 +96,8 @@ const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
 const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
 /// `sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)`.
 const PROCESSOR_PERFORMANCE_LEN: usize = 48;
+/// x64 `sizeof(SYSTEM_PERFORMANCE_INFORMATION)` in Wine's `winternl.h`.
+const SYSTEM_PERFORMANCE_INFORMATION_LEN: usize = 312;
 /// `sizeof(SYSTEM_INTERRUPT_INFORMATION)`: six `ULONG` fields.
 const INTERRUPT_INFORMATION_LEN: usize = 6 * std::mem::size_of::<u32>();
 /// `sizeof(SYSTEM_PROCESSOR_FEATURES_INFORMATION)`.
@@ -347,6 +349,20 @@ pub struct ProcessorPerformance {
     pub kernel_time: i64,
     /// `UserTime`.
     pub user_time: i64,
+}
+
+/// The nonzero host-dependent fields that Wine fills in
+/// `SYSTEM_PERFORMANCE_INFORMATION`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PerformanceInformation {
+    /// `IdleTime` in 100-nanosecond units.
+    pub idle_time: i64,
+    /// `AvailablePages`.
+    pub available_pages: u32,
+    /// `TotalCommittedPages`.
+    pub total_committed_pages: u32,
+    /// `TotalCommitLimit`.
+    pub total_commit_limit: u32,
 }
 
 /// One `SYSTEM_INTERRUPT_INFORMATION` row. Wine fills these six `ULONG`
@@ -779,6 +795,33 @@ pub fn emulation_processor_information(
         };
     }
     processor_information(buf, emulated_cpu)
+}
+
+/// `SystemPerformanceInformation` (class 2). Wine zero-initializes the whole
+/// record, then fills `IdleTime`, `AvailablePages`, `TotalCommittedPages`, and
+/// `TotalCommitLimit` from host state. Those fields are supplied explicitly;
+/// the rest of Wine's 312-byte x64 record remains zero.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with return length 312 when the
+/// buffer is shorter than the record, and [`InfoError::AccessViolation`] for a
+/// NULL buffer of sufficient length.
+pub fn performance_information(
+    buf: QueryBuffer<'_>,
+    info: PerformanceInformation,
+) -> Result<usize, InfoError> {
+    let mut record = Vec::with_capacity(SYSTEM_PERFORMANCE_INFORMATION_LEN);
+    record.extend_from_slice(&info.idle_time.to_le_bytes());
+    // IdleTime is followed by three zeroed LARGE_INTEGER transfer counts.
+    record.resize(4 * std::mem::size_of::<u64>(), 0);
+    // The three operation counts before AvailablePages are zero as well.
+    record.extend_from_slice(&[0; 3 * std::mem::size_of::<u32>()]);
+    record.extend_from_slice(&info.available_pages.to_le_bytes());
+    record.extend_from_slice(&info.total_committed_pages.to_le_bytes());
+    record.extend_from_slice(&info.total_commit_limit.to_le_bytes());
+    record.resize(SYSTEM_PERFORMANCE_INFORMATION_LEN, 0);
+    fixed(buf, SizeRule::AtLeast, &record)
 }
 
 /// `SystemProcessorPerformanceInformation` (class 8). The buffer holds
