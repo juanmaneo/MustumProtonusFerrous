@@ -15,8 +15,8 @@
 //!   record; the leap-second query preserves its three unwritten alignment bytes.
 //! - Host values are parameters: the clock, per-CPU counters, CPU information
 //!   and brand, basic memory and processor limits, recommended shared-data
-//!   alignment, feature bits, handle lists and logical-processor rows. Nothing
-//!   is read from the kernel or the wineserver.
+//!   alignment, feature bits, interrupt-information rows, handle lists and
+//!   logical-processor rows. Nothing is read from the kernel or the wineserver.
 //! - [`module_information`] and [`module_information_ex`] return Wine's fixed
 //!   fake module list rather than enumerating modules from the host.
 //! - [`logical_processor_information`] serializes caller-supplied x64 rows for
@@ -33,8 +33,9 @@
 //!
 //! - [`InfoError::AccessViolation`] has no return length. The
 //!   [`InfoError::AccessViolationWithReturnLength`] variant carries the 64-byte
-//!   length for `SystemBasicInformation` and the requested prefix length for
-//!   `SystemTimeOfDayInformation`; Wine writes both through `ret_size` at the
+//!   length for `SystemBasicInformation`, the requested prefix length for
+//!   `SystemTimeOfDayInformation`, and the full row-array length for
+//!   `SystemInterruptInformation`; Wine writes them through `ret_size` at the
 //!   common epilogue. Other NULL-buffer errors in this model use the bare variant.
 //! - [`InfoError::TooManyEntries`] is not in Wine. The C `Count` fields are
 //!   `ULONG` (basic) or `ULONG_PTR` (extended), and a list longer than that
@@ -95,6 +96,8 @@ const PROCESSOR_ARCHITECTURE_AMD64: u16 = 9;
 const PROCESSOR_ARCHITECTURE_ARM64: u16 = 12;
 /// `sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)`.
 const PROCESSOR_PERFORMANCE_LEN: usize = 48;
+/// `sizeof(SYSTEM_INTERRUPT_INFORMATION)`: six `ULONG` fields.
+const INTERRUPT_INFORMATION_LEN: usize = 6 * std::mem::size_of::<u32>();
 /// `sizeof(SYSTEM_PROCESSOR_FEATURES_INFORMATION)`.
 const PROCESSOR_FEATURES_LEN: usize = 32;
 /// `sizeof(SYSTEM_TIME_ADJUSTMENT_QUERY)`.
@@ -346,6 +349,24 @@ pub struct ProcessorPerformance {
     pub user_time: i64,
 }
 
+/// One `SYSTEM_INTERRUPT_INFORMATION` row. Wine fills these six `ULONG`
+/// fields with random bytes; callers provide the values for deterministic output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InterruptInformation {
+    /// `ContextSwitches`.
+    pub context_switches: u32,
+    /// `DpcCount`.
+    pub dpc_count: u32,
+    /// `DpcRate`.
+    pub dpc_rate: u32,
+    /// `TimeIncrement`.
+    pub time_increment: u32,
+    /// `DpcBypassCount`.
+    pub dpc_bypass_count: u32,
+    /// `ApcBypassCount`.
+    pub apc_bypass_count: u32,
+}
+
 /// The CPU fields Wine returns in `SYSTEM_CPU_INFORMATION`. Host detection is
 /// separate; callers provide values for the record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,6 +516,24 @@ fn encode_processor_performance(cpu: ProcessorPerformance) -> Vec<u8> {
     out.extend_from_slice(&cpu.kernel_time.to_le_bytes());
     out.extend_from_slice(&cpu.user_time.to_le_bytes());
     out.resize(PROCESSOR_PERFORMANCE_LEN, 0);
+    out
+}
+
+/// Encodes one `SYSTEM_INTERRUPT_INFORMATION` row.
+fn encode_interrupt_information(record: InterruptInformation) -> [u8; INTERRUPT_INFORMATION_LEN] {
+    let mut out = [0; INTERRUPT_INFORMATION_LEN];
+    let fields = [
+        record.context_switches,
+        record.dpc_count,
+        record.dpc_rate,
+        record.time_increment,
+        record.dpc_bypass_count,
+        record.apc_bypass_count,
+    ];
+    let (chunks, _) = out.as_chunks_mut::<{ std::mem::size_of::<u32>() }>();
+    for (chunk, value) in chunks.iter_mut().zip(fields) {
+        chunk.copy_from_slice(&value.to_le_bytes());
+    }
     out
 }
 
@@ -766,6 +805,38 @@ pub fn processor_performance(
         bytes.extend(encode_processor_performance(*cpu));
     }
     copy_out(buf, &bytes)?;
+    Ok(len)
+}
+
+/// `SystemInterruptInformation` (class 23). Writes one supplied 24-byte row
+/// per CPU. Wine fills these rows using `get_random`; `cpus` supplies those
+/// host-dependent bytes explicitly so callers can produce deterministic output.
+/// A larger buffer is accepted and its trailing bytes are left untouched.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InfoLengthMismatch`] with the full row-array length
+/// when the buffer is too small, and [`InfoError::AccessViolationWithReturnLength`]
+/// with that length when a NULL buffer is large enough.
+pub fn interrupt_information(
+    buf: QueryBuffer<'_>,
+    cpus: &[InterruptInformation],
+) -> Result<usize, InfoError> {
+    let len = cpus.len() * INTERRUPT_INFORMATION_LEN;
+    if buf.size() < len {
+        return Err(InfoError::InfoLengthMismatch { return_length: len });
+    }
+
+    let output = match buf {
+        QueryBuffer::Null { .. } => {
+            return Err(InfoError::AccessViolationWithReturnLength { return_length: len });
+        }
+        QueryBuffer::Bytes(output) => output,
+    };
+    let (rows, _) = output[..len].as_chunks_mut::<INTERRUPT_INFORMATION_LEN>();
+    for (cpu, row) in cpus.iter().zip(rows) {
+        row.copy_from_slice(&encode_interrupt_information(*cpu));
+    }
     Ok(len)
 }
 
