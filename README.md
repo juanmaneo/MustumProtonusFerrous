@@ -53,6 +53,14 @@ Individual files from the pinned Wine source can be read remotely without restor
 a deleted reference checkout; see [SOURCES.md](SOURCES.md#disk-light-source-comparison).
 These focused checks do not replace the full coverage or live-oracle gates.
 
+### Host runtime conformance
+
+`cargo run -p mpf-conformance` runs source-seeded Rust cases, including four
+host-only Runtime cases for event duplicates/rights, semaphores, atomic
+multiwait and cross-thread wakeups. `crates/mpf-conformance/tests/runtime_cases.rs`
+checks registration and execution through the production harness. These host
+cases do not establish live Wine or NT ABI equivalence.
+
 ## License
 
 MPF is licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (`LGPL-2.1-or-later`). See [LICENSE](LICENSE).

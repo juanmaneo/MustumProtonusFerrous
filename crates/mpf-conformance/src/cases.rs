@@ -721,6 +721,494 @@ fn ntdll_object_handles() {
     );
 }
 
+// These are source-seeded, host-only Runtime consumers, not live Wine or NT ABI probes.
+// Sources below are pinned to https://github.com/wine-mirror/wine/tree/wine-11.22.
+
+/// Seeds: `dlls/ntdll/tests/sync.c::test_event` and `server/event.c`'s
+/// `event_op`, `query_event`, `event_sync_satisfied`; `server/handle.c`'s
+/// `duplicate_handle`, `close_handle`, `get_handle_obj` preserve identity and check rights.
+fn ntdll_runtime_event_duplicates_and_rights() {
+    use mpf_ntdll::runtime::{AccessMask, Runtime, RuntimeError, WaitResult, WaitTimeout};
+    use mpf_ntdll::sync::{EventBasicInformation, EventKind, WaitOutcome};
+    use std::time::Duration;
+
+    let runtime = Runtime::new();
+    let poll = WaitTimeout::Finite(Duration::ZERO);
+    let satisfied = WaitResult::Satisfied(WaitOutcome::Signaled(0));
+    for kind in [EventKind::Notification, EventKind::Synchronization] {
+        let original = runtime
+            .create_event(kind, false, AccessMask::ALL)
+            .expect("create an initially clear event with all supported rights");
+        let observer = runtime
+            .duplicate(&original, AccessMask::QUERY_STATE)
+            .expect("duplicate query rights without copying event state");
+        let modifier = runtime
+            .duplicate(&original, AccessMask::MODIFY_STATE)
+            .expect("duplicate event modify rights");
+        let waiter = runtime
+            .duplicate(&original, AccessMask::SYNCHRONIZE)
+            .expect("duplicate event wait rights");
+        assert_ne!(
+            original.value(),
+            observer.value(),
+            "duplicates are new entries"
+        );
+        assert_eq!(
+            runtime.set_event(&observer),
+            Err(RuntimeError::AccessDenied),
+            "query rights must not permit signaling"
+        );
+        assert_eq!(
+            runtime.reset_event(&observer),
+            Err(RuntimeError::AccessDenied),
+            "query rights must not permit resetting"
+        );
+        assert_eq!(
+            runtime.query_event(&modifier),
+            Err(RuntimeError::AccessDenied),
+            "modify rights must not permit querying"
+        );
+        assert_eq!(
+            runtime.wait(&observer, poll),
+            Err(RuntimeError::AccessDenied),
+            "query rights must not permit waiting"
+        );
+        // Runtime has no token/DACL machinery to authorize Wine's possible rights escalation.
+        assert_eq!(
+            runtime
+                .duplicate(&observer, AccessMask::ALL)
+                .expect_err("Runtime rejects rights escalation"),
+            RuntimeError::AccessDenied,
+            "a reduced-rights runtime duplicate cannot regain rights"
+        );
+        runtime
+            .close(&original)
+            .expect("close only the source entry");
+        assert_eq!(
+            runtime.query_event(&original),
+            Err(RuntimeError::InvalidHandle),
+            "closing the original invalidates its token"
+        );
+        assert_eq!(
+            runtime.set_event(&modifier),
+            Ok(false),
+            "duplicates retain the clear event"
+        );
+        assert_eq!(
+            runtime.set_event(&modifier),
+            Ok(true),
+            "setting twice reports the shared old state"
+        );
+        assert_eq!(
+            runtime.query_event(&observer),
+            Ok(EventBasicInformation {
+                event_type: kind,
+                event_state: true
+            }),
+            "query sees the state set through another handle after source closure"
+        );
+        assert_eq!(
+            runtime.wait(&waiter, poll),
+            Ok(satisfied),
+            "the duplicate acquires the signaled event"
+        );
+        let manual_reset = kind == EventKind::Notification;
+        assert_eq!(
+            runtime
+                .query_event(&observer)
+                .expect("query after acquiring the event")
+                .event_state,
+            manual_reset,
+            "only auto-reset events are consumed by a successful wait"
+        );
+        let repeated_wait = if manual_reset {
+            satisfied
+        } else {
+            WaitResult::TimedOut
+        };
+        assert_eq!(
+            runtime.wait(&waiter, poll),
+            Ok(repeated_wait),
+            "manual-reset signals persist; auto-reset signals do not"
+        );
+        assert_eq!(
+            runtime.reset_event(&modifier),
+            Ok(manual_reset),
+            "reset reports the remaining shared state"
+        );
+        assert_eq!(
+            runtime.reset_event(&modifier),
+            Ok(false),
+            "resetting an already clear event reports false"
+        );
+        assert_eq!(
+            runtime.wait(&waiter, poll),
+            Ok(WaitResult::TimedOut),
+            "a reset event is no longer ready"
+        );
+        for entry in [&observer, &modifier, &waiter] {
+            runtime
+                .close(entry)
+                .expect("close each surviving duplicate regardless of its rights");
+        }
+        assert_eq!(
+            runtime.close(&original),
+            Err(RuntimeError::InvalidHandle),
+            "double close is invalid"
+        );
+    }
+}
+
+/// Seed: `wine-11.22/dlls/ntdll/tests/sync.c::test_semaphore` checks the
+/// 1/2 counts, acquisition, invalid releases, previous counts and overflow;
+/// `server/semaphore.c::semaphore_sync_satisfied` consumes exactly one unit.
+fn ntdll_runtime_semaphore_acquire_release() {
+    use mpf_ntdll::runtime::{AccessMask, Runtime, RuntimeError, WaitResult, WaitTimeout};
+    use mpf_ntdll::sync::{SemaphoreBasicInformation, SyncError, WaitOutcome};
+    use std::time::Duration;
+
+    let runtime = Runtime::new();
+    let poll = WaitTimeout::Finite(Duration::ZERO);
+    let satisfied = WaitResult::Satisfied(WaitOutcome::Signaled(0));
+    assert_eq!(
+        runtime
+            .create_semaphore(2, 1, AccessMask::ALL)
+            .expect_err("initial count cannot exceed the maximum"),
+        RuntimeError::Sync(SyncError::InvalidParameter),
+        "Wine rejects an initial count above the maximum"
+    );
+    let semaphore = runtime
+        .create_semaphore(1, 2, AccessMask::ALL)
+        .expect("create the 1/2 semaphore");
+    assert_eq!(
+        runtime.query_semaphore(&semaphore),
+        Ok(SemaphoreBasicInformation {
+            current_count: 1,
+            maximum_count: 2
+        }),
+        "creation preserves both counts"
+    );
+    assert_eq!(
+        runtime.wait(&semaphore, poll),
+        Ok(satisfied),
+        "acquire the initial unit"
+    );
+    assert_eq!(
+        runtime.wait(&semaphore, poll),
+        Ok(WaitResult::TimedOut),
+        "an empty semaphore times out"
+    );
+    for invalid_count in [-1, 0] {
+        assert_eq!(
+            runtime.release_semaphore(&semaphore, invalid_count),
+            Err(RuntimeError::Sync(SyncError::InvalidParameter)),
+            "release must be positive"
+        );
+    }
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 3),
+        Err(RuntimeError::Sync(SyncError::SemaphoreLimitExceeded)),
+        "release cannot exceed the maximum"
+    );
+    assert_eq!(
+        runtime.query_semaphore(&semaphore),
+        Ok(SemaphoreBasicInformation {
+            current_count: 0,
+            maximum_count: 2
+        }),
+        "failed waits and releases leave an empty semaphore unchanged"
+    );
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 1),
+        Ok(0),
+        "first release reports zero previous units"
+    );
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 1),
+        Ok(1),
+        "second release reports one previous unit"
+    );
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 1),
+        Err(RuntimeError::Sync(SyncError::SemaphoreLimitExceeded)),
+        "a full semaphore rejects another unit"
+    );
+    assert_eq!(
+        runtime.query_semaphore(&semaphore),
+        Ok(SemaphoreBasicInformation {
+            current_count: 2,
+            maximum_count: 2
+        }),
+        "overflow leaves the full count unchanged"
+    );
+    for _acquisition in 0..2 {
+        assert_eq!(
+            runtime.wait(&semaphore, poll),
+            Ok(satisfied),
+            "each released unit permits one acquisition"
+        );
+    }
+    assert_eq!(
+        runtime.wait(&semaphore, poll),
+        Ok(WaitResult::TimedOut),
+        "two releases permit exactly two acquisitions"
+    );
+    runtime.close(&semaphore).expect("close the semaphore");
+}
+
+/// Seeds: `wine-11.22/server/thread.c::wait_on_handles` validates the entire
+/// set first; `check_wait`/`end_wait` select in order or consume all atomically.
+/// Uses distinct objects for wait-any, independent of concurrent alias support work.
+fn ntdll_runtime_atomic_multiwait() {
+    use mpf_ntdll::runtime::{
+        AccessMask, Runtime, RuntimeError, WaitMode, WaitResult, WaitTimeout,
+    };
+    use mpf_ntdll::sync::{EventKind, WaitOutcome};
+    use std::time::Duration;
+
+    let runtime = Runtime::new();
+    let poll = WaitTimeout::Finite(Duration::ZERO);
+    let satisfied = WaitResult::Satisfied(WaitOutcome::Signaled(0));
+    let event = runtime
+        .create_event(EventKind::Synchronization, true, AccessMask::ALL)
+        .expect("create a ready auto-reset event");
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create an empty semaphore");
+    assert_eq!(
+        runtime.wait_multiple(
+            &[&event, &semaphore],
+            WaitMode::All,
+            WaitTimeout::Finite(Duration::from_millis(5))
+        ),
+        Ok(WaitResult::TimedOut),
+        "wait-all must time out without partially acquiring the ready event"
+    );
+    assert!(
+        runtime
+            .query_event(&event)
+            .expect("query after wait-all timeout")
+            .event_state,
+        "timed-out wait-all leaves the auto-reset event signaled"
+    );
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 1),
+        Ok(0),
+        "make both objects ready"
+    );
+    let restricted = runtime
+        .duplicate(&semaphore, AccessMask::QUERY_STATE)
+        .expect("create a handle without synchronize rights");
+    let closed = runtime
+        .duplicate(&semaphore, AccessMask::SYNCHRONIZE)
+        .expect("create a handle to close before waiting");
+    runtime
+        .close(&closed)
+        .expect("invalidate the later wait-set entry");
+    for mode in [WaitMode::Any, WaitMode::All] {
+        assert_eq!(
+            runtime.wait_multiple(&[&event, &restricted], mode, poll),
+            Err(RuntimeError::AccessDenied),
+            "even a ready first entry cannot bypass later access checks"
+        );
+        assert_eq!(
+            runtime.wait_multiple(&[&event, &closed], mode, poll),
+            Err(RuntimeError::InvalidHandle),
+            "even a ready first entry cannot bypass later handle checks"
+        );
+    }
+    let alias = runtime
+        .duplicate(&event, AccessMask::SYNCHRONIZE)
+        .expect("duplicate the ready event for wait-all validation");
+    assert_eq!(
+        runtime.wait_multiple(&[&event, &alias], WaitMode::All, poll),
+        Err(RuntimeError::DuplicateObject),
+        "wait-all rejects aliases of the same object without consumption"
+    );
+    assert!(
+        runtime
+            .query_event(&event)
+            .expect("query after rejected waits")
+            .event_state,
+        "rejected waits cannot consume the event"
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query after rejected waits")
+            .current_count,
+        1,
+        "rejected waits cannot consume a semaphore unit"
+    );
+    assert_eq!(
+        runtime.wait_multiple(&[&event, &semaphore], WaitMode::All, poll),
+        Ok(satisfied),
+        "a ready wait-all consumes both objects and reports index zero"
+    );
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query after successful wait-all")
+            .event_state,
+        "successful wait-all consumes the auto-reset signal"
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query after successful wait-all")
+            .current_count,
+        0,
+        "successful wait-all consumes a semaphore unit"
+    );
+    assert_eq!(
+        runtime.set_event(&event),
+        Ok(false),
+        "restore the event for wait-any"
+    );
+    assert_eq!(
+        runtime.release_semaphore(&semaphore, 1),
+        Ok(0),
+        "restore the semaphore for wait-any"
+    );
+    assert_eq!(
+        runtime.wait_multiple(&[&event, &semaphore], WaitMode::Any, poll),
+        Ok(satisfied),
+        "wait-any chooses the first ready entry"
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query the unselected semaphore")
+            .current_count,
+        1,
+        "wait-any consumes only the selected object"
+    );
+    assert_eq!(
+        runtime.wait_multiple(&[&event, &semaphore], WaitMode::Any, poll),
+        Ok(WaitResult::Satisfied(WaitOutcome::Signaled(1))),
+        "wait-any reports the second entry after the first is consumed"
+    );
+    assert_eq!(
+        runtime.wait_multiple(&[&event, &semaphore], WaitMode::Any, poll),
+        Ok(WaitResult::TimedOut),
+        "both objects are now consumed"
+    );
+    for entry in [&event, &semaphore, &restricted, &alias] {
+        runtime
+            .close(entry)
+            .expect("close all remaining multiwait handles");
+    }
+}
+
+/// Seeds: `wine-11.22/server/event.c::event_sync_signal`,
+/// `server/semaphore.c::release_semaphore`, `server/thread.c::wake_up`.
+/// Host channels coordinate the consumer; only Runtime signals satisfy its waits.
+fn ntdll_runtime_cross_thread_wake() {
+    use mpf_ntdll::runtime::{AccessMask, Runtime, WaitResult, WaitTimeout};
+    use mpf_ntdll::sync::{EventKind, WaitOutcome};
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    use std::time::Duration;
+
+    let runtime = Runtime::new();
+    let event = runtime
+        .create_event(EventKind::Synchronization, false, AccessMask::ALL)
+        .expect("create the cross-thread event");
+    let semaphore = runtime
+        .create_semaphore(0, 1, AccessMask::ALL)
+        .expect("create the cross-thread semaphore");
+    let event_waiter = runtime
+        .duplicate(&event, AccessMask::SYNCHRONIZE)
+        .expect("give the consumer event wait rights only");
+    let semaphore_waiter = runtime
+        .duplicate(&semaphore, AccessMask::SYNCHRONIZE)
+        .expect("give the consumer semaphore wait rights only");
+    let waiting_runtime = runtime.clone();
+    let bound = Duration::from_secs(2);
+    let timeout = WaitTimeout::Finite(bound);
+    let (ready_sender, ready_receiver) = channel();
+    let (done_sender, done_receiver) = channel();
+    std::thread::scope(|scope| {
+        let event_token = &event_waiter;
+        let semaphore_token = &semaphore_waiter;
+        let consumer = scope.spawn(move || {
+            ready_sender
+                .send(())
+                .expect("announce the consumer before its finite wait");
+            let event_result = waiting_runtime.wait(event_token, timeout);
+            done_sender
+                .send(event_result)
+                .expect("report event completion to the harness");
+            let semaphore_result = waiting_runtime.wait(semaphore_token, timeout);
+            done_sender
+                .send(semaphore_result)
+                .expect("report semaphore completion to the harness");
+        });
+        let ready = ready_receiver.recv_timeout(bound);
+        // A readiness message cannot prove internal queue registration; do not rely on sleeps.
+        let before_event = done_receiver.recv_timeout(Duration::from_millis(20));
+        let signaled = runtime.set_event(&event);
+        let event_completion = done_receiver.recv_timeout(bound);
+        let before_semaphore = done_receiver.recv_timeout(Duration::from_millis(20));
+        let released = runtime.release_semaphore(&semaphore, 1);
+        let semaphore_completion = done_receiver.recv_timeout(bound);
+        // Join before asserting parent-side results, including all failure paths.
+        consumer
+            .join()
+            .expect("the finite-wait consumer exits without panicking");
+        ready.expect("the consumer announces readiness within the bound");
+        assert_eq!(
+            before_event,
+            Err(RecvTimeoutError::Timeout),
+            "the clear event cannot complete before signaling"
+        );
+        assert_eq!(
+            signaled,
+            Ok(false),
+            "signal the shared event from the producer thread"
+        );
+        assert_eq!(
+            event_completion,
+            Ok(Ok(WaitResult::Satisfied(WaitOutcome::Signaled(0)))),
+            "the cloned runtime wakes on the producer's event signal"
+        );
+        assert_eq!(
+            before_semaphore,
+            Err(RecvTimeoutError::Timeout),
+            "the empty semaphore cannot complete before release"
+        );
+        assert_eq!(
+            released,
+            Ok(0),
+            "release the shared semaphore from the producer thread"
+        );
+        assert_eq!(
+            semaphore_completion,
+            Ok(Ok(WaitResult::Satisfied(WaitOutcome::Signaled(0)))),
+            "the cloned runtime wakes on the producer's semaphore release"
+        );
+    });
+    assert!(
+        !runtime
+            .query_event(&event)
+            .expect("query the consumed cross-thread event")
+            .event_state,
+        "the consumer auto-resets the shared event"
+    );
+    assert_eq!(
+        runtime
+            .query_semaphore(&semaphore)
+            .expect("query the acquired cross-thread semaphore")
+            .current_count,
+        0,
+        "the consumer acquires exactly the released unit"
+    );
+    for entry in [&event, &semaphore, &event_waiter, &semaphore_waiter] {
+        runtime
+            .close(entry)
+            .expect("close cross-thread handles after joining the consumer");
+    }
+}
+
 fn ntdll_exception_guard() {
     use mpf_ntdll::exception::{guard, EXCEPTION_RUST_PANIC};
     let prev = std::panic::take_hook();
@@ -2220,6 +2708,22 @@ pub fn all() -> Vec<Case> {
         Case {
             name: "ntdll!object handle table",
             run: ntdll_object_handles,
+        },
+        Case {
+            name: "ntdll!runtime event duplicates/rights (host-only)",
+            run: ntdll_runtime_event_duplicates_and_rights,
+        },
+        Case {
+            name: "ntdll!runtime semaphore acquire/release (host-only)",
+            run: ntdll_runtime_semaphore_acquire_release,
+        },
+        Case {
+            name: "ntdll!runtime atomic multiwait (host-only)",
+            run: ntdll_runtime_atomic_multiwait,
+        },
+        Case {
+            name: "ntdll!runtime cross-thread wake (host-only)",
+            run: ntdll_runtime_cross_thread_wake,
         },
         Case {
             name: "ntdll!exception guard catches panic",
