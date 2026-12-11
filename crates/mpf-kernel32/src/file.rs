@@ -5,7 +5,7 @@
 use mpf_ntdll::object::ObjectManager;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::Mutex;
 
 /// INVALID_HANDLE_VALUE
@@ -17,6 +17,14 @@ pub const GENERIC_WRITE: u32 = 0x4000_0000;
 pub const ERROR_SUCCESS: u32 = 0;
 pub const ERROR_FILE_NOT_FOUND: u32 = 2;
 pub const ERROR_INVALID_HANDLE: u32 = 6;
+pub const ERROR_GEN_FAILURE: u32 = 31;
+pub const ERROR_INVALID_PARAMETER: u32 = 87;
+pub const ERROR_NEGATIVE_SEEK: u32 = 131;
+
+/// `SetFilePointerEx` move methods.
+pub const FILE_BEGIN: u32 = 0;
+pub const FILE_CURRENT: u32 = 1;
+pub const FILE_END: u32 = 2;
 
 struct FileTable {
     om: ObjectManager,
@@ -75,6 +83,58 @@ pub fn write_file(handle: u64, buf: &[u8]) -> Result<usize, u32> {
     with_table(|t| match t.files.get_mut(&handle) {
         Some(f) => f.write(buf).map_err(|_| ERROR_INVALID_HANDLE),
         None => Err(ERROR_INVALID_HANDLE),
+    })
+}
+
+/// Moves a file handle's position like `SetFilePointerEx` and returns the
+/// resulting absolute byte offset on success.
+///
+/// `FILE_BEGIN` uses offset zero, `FILE_CURRENT` uses the current position,
+/// and `FILE_END` uses the file length as the base. Negative distances are
+/// accepted when the resulting position is nonnegative. Seeking does not read,
+/// write, or resize the file.
+///
+/// # Errors
+///
+/// Returns `ERROR_INVALID_HANDLE` for an unknown handle,
+/// `ERROR_INVALID_PARAMETER` for an unsupported move method or a position
+/// beyond the signed 64-bit Win32 file-pointer range, `ERROR_NEGATIVE_SEEK`
+/// when the resulting position would be negative, and `ERROR_GEN_FAILURE` for
+/// an underlying file I/O failure. For `FILE_BEGIN`, a negative distance is
+/// rejected before the handle is accessed, matching Wine's validation order.
+pub fn set_file_pointer_ex(handle: u64, distance: i64, move_method: u32) -> Result<u64, u32> {
+    if !matches!(move_method, FILE_BEGIN | FILE_CURRENT | FILE_END) {
+        return Err(ERROR_INVALID_PARAMETER);
+    }
+    if move_method == FILE_BEGIN && distance < 0 {
+        return Err(ERROR_NEGATIVE_SEEK);
+    }
+
+    with_table(|t| {
+        let Some(file) = t.files.get_mut(&handle) else {
+            return Err(ERROR_INVALID_HANDLE);
+        };
+
+        let base = match move_method {
+            FILE_BEGIN => 0,
+            FILE_CURRENT => file.stream_position().map_err(|_| ERROR_GEN_FAILURE)?,
+            FILE_END => file.metadata().map_err(|_| ERROR_GEN_FAILURE)?.len(),
+            _ => return Err(ERROR_INVALID_PARAMETER),
+        };
+
+        let target = if distance < 0 {
+            base.checked_sub(distance.unsigned_abs())
+                .ok_or(ERROR_NEGATIVE_SEEK)?
+        } else {
+            base.checked_add(u64::try_from(distance).map_err(|_| ERROR_INVALID_PARAMETER)?)
+                .ok_or(ERROR_INVALID_PARAMETER)?
+        };
+        if target > i64::MAX.unsigned_abs() {
+            return Err(ERROR_INVALID_PARAMETER);
+        }
+
+        file.seek(SeekFrom::Start(target))
+            .map_err(|_| ERROR_GEN_FAILURE)
     })
 }
 
