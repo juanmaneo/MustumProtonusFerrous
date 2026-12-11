@@ -41,6 +41,34 @@ not do. `PT_FOLDER1` (0x30) yields zero here, as it does for Wine's FINDDATA.
 For desktop, Wine returns before writing the output buffer; this API returns an
 empty flag string. `tests/pidl_attributes.rs` covers these cases.
 
+## Bounded ANSI filesystem path extraction
+
+`sh_get_path_from_id_list_a` builds a NUL-terminated raw ANSI path from the
+Wine 11.22 filesystem PIDL layout used by `SHGetPathFromIDListA` and
+`SHGetPathFromIDListEx` in
+[`dlls/shell32/pidl.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/shell32/pidl.c).
+Its supported subset is deliberately limited to one leading drive item
+(`PT_DRIVE`/`PT_DRIVE1`/`PT_DRIVE2`/`PT_DRIVE3`, tags `0x23`/`0x2f`/`0x25`/`0x29`)
+whose `DriveStruct` contains an ASCII drive letter, colon, backslash, and NUL, followed by zero or more
+`PT_FOLDER1`/`PT_FOLDER`/`PT_VALUE` (`0x30`/`0x31`/`0x32`) items with a NUL-
+terminated long name at item offset 14. Components are joined with backslashes;
+no trailing separator is added. Names are preserved as bytes with no active-code-
+page conversion, shell binding, filesystem access, or existence check.
+
+The output limit is exactly 260 bytes **including** the NUL terminator: at most
+259 path bytes. `SH_GET_PATH_FROM_ID_LIST_A_MAX_PATH` exposes that fixed capacity.
+The complete PIDL layout is validated, and input bytes following its first
+terminator are ignored. Desktop paths (which Wine resolves using shell state),
+relative PIDLs, Unicode/virtual/network items, and all non-listed item types are
+rejected. Empty, `.`/`..`, and components containing a slash, backslash, or
+colon are also rejected to keep each item a single path component. Failures are reported as
+`PidlPathError`; this is a bounded byte-layout helper, not an ABI-compatible
+wrapper or a substitute for shell path resolution.
+
+`tests/pidl_path.rs` covers drive roots, path composition, raw ANSI bytes, the
+260-byte boundary, trailing input, and malformed or unsupported layouts through
+the exported API.
+
 ## PIDL stream records
 
 `il_save_to_stream` and `il_load_from_stream` implement the record format used by

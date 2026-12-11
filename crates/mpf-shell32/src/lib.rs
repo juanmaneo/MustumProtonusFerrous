@@ -7,14 +7,19 @@
 //! [`il_save_to_stream`] and [`il_load_from_stream`] provide the bounded,
 //! length-prefixed PIDL stream format with typed validation and I/O errors.
 //! [`sh_get_data_from_id_list_a`] extracts cached ANSI `FINDDATA` from a PIDL's first item.
+//! [`sh_get_path_from_id_list_a`] composes bounded paths from drive-rooted ANSI filesystem PIDLs.
 //! [`il_get_file_attributes`] reads its cached attributes and Wine's `RHSAC` letters.
 
 mod pidl_attributes;
 mod pidl_data;
+mod pidl_path;
 mod pidl_stream;
 
 pub use pidl_attributes::{il_get_file_attributes, PidlFileAttributes};
 pub use pidl_data::{sh_get_data_from_id_list_a, PidlDataError, PidlFindDataA};
+pub use pidl_path::{
+    sh_get_path_from_id_list_a, PidlPathError, SH_GET_PATH_FROM_ID_LIST_A_MAX_PATH,
+};
 pub use pidl_stream::{il_load_from_stream, il_save_to_stream, PidlStreamError};
 
 /// Clones a complete terminated PIDL; malformed or truncated input returns `None`.
