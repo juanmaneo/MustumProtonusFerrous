@@ -23,7 +23,7 @@
 //!   in its loop, which is a typo. The port uses the intended ASCII mapping.
 //!
 //! # Out of scope
-//! - Wide checked case conversion, tokenization, and codepage-conversion routines.
+//! - Wide checked case conversion, the stateful `wcstok` routine, and codepage-conversion routines.
 //! - `_snprintf`, `_snwprintf` and `printf` formatting. They belong to
 //!   `sprintf.c`.
 //! - `qsort` and `bsearch`. They take comparison callbacks and are ported with
@@ -1491,6 +1491,31 @@ pub fn strtok_s(buf: &mut [u8], delim: Option<&[u8]>, ctx: &mut Option<usize>) -
         next += 1;
     }
     if let Some(slot) = buf.get_mut(next).filter(|b| **b != 0) {
+        *slot = 0;
+        next += 1;
+    }
+    *ctx = Some(next);
+    Some(pos)
+}
+
+/// Returns the next UTF-16 token of `buf` with the separators in `delim`, as Wine 11.22's `wcstok_s` (`wcstring.c`).
+///
+/// `ctx` holds the scan position between calls. Start a scan with `Some(0)` and pass the same `buf` and `ctx` on each call. Separators are replaced with NUL code units in `buf`. The result is the start index of the token, or `None` when no token is left. Missing delimiters or context leave the buffer and context unchanged.
+pub fn wcstok_s(buf: &mut [u16], delim: Option<&[u16]>, ctx: &mut Option<usize>) -> Option<usize> {
+    let delims = c_str(delim?);
+    let mut pos = (*ctx)?;
+    while at(buf, pos) != 0 && delims.contains(&at(buf, pos)) {
+        pos += 1;
+    }
+    if at(buf, pos) == 0 {
+        *ctx = Some(pos);
+        return None;
+    }
+    let mut next = pos + 1;
+    while at(buf, next) != 0 && !delims.contains(&at(buf, next)) {
+        next += 1;
+    }
+    if let Some(slot) = buf.get_mut(next).filter(|unit| **unit != 0) {
         *slot = 0;
         next += 1;
     }
