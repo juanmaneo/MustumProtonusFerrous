@@ -45,6 +45,24 @@ Win32 surface remains a client flag, not a host-ready extension list. This
 bounded check does not create an instance or model initialization, allocation,
 host errors, or instance output side effects.
 
+## Device request validation
+
+`validate_device_create_request` implements the bounded extension check performed
+by Wine's `vkCreateDevice`. `physical_device_extensions` is the set of extension
+capabilities for the already-selected physical device as exposed to Wine; it is
+not an arbitrary host extension list or capabilities from another device. Every
+requested name must match both Wine's 393-name `ALL_VK_CLIENT_DEVICE_EXTS`
+allowlist and that selected device's capabilities. A host-supported extension
+outside the client allowlist is still rejected with
+`VK_ERROR_EXTENSION_NOT_PRESENT` (-7).
+
+The returned `ValidatedDeviceRequest` contains only requested extensions, unique
+and ordered as in Wine's declaration. An empty request succeeds, and one
+unsupported name rejects the whole request. This operation does not create a
+device or model queue/feature validation, allocation, host calls, dispatch, or
+output-handle side effects. Device layer semantics and other `vkCreateDevice`
+behavior are intentionally not inferred from this extension-only path.
+
 ## Wine 11.22 oracle
 
 Inspected individual files from tag `wine-11.22`; no reference checkout is needed:
@@ -52,6 +70,17 @@ Inspected individual files from tag `wine-11.22`; no reference checkout is neede
 - [`dlls/winevulkan/loader.c:353-359`](https://github.com/wine-mirror/wine/blob/wine-11.22/dlls/winevulkan/loader.c#L353-L359):
   `is_instance_extension_supported` accepts only known client names with the
   corresponding advertised driver capability.
+- [`dlls/winevulkan/loader.c:362-369`](https://github.com/wine-mirror/wine/blob/wine-11.22/dlls/winevulkan/loader.c#L362-L369):
+  `is_device_extension_supported` expands `ALL_VK_CLIENT_DEVICE_EXTS` and returns
+  the selected physical device's capability bit for a matching name.
+- [`dlls/winevulkan/loader.c:617-632`](https://github.com/wine-mirror/wine/blob/wine-11.22/dlls/winevulkan/loader.c#L617-L632):
+  `vkCreateDevice` checks each requested extension and returns
+  `VK_ERROR_EXTENSION_NOT_PRESENT` on the first unsupported name, before its
+  client device allocation.
+- [`include/wine/vulkan.h:23498-23892`](https://github.com/wine-mirror/wine/blob/wine-11.22/include/wine/vulkan.h#L23498-L23892):
+  the complete Wine 11.22 `ALL_VK_CLIENT_DEVICE_EXTS` list mirrored by
+  `src/device_extensions.rs`; it is intentionally not `ALL_VK_DEVICE_EXTS`,
+  which also includes host-only names.
 - [`dlls/winevulkan/loader.c`](https://github.com/wine-mirror/wine/blob/wine-11.22/dlls/winevulkan/loader.c):
   `vkCreateInstance` validates extensions before publishing the instance handle,
   and clears the output on any later failure. Line numbers were not verified.
