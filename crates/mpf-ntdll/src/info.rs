@@ -66,7 +66,7 @@ use std::fmt;
 
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_VIOLATION, STATUS_DATATYPE_MISALIGNMENT, STATUS_INFO_LENGTH_MISMATCH,
-    STATUS_INVALID_PARAMETER, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
+    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_SUPPORTED, STATUS_NO_MEMORY,
 };
 
 /// `sizeof(SYSTEM_TIMEOFDAY_INFORMATION)`.
@@ -231,6 +231,9 @@ pub enum InfoError {
         /// The length Wine reports. Invalid extended-query parameters report 0.
         return_length: usize,
     },
+    /// `STATUS_INVALID_INFO_CLASS`: the requested class is unavailable for the
+    /// modeled Wine runtime width. Wine returns before writing `ReturnLength`.
+    InvalidInfoClass,
     /// `STATUS_ACCESS_VIOLATION`: the buffer is NULL and the size is valid.
     AccessViolation,
     /// `STATUS_ACCESS_VIOLATION` with a return length written by Wine.
@@ -253,6 +256,7 @@ impl InfoError {
         match self {
             Self::InfoLengthMismatch { .. } => STATUS_INFO_LENGTH_MISMATCH,
             Self::InvalidParameter { .. } => STATUS_INVALID_PARAMETER,
+            Self::InvalidInfoClass => STATUS_INVALID_INFO_CLASS,
             Self::AccessViolation | Self::AccessViolationWithReturnLength { .. } => {
                 STATUS_ACCESS_VIOLATION
             }
@@ -277,6 +281,9 @@ impl fmt::Display for InfoError {
                     f,
                     "invalid information parameter, return length {return_length}"
                 )
+            }
+            Self::InvalidInfoClass => {
+                f.write_str("information class is not valid for this runtime")
             }
             Self::AccessViolation => f.write_str("information buffer is NULL"),
             Self::AccessViolationWithReturnLength { return_length } => {
@@ -665,6 +672,29 @@ pub fn basic_information(
         return Err(InfoError::AccessViolationWithReturnLength { return_length });
     }
     fixed(buf, SizeRule::Exact, &record)
+}
+
+/// `SystemNativeBasicInformation` (class 114). Wine returns
+/// `STATUS_INVALID_INFO_CLASS` when Wine's ntdll Unix runtime is not 64-bit;
+/// otherwise the class falls through to `SystemBasicInformation` and serializes
+/// the native values from `host`. This depends on the runtime width, not the
+/// Windows caller's bitness: a WOW64 caller under 64-bit Wine can query it. No
+/// host information is discovered here.
+///
+/// # Errors
+///
+/// Returns [`InfoError::InvalidInfoClass`] when Wine's ntdll Unix runtime is
+/// not 64-bit (`is_win64` is false). When it is true, returns the same size and
+/// NULL-buffer errors as [`basic_information`].
+pub fn native_basic_information(
+    buf: QueryBuffer<'_>,
+    host: BasicInformation,
+    is_win64: bool,
+) -> Result<usize, InfoError> {
+    if !is_win64 {
+        return Err(InfoError::InvalidInfoClass);
+    }
+    basic_information(buf, host, false)
 }
 
 /// `SystemCpuInformation` (class 1). The caller supplies Wine's host-derived
