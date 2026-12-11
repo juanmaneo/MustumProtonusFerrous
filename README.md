@@ -13,6 +13,16 @@ The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's calle
 - [COMPARE.md](COMPARE.md): comparing the port against reference sources
 - [SOURCES.md](SOURCES.md): pinned reference revisions
 
+## ntdll thread model
+
+`mpf_ntdll::thread::Thread` separately models suspend counts, not host scheduling.
+`CREATE_SUSPENDED` initializes the count to one; `suspend()` increments it and
+returns the previous count, rejecting counts at or above 127. Suspending a
+terminated model returns access denied before checking that limit. `resume()`
+returns the previous count and decrements only when nonzero, even for terminated
+models. Supplied snapshots above 127 are preserved, not clamped. Neither method
+changes lifecycle state or creates, stops, wakes or resurrects a host thread.
+
 ## Development
 
 ```sh

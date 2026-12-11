@@ -7,7 +7,8 @@
 //! `ThreadQuerySetWin32StartAddress` settings; validation-only setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //! `ThreadPowerThrottlingState`; and the `THREAD_CREATE_FLAGS_*` bits that
-//! `NtCreateThreadEx` gives a new thread.
+//! `NtCreateThreadEx` gives a new thread; and modeled suspend/resume count
+//! transitions. This module does not create or schedule host threads.
 //!
 //! Source: `dlls/ntdll/unix/thread.c` (`NtCreateThreadEx`,
 //! `NtQueryInformationThread`, `NtSetInformationThread`). The class numbers
@@ -17,13 +18,22 @@
 //! `dlls/ntdll/tests/info.c:4262-4298`. `ThreadSuspendCount` follows the
 //! `NtQueryInformationThread` and `new_thread` implementations in
 //! `dlls/ntdll/unix/thread.c` and `server/thread.c` at the same tag.
+//! Suspend/resume count transitions follow `wine-11.22`:
+//! - `server/thread.c:929-951` (`suspend_thread`, `resume_thread`) and
+//!   `server/thread.c:1894-1916` (their request handlers).
+//! - `dlls/ntdll/unix/thread.c:1748-1782` (`NtSuspendThread`, `NtResumeThread`),
+//!   which write the optional previous-count output only on success.
+//! - `include/winnt.h:2506` (`MAXIMUM_SUSPEND_COUNT`, 127) and
+//!   `include/ntstatus.h:352` (`STATUS_SUSPEND_COUNT_EXCEEDED`, `0xC000004A`).
 //!
 //! Port notes:
 //! - [`Thread`] holds the debug-hidden, priority-boost-disabled, basic
 //!   information, Win32-start-address, and suspend-count state. The start
 //!   address can be supplied initially or changed by its setter; the
-//!   suspend-count snapshot can be supplied explicitly. Wine stores
-//!   corresponding values in its thread object.
+//!   suspend-count snapshot can be supplied explicitly or changed by
+//!   [`Thread::suspend`] and [`Thread::resume`]. Wine stores corresponding
+//!   values in its thread object. These methods return the previous count
+//!   rather than taking Wine's optional output pointer.
 //! - [`ThreadState`] supplies Wine's server-side lifecycle state explicitly.
 //!   `ThreadIsTerminated` reads that state, never `basic_information.exit_status`:
 //!   even a terminated thread can have `STATUS_PENDING` as its exit code.
@@ -57,9 +67,10 @@
 //!   scheduler and mapped memory.
 //! - The wineserver thread object: the `get_thread_info` and
 //!   `set_thread_info` requests, the handle table and access checks.
-//! - Suspend and resume transitions (`NtSuspendThread`, `NtResumeThread`) and
-//!   their scheduling effects. `CREATE_SUSPENDED` is reflected only in the
-//!   initial suspend-count state.
+//! - Host suspend/resume scheduling effects, signals, context capture,
+//!   debugger-event delivery and wakeups. Only the per-thread count changes
+//!   of `NtSuspendThread` and `NtResumeThread` are modeled; process suspension
+//!   and cooperative suspension are not represented.
 //! - Process creation and termination (`NtCreateUserProcess`,
 //!   `NtTerminateProcess`) and their exit codes.
 //! - APC queueing (`NtQueueApcThreadEx`, `NtQueueApcThreadEx2`) and reserve
@@ -77,6 +88,7 @@ use std::ops::BitOr;
 use crate::ntstatus::{
     NtStatus, STATUS_ACCESS_DENIED, STATUS_ACCESS_VIOLATION, STATUS_INFO_LENGTH_MISMATCH,
     STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_NOT_IMPLEMENTED,
+    STATUS_SUSPEND_COUNT_EXCEEDED,
 };
 
 /// `sizeof(BOOLEAN)`, the only buffer length `ThreadHideFromDebugger` accepts.
@@ -91,6 +103,8 @@ const MAXIMUM_PROCESSORS: u32 = if usize::BITS == 64 { 64 } else { 32 };
 const BOOL_LEN: usize = std::mem::size_of::<i32>();
 /// `sizeof(PROCESSOR_NUMBER)`, the only buffer length `ThreadIdealProcessorEx` accepts.
 const PROCESSOR_NUMBER_LEN: usize = 4;
+/// Wine 11.22's `include/winnt.h:2506` limit on per-thread suspend counts.
+const MAXIMUM_SUSPEND_COUNT: u32 = 127;
 
 /// `ThreadEnableAlignmentFaultFixup` in `winternl.h`.
 const CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP: u32 = 7;
@@ -256,7 +270,7 @@ impl ThreadBasicInformation {
     }
 }
 
-/// Why a thread information call failed. [`ThreadError::status`] gives the
+/// Why a thread information or suspend call failed. [`ThreadError::status`] gives the
 /// status code Wine returns, or the access-violation code raised by a pointer fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -273,6 +287,11 @@ pub enum ThreadError {
     InvalidInfoClass(u32),
     /// The class is not implemented (`STATUS_NOT_IMPLEMENTED`).
     NotImplemented(u32),
+    /// The count is at or above 127 (`STATUS_SUSPEND_COUNT_EXCEEDED`).
+    SuspendCountExceeded,
+    /// A terminated thread cannot be suspended (`STATUS_ACCESS_DENIED`).
+    /// Resuming a terminated thread remains permitted.
+    Terminated,
 }
 
 impl ThreadError {
@@ -286,6 +305,8 @@ impl ThreadError {
             Self::NullBufferAccessDenied => STATUS_ACCESS_DENIED,
             Self::InvalidInfoClass(_) => STATUS_INVALID_INFO_CLASS,
             Self::NotImplemented(_) => STATUS_NOT_IMPLEMENTED,
+            Self::SuspendCountExceeded => STATUS_SUSPEND_COUNT_EXCEEDED,
+            Self::Terminated => STATUS_ACCESS_DENIED,
         }
     }
 }
@@ -309,6 +330,8 @@ impl fmt::Display for ThreadError {
             Self::NotImplemented(class) => {
                 write!(f, "information class {class} is not implemented")
             }
+            Self::SuspendCountExceeded => f.write_str("the suspend count is at or above 127"),
+            Self::Terminated => f.write_str("a terminated thread cannot be suspended"),
         }
     }
 }
@@ -330,7 +353,10 @@ pub enum ThreadState {
     Terminated,
 }
 
-/// The modeled information state of one thread.
+/// The modeled information and suspend-count state of one thread.
+///
+/// This is not a host thread: constructing it or changing its suspend count
+/// does not create, stop or wake any executing thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     hidden_from_debugger: bool,
@@ -342,8 +368,9 @@ pub struct Thread {
 }
 
 impl Thread {
-    /// Creates a thread with the given `NtCreateThreadEx` flags. The thread is
-    /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set; its
+    /// Creates a thread-information model from the given `NtCreateThreadEx`
+    /// flags, not an NT or host thread. The modeled thread is hidden from
+    /// the debugger when `HIDE_FROM_DEBUGGER` is set; its
     /// priority-boost-disabled, basic-information, and Win32-start-address
     /// states start at zero. Its lifecycle starts at [`ThreadState::Running`],
     /// as Wine initializes a new server thread. Its suspend count starts at
@@ -385,10 +412,61 @@ impl Thread {
     /// Supplies the modeled suspend-count snapshot returned by
     /// `ThreadSuspendCount` (class 35). This does not suspend or resume a host
     /// thread; it replaces the count initialized from `CREATE_SUSPENDED`.
+    ///
+    /// For compatibility with existing snapshots, any `u32` is preserved,
+    /// including counts above Wine's maximum of 127. [`Self::suspend`] rejects
+    /// counts at or above that maximum without changing them;
+    /// [`Self::resume`] decrements any nonzero supplied count without clamping.
     #[must_use]
     pub fn with_suspend_count(mut self, suspend_count: u32) -> Self {
         self.suspend_count = suspend_count;
         self
+    }
+
+    /// Models `NtSuspendThread`'s per-thread count increment, returning the
+    /// previous count on success.
+    ///
+    /// Only the suspend count changes. Lifecycle and information snapshots
+    /// remain unchanged; a suspended thread is still [`ThreadState::Running`].
+    /// No host scheduling, signals or context capture take place.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ThreadError::Terminated`] (`STATUS_ACCESS_DENIED`) for a
+    /// terminated thread, checked before the count limit. Otherwise returns
+    /// [`ThreadError::SuspendCountExceeded`] (`STATUS_SUSPEND_COUNT_EXCEEDED`)
+    /// when the count is at or above Wine's maximum of 127. Errors leave all
+    /// model state unchanged and return no previous count, matching Wine's
+    /// success-only write to the optional output pointer.
+    pub fn suspend(&mut self) -> Result<u32, ThreadError> {
+        if self.state == ThreadState::Terminated {
+            return Err(ThreadError::Terminated);
+        }
+        if self.suspend_count >= MAXIMUM_SUSPEND_COUNT {
+            return Err(ThreadError::SuspendCountExceeded);
+        }
+
+        let previous_count = self.suspend_count;
+        self.suspend_count += 1;
+        Ok(previous_count)
+    }
+
+    /// Models `NtResumeThread`'s per-thread count decrement, returning the
+    /// previous count. A zero count remains zero and returns zero.
+    ///
+    /// Wine's resume handler does not reject terminated threads, so this also
+    /// decrements their nonzero counts without changing their lifecycle or
+    /// exit status. No host thread is scheduled, woken or resurrected.
+    ///
+    /// This operation is infallible in this model: handles, access checks and
+    /// server calls are not represented. Only the suspend count changes.
+    #[must_use]
+    pub fn resume(&mut self) -> u32 {
+        let previous_count = self.suspend_count;
+        if self.suspend_count > 0 {
+            self.suspend_count -= 1;
+        }
+        previous_count
     }
 
     /// Supplies the modeled thread's initial `Win32StartAddress`.
