@@ -4,7 +4,8 @@
 //!
 //! Port notes:
 //! - The C `TP_POOL` is a heap object. Here it is the owned value [`Pool`], and
-//!   work items are [`WorkId`] indices into it. Mutating calls take `&mut self`.
+//!   work items are [`WorkId`] handles bound to that pool. Mutating calls take
+//!   `&mut self`.
 //! - A work item is in at most one lane at a time. [`Pool::post`] queues it only
 //!   while it has no pending calls. [`Pool::start_next`] moves it to the tail of
 //!   its lane while calls remain pending, so items of one priority take turns.
@@ -63,6 +64,7 @@
 
 use std::collections::VecDeque;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::ntstatus::{NtStatus, STATUS_INVALID_HANDLE, STATUS_INVALID_PARAMETER};
 
@@ -76,6 +78,12 @@ const ENVIRON_VERSION_WITH_PRIORITY: u32 = 3;
 const UNITS_PER_MS: u64 = 10_000;
 /// Wine's `MAXLONGLONG` bound for timer-window coalescing.
 const MAX_LONGLONG: u64 = 0x7fff_ffff_ffff_ffff;
+
+static NEXT_OWNER_ID: AtomicUsize = AtomicUsize::new(1);
+
+fn next_owner_id() -> usize {
+    NEXT_OWNER_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Callback priority, the model of `TP_CALLBACK_PRIORITY`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,11 +143,14 @@ pub fn environment_priority(version: u32, priority: u32) -> Result<Priority, Thr
     }
 }
 
-/// Identifies a work item issued by [`Pool::alloc_work`]. An id from another
-/// pool is rejected only when its index is past the end of this pool, so ids
-/// must not be mixed between pools.
+/// Identifies a work item issued by [`Pool::alloc_work`]. The handle is bound
+/// to the pool that issued it; another pool rejects it even if it has the same
+/// item index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorkId(usize);
+pub struct WorkId {
+    owner_id: usize,
+    index: usize,
+}
 
 #[derive(Debug, Clone, Copy)]
 struct WorkItem {
@@ -159,8 +170,9 @@ pub struct StackInformation {
 }
 
 /// A thread pool's work queue and thread counts, the model of `TP_POOL`.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Pool {
+    owner_id: usize,
     min_workers: u32,
     max_workers: u32,
     workers: u32,
@@ -171,12 +183,39 @@ pub struct Pool {
     lanes: [VecDeque<WorkId>; LANE_COUNT],
 }
 
+impl Clone for Pool {
+    fn clone(&self) -> Self {
+        let owner_id = next_owner_id();
+        let lanes: [VecDeque<WorkId>; LANE_COUNT] = std::array::from_fn(|lane| {
+            self.lanes[lane]
+                .iter()
+                .map(|id| WorkId {
+                    owner_id,
+                    index: id.index,
+                })
+                .collect()
+        });
+        Self {
+            owner_id,
+            min_workers: self.min_workers,
+            max_workers: self.max_workers,
+            workers: self.workers,
+            busy: self.busy,
+            running_workers: self.running_workers,
+            stack: self.stack,
+            items: self.items.clone(),
+            lanes,
+        }
+    }
+}
+
 impl Pool {
     /// Creates a pool with no workers, a minimum of 0 and a maximum of 500, as
     /// `TpAllocPool` does. C copies the stack sizes from the executable's
     /// header, so `stack` is an input here.
     pub fn new(stack: StackInformation) -> Self {
         Self {
+            owner_id: next_owner_id(),
             min_workers: 0,
             max_workers: DEFAULT_MAX_THREADS,
             workers: 0,
@@ -219,7 +258,10 @@ impl Pool {
     /// `TpAllocWork` does. The first item in a pool starts one worker.
     pub fn alloc_work(&mut self, priority: Priority) -> WorkId {
         self.workers = self.workers.max(1);
-        let id = WorkId(self.items.len());
+        let id = WorkId {
+            owner_id: self.owner_id,
+            index: self.items.len(),
+        };
         self.items.push(WorkItem {
             priority,
             pending: 0,
@@ -255,9 +297,9 @@ impl Pool {
             return None;
         }
         let id = self.lanes.iter_mut().find_map(VecDeque::pop_front)?;
-        // Lane entries are only ever pushed by `enqueue`, which takes ids that
-        // `item_index` has checked, so the index is in range.
-        let item = &mut self.items[id.0];
+        // Lane IDs come from `enqueue` or an index-preserving pool clone, so
+        // the item index remains in range.
+        let item = &mut self.items[id.index];
         item.pending = item.pending.saturating_sub(1);
         item.running = item.running.saturating_add(1);
         let has_more = item.pending > 0;
@@ -343,24 +385,28 @@ impl Pool {
 
     /// Puts `id` at the tail of its priority lane and counts it as busy.
     fn enqueue(&mut self, id: WorkId) {
-        let lane = self.items[id.0].priority.lane();
+        let lane = self.items[id.index].priority.lane();
         self.lanes[lane].push_back(id);
         self.busy = self.busy.saturating_add(1);
     }
 
     fn item_index(&self, id: WorkId) -> Result<usize, ThreadpoolError> {
-        if id.0 < self.items.len() {
-            Ok(id.0)
+        if id.owner_id == self.owner_id && id.index < self.items.len() {
+            Ok(id.index)
         } else {
             Err(ThreadpoolError::UnknownWork)
         }
     }
 }
 
-/// Identifies a timer issued by [`TimerQueue::alloc`]. As with [`WorkId`], an
-/// id from another queue is rejected only when its index is out of range.
+/// Identifies a timer issued by [`TimerQueue::alloc`]. The handle is bound to
+/// the queue that issued it; another queue rejects it even if it has the same
+/// timer index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TimerId(usize);
+pub struct TimerId {
+    owner_id: usize,
+    index: usize,
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Timer {
@@ -376,8 +422,9 @@ enum TimerQueueKind {
 }
 
 /// The timers of one pool, the model of the timer part of `TP_POOL`.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug)]
 pub struct TimerQueue {
+    owner_id: usize,
     timers: Vec<Timer>,
     /// Absolute due times in 100 ns units, sorted ascending.
     absolute_queued: Vec<(u64, TimerId)>,
@@ -389,10 +436,54 @@ pub struct TimerQueue {
     immediate: Vec<TimerId>,
 }
 
+impl Clone for TimerQueue {
+    fn clone(&self) -> Self {
+        let owner_id = next_owner_id();
+        let remap_timer = |id: TimerId| TimerId {
+            owner_id,
+            index: id.index,
+        };
+        Self {
+            owner_id,
+            timers: self.timers.clone(),
+            absolute_queued: self
+                .absolute_queued
+                .iter()
+                .map(|(due, id)| (*due, remap_timer(*id)))
+                .collect(),
+            relative_queued: self
+                .relative_queued
+                .iter()
+                .map(|(due, id)| (*due, remap_timer(*id)))
+                .collect(),
+            armed_absolute: self.armed_absolute,
+            armed_relative: self.armed_relative,
+            immediate: self.immediate.iter().copied().map(remap_timer).collect(),
+        }
+    }
+}
+
+impl Default for TimerQueue {
+    fn default() -> Self {
+        Self {
+            owner_id: next_owner_id(),
+            timers: Vec::new(),
+            absolute_queued: Vec::new(),
+            relative_queued: Vec::new(),
+            armed_absolute: None,
+            armed_relative: None,
+            immediate: Vec::new(),
+        }
+    }
+}
+
 impl TimerQueue {
     /// Creates a timer that is not set, as `TpAllocTimer` does.
     pub fn alloc(&mut self) -> TimerId {
-        let id = TimerId(self.timers.len());
+        let id = TimerId {
+            owner_id: self.owner_id,
+            index: self.timers.len(),
+        };
         self.timers.push(Timer {
             period: 0,
             window_length: 0,
@@ -516,8 +607,8 @@ impl TimerQueue {
         let expired: Vec<(u64, TimerId)> = queue.drain(..split).collect();
         for (due, id) in expired {
             fired.push(id);
-            // Queued ids were issued by `alloc`, so the index is in range.
-            let period = self.timers[id.0].period;
+            // Queued ids come from `alloc` or a queue clone, so the index is in range.
+            let period = self.timers[id.index].period;
             if period != 0 {
                 let period_start = match queue_kind {
                     TimerQueueKind::Absolute => now,
@@ -555,15 +646,15 @@ impl TimerQueue {
                 break;
             }
             lower = due;
-            let window = ms_to_units(self.timers[id.0].window_length);
+            let window = ms_to_units(self.timers[id.index].window_length);
             upper = upper.min(due.wrapping_add(window));
         }
         Some(lower)
     }
 
     fn timer_index(&self, id: TimerId) -> Result<usize, ThreadpoolError> {
-        if id.0 < self.timers.len() {
-            Ok(id.0)
+        if id.owner_id == self.owner_id && id.index < self.timers.len() {
+            Ok(id.index)
         } else {
             Err(ThreadpoolError::UnknownTimer)
         }
