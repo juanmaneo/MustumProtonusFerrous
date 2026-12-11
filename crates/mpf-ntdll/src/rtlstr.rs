@@ -70,9 +70,8 @@
 //! - ANSI, OEM and Unicode codepage conversions, and the `*Size` helpers
 //!   (`RtlMultiByteToUnicodeN`, `RtlUnicodeToMultiByteSize`, ...). These need
 //!   the OS codepage tables.
-//! - `RtlUpcaseUnicodeStringTo*` and `RtlUpcaseUnicodeChar`,
-//!   `RtlUpcaseUnicodeString`, `RtlDowncaseUnicodeString`. These need the
-//!   locale case tables, which are not in the tree.
+//! - `RtlUpcaseUnicodeStringTo*`, `RtlUpcaseUnicodeChar`, and
+//!   `RtlUpcaseUnicodeString` need locale case tables, which are not in the tree.
 //! - `RtlCreateUnicodeStringFromAsciiz` needs the OS codepage tables. The safe
 //!   `RtlCreateUnicodeString`, `RtlFreeAnsiString`, `RtlFreeOemString`, and
 //!   `RtlFreeUnicodeString` use owned storage instead of the process heap.
@@ -82,6 +81,9 @@
 //!   conversion remains out of scope.
 //! - Full locale-aware case folding for `RtlCompareUnicodeStrings`. The
 //!   case-sensitive path and an ASCII/Latin-1 upcase subset are modeled.
+//! - `rtl_downcase_unicode_string` uses Rust's Unicode lowercase mapping for
+//!   each UTF-16 unit, taking the first mapped scalar when lowercase expands.
+//!   This is not Wine's locale-table mapping.
 
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -1121,6 +1123,73 @@ pub fn rtl_upper_string(dst: &mut AnsiString, src: &AnsiString) -> RtlResult<()>
     write_at(dst.buffer.as_deref_mut(), 0, upper.as_slice())?;
     dst.length = byte_count(upper.len())?;
     Ok(())
+}
+
+/// Downcases the counted UTF-16 units in `source` into `destination`, matching
+/// `RtlDowncaseUnicodeString`'s allocation and fixed-buffer modes. The source's
+/// byte length is retained, including an odd trailing byte count; only complete
+/// UTF-16 units are transformed. Unicode lowercase uses Rust's Unicode tables,
+/// not Wine's locale-specific case table.
+///
+/// When `allocate` is true, the destination buffer is replaced with an owned
+/// buffer whose `MaximumLength` equals the source `Length`. When false, the
+/// existing destination buffer is used and must fit the source byte length.
+///
+/// # Errors
+/// - `BufferOverflow` if a fixed destination's `MaximumLength` is too small.
+/// - `AccessViolation` if a counted source or destination unit is not backed by
+///   storage, corresponding to a buffer that Wine would dereference out of
+///   bounds.
+pub fn rtl_downcase_unicode_string(
+    destination: &mut UnicodeString,
+    source: &UnicodeString,
+    allocate: bool,
+) -> RtlResult<()> {
+    if !allocate && source.length > destination.maximum_length {
+        return Err(RtlStrError::BufferOverflow);
+    }
+
+    let unit_count = usize::from(source.length / 2);
+    let source_units = source
+        .buffer
+        .as_deref()
+        .unwrap_or(&[])
+        .get(..unit_count)
+        .ok_or(RtlStrError::AccessViolation)?;
+    let downcased: Vec<u16> = source_units
+        .iter()
+        .copied()
+        .map(downcase_unicode_unit)
+        .collect();
+
+    if allocate {
+        destination.buffer = Some(downcased);
+        destination.length = source.length;
+        destination.maximum_length = source.length;
+        return Ok(());
+    }
+
+    write_at(destination.buffer.as_deref_mut(), 0, &downcased)?;
+    destination.length = source.length;
+    Ok(())
+}
+
+fn downcase_unicode_unit(unit: u16) -> u16 {
+    let Some(character) = char::from_u32(u32::from(unit)) else {
+        return unit;
+    };
+    let mut lowercase = character.to_lowercase();
+    let Some(lowercase_character) = lowercase.next() else {
+        return unit;
+    };
+    if lowercase.next().is_some() {
+        return unit;
+    }
+
+    match u16::try_from(u32::from(lowercase_character)) {
+        Ok(lowercase_unit) => lowercase_unit,
+        Err(_) => unit,
+    }
 }
 
 /// Appends a C string to `dest`. `None` does nothing. The NUL is not
