@@ -407,6 +407,21 @@ impl AtomTable {
     }
 }
 
+/// Pins an atom in an owned table and returns its NTSTATUS.
+///
+/// Mirrors Wine's `RtlPinAtomInAtomTable`: `None` models a null table pointer and returns
+/// [`STATUS_INVALID_PARAMETER`]. For a valid table, pinning an integer atom or an atom that is not
+/// in use is a no-op, and the function returns [`STATUS_SUCCESS`]. This safe owned model cannot
+/// represent a non-null table with a corrupted native signature.
+#[must_use]
+pub fn rtl_pin_atom_in_atom_table(atom_table: Option<&mut AtomTable>, atom: RtlAtom) -> NtStatus {
+    let Some(table_ref) = atom_table else {
+        return STATUS_INVALID_PARAMETER;
+    };
+    table_ref.pin(atom);
+    STATUS_SUCCESS
+}
+
 /// Empties an owned atom table and returns its NTSTATUS.
 ///
 /// Mirrors Wine's `RtlEmptyAtomTable`: `None` models a null table pointer and returns
