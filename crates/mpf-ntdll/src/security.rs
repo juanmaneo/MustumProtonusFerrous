@@ -1,7 +1,11 @@
 //! Safe models of pure security helpers from Wine `dlls/ntdll/sec.c`.
 //!
 //! Wine's ntdll test tree has no direct cases for the generic-mask and LUID
-//! helpers; their behavior here follows the `sec.c` implementations.
+//! helpers; their behavior here follows the `sec.c` implementations. Security
+//! descriptor RM-control helpers preserve the descriptor's RM byte and validity
+//! bit semantics in safe absolute and self-relative views. Wine 11.22 marks both
+//! RM-control exports as commented-out stubs in `dlls/ntdll/ntdll.spec`; these
+//! helpers implement the native descriptor semantics rather than a Wine result.
 
 use std::borrow::Cow;
 use std::ffi::c_void;
@@ -29,6 +33,8 @@ pub const SE_DACL_DEFAULTED: u16 = 0x0008;
 pub const SE_SACL_PRESENT: u16 = 0x0010;
 /// `SE_SACL_DEFAULTED`: the system ACL was supplied by default.
 pub const SE_SACL_DEFAULTED: u16 = 0x0020;
+/// `SE_RM_CONTROL_VALID`: the descriptor's reserved byte contains RM control data.
+pub const SE_RM_CONTROL_VALID: u16 = 0x4000;
 /// `SE_SELF_RELATIVE`: descriptor component fields are relative offsets.
 pub const SE_SELF_RELATIVE: u16 = 0x8000;
 
@@ -41,7 +47,7 @@ pub const SE_SELF_RELATIVE: u16 = 0x8000;
 pub struct SecurityDescriptor {
     /// Descriptor revision.
     pub revision: u8,
-    /// Reserved byte, initialized to zero by [`rtl_create_security_descriptor`].
+    /// RM-control byte when [`SE_RM_CONTROL_VALID`] is set; otherwise reserved.
     pub sbz1: u8,
     /// Descriptor control flags.
     pub control: u16,
@@ -65,7 +71,7 @@ pub struct SecurityDescriptor {
 pub struct SecurityDescriptorRelative {
     /// Descriptor revision.
     pub revision: u8,
-    /// Reserved byte.
+    /// RM-control byte when [`SE_RM_CONTROL_VALID`] is set; otherwise reserved.
     pub sbz1: u8,
     /// Descriptor control flags, including [`SE_SELF_RELATIVE`].
     pub control: u16,
@@ -86,6 +92,15 @@ pub enum SecurityDescriptorView<'a> {
     Absolute(&'a SecurityDescriptor),
     /// A self-relative descriptor with component offsets.
     Relative(&'a SecurityDescriptorRelative),
+}
+
+/// Mutable view of either absolute or self-relative descriptor storage.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecurityDescriptorViewMut<'a> {
+    /// An absolute descriptor with opaque component pointers.
+    Absolute(&'a mut SecurityDescriptor),
+    /// A self-relative descriptor with component offsets.
+    Relative(&'a mut SecurityDescriptorRelative),
 }
 
 /// Header and borrowed component bytes for an absolute security descriptor.
@@ -170,7 +185,7 @@ pub enum SecurityDescriptorCopyDestination<'source, 'destination> {
 pub struct CopiedAbsoluteSecurityDescriptor<'a> {
     /// Descriptor revision.
     pub revision: u8,
-    /// Reserved byte.
+    /// RM-control byte when [`SE_RM_CONTROL_VALID`] is set; otherwise reserved.
     pub sbz1: u8,
     /// Descriptor control flags.
     pub control: u16,
@@ -1291,8 +1306,82 @@ pub fn rtl_get_control_security_descriptor(
     STATUS_SUCCESS
 }
 
+/// Returns the RM-control byte when [`SE_RM_CONTROL_VALID`] is set.
+///
+/// Models `RtlGetSecurityDescriptorRMControl`: a missing validity bit returns
+/// `false` and writes zero to a present output. Descriptor revisions are not
+/// checked because the operation only uses the common descriptor header. Wine
+/// 11.22 marks this export as a stub, so this behavior follows the native
+/// descriptor contract rather than a Wine implementation. The safe model treats
+/// a null descriptor or output as failure without writing.
+#[must_use]
+pub fn rtl_get_security_descriptor_rm_control(
+    descriptor: Option<SecurityDescriptorView<'_>>,
+    rm_control_output: Option<&mut u8>,
+) -> bool {
+    let Some(security_descriptor_view) = descriptor else {
+        return false;
+    };
+    let Some(rm_control_result) = rm_control_output else {
+        return false;
+    };
+
+    let (rm_control, control_flags) = match security_descriptor_view {
+        SecurityDescriptorView::Absolute(absolute_descriptor) => {
+            (absolute_descriptor.sbz1, absolute_descriptor.control)
+        }
+        SecurityDescriptorView::Relative(relative_descriptor) => {
+            (relative_descriptor.sbz1, relative_descriptor.control)
+        }
+    };
+
+    if control_flags & SE_RM_CONTROL_VALID == 0 {
+        *rm_control_result = 0;
+        return false;
+    }
+
+    *rm_control_result = rm_control;
+    true
+}
+
+/// Sets or clears the descriptor's RM-control byte and validity bit.
+///
+/// Models `RtlSetSecurityDescriptorRMControl`: a present value is copied to
+/// `sbz1` and sets [`SE_RM_CONTROL_VALID`], including when the value is zero. A
+/// null value clears the validity bit and zeroes `sbz1`. Other control bits and
+/// the descriptor revision are left unchanged. Wine 11.22 marks this export as
+/// a stub, so this behavior follows the native descriptor contract rather than
+/// a Wine implementation. A null descriptor is safely ignored by this model.
+pub fn rtl_set_security_descriptor_rm_control(
+    descriptor: Option<SecurityDescriptorViewMut<'_>>,
+    rm_control: Option<u8>,
+) {
+    let Some(security_descriptor_view) = descriptor else {
+        return;
+    };
+
+    let (rm_control_byte, control_flags) = match security_descriptor_view {
+        SecurityDescriptorViewMut::Absolute(absolute_descriptor) => (
+            &mut absolute_descriptor.sbz1,
+            &mut absolute_descriptor.control,
+        ),
+        SecurityDescriptorViewMut::Relative(relative_descriptor) => (
+            &mut relative_descriptor.sbz1,
+            &mut relative_descriptor.control,
+        ),
+    };
+
+    if let Some(value) = rm_control {
+        *rm_control_byte = value;
+        *control_flags |= SE_RM_CONTROL_VALID;
+    } else {
+        *rm_control_byte = 0;
+        *control_flags &= !SE_RM_CONTROL_VALID;
+    }
+}
+
 const IMMUTABLE_SECURITY_DESCRIPTOR_CONTROL: u16 =
-    0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x0010 | 0x0020 | 0x4000 | 0x8000;
+    0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x0010 | 0x0020 | SE_RM_CONTROL_VALID | SE_SELF_RELATIVE;
 
 /// Sets or clears the selected mutable control bits in `descriptor`.
 ///
