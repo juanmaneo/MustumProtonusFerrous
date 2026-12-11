@@ -209,6 +209,18 @@ pub fn get_system_metrics(index: i32) -> i32 {
     }
 }
 
+/// `GetWindowRect`: returns a window's bounds in screen coordinates.
+///
+/// This headless model returns the stored geometry directly: the desktop has
+/// fixed bounds of 1920×1080, and live windows use their creation coordinates
+/// and dimensions. Non-client frames, monitor configuration, parent hierarchies,
+/// and DPI scaling are not modeled. Returns `None` for NULL, invalid, or
+/// destroyed handles; unlike Win32, this Rust API does not set last error.
+#[must_use]
+pub fn get_window_rect(hwnd: Hwnd) -> Option<Rect> {
+    with_state(|st| st.windows.get(&hwnd).map(|window| window.rect))
+}
+
 /// GetClientRect.
 pub fn get_client_rect(hwnd: Hwnd) -> Option<Rect> {
     with_state(|st| {

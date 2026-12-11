@@ -1,7 +1,7 @@
 # mpf-user32
 
-Headless user32 subset: window classes and live window records, desktop and
-client rectangles, coordinate mapping, rectangle operations, and basic metrics.
+Headless user32 subset: window classes and live window records, desktop, window,
+and client rectangles, coordinate mapping, rectangle operations, and basic metrics.
 
 ## Window classes
 
@@ -33,6 +33,26 @@ mapping, `WNDCLASSEX` fields, or window procedures.
 x86_64-w64-mingw32-gcc -o class_probe.exe crates/mpf-user32/oracle/class_probe.c
 WINEDEBUG=-all wine class_probe.exe
 ```
+
+## Window geometry
+
+`get_window_rect(hwnd)` returns the stored window bounds in screen coordinates.
+The desktop handle returns the model's fixed `(0, 0)-(1920, 1080)` bounds; live
+windows return the coordinates and dimensions supplied at creation. NULL,
+invalid, and destroyed handles return `None`. This Rust API does not provide
+Win32's last-error slot.
+
+The headless model does not query real monitor bounds or account for non-client
+frames, parent hierarchies, or DPI scaling. Its window bounds are simply the
+geometry stored by the in-memory window record.
+
+### Wine 11.22 oracle
+
+- [`dlls/user32/win.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/user32/win.c): `GetWindowRect` forwards to `NtUserGetWindowRect`.
+- [`dlls/win32u/window.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/win32u/window.c): `get_window_rects` rejects invalid handles, returns desktop bounds for the desktop HWND, and returns normal window bounds in screen coordinates. The native invalid-handle path sets `ERROR_INVALID_WINDOW_HANDLE`; this model exposes failure as `None` instead.
+- [`dlls/user32/tests/win.c`](https://raw.githubusercontent.com/wine-mirror/wine/wine-11.22/dlls/user32/tests/win.c): `GetWindowRect(NULL, ...)` is tested as failure. The Rust return-value API does not have a caller-owned output rectangle to preserve on failure.
+
+Public integration cases live in `tests/window_geometry.rs` and cover desktop, live-window, NULL, invalid, and destroyed handles.
 
 ## Coordinate mapping
 
