@@ -13,7 +13,19 @@ The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's calle
 - [COMPARE.md](COMPARE.md): comparing the port against reference sources
 - [SOURCES.md](SOURCES.md): pinned reference revisions
 
-## ntdll thread model
+## ntdll runtime models
+
+`mpf_ntdll::runtime::Runtime` is a shared, blocking **in-process** synchronization
+API over event, semaphore and mutant models. Clones share one handle table,
+object store and wait queue; duplicate handles refer to the same live object with
+equal or reduced rights. A host mutex serializes state changes and atomic
+wait-all acquisition, while a condition variable parks host threads without
+polling. Wait-any preserves the first original index of aliases; wait-all rejects
+duplicate object identities. Waits support finite relative monotonic timeouts or
+infinite blocking, and registered waits retain objects after handle closure.
+Handles are runtime-scoped tokens, not NT ABI handles; there is no wineserver or
+cross-process support, APC/alertable waits, or automatic mutant abandonment on
+host thread exit (abandonment is explicit).
 
 `mpf_ntdll::thread::Thread` separately models suspend counts, not host scheduling.
 `CREATE_SUSPENDED` initializes the count to one; `suspend()` increments it and

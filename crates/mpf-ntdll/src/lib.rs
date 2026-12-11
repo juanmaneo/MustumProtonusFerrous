@@ -31,6 +31,7 @@ pub mod rbtree;
 pub mod reg;
 pub mod rtl;
 pub mod rtlstr;
+pub mod runtime;
 pub mod security;
 pub mod sid;
 pub mod splay;
