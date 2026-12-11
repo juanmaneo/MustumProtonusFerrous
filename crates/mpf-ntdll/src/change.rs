@@ -41,7 +41,8 @@
 //!   the event, the APC, the NULL `iosb` (`STATUS_ACCESS_VIOLATION`), and the
 //!   `subtree` flag.
 //! - Matching events against the filter, which the server does.
-//! - Stream and tunnelled actions (`FILE_ACTION_*_STREAM`, `*_TUNNELLED_*`).
+//! - Stream-related filter flags and event generation. The stream and ID-tunnelling
+//!   action codes are represented because `read_changes_apc` copies the action unchanged.
 //! - Conversion of Unix names (`ntdll_umbstowcs`). Names here are `&str`.
 //! - The 4096-byte minimum size of the server reply buffer.
 //! - `NtCancelIoFile` and `STATUS_CANCELLED`.
@@ -132,6 +133,18 @@ pub enum FileAction {
     RenamedOldName,
     /// `FILE_ACTION_RENAMED_NEW_NAME`, the second event of a rename.
     RenamedNewName,
+    /// `FILE_ACTION_ADDED_STREAM`.
+    AddedStream,
+    /// `FILE_ACTION_REMOVED_STREAM`.
+    RemovedStream,
+    /// `FILE_ACTION_MODIFIED_STREAM`.
+    ModifiedStream,
+    /// `FILE_ACTION_REMOVED_BY_DELETE`.
+    RemovedByDelete,
+    /// `FILE_ACTION_ID_NOT_TUNNELLED`.
+    IdNotTunnelled,
+    /// `FILE_ACTION_TUNNELLED_ID_COLLISION`.
+    TunnelledIdCollision,
 }
 
 impl FileAction {
@@ -143,6 +156,12 @@ impl FileAction {
             Self::Modified => 3,
             Self::RenamedOldName => 4,
             Self::RenamedNewName => 5,
+            Self::AddedStream => 6,
+            Self::RemovedStream => 7,
+            Self::ModifiedStream => 8,
+            Self::RemovedByDelete => 9,
+            Self::IdNotTunnelled => 10,
+            Self::TunnelledIdCollision => 11,
         }
     }
 }
