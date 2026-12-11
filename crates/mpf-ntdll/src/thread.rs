@@ -1,8 +1,8 @@
 //! Safe model of the pure parts of Wine's thread information handling:
 //! queries for `ThreadBasicInformation`, `ThreadAffinityMask`,
 //! `ThreadIsIoPending`, `ThreadIsTerminated`, `ThreadPriorityBoost`,
-//! `ThreadHideFromDebugger`, `ThreadIdealProcessorEx`, and
-//! `ThreadQuerySetWin32StartAddress`;
+//! `ThreadHideFromDebugger`, `ThreadIdealProcessorEx`,
+//! `ThreadQuerySetWin32StartAddress`, and `ThreadSuspendCount`;
 //! `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
 //! `ThreadQuerySetWin32StartAddress` settings; validation-only setters for
 //! `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
@@ -14,38 +14,41 @@
 //! and flag bits come from `include/winternl.h`.
 //! `ThreadIsTerminated` follows Wine tag `wine-11.22`,
 //! `dlls/ntdll/unix/thread.c:2372-2389` and
-//! `dlls/ntdll/tests/info.c:4262-4298`.
+//! `dlls/ntdll/tests/info.c:4262-4298`. `ThreadSuspendCount` follows the
+//! `NtQueryInformationThread` and `new_thread` implementations in
+//! `dlls/ntdll/unix/thread.c` and `server/thread.c` at the same tag.
 //!
 //! Port notes:
 //! - [`Thread`] holds the debug-hidden, priority-boost-disabled, basic
-//!   information, and Win32-start-address state. The start address can be
-//!   supplied initially or changed by its setter. Wine stores corresponding
-//!   values in its thread object.
+//!   information, Win32-start-address, and suspend-count state. The start
+//!   address can be supplied initially or changed by its setter; the
+//!   suspend-count snapshot can be supplied explicitly. Wine stores
+//!   corresponding values in its thread object.
 //! - [`ThreadState`] supplies Wine's server-side lifecycle state explicitly.
 //!   `ThreadIsTerminated` reads that state, never `basic_information.exit_status`:
 //!   even a terminated thread can have `STATUS_PENDING` as its exit code.
 //! - [`ThreadQueryBuffer`] represents a C output pointer and its `length`.
 //!   [`ThreadQueryBuffer::Data`] uses the slice length;
 //!   [`ThreadQueryBuffer::Null`] carries the length separately.
-//! - [`Thread::query_information`] returns the value Wine writes to `*ret_len`.
-//!   A query with a NULL data pointer can still report a nonzero length.
+//! - [`Thread::query_information`] returns the value Wine writes to `*ret_len`,
+//!   or zero when Wine leaves it untouched (class 35). A query with a NULL data
+//!   pointer can still report a nonzero length.
 //!
 //! # Deviations
 //!
 //! - [`Thread::query_information`] answers `NotImplemented` for every class
-//!   outside 0, 4, 7, 9, 13, 14, 16, 17, 20 and 33. Wine implements several of
-//!   the others, so that answer is not Wine's for them.
-//! - `ThreadAmILastThread` (12) and `ThreadSuspendCount` (35) remain unsupported:
-//!   the model has no process user-thread count or suspension state. Neither
-//!   value can be inferred from a single thread or its creation flags.
+//!   outside 0, 4, 7, 9, 13, 14, 16, 17, 20, 33 and 35. Wine implements several
+//!   of the others, so that answer is not Wine's for them.
+//! - `ThreadAmILastThread` (12) remains unsupported because the model has no
+//!   process user-thread count. It cannot be inferred from a single thread.
 //! - `ThreadHideFromDebugger`, `ThreadPriorityBoost`, and
 //!   `ThreadQuerySetWin32StartAddress` mutate model state.
 //!   `ThreadIdealProcessor`, `ThreadEnableAlignmentFaultFixup`, and
 //!   `ThreadPowerThrottlingState` are modelled only as validation-only setters;
 //!   other set-information classes are not.
-//! - [`ThreadCreateFlags`] keeps bits it does not name, and only
-//!   `HIDE_FROM_DEBUGGER` affects the state. `CREATE_SUSPENDED` and the other
-//!   flags have no effect here.
+//! - [`ThreadCreateFlags`] keeps bits it does not name. `HIDE_FROM_DEBUGGER`
+//!   initializes the hidden state and `CREATE_SUSPENDED` initializes the
+//!   suspend count to one; the other flags have no effect here.
 //!
 //! # Out of scope
 //!
@@ -54,7 +57,9 @@
 //!   scheduler and mapped memory.
 //! - The wineserver thread object: the `get_thread_info` and
 //!   `set_thread_info` requests, the handle table and access checks.
-//! - Suspend and resume (`NtResumeThread`, `CREATE_SUSPENDED` as a state).
+//! - Suspend and resume transitions (`NtSuspendThread`, `NtResumeThread`) and
+//!   their scheduling effects. `CREATE_SUSPENDED` is reflected only in the
+//!   initial suspend-count state.
 //! - Process creation and termination (`NtCreateUserProcess`,
 //!   `NtTerminateProcess`) and their exit codes.
 //! - APC queueing (`NtQueueApcThreadEx`, `NtQueueApcThreadEx2`) and reserve
@@ -107,6 +112,8 @@ const CLASS_QUERY_SET_WIN32_START_ADDRESS: u32 = 9;
 const CLASS_BASIC_INFORMATION: u32 = 0;
 /// `ThreadAffinityMask` in `winternl.h`.
 const CLASS_AFFINITY_MASK: u32 = 4;
+/// `ThreadSuspendCount` in `winternl.h`.
+const CLASS_SUSPEND_COUNT: u32 = 35;
 
 /// `THREAD_CREATE_FLAGS_*` bits from `include/winternl.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,6 +338,7 @@ pub struct Thread {
     basic_information: ThreadBasicInformation,
     win32_start_address: usize,
     state: ThreadState,
+    suspend_count: u32,
 }
 
 impl Thread {
@@ -338,7 +346,8 @@ impl Thread {
     /// hidden from the debugger when `HIDE_FROM_DEBUGGER` is set; its
     /// priority-boost-disabled, basic-information, and Win32-start-address
     /// states start at zero. Its lifecycle starts at [`ThreadState::Running`],
-    /// as Wine initializes a new server thread.
+    /// as Wine initializes a new server thread. Its suspend count starts at
+    /// one when `CREATE_SUSPENDED` is set, and at zero otherwise.
     #[must_use]
     pub fn new(flags: ThreadCreateFlags) -> Self {
         Self {
@@ -347,6 +356,7 @@ impl Thread {
             basic_information: ThreadBasicInformation::default(),
             win32_start_address: 0,
             state: ThreadState::Running,
+            suspend_count: u32::from(flags.contains(ThreadCreateFlags::CREATE_SUSPENDED)),
         }
     }
 
@@ -372,6 +382,15 @@ impl Thread {
         self
     }
 
+    /// Supplies the modeled suspend-count snapshot returned by
+    /// `ThreadSuspendCount` (class 35). This does not suspend or resume a host
+    /// thread; it replaces the count initialized from `CREATE_SUSPENDED`.
+    #[must_use]
+    pub fn with_suspend_count(mut self, suspend_count: u32) -> Self {
+        self.suspend_count = suspend_count;
+        self
+    }
+
     /// Supplies the modeled thread's initial `Win32StartAddress`.
     ///
     /// Wine obtains this value from the wineserver. The safe model takes it as
@@ -386,7 +405,7 @@ impl Thread {
     /// Returns the value Wine writes to `*ret_len`, which can be nonzero even
     /// when the class accepts a NULL output pointer.
     ///
-    /// Classes 0, 4, 9, 14, 16, 17, 20 and 33 are modelled. Class 0 is
+    /// Classes 0, 4, 9, 14, 16, 17, 20, 33 and 35 are modelled. Class 0 is
     /// `ThreadBasicInformation`; it copies up to the output length and reports
     /// the copied byte count. Class 4 is `ThreadAffinityMask`; it copies the
     /// system-masked affinity up to the native pointer width and reports the
@@ -400,7 +419,11 @@ impl Thread {
     /// exactly four bytes and writes a native-endian `ULONG`, one only for
     /// [`ThreadState::Terminated`], otherwise zero. It reports four bytes only
     /// on success. Class 33 is `ThreadIdealProcessorEx` and writes a zeroed
-    /// four-byte `PROCESSOR_NUMBER`.
+    /// four-byte `PROCESSOR_NUMBER`. Class 35 is `ThreadSuspendCount`; it
+    /// requires exactly four bytes and writes the suspend count as a
+    /// native-endian `ULONG`. Wine does not write `ret_len` for this class, so
+    /// this model returns `Ok(0)` on success to represent that no length was
+    /// reported.
     ///
     /// `ThreadQueryBuffer::Null` retains the C `length` argument so Wine's
     /// length checks run before any NULL-buffer behavior.
@@ -410,14 +433,14 @@ impl Thread {
     /// - [`ThreadError::InvalidInfoClass`] for classes 7 and 13, checked before
     ///   the buffer.
     /// - [`ThreadError::NotImplemented`] for classes outside 0, 4, 7, 9, 13,
-    ///   14, 16, 17, 20 and 33.
-    /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16, 20 or 33 get a
-    ///   length other than four bytes, or class 17 gets a length other than one.
+    ///   14, 16, 17, 20, 33 and 35.
+    /// - [`ThreadError::InfoLengthMismatch`] when classes 14, 16, 20, 33 or 35
+    ///   get a length other than four bytes, or class 17 gets a length other than one.
     /// - [`ThreadError::NullBufferAccessDenied`] for class 16 with an exactly
     ///   four-byte length and a NULL buffer.
     /// - [`ThreadError::NullBuffer`] for class 17 with a one-byte length and a
-    ///   NULL buffer, class 20 with an exactly four-byte length and a NULL
-    ///   buffer, or class 33 when its zero-fill faults on a NULL buffer.
+    ///   NULL buffer, class 20 or 35 with an exactly four-byte length and a
+    ///   NULL buffer, or class 33 when its zero-fill faults on a NULL buffer.
     ///
     /// Errors and successful queries leave the modeled thread unchanged.
     /// Handles, server errors and writable `ret_len` pointer checks are not
@@ -437,6 +460,7 @@ impl Thread {
             CLASS_HIDE_FROM_DEBUGGER => self.query_hide_from_debugger(data),
             CLASS_IS_TERMINATED => self.query_is_terminated(data),
             CLASS_IDEAL_PROCESSOR_EX => Self::query_ideal_processor_ex(data),
+            CLASS_SUSPEND_COUNT => self.query_suspend_count(data),
             CLASS_ENABLE_ALIGNMENT_FAULT_FIXUP | CLASS_IDEAL_PROCESSOR => {
                 Err(ThreadError::InvalidInfoClass(class))
             }
@@ -689,6 +713,22 @@ impl Thread {
                 let terminated = u32::from(self.state == ThreadState::Terminated);
                 output_bytes.copy_from_slice(&terminated.to_ne_bytes());
                 Ok(ULONG_LEN)
+            }
+        }
+    }
+
+    fn query_suspend_count(&self, output: ThreadQueryBuffer<'_>) -> Result<usize, ThreadError> {
+        match output {
+            ThreadQueryBuffer::Null { length } if length != ULONG_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadQueryBuffer::Null { .. } => Err(ThreadError::NullBuffer),
+            ThreadQueryBuffer::Data(buffer) if buffer.len() != ULONG_LEN => {
+                Err(ThreadError::InfoLengthMismatch)
+            }
+            ThreadQueryBuffer::Data(buffer) => {
+                buffer.copy_from_slice(&self.suspend_count.to_ne_bytes());
+                Ok(0)
             }
         }
     }

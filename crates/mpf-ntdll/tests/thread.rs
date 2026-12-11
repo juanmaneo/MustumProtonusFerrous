@@ -353,26 +353,25 @@ fn ours_thread_is_terminated_exact_size_null_buffer_faults_without_mutation() {
 }
 
 #[test]
-fn ours_thread_last_thread_and_suspend_count_remain_unmodeled() {
+fn ours_thread_last_thread_remains_unmodeled() {
     let thread = Thread::new(ThreadCreateFlags::CREATE_SUSPENDED);
-    for class in [12_u32, 35] {
-        for length in [0_usize, 3, 4, 5, 8] {
-            let mut output = [0xcc_u8; 8];
-            assert_eq!(
-                thread.query_information(class, ThreadQueryBuffer::Data(&mut output[..length])),
-                Err(ThreadError::NotImplemented(class)),
-                "class {class} must not invent process thread counts or suspension state"
-            );
-            assert_eq!(
-                output, [0xcc_u8; 8],
-                "unsupported classes must not write output"
-            );
-            assert_eq!(
-                thread.query_information(class, ThreadQueryBuffer::Null { length }),
-                Err(ThreadError::NotImplemented(class)),
-                "unsupported class {class} should be selected before buffer validation"
-            );
-        }
+    let class = 12_u32;
+    for length in [0_usize, 3, 4, 5, 8] {
+        let mut output = [0xcc_u8; 8];
+        assert_eq!(
+            thread.query_information(class, ThreadQueryBuffer::Data(&mut output[..length])),
+            Err(ThreadError::NotImplemented(class)),
+            "class {class} must not infer process thread counts from one thread"
+        );
+        assert_eq!(
+            output, [0xcc_u8; 8],
+            "unsupported classes must not write output"
+        );
+        assert_eq!(
+            thread.query_information(class, ThreadQueryBuffer::Null { length }),
+            Err(ThreadError::NotImplemented(class)),
+            "unsupported class {class} should be selected before buffer validation"
+        );
     }
 }
 
