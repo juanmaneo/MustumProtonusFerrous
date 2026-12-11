@@ -403,6 +403,89 @@ impl DirCache {
             truncated,
         })
     }
+
+    /// Runs a `FileNamesInformation` query and writes its records into `output`.
+    ///
+    /// The fields are serialized in the Windows record layout: each record has
+    /// a `NextEntryOffset`, a zero `FileIndex`, a full `FileNameLength`, and the
+    /// portion of the UTF-16 name that fits. Record padding is left unchanged,
+    /// as in Wine's `get_dir_data_entry`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`DirCache::query`]. `BufferTooLarge` is also
+    /// returned when the output length or a source name cannot be represented
+    /// by the 32-bit fields in `FILE_NAMES_INFORMATION`.
+    pub fn query_names_into(
+        &mut self,
+        source: &[Vec<u16>],
+        mask: Option<&[u16]>,
+        output: &mut [u8],
+        single_entry: bool,
+        restart_scan: bool,
+    ) -> Result<DirQuery, DirectoryError> {
+        if output.len() < DirInfoClass::Names.min_buffer_len() {
+            return Err(DirectoryError::InfoLengthMismatch);
+        }
+
+        let maximum_u32 = match usize::try_from(u32::MAX) {
+            Ok(maximum) => maximum,
+            Err(_) => return Err(DirectoryError::BufferTooLarge),
+        };
+        let max_name_units = maximum_u32 / std::mem::size_of::<u16>();
+        let names_too_long = source.iter().any(|name| name.len() > max_name_units)
+            || self.slot.as_ref().is_some_and(|listing| {
+                listing.names.iter().any(|name| name.len() > max_name_units)
+            });
+        if output.len() > maximum_u32 || names_too_long {
+            return Err(DirectoryError::BufferTooLarge);
+        }
+
+        let query = self.query(
+            source,
+            mask,
+            DirInfoClass::Names,
+            output.len(),
+            single_entry,
+            restart_scan,
+        )?;
+
+        for (index, entry) in query.entries.iter().enumerate() {
+            let offset = entry.placement.offset;
+            let next_entry_distance = query
+                .entries
+                .get(index + 1)
+                .map_or(0, |next| next.placement.offset - offset);
+            let next_entry_offset = match u32::try_from(next_entry_distance) {
+                Ok(next_entry_offset) => next_entry_offset,
+                Err(_) => return Err(DirectoryError::BufferTooLarge),
+            };
+            let name_length_bytes = std::mem::size_of_val(entry.name.as_slice());
+            let name_length = match u32::try_from(name_length_bytes) {
+                Ok(name_length) => name_length,
+                Err(_) => return Err(DirectoryError::BufferTooLarge),
+            };
+
+            output[offset..offset + 4].copy_from_slice(&next_entry_offset.to_le_bytes());
+            output[offset + 4..offset + 8].copy_from_slice(&0_u32.to_le_bytes());
+            output[offset + 8..offset + 12].copy_from_slice(&name_length.to_le_bytes());
+
+            let name_start = offset + DirInfoClass::Names.fixed_size();
+            let name_end = name_start + entry.placement.name_bytes;
+            let mut bytes = output[name_start..name_end].iter_mut();
+            let units_to_copy = entry.placement.name_bytes.div_ceil(2);
+            for unit in entry.name.iter().take(units_to_copy) {
+                for byte in unit.to_le_bytes() {
+                    let Some(destination) = bytes.next() else {
+                        break;
+                    };
+                    *destination = byte;
+                }
+            }
+        }
+
+        Ok(query)
+    }
 }
 
 /// Failure of a directory query. [`DirectoryError::status`] gives the
