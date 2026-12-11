@@ -6,7 +6,8 @@
 //!   `RtlWaitOnAddress`, ported as [`would_block_on_address`].
 //! - The event, mutant and semaphore rules come from `server/event.c`,
 //!   `server/mutex.c` and `server/semaphore.c`. The argument checks come from
-//!   `dlls/ntdll/unix/sync.c`.
+//!   `dlls/ntdll/unix/sync.c`. `NtQueryEvent` validates its information class
+//!   before requiring the exact basic-information size.
 //! - A Wine object handle becomes an owned value or a `&mut` borrow. A wait
 //!   borrows each object once, so it cannot name the same object twice.
 
@@ -33,15 +34,18 @@
 //! - `RtlRunOnce`, SRW locks, condition variables, `RTL_RWLOCK` resources,
 //!   barriers and SLIST. They are blocking or lock-free primitives built on
 //!   the operations above. Critical sections are in `critical_section.rs`.
-//! - The syscall ABI: information-class checks, buffer lengths, `ret_len`,
-//!   and handle validation.
+//! - The remaining syscall ABI details: raw output-buffer pointers and
+//!   handle/access validation. `NtQueryEvent`'s class, exact length, and
+//!   optional `ReturnLength` output are modelled by
+//!   [`Event::query_basic_information`].
 
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ABANDONED_WAIT_0, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1,
-    STATUS_MUTANT_LIMIT_EXCEEDED, STATUS_MUTANT_NOT_OWNED, STATUS_OBJECT_TYPE_MISMATCH,
-    STATUS_SEMAPHORE_LIMIT_EXCEEDED, STATUS_WAIT_0,
+    NtStatus, STATUS_ABANDONED_WAIT_0, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_1, STATUS_MUTANT_LIMIT_EXCEEDED,
+    STATUS_MUTANT_NOT_OWNED, STATUS_OBJECT_TYPE_MISMATCH, STATUS_SEMAPHORE_LIMIT_EXCEEDED,
+    STATUS_WAIT_0,
 };
 
 /// Wine `MAXIMUM_WAIT_OBJECTS` (`include/winnt.h`).
@@ -65,6 +69,11 @@ pub enum SyncError {
     /// The release would take the semaphore above its maximum
     /// (`STATUS_SEMAPHORE_LIMIT_EXCEEDED`).
     SemaphoreLimitExceeded,
+    /// The requested query class is unsupported (`STATUS_INVALID_INFO_CLASS`).
+    InvalidInfoClass,
+    /// The query buffer length does not exactly match the information record
+    /// (`STATUS_INFO_LENGTH_MISMATCH`).
+    InfoLengthMismatch,
 }
 
 impl SyncError {
@@ -77,6 +86,8 @@ impl SyncError {
             Self::MutantNotOwned => STATUS_MUTANT_NOT_OWNED,
             Self::MutantLimitExceeded => STATUS_MUTANT_LIMIT_EXCEEDED,
             Self::SemaphoreLimitExceeded => STATUS_SEMAPHORE_LIMIT_EXCEEDED,
+            Self::InvalidInfoClass => STATUS_INVALID_INFO_CLASS,
+            Self::InfoLengthMismatch => STATUS_INFO_LENGTH_MISMATCH,
         }
     }
 }
@@ -90,6 +101,8 @@ impl fmt::Display for SyncError {
             Self::MutantNotOwned => f.write_str("mutant is not owned by the calling thread"),
             Self::MutantLimitExceeded => f.write_str("mutant recursion count limit exceeded"),
             Self::SemaphoreLimitExceeded => f.write_str("semaphore count would exceed its maximum"),
+            Self::InvalidInfoClass => f.write_str("unsupported event information class"),
+            Self::InfoLengthMismatch => f.write_str("event information buffer length mismatch"),
         }
     }
 }
@@ -157,6 +170,24 @@ impl TryFrom<u32> for EventKind {
     }
 }
 
+/// `EventBasicInformation` class from `NtQueryEvent`.
+///
+/// The fields are the event kind and whether the event is signaled at the time
+/// of the query. This is a typed result, not an ABI-layout structure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EventBasicInformation {
+    /// The manual-reset or auto-reset event kind.
+    pub event_type: EventKind,
+    /// Whether the event is currently signaled.
+    pub event_state: bool,
+}
+
+/// `EventBasicInformation` information class (`EventBasicInformation` in
+/// `winternl.h`).
+pub const EVENT_BASIC_INFORMATION_CLASS: u32 = 0;
+/// Exact `sizeof(EVENT_BASIC_INFORMATION)` in Wine's ntdll.
+pub const EVENT_BASIC_INFORMATION_SIZE: usize = 2 * std::mem::size_of::<u32>();
+
 /// Event state, as in `server/event.c`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
@@ -181,6 +212,41 @@ impl Event {
     /// Returns whether the event is signaled.
     pub fn is_signaled(&self) -> bool {
         self.signaled
+    }
+
+    /// Queries basic event information, modeling `NtQueryEvent`.
+    ///
+    /// Wine 11.22 accepts information class
+    /// [`EVENT_BASIC_INFORMATION_CLASS`] and requires the buffer length to be
+    /// exactly [`EVENT_BASIC_INFORMATION_SIZE`]. It checks the class before
+    /// checking the length. On success, `return_length` is set to the exact
+    /// information size; class and length errors leave it untouched. Passing
+    /// `None` models a null `ReturnLength` pointer. Handle and access
+    /// validation are not part of this object-level model.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SyncError::InvalidInfoClass`] for any other class, or
+    /// [`SyncError::InfoLengthMismatch`] unless the buffer length is exact.
+    pub fn query_basic_information(
+        &self,
+        information_class: u32,
+        buffer_length: usize,
+        return_length: Option<&mut usize>,
+    ) -> Result<EventBasicInformation, SyncError> {
+        if information_class != EVENT_BASIC_INFORMATION_CLASS {
+            return Err(SyncError::InvalidInfoClass);
+        }
+        if buffer_length != EVENT_BASIC_INFORMATION_SIZE {
+            return Err(SyncError::InfoLengthMismatch);
+        }
+        if let Some(return_length) = return_length {
+            *return_length = EVENT_BASIC_INFORMATION_SIZE;
+        }
+        Ok(EventBasicInformation {
+            event_type: self.kind,
+            event_state: self.signaled,
+        })
     }
 
     /// Signals the event (`NtSetEvent`) and returns its previous state.
