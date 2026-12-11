@@ -36,6 +36,23 @@ pub fn rtl_compare_memory(first: &[u8], second: &[u8], length: usize) -> Option<
     )
 }
 
+/// Compares the requested prefixes of two byte slices in lexicographic order.
+///
+/// Matches Wine 11.22's `memcmp` behavior in `dlls/ntdll/string.c`: bytes are
+/// compared as unsigned values, and the result indicates whether the first
+/// differing byte is less than, equal to, or greater than its counterpart.
+/// Returns `None` if either slice is shorter than `length`.
+#[must_use]
+pub fn rtl_compare_memory_ordered(
+    first: &[u8],
+    second: &[u8],
+    length: usize,
+) -> Option<std::cmp::Ordering> {
+    let first = first.get(..length)?;
+    let second = second.get(..length)?;
+    Some(first.cmp(second))
+}
+
 /// Returns the matching prefix length in bytes when comparing 32-bit words.
 ///
 /// Matches Wine `RtlCompareMemoryUlong`: only complete words in `length` are
