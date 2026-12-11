@@ -14,6 +14,8 @@
 //!   structs count, so the size is `sizeof - 2`.
 //! - [`BasicInformation`] uses the 40-byte little-endian Windows record layout;
 //!   its times and attributes are supplied values, not filesystem metadata.
+//! - [`set_disposition_information`] models Wine's disposition checks and the
+//!   effective close flags from explicit file facts; it does not unlink files.
 //! - [`NameInformation::file_name_bytes`] retains the exact bytes copied to the
 //!   name tail; [`NameInformation::file_name`] is the complete UTF-16-unit view.
 //! - The NTSTATUS codes come from [`FileError::status`].
@@ -34,8 +36,8 @@
 //!   and the server's reply are replaced by the rules in this module. The
 //!   class-35 query consumes supplied record data; `None` represents an invalid
 //!   handle rather than a filesystem lookup. Basic-information timestamps are
-//!   explicit values; OS timestamp generation, conversion and rounding, and
-//!   real file mutations are out of scope.
+//!   explicit values; OS timestamp generation, conversion and rounding, actual
+//!   disposition lifetime, and real file mutations are out of scope.
 //! - Path resolution: trailing separators, invalid characters, device names,
 //!   `FILE_OPEN_BY_FILE_ID`. `crate::path` converts DOS names, but file-name
 //!   resolution is not reproduced here.
@@ -53,10 +55,11 @@
 use std::fmt;
 
 use crate::ntstatus::{
-    NtStatus, STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_END_OF_FILE,
-    STATUS_FILE_IS_A_DIRECTORY, STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_HANDLE,
-    STATUS_INVALID_INFO_CLASS, STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3,
-    STATUS_NOT_A_DIRECTORY, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND,
+    NtStatus, STATUS_ACCESS_DENIED, STATUS_BUFFER_OVERFLOW, STATUS_CANNOT_DELETE,
+    STATUS_DIRECTORY_NOT_EMPTY, STATUS_END_OF_FILE, STATUS_FILE_IS_A_DIRECTORY,
+    STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_HANDLE, STATUS_INVALID_INFO_CLASS,
+    STATUS_INVALID_PARAMETER, STATUS_INVALID_PARAMETER_3, STATUS_NOT_A_DIRECTORY,
+    STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_TYPE_MISMATCH,
     STATUS_SUCCESS,
 };
 
@@ -158,6 +161,13 @@ pub enum FileError {
     ObjectNameNotFound,
     /// The handle lacks the right the operation needs.
     AccessDenied,
+    /// The handle does not refer to an inode-backed file or directory.
+    ObjectTypeMismatch,
+    /// Wine cannot mark the object for deletion, for example due to a mapping
+    /// or its read-only state.
+    CannotDelete,
+    /// A directory marked for deletion is not empty.
+    DirectoryNotEmpty,
     /// A directory was requested, but the object is not a directory.
     NotADirectory,
     /// A non-directory was requested, but the object is a directory.
@@ -177,6 +187,9 @@ impl FileError {
             Self::ObjectNameCollision => STATUS_OBJECT_NAME_COLLISION,
             Self::ObjectNameNotFound => STATUS_OBJECT_NAME_NOT_FOUND,
             Self::AccessDenied => STATUS_ACCESS_DENIED,
+            Self::ObjectTypeMismatch => STATUS_OBJECT_TYPE_MISMATCH,
+            Self::CannotDelete => STATUS_CANNOT_DELETE,
+            Self::DirectoryNotEmpty => STATUS_DIRECTORY_NOT_EMPTY,
             Self::NotADirectory => STATUS_NOT_A_DIRECTORY,
             Self::FileIsADirectory => STATUS_FILE_IS_A_DIRECTORY,
         }
@@ -194,6 +207,9 @@ impl fmt::Display for FileError {
             Self::ObjectNameCollision => write!(f, "object name already exists"),
             Self::ObjectNameNotFound => write!(f, "object name not found"),
             Self::AccessDenied => write!(f, "access denied"),
+            Self::ObjectTypeMismatch => write!(f, "object type does not support file disposition"),
+            Self::CannotDelete => write!(f, "object cannot be deleted"),
+            Self::DirectoryNotEmpty => write!(f, "directory is not empty"),
             Self::NotADirectory => write!(f, "object is not a directory"),
             Self::FileIsADirectory => write!(f, "object is a directory"),
         }
@@ -665,6 +681,116 @@ pub fn check_disposition_access(access: u32) -> Result<(), FileError> {
     } else {
         Err(FileError::AccessDenied)
     }
+}
+
+/// `FILE_DISPOSITION_DELETE` in `FILE_DISPOSITION_INFORMATION_EX`.
+pub const FILE_DISPOSITION_DELETE: u32 = 0x0000_0001;
+/// `FILE_DISPOSITION_POSIX_SEMANTICS`.
+pub const FILE_DISPOSITION_POSIX_SEMANTICS: u32 = 0x0000_0002;
+/// `FILE_DISPOSITION_ON_CLOSE`.
+pub const FILE_DISPOSITION_ON_CLOSE: u32 = 0x0000_0008;
+/// `FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE`.
+pub const FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE: u32 = 0x0000_0010;
+
+/// The object facts needed by Wine's server-side disposition checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DispositionObject {
+    /// A regular file; `read_only` reflects whether Wine's Unix backend sees
+    /// any write permission bit on the file.
+    File {
+        /// The file has no Unix write permission bits.
+        read_only: bool,
+    },
+    /// A directory and whether it has no entries other than `.` and `..`.
+    Directory {
+        /// The directory is empty.
+        empty: bool,
+    },
+    /// An object that is neither a regular file nor a directory.
+    Other,
+}
+
+/// The disposition state stored for a file descriptor by Wine's server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DispositionState {
+    /// Whether the handle still carries the `FILE_DELETE_ON_CLOSE` open option.
+    pub delete_on_close: bool,
+    /// The effective `FILE_DISPOSITION_DELETE` and
+    /// `FILE_DISPOSITION_POSIX_SEMANTICS` flags stored for close.
+    pub disposition_flags: u32,
+}
+
+/// Applies Wine 11.22's `FileDispositionInformation` and
+/// `FileDispositionInformationEx` rules to explicit state and object facts.
+///
+/// `flags` is the wineserver flag value; for the legacy one-byte information
+/// class, `NtSetInformationFile` first translates its nonzero value to
+/// [`FILE_DISPOSITION_DELETE`]. Wine requires `DELETE` access for both setting
+/// and clearing disposition. Special objects without an inode-backed descriptor
+/// fail with [`FileError::ObjectTypeMismatch`] before disposition checks. For
+/// inode-backed files and directories, a requested deletion rejects mappings
+/// first, then regular-file read-only state and non-empty directories.
+/// `FILE_DISPOSITION_ON_CLOSE` clears the existing delete-on-close option. Other
+/// request bits are not stored by Wine's server;
+/// this does not implement ntdll's FIXME'd force-image-section-check option.
+///
+/// The returned state represents close metadata only. Actual handle sharing,
+/// delete-pending visibility, and unlink timing are out of scope.
+///
+/// # Errors
+///
+/// Gives [`FileError::AccessDenied`] without delete access,
+/// [`FileError::CannotDelete`] for an active mapping or a read-only file unless
+/// [`FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE`] is set,
+/// [`FileError::DirectoryNotEmpty`] for a non-empty directory, and
+/// [`FileError::ObjectTypeMismatch`] for a special object.
+pub fn set_disposition_information(
+    current: DispositionState,
+    access: u32,
+    object: DispositionObject,
+    has_mapping: bool,
+    flags: u32,
+) -> Result<DispositionState, FileError> {
+    check_disposition_access(access)?;
+
+    if matches!(object, DispositionObject::Other) {
+        return Err(FileError::ObjectTypeMismatch);
+    }
+
+    if flags & FILE_DISPOSITION_DELETE != 0 {
+        if has_mapping {
+            return Err(FileError::CannotDelete);
+        }
+
+        match object {
+            DispositionObject::File { read_only: true }
+                if flags & FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE == 0 =>
+            {
+                return Err(FileError::CannotDelete);
+            }
+            DispositionObject::Directory { empty: false } => {
+                return Err(FileError::DirectoryNotEmpty);
+            }
+            DispositionObject::Other => return Err(FileError::ObjectTypeMismatch),
+            DispositionObject::File { .. } | DispositionObject::Directory { empty: true } => {}
+        }
+    }
+
+    let delete_on_close = if flags & FILE_DISPOSITION_ON_CLOSE != 0 {
+        false
+    } else {
+        current.delete_on_close
+    };
+    let mut disposition_flags =
+        flags & (FILE_DISPOSITION_DELETE | FILE_DISPOSITION_POSIX_SEMANTICS);
+    if delete_on_close {
+        disposition_flags |= FILE_DISPOSITION_DELETE;
+    }
+
+    Ok(DispositionState {
+        delete_on_close,
+        disposition_flags,
+    })
 }
 
 /// The `IO_PRIORITY_HINT` values that `FileIoPriorityHintInformation` accepts.
