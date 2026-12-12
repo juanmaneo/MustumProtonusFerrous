@@ -74,10 +74,13 @@ impl VersionFileSystem for StdFs {
 
     fn temp_file_name(&mut self, dir: &[u8]) -> Vec<u8> {
         let dir = native_path(dir);
-        let mut counter = 0u32;
+        // Wine's `GetTempFileNameW` builds `prefix + "%X.tmp"` from a unique
+        // value and retries on collision; the value itself is time-based there
+        // and only the shape is observable through `VerInstallFile`.
+        let mut unique = 1u32;
         loop {
-            let name = format!("ver.tmp{}.{}", std::process::id(), counter);
-            counter += 1;
+            let name = format!("ver{unique:X}.tmp");
+            unique += 1;
             let full = dir.join(name);
             match OpenOptions::new().write(true).create_new(true).open(&full) {
                 Ok(file) => {
