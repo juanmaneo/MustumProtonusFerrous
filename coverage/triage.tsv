@@ -268,7 +268,7 @@ samlib	partial	samlib.spec export table and 65 @ stub exports modelled
 sas	extended	Wine 11.22 spec/Makefile metadata and SendSAS name/ordinal resolution plus stub exception record match live i386
 scarddlg	extended	Wine 11.22 spec/Makefile metadata; all five exports resolve by name/ordinal and their stub exception records match live i386 Wine
 sccbase	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 26 declarations; all names/ordinals resolve live i386, and 24 stub exception records match
-security	partial	security.spec forwarder export table to secur32
+security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 36 named exports resolve by name/ordinal to secur32 at live i386 runtime, and all x86_64 PE forwarders match
 sfc	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 16 ordinal forwarders and seven named exports resolve live i386 to the expected sfc_os targets
 shdoclc	partial	resource IDs, STRINGTABLE, browse context MENU, ERROR.HTM
 shfolder	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM winebuild .def outputs match; both exports resolve by name/ordinal to shell32 at live runtime

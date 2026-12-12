@@ -23,11 +23,13 @@
 #![forbid(unsafe_code)]
 
 mod aliases;
+mod def;
 mod exports;
 
 pub use aliases::{
     resolve_export_alias, resolve_export_alias_by_ordinal, ExportAlias, EXPORT_ALIASES,
 };
+pub use def::{def_file, def_line, Cpu, EXTRA_DLL_FLAGS, IMPORTS_DLL, MODULE_NAME, SOURCES};
 pub use exports::{
     export_by_name, export_by_ordinal, split_forward, Export, EXPORTS, IMPORTS, MODULE,
 };
