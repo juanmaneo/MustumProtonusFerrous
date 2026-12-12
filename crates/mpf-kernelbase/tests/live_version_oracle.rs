@@ -19,6 +19,11 @@ use mpf_version::{
 
 const SYSTEM_DIR: &[u8] = b"C:\\windows\\system32";
 const TMP_CAPACITY: u32 = 260;
+const NE_QUERY_BLOCK: [u8; 48] = [
+    48, 0, 0, 0, b'V', b'S', b'_', b'V', b'E', b'R', b'S', b'I', b'O', b'N', b'_', b'I', b'N',
+    b'F', b'O', 0, 28, 0, 0, 0, b'G', b'r', b'o', b'u', b'p', 0, 0, 0, 16, 0, 3, 0, b'N', b'a',
+    b'm', b'e', 0, 0, 0, 0, b'A', b'B', 0, 0,
+];
 
 struct OracleDirs {
     app: PathBuf,
@@ -523,6 +528,18 @@ fn rust_trace(fixture: &Path, dirs: &OracleDirs, newer_fixture: &Path) -> Vec<St
     lines.push(format!(
         "languageW={lang_w_len} value={}",
         String::from_utf16_lossy(&lang_w[..lang_w_len as usize - 1])
+    ));
+
+    let ne_query = ver_query_value_w_export(
+        Some(&NE_QUERY_BLOCK),
+        Some(&nul_terminated_wide("\\group\\name")),
+    )
+    .expect("query W over NE block");
+    lines.push(format!(
+        "neQueryW=1 len={} scratch={} bytes={}",
+        ne_query.len,
+        u8::from(ne_query.offset.is_none()),
+        hex(&ne_query.value)
     ));
 
     lines

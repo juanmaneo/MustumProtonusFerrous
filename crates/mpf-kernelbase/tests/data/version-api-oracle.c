@@ -4,6 +4,16 @@
 #include <string.h>
 #include <winver.h>
 
+static const BYTE ne_query_block[48] = {
+    48, 0, 0, 0,
+    'V', 'S', '_', 'V', 'E', 'R', 'S', 'I', 'O', 'N', '_', 'I', 'N', 'F', 'O', 0,
+    28, 0, 0, 0,
+    'G', 'r', 'o', 'u', 'p', 0, 0, 0,
+    16, 0, 3, 0,
+    'N', 'a', 'm', 'e', 0, 0, 0, 0,
+    'A', 'B', 0, 0
+};
+
 static void print_wide(const WCHAR *value, UINT length)
 {
     char utf8[512];
@@ -271,6 +281,19 @@ int main(int argc, char **argv)
     printf("languageW=%u value=", name_len);
     if (name_len) print_wide(name_w, name_len - 1);
     putchar('\n');
+
+    {
+        BYTE ne_data[256] = {0};
+        LPVOID ne_value = NULL;
+        UINT ne_len = 0;
+
+        memcpy(ne_data, ne_query_block, sizeof(ne_query_block));
+        ok = VerQueryValueW(ne_data, L"\\group\\name", &ne_value, &ne_len);
+        printf("neQueryW=%d len=%u scratch=%d bytes=", ok, ne_len,
+               ok && (const BYTE *)ne_value >= ne_data + sizeof(ne_query_block));
+        if (ok) print_hex(ne_value, ne_len * sizeof(WCHAR));
+        putchar('\n');
+    }
 
     free(data_w);
     free(data_a);
