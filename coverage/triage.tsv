@@ -101,7 +101,7 @@ loadperf	partial	InstallPerfDll, perf counter text strings, stubs
 magnification	ported	MagInitialize, MagUninitialize, 19 stub exports
 mfh264enc	ported	class factory, DllGetClassObject, MFT registration
 mfmediaengine	partial	time ranges, class factory, export table, stub model
-mgmtapi	partial	stub-only exports and SnmpMgr return values
+mgmtapi	extended	All nine exports and ordinals, stdcall signatures, stub import policy, default DllMain, function return/last-error behavior validated against Wine 11.22
 mmcndmgr	partial	IMMCVersionInfo and class factory dispatch, stub model
 mprapi	partial	MprAdmin/MprConfig error and stub exports
 msauddecmft	ported	AAC decoder class factory and MFT registration
