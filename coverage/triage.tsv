@@ -89,7 +89,7 @@ gamingtcui	partial	picker and profile-card results, stub exception model
 geolocation	partial	DLL exports, Geolocator activation, weak reference control block
 graphicscapture	partial	class gate, session QueryInterface and refcount
 hal	partial	fast mutex, fixed IRQL/port/bus values, stub exports
-hrtfapo	partial	E_NOTIMPL CreateHrtfApo, export table, stub exception model
+hrtfapo	extended	Wine 11.22 source/spec oracle; all five exports and i386 runtime behavior matched; diagnostic FIXME logging intentionally omitted
 hvsimanagementapi	ported	DllGetClassObject, DllGetActivationFactory, IsolatedWindowsEnvironmentHost statics model
 icmui	partial	SetupColorMatchingW fixed result, SetupColorMatchingA stub
 inkobj	partial	DllGetClassObject class-not-available result and export kinds
