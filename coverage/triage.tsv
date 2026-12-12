@@ -265,7 +265,7 @@ regapi	partial	regapi.spec export table and @ stub records
 resutils	partial	stub model of the 71 @ stub exports
 rsabase	partial	export table, winebuild .def lines, get_args_size
 samlib	partial	samlib.spec export table and 65 @ stub exports modelled
-sas	partial	sas.spec export table and SendSAS stub record
+sas	extended	Wine 11.22 spec/Makefile metadata and SendSAS name/ordinal resolution plus stub exception record match live i386
 scarddlg	partial	scarddlg.spec export table and stub records
 sccbase	partial	sccbase.spec export table and CP* stub records
 security	partial	security.spec forwarder export table to secur32
