@@ -11,13 +11,15 @@
 //! - the 32-bit value that `wmc` writes for each entry, from `complete_msg` in `tools/wmc/mcy.y`:
 //!   [`make_message_id`] and [`Message::hresult`]
 //! - lookups by `SymbolicName` and by HRESULT: [`find_by_symbol`] and [`find_by_hresult`]
+//! - Live Wine 11.22 verification that all 101 entries' HRESULTs and strings match the compiled
+//!   `RT_MESSAGETABLE`, queried through `FormatMessageW` (`live_oracle_checks`)
 //!
 //! Skipped:
 //! - The `Customer` bit (`1 << 29`) that `complete_msg` sets when `custombit` is on. `mferror.mc`
 //!   never sets it.
-//! - The `wmc` output formats (`.h`, `.rc` and the `RT_MESSAGETABLE` resource) and the
-//!   `FormatMessage` path that reads them. These are build tooling and OS code.
-//! - Stub exports: the DLL has no `@ stub` export, so no `StubException` model applies.
+//! - `wmc`'s binary resource serialization and PE resource generation. The Rust crate models the
+//!   complete message table but does not build a Windows DLL or implement the OS `FormatMessageW`
+//!   API; the live test uses that API only to inspect Wine's compiled resource.
 
 mod message_id;
 mod messages;
@@ -29,6 +31,9 @@ pub use messages::{find_by_hresult, find_by_symbol, Message, MESSAGES};
 
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod live_oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
