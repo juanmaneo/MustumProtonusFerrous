@@ -68,6 +68,15 @@ int main(int argc, char **argv)
             return 4;
         }
         if (!strcmp(argv[index], "DllGetClassObject") && check_class_object(named)) return 5;
+        if (!strcmp(argv[index], "DllCanUnloadNow"))
+            printf("DllCanUnloadNow result=0x%08lx\n",
+                   (unsigned long)((HRESULT (WINAPI *)(void))named)());
+        if (!strcmp(argv[index], "DllRegisterServer"))
+            printf("DllRegisterServer result=0x%08lx\n",
+                   (unsigned long)((HRESULT (WINAPI *)(void))named)());
+        if (!strcmp(argv[index], "DllUnregisterServer"))
+            printf("DllUnregisterServer result=0x%08lx\n",
+                   (unsigned long)((HRESULT (WINAPI *)(void))named)());
         printf("export %s ordinal=%s resolved=1\n", argv[index], argv[index + 1]);
     }
     FreeLibrary(module);

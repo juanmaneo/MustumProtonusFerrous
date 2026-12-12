@@ -2,7 +2,9 @@
 
 #![cfg(target_os = "linux")]
 
-use mpf_msisys_ocx::{ExportKind, CLASS_E_CLASSNOTAVAILABLE, EXPORTS, IMPORTS};
+use mpf_msisys_ocx::{
+    ExportKind, CLASS_E_CLASSNOTAVAILABLE, EXPORTS, IMPORTS, MODULE_NAME, SOURCES,
+};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -84,6 +86,16 @@ fn wine_spec_and_live_dll_match_all_exports_and_behavior() {
     assert!(source.contains("return CLASS_E_CLASSNOTAVAILABLE;"));
     let makefile = fs::read_to_string(root.join("target/wine/dlls/msisys.ocx/Makefile.in"))
         .expect("pinned Wine Makefile.in should be present under target/wine");
+    let module_line = makefile
+        .lines()
+        .find(|line| line.trim_start().starts_with("MODULE"))
+        .expect("Makefile.in should declare MODULE");
+    assert_eq!(module_line.split_once('=').unwrap().1.trim(), MODULE_NAME);
+    assert!(
+        makefile.contains("\tmsisys.c"),
+        "Makefile.in SOURCES should contain msisys.c"
+    );
+
     let import_line = makefile
         .lines()
         .find(|line| line.trim_start().starts_with("IMPORTS"))
@@ -96,6 +108,7 @@ fn wine_spec_and_live_dll_match_all_exports_and_behavior() {
         .collect::<Vec<_>>()
         .join(" ");
     assert_eq!(imports, IMPORTS.join(" "));
+    assert_eq!(SOURCES, ["msisys.c"]);
 
     let spec_path = "target/wine/dlls/msisys.ocx/msisys.ocx.spec";
     let def = successful_output(
@@ -107,7 +120,7 @@ fn wine_spec_and_live_dll_match_all_exports_and_behavior() {
         "winebuild --def",
     );
     let mut expected_def = format!(
-        "; File generated automatically from {spec_path}; do not edit!\n\nLIBRARY msisys.ocx\n\nEXPORTS\n"
+        "; File generated automatically from {spec_path}; do not edit!\n\nLIBRARY {MODULE_NAME}\n\nEXPORTS\n"
     );
     for export in EXPORTS {
         let private = match export.kind {
@@ -165,11 +178,15 @@ fn wine_spec_and_live_dll_match_all_exports_and_behavior() {
 
     let mut expected = String::new();
     for export in EXPORTS {
-        if export.name == "DllGetClassObject" {
-            expected.push_str(&format!(
+        match export.name {
+            "DllCanUnloadNow" => expected.push_str("DllCanUnloadNow result=0x00000001\n"),
+            "DllGetClassObject" => expected.push_str(&format!(
                 "DllGetClassObject calls=18 result=0x{:08x} slot_preserved=1\n",
                 CLASS_E_CLASSNOTAVAILABLE as u32
-            ));
+            )),
+            "DllRegisterServer" => expected.push_str("DllRegisterServer result=0x00000000\n"),
+            "DllUnregisterServer" => expected.push_str("DllUnregisterServer result=0x00000000\n"),
+            _ => unreachable!("unmodeled export: {}", export.name),
         }
         expected.push_str(&format!(
             "export {} ordinal={} resolved=1\n",

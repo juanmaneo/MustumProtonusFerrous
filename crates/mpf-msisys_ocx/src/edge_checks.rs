@@ -45,6 +45,9 @@ fn spec_exports_match_msisys_ocx_spec() {
         ]
     );
     assert_eq!(IMPORTS, ["uuid"]);
+    assert_eq!(dll_can_unload_now(), S_FALSE);
+    assert_eq!(dll_register_server(), S_OK);
+    assert_eq!(dll_unregister_server(), S_OK);
 }
 
 #[test]

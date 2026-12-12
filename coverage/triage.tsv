@@ -112,7 +112,7 @@ msftedit	partial	DllMain state, stub exports, DllGetVersion default
 msident	partial	IUserIdentityManager, class factory, enumerator and DllGetClassObject logic
 msimg32	partial	vSetDdrawflag, DllMain entry and export table
 msimtf	partial	ActiveIMMApp, ClassFactory and msimtf.spec exports
-msisys.ocx	extended	Wine 11.22 source/spec/uuid import tracked; all four private exports resolve by name/ordinal and DllGetClassObject matches live i386 across 18 argument combinations; FIXME logging omitted
+msisys.ocx	extended	All four private exports, full Makefile metadata, DllGetClassObject semantics, and generated COM entry-point HRESULTs validated against Wine 11.22 source, winebuild, and live i386 DLL; FIXME debug-channel output remains unmodeled
 msnet32	partial	MSNET32_57 return value and stub records
 msports	partial	ComDBOpen/ComDBClose returns, msports.spec exports, stub records
 mssign32	partial	fixed Pvk/Signer returns and stub exception records

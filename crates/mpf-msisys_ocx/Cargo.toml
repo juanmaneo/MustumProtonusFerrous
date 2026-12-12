@@ -3,6 +3,6 @@ name = "mpf-msisys_ocx"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "msisys.ocx subset for MPF: DllGetClassObject CLASS_E_CLASSNOTAVAILABLE return and msisys.ocx.spec export classification"
+description = "Wine msisys.ocx export table, COM entry-point behavior, and build metadata"
 
 [dependencies]
