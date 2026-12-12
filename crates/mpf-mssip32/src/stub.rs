@@ -4,6 +4,9 @@ pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
+/// `S_OK`, the value returned by both private registration exports in live Wine 11.22.
+pub const S_OK: i32 = 0;
+
 /// The module name `winebuild` passes to stubs, from `MODULE = mssip32.dll` in `dlls/mssip32/Makefile.in`.
 const MSSIP32_DLL_NAME: &str = "mssip32.dll";
 
@@ -63,4 +66,14 @@ pub fn crypt_sip_remove_signed_data_msg() -> StubException {
 /// `CryptSIPVerifyIndirectData`, exported as `@ stub` in `dlls/mssip32/mssip32.spec`.
 pub fn crypt_sip_verify_indirect_data() -> StubException {
     wine_spec_unimplemented_stub(MSSIP32_DLL_NAME, "CryptSIPVerifyIndirectData")
+}
+
+/// Live Wine 11.22 returns `S_OK` from this private, zero-argument export.
+pub fn dll_register_server() -> i32 {
+    S_OK
+}
+
+/// Live Wine 11.22 returns `S_OK` from this private, zero-argument export.
+pub fn dll_unregister_server() -> i32 {
+    S_OK
 }

@@ -242,7 +242,7 @@ msdelta	partial	msdelta.spec export table and @ stub model
 mshtml.tlb	partial	MSHTML typelib enum constants and lookups
 msimsg	partial	1703 RCDATA reboot prompt and its language id
 msls31	partial	msls31.spec export table and 79 @ stub records
-mssip32	partial	stub model of the seven CryptSIP @ stub exports
+mssip32	extended	complete nine-export table and Wine 11.22 winebuild ordinals/private marks; all exports resolve live by name/ordinal, seven stub exceptions match, and private registration entries return S_OK
 msvcp120_app	partial	export table, forwards and @ stub records
 msvcp_win	partial	x86_64 export table and @ stub model
 msvcr120_app	partial	export table and stub model
