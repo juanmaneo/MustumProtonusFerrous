@@ -1,9 +1,11 @@
-/* Live oracle probe for GetFileVersionInfoSizeW / GetFileVersionInfoExW.
+/* Live oracle probe for GetFileVersionInfoSizeW / GetFileVersionInfoExW and
+ * VerQueryValueA.
  *
  * The probe carries its own VERSIONINFO resource (see version-info-oracle.rc),
  * so it queries itself. It prints the size the size-call reports, the block's
- * declared wLength, and the four bytes the ExW call writes at wLength (the
- * "FE2X" scratch signature). */
+ * declared wLength, the four bytes the ExW call writes at wLength (the "FE2X"
+ * scratch signature), and the ANSI bytes VerQueryValueA returns for a text
+ * value. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +37,19 @@ int main(int argc, char **argv)
     printf("wLength=%u sig=", (unsigned)w_length);
     for (i = 0; i < 4; i++) printf("%02x", (unsigned)buffer[w_length + i]);
     putchar('\n');
+
+    {
+        LPVOID ptr = NULL;
+        UINT len = 0;
+        if (VerQueryValueA(buffer, "\\StringFileInfo\\040904b0\\FileDescription", &ptr, &len)) {
+            printf("desc=");
+            for (i = 0; i < len; i++) printf("%02x", (unsigned)((BYTE *)ptr)[i]);
+            putchar('\n');
+        } else {
+            printf("desc=missing\n");
+        }
+    }
+
     free(buffer);
     return 0;
 }

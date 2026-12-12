@@ -10,8 +10,22 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use mpf_version::{
-    get_file_version_info_ex_w, read_version_resource_pe, version_info_size, VERSION_SIGNATURE,
+    get_file_version_info_ex_w, query_value_a, read_version_resource_pe, version_info_size,
+    VersionQueryAnsiCodec, VERSION_SIGNATURE,
 };
+
+/// CP1252 for the ASCII text the probe's resource holds.
+struct Cp1252;
+
+impl VersionQueryAnsiCodec for Cp1252 {
+    fn ansi_to_wide(&self, text: &[u8]) -> Option<Vec<u16>> {
+        Some(text.iter().map(|&byte| u16::from(byte)).collect())
+    }
+
+    fn wide_to_ansi(&self, text: &[u16]) -> Option<Vec<u8>> {
+        Some(text.iter().map(|&unit| unit as u8).collect())
+    }
+}
 
 fn checked(command: &mut Command) -> Output {
     let output = command.output().expect("start bounded process");
@@ -32,7 +46,7 @@ fn command_timeout(executable: &str, duration: &str) -> Command {
 
 #[test]
 #[ignore = "requires installed Wine and MinGW"]
-fn get_file_version_info_ex_w_appends_fe2x_like_wine() {
+fn version_info_and_query_value_a_match_wine() {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let artifacts = workspace
         .join("target/test-artifacts/version-info-oracle")
@@ -112,4 +126,23 @@ fn get_file_version_info_ex_w_appends_fe2x_like_wine() {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     assert_eq!(wine_sig, expected_sig, "Wine must write the same signature");
+
+    let wine_desc = field("desc=");
+    let value = query_value_a(
+        &block,
+        b"\\StringFileInfo\\040904b0\\FileDescription",
+        &Cp1252,
+    )
+    .expect("Rust finds the text value");
+    let rust_desc: String = value
+        .bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(rust_desc, wine_desc, "converted ANSI text must match Wine");
+    assert_eq!(
+        value.len,
+        value.bytes.len(),
+        "puLen must be the byte length"
+    );
 }
