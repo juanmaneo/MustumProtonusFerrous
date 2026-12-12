@@ -127,6 +127,34 @@ fn version_info_and_query_value_a_match_wine() {
         .collect();
     assert_eq!(wine_sig, expected_sig, "Wine must write the same signature");
 
+    let w_length = usize::from(wine_w_length);
+    let truncation_sizes = [
+        2,
+        7,
+        w_length.saturating_sub(1).max(2),
+        w_length,
+        w_length + 3,
+        w_length + 4,
+        wine_size as usize,
+    ];
+    for (index, &datasize) in truncation_sizes.iter().enumerate() {
+        let field_prefix = format!("trunc{index}_");
+        let observed_size: usize = field(&format!("{field_prefix}size="))
+            .parse()
+            .expect("truncated buffer size");
+        assert_eq!(observed_size, datasize);
+        let wine_ok: u32 = field(&format!("{field_prefix}ok="))
+            .parse()
+            .expect("truncated call result");
+        let wine_data = field(&format!("{field_prefix}data="));
+
+        let mut rust_data = vec![0xa5; datasize];
+        let rust_ok = get_file_version_info_ex_w(&block, &mut rust_data);
+        assert_eq!(rust_ok, wine_ok != 0, "truncated call result at {datasize}");
+        let rust_hex: String = rust_data.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(rust_hex, wine_data, "truncated output bytes at {datasize}");
+    }
+
     let wine_desc = field("desc=");
     let wine_translation_len: usize = field("translation_len=")
         .parse()

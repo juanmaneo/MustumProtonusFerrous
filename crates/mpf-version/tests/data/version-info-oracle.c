@@ -9,7 +9,25 @@
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <winver.h>
+
+static int report_truncated_case(LPCWSTR path, unsigned int index, DWORD size)
+{
+    BYTE *buffer = malloc(size);
+    DWORD i;
+    BOOL result;
+
+    if (!buffer) return 0;
+    memset(buffer, 0xa5, size);
+    result = GetFileVersionInfoExW(FILE_VER_GET_LOCALISED, path, 0, size, buffer);
+    printf("trunc%u_size=%lu trunc%u_ok=%u trunc%u_data=", index, (unsigned long)size,
+           index, (unsigned int)!!result, index);
+    for (i = 0; i < size; i++) printf("%02x", (unsigned)buffer[i]);
+    putchar('\n');
+    free(buffer);
+    return 1;
+}
 
 int main(int argc, char **argv)
 {
@@ -37,6 +55,15 @@ int main(int argc, char **argv)
     printf("wLength=%u sig=", (unsigned)w_length);
     for (i = 0; i < 4; i++) printf("%02x", (unsigned)buffer[w_length + i]);
     putchar('\n');
+
+    {
+        DWORD sizes[] = { 2, 7, w_length > 2 ? w_length - 1 : 2,
+                          w_length, w_length + 3, w_length + 4, size };
+        unsigned int index;
+
+        for (index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index++)
+            if (!report_truncated_case(path, index, sizes[index])) return 2;
+    }
 
     {
         LPVOID ptr = NULL;

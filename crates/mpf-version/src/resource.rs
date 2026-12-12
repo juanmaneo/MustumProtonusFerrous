@@ -161,7 +161,7 @@ pub fn get_file_version_info_ex_w(block: &[u8], data: &mut [u8]) -> bool {
     let datasize = data.len();
     let len = block.len().min(datasize);
     data[..len].copy_from_slice(&block[..len]);
-    if is_16bit(block) {
+    if is_16bit(block) || datasize < 2 {
         return true;
     }
     let w_length = usize::from(u16::from_le_bytes([data[0], data[1]]));
@@ -259,6 +259,17 @@ mod tests {
         let mut data = vec![0xaau8; 8];
         assert!(get_file_version_info_ex_w(&block, &mut data));
         assert_eq!(data, block[..8]);
+    }
+
+    #[test]
+    fn pe_copy_handles_buffers_too_small_to_read_wlength() {
+        let block = pe_block(20);
+        let mut empty = [];
+        assert!(get_file_version_info_ex_w(&block, &mut empty));
+
+        let mut one_byte = [0xaau8];
+        assert!(get_file_version_info_ex_w(&block, &mut one_byte));
+        assert_eq!(one_byte, [block[0]]);
     }
 
     #[test]
