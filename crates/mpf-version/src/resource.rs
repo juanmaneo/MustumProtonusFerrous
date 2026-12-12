@@ -142,6 +142,35 @@ pub fn version_info_size(block: &[u8]) -> Option<u32> {
     }
 }
 
+/// The `"FE2X"` signature `GetFileVersionInfoExW` appends to a 32-bit block.
+pub const VERSION_SIGNATURE: [u8; 4] = *b"FE2X";
+
+/// `GetFileVersionInfoExW`: copies the version resource into the caller's buffer.
+///
+/// `data` is the caller's buffer and its length is `datasize`. The resource is
+/// copied with `min(block.len(), datasize)` bytes. For a 32-bit block, the
+/// four-byte `"FE2X"` signature is written at `data[wLength]` when
+/// `datasize >= wLength + 4`, where `wLength` is the block's first WORD; this is
+/// the scratch area the A-calls convert into. Bytes past the copy are left
+/// untouched. Returns `false` when `block` is neither a PE nor an NE version
+/// block, matching `ERROR_RESOURCE_DATA_NOT_FOUND`.
+pub fn get_file_version_info_ex_w(block: &[u8], data: &mut [u8]) -> bool {
+    if block.len() < 2 {
+        return false;
+    }
+    let datasize = data.len();
+    let len = block.len().min(datasize);
+    data[..len].copy_from_slice(&block[..len]);
+    if is_16bit(block) {
+        return true;
+    }
+    let w_length = usize::from(u16::from_le_bytes([data[0], data[1]]));
+    if datasize >= w_length + 4 {
+        data[w_length..w_length + 4].copy_from_slice(&VERSION_SIGNATURE);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +220,61 @@ mod tests {
         let mut invalid = image;
         word(&mut invalid[0x80..], 16, 0x8002);
         assert_eq!(read_version_resource_ne(&invalid), None);
+    }
+
+    /// A 32-bit block whose declared `wLength` is `len` and whose byte at offset
+    /// 4 is zero, so `is_16bit` reports a PE block.
+    fn pe_block(len: usize) -> Vec<u8> {
+        let mut block = vec![0u8; len];
+        word(&mut block, 0, len as u16);
+        block
+    }
+
+    #[test]
+    fn pe_copy_appends_the_fe2x_signature_at_wlength() {
+        let block = pe_block(20);
+        let mut data = vec![0xaau8; 40];
+        assert!(get_file_version_info_ex_w(&block, &mut data));
+        assert_eq!(&data[..20], &block[..]);
+        assert_eq!(&data[20..24], b"FE2X");
+        assert_eq!(
+            &data[24..],
+            &[0xaa; 16],
+            "bytes past the signature are untouched"
+        );
+    }
+
+    #[test]
+    fn pe_copy_skips_the_signature_when_it_does_not_fit() {
+        let block = pe_block(20);
+        let mut data = vec![0xaau8; 23];
+        assert!(get_file_version_info_ex_w(&block, &mut data));
+        assert_eq!(&data[..20], &block[..]);
+        assert_eq!(&data[20..], &[0xaa; 3]);
+    }
+
+    #[test]
+    fn pe_copy_truncates_to_datasize() {
+        let block = pe_block(20);
+        let mut data = vec![0xaau8; 8];
+        assert!(get_file_version_info_ex_w(&block, &mut data));
+        assert_eq!(data, block[..8]);
+    }
+
+    #[test]
+    fn ne_copy_never_appends_the_signature() {
+        let mut block = pe_block(20);
+        block[4] = b'V'; // first key byte: VersionInfoIs16
+        let mut data = vec![0xaau8; 40];
+        assert!(get_file_version_info_ex_w(&block, &mut data));
+        assert_eq!(&data[..20], &block[..]);
+        assert_eq!(&data[20..], &[0xaa; 20]);
+    }
+
+    #[test]
+    fn empty_block_reports_resource_data_not_found() {
+        let mut data = vec![0u8; 8];
+        assert!(!get_file_version_info_ex_w(&[], &mut data));
+        assert!(!get_file_version_info_ex_w(&[0], &mut data));
     }
 }

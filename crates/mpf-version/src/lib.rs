@@ -61,8 +61,9 @@ pub use find_fs::{ver_find_file_a_fs, ver_find_file_w_fs, VerFindFileFsResult};
 pub use ne::query_ne_block;
 pub use query::{query_value_a, query_value_w, VersionQueryAnsiCodec, VersionValue, VersionValueA};
 pub use resource::{
-    is_16bit, read_version_resource, read_version_resource_ne, read_version_resource_pe,
-    version_info_size, FILE_VER_GET_LOCALISED, VS_FILE_INFO, VS_VERSION_INFO,
+    get_file_version_info_ex_w, is_16bit, read_version_resource, read_version_resource_ne,
+    read_version_resource_pe, version_info_size, FILE_VER_GET_LOCALISED, VERSION_SIGNATURE,
+    VS_FILE_INFO, VS_VERSION_INFO,
 };
 pub use std_fs::{fixture_size, StdFs};
 

@@ -1,0 +1,115 @@
+//! Opt-in runtime comparison for `GetFileVersionInfoSizeW` and
+//! `GetFileVersionInfoExW` against Wine, using a probe that carries its own
+//! `VERSIONINFO` resource.
+//!
+//! Run with `cargo test -p mpf-version --test live_version_info_oracle -- --ignored --nocapture`.
+//! All generated artifacts and the Wine prefix stay under workspace `target/`.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+use mpf_version::{
+    get_file_version_info_ex_w, read_version_resource_pe, version_info_size, VERSION_SIGNATURE,
+};
+
+fn checked(command: &mut Command) -> Output {
+    let output = command.output().expect("start bounded process");
+    assert!(
+        output.status.success(),
+        "command failed: {command:?}\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+fn command_timeout(executable: &str, duration: &str) -> Command {
+    let mut command = Command::new("/usr/bin/timeout");
+    command.args(["--kill-after=3s", duration, executable]);
+    command
+}
+
+#[test]
+#[ignore = "requires installed Wine and MinGW"]
+fn get_file_version_info_ex_w_appends_fe2x_like_wine() {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let artifacts = workspace
+        .join("target/test-artifacts/version-info-oracle")
+        .join(std::process::id().to_string());
+    fs::create_dir_all(&artifacts).expect("create artifact directory");
+
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let resource = artifacts.join("version-info-oracle.res.o");
+    let mut windres = command_timeout("/usr/bin/x86_64-w64-mingw32-windres", "30s");
+    windres
+        .arg(data_dir.join("version-info-oracle.rc"))
+        .args(["-O", "coff", "-o"])
+        .arg(&resource);
+    checked(&mut windres);
+
+    let executable = artifacts.join("version-info-oracle.exe");
+    let mut compiler = command_timeout("/usr/bin/x86_64-w64-mingw32-gcc", "30s");
+    compiler
+        .args([
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Wshadow",
+            "-Wstrict-prototypes",
+            "-Wmissing-prototypes",
+        ])
+        .arg(data_dir.join("version-info-oracle.c"))
+        .arg(&resource)
+        .arg("-o")
+        .arg(&executable)
+        .arg("-lversion");
+    checked(&mut compiler);
+
+    let prefix = artifacts.join("prefix");
+    let mut wine = command_timeout("/usr/local/bin/wine", "60s");
+    wine.arg(&executable)
+        .env("WINEPREFIX", prefix)
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY");
+    let output = checked(&mut wine);
+    let stdout = String::from_utf8(output.stdout).expect("Wine output is UTF-8");
+    let field = |prefix: &str| -> String {
+        stdout
+            .split_whitespace()
+            .find_map(|token| token.strip_prefix(prefix))
+            .unwrap_or_else(|| panic!("missing {prefix} in Wine output:\n{stdout}"))
+            .to_owned()
+    };
+    let wine_size: u32 = field("size=").parse().expect("size value");
+    let wine_w_length: u16 = field("wLength=").parse().expect("wLength value");
+    let wine_sig = field("sig=");
+
+    let image = fs::read(&executable).expect("read probe image");
+    let block = read_version_resource_pe(&image, true).expect("probe carries a version resource");
+
+    assert_eq!(
+        version_info_size(&block),
+        Some(wine_size),
+        "GetFileVersionInfoSizeW must match the Rust size model"
+    );
+
+    let mut data = vec![0u8; wine_size as usize];
+    assert!(get_file_version_info_ex_w(&block, &mut data));
+    let w_length = u16::from_le_bytes([data[0], data[1]]);
+    assert_eq!(w_length, wine_w_length, "declared wLength must match Wine");
+    assert_eq!(
+        &data[w_length as usize..w_length as usize + 4],
+        &VERSION_SIGNATURE,
+        "the FE2X signature must sit at wLength"
+    );
+    let expected_sig: String = VERSION_SIGNATURE
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(wine_sig, expected_sig, "Wine must write the same signature");
+}
