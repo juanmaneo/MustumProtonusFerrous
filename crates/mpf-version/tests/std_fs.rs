@@ -5,7 +5,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use mpf_version::{ver_install_file_a_paths, ver_install_file_w_paths, StdFs, VIF_CANNOTREADSRC};
+use mpf_version::{
+    ver_install_file_a_paths, ver_install_file_w_paths, StdFs, VersionFileSystem, VIF_CANNOTREADSRC,
+};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -102,6 +104,29 @@ fn wide_install_uses_the_same_filesystem_flow() {
     assert_eq!(result.xret, 0);
     assert_eq!(result.tmpfilelen, 260);
     assert_eq!(fs::read(dest_path).unwrap(), fs::read(source_path).unwrap());
+}
+
+#[test]
+fn lz_copy_expands_a_compressed_twin_and_returns_the_expanded_length() {
+    let root = TestDir::new();
+    let src = root.child("source");
+    fs::create_dir_all(&src).unwrap();
+    let source_path = src.join("fixture.dll");
+    let compressed_path = src.join("fixture.dl_");
+    let dest_path = root.child("expanded.dll");
+
+    let mut compressed = b"SZDD\x88\xf0\x27\x33Al".to_vec();
+    compressed.extend_from_slice(&3u32.to_le_bytes());
+    compressed.extend_from_slice(&[0x07, b'a', b'b', b'c']);
+    fs::write(compressed_path, compressed).expect("write compressed twin");
+
+    let source = source_path.to_string_lossy().into_owned().into_bytes();
+    let dest = dest_path.to_string_lossy().into_owned().into_bytes();
+    let mut fs = StdFs;
+
+    assert!(fs.can_open_source(&source));
+    assert_eq!(fs.lz_copy(&source, &dest), 3);
+    assert_eq!(fs::read(dest_path).unwrap(), b"abc");
 }
 
 #[test]

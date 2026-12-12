@@ -6,6 +6,7 @@
 //! bytes; the Windows FFI layer will pass native paths instead.
 
 use std::fs::OpenOptions;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 #[cfg(unix)]
@@ -13,6 +14,7 @@ use std::os::unix::ffi::OsStringExt;
 
 use crate::resource::{read_version_resource, version_info_size};
 use crate::VersionFileSystem;
+use mpf_lz32::LzReader;
 
 /// The filesystem implementation used by the `version.dll` exports.
 #[derive(Default)]
@@ -56,7 +58,7 @@ fn error_code(err: &std::io::Error) -> u32 {
 
 impl VersionFileSystem for StdFs {
     fn can_open_source(&mut self, path: &[u8]) -> bool {
-        std::fs::File::open(native_path(path)).is_ok()
+        LzReader::open(native_path(path)).is_ok()
     }
 
     fn file_attributes(&mut self, path: &[u8]) -> Option<u32> {
@@ -107,13 +109,30 @@ impl VersionFileSystem for StdFs {
     }
 
     fn lz_copy(&mut self, source: &[u8], dest: &[u8]) -> i32 {
-        let Ok(data) = std::fs::read(native_path(source)) else {
+        let Ok(mut source) = LzReader::open(native_path(source)) else {
             return -3; // LZERROR_READ
         };
-        match std::fs::write(native_path(dest), data) {
-            Ok(()) => 0,
-            Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => -4, // LZERROR_WRITE
-            Err(_) => -4,
+        let Ok(mut dest) = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(native_path(dest))
+        else {
+            return -2; // LZERROR_BADOUTHANDLE
+        };
+
+        let mut copied = 0u64;
+        let mut buffer = [0u8; 8192];
+        loop {
+            let count = match source.read(&mut buffer) {
+                Ok(0) => return copied as i32,
+                Ok(count) => count,
+                Err(_) => return -3, // LZERROR_READ
+            };
+            if dest.write_all(&buffer[..count]).is_err() {
+                return -4; // LZERROR_WRITE
+            }
+            copied += count as u64;
         }
     }
 

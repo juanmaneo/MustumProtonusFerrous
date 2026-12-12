@@ -2576,6 +2576,7 @@ version = "0.1.0"
 name = "mpf-version"
 version = "0.1.0"
 dependencies = [
+ "mpf-lz32",
  "mpf-ntdll",
  "mpf-pe",
 ]

@@ -8,3 +8,4 @@ description = "version subset for MPF: headless VerInstallFile decision helpers"
 [dependencies]
 mpf-ntdll = { path = "../mpf-ntdll" }
 mpf-pe = { path = "../mpf-pe" }
+mpf-lz32 = { path = "../mpf-lz32" }
