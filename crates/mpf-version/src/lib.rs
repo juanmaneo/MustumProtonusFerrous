@@ -64,8 +64,9 @@ pub use query::{
     VersionValueA,
 };
 pub use resource::{
-    get_file_version_info_ex_w, is_16bit, read_version_resource, read_version_resource_ne,
-    read_version_resource_pe, read_version_resource_pe_with_language_candidates,
+    get_file_version_info_ex_w, is_16bit, localized_language_candidates, read_version_resource,
+    read_version_resource_ne, read_version_resource_pe,
+    read_version_resource_pe_with_language_candidates,
     read_version_resource_with_language_candidates, version_info_size, FILE_VER_GET_LOCALISED,
     VERSION_SIGNATURE, VS_FILE_INFO, VS_VERSION_INFO,
 };

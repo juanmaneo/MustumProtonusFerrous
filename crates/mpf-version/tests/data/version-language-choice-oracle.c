@@ -37,6 +37,8 @@ int main(void)
     if (!GetModuleFileNameW(NULL, path, MAX_PATH)) return 2;
     if (!SetThreadLocale(0x040c)) return 3;
     SetThreadUILanguage(0x040c);
+    printf("prefs=%04x,%04x,%04x\n", (unsigned int)LOWORD(GetThreadLocale()),
+           (unsigned int)GetUserDefaultLangID(), (unsigned int)GetSystemDefaultLangID());
     report(0, path);
     report(FILE_VER_GET_LOCALISED, path);
     return 0;

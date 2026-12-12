@@ -16,6 +16,37 @@ pub const VS_VERSION_INFO: u16 = 1;
 /// `FILE_VER_GET_LOCALISED`: prefer the neutral/current language over English.
 pub const FILE_VER_GET_LOCALISED: u32 = 0x1;
 
+/// Builds Wine's ordered localized-language candidates after the neutral
+/// language and before its final English fallback.
+///
+/// `current_language` is `LANGIDFROMLCID(CurrentLocale)`. Duplicate language
+/// IDs are removed while preserving Wine's current, user, then system order.
+pub fn localized_language_candidates(
+    current_language: u16,
+    user_default_language: u16,
+    system_default_language: u16,
+) -> Vec<u16> {
+    fn push_unique(candidates: &mut Vec<u16>, language: u16) {
+        if !candidates.contains(&language) {
+            candidates.push(language);
+        }
+    }
+
+    fn push_primary_variants(candidates: &mut Vec<u16>, language: u16) {
+        let primary = language & 0x03ff;
+        push_unique(candidates, primary);
+        push_unique(candidates, primary | 0x0400);
+    }
+
+    let mut candidates = Vec::with_capacity(7);
+    push_unique(&mut candidates, current_language);
+    push_unique(&mut candidates, user_default_language);
+    push_primary_variants(&mut candidates, user_default_language);
+    push_unique(&mut candidates, system_default_language);
+    push_primary_variants(&mut candidates, system_default_language);
+    candidates
+}
+
 /// Wine's `VersionInfoIs16`: the byte at offset 4 is the NE key's first
 /// character, or the high byte of the PE32 `wType` (zero for 0/1).
 pub fn is_16bit(block: &[u8]) -> bool {
@@ -201,6 +232,14 @@ pub fn get_file_version_info_ex_w(block: &[u8], data: &mut [u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localized_candidates_match_wine_priority_and_deduplicate() {
+        assert_eq!(
+            localized_language_candidates(0x080c, 0x0409, 0x0411),
+            [0x080c, 0x0409, 0x0009, 0x0411, 0x0011]
+        );
+    }
 
     fn word(bytes: &mut [u8], at: usize, value: u16) {
         bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());

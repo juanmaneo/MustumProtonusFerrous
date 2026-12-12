@@ -73,6 +73,24 @@ fn localized_resource_selection_prefers_the_thread_locale() {
     let output = checked(&mut wine);
     let wine_output = String::from_utf8(output.stdout).expect("Wine output is UTF-8");
     let wine_output = wine_output.replace("\r\n", "\n");
+    let mut wine_lines = wine_output.lines();
+    let preferences = wine_lines
+        .next()
+        .and_then(|line| line.strip_prefix("prefs="))
+        .expect("Wine language preferences");
+    let preferences: Vec<u16> = preferences
+        .split(',')
+        .map(|language| u16::from_str_radix(language, 16).expect("language ID"))
+        .collect();
+    let [current_language, user_default_language, system_default_language] = preferences.as_slice()
+    else {
+        panic!("expected three Wine language preferences, got {preferences:?}");
+    };
+    let preferred_languages = mpf_version::localized_language_candidates(
+        *current_language,
+        *user_default_language,
+        *system_default_language,
+    );
     let image = fs::read(&executable).expect("read compiled oracle image");
     let translation_language = |localised, preferred_languages: &[u16]| {
         let block = mpf_version::read_version_resource_pe_with_language_candidates(
@@ -86,12 +104,12 @@ fn localized_resource_selection_prefers_the_thread_locale() {
         u16::from_le_bytes(block[value.offset..value.offset + 2].try_into().unwrap())
     };
     let default_language = translation_language(false, &[]);
-    let thread_language = translation_language(true, &[0x040c]);
+    let thread_language = translation_language(true, &preferred_languages);
     assert_eq!(default_language, 0x0409);
     assert_eq!(thread_language, 0x040c);
     assert_eq!(translation_language(true, &[0x0411]), 0x0409);
     assert_eq!(
-        wine_output.trim(),
+        wine_lines.collect::<Vec<_>>().join("\n").trim(),
         format!("flags=0 lang={default_language:04x}\nflags=1 lang={thread_language:04x}")
     );
 }
