@@ -17,14 +17,19 @@
 //! Function implementations belong to `mpf-sfc_os`; they are intentionally not called here. The
 //! spec contains no `@ stub` records, so no Wine unimplemented-stub behavior needs porting.
 
+mod def;
 mod exports;
 
+pub use def::{def_file, def_line, Cpu, EXTRA_DLL_FLAGS, IMPORT_LIB, MODULE_NAME, SOURCES};
 pub use exports::{
     export_by_name, export_by_ordinal, name_table, Export, DLL_NAME, EXPORTS, FORWARD_MODULE,
 };
 
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod build_checks;
 
 #[cfg(test)]
 mod edge_checks;
