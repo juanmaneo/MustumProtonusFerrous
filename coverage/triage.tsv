@@ -272,7 +272,7 @@ security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 wi
 sfc	ported	All 16 forwarders, named/ordinal lookup, PE name hints, i386 stack sizes, and build metadata validated against Wine 11.22 source, winebuild, x86_64 PE, and live i386 DLL
 shdoclc	extended	data-only build metadata and resource types, STRINGTABLE, browse context MENU, ERROR.HTM; live Wine 11.22 oracle verified
 shfolder	ported	Both SHGetFolderPath forwarders, full Makefile metadata, and i386/x86_64/ARM/AArch64 winebuild output validated against Wine 11.22 source and live i386 shell32 forwarding
-slbcsp	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 27 declarations; all names/ordinals resolve live i386, and 25 stub exception records match
+slbcsp	ported	Complete 27-entry spec, build metadata, private exports and 25 stub exception records validated against Wine 11.22 source, winebuild and live i386 runtime
 softpub	ported	Complete 24-export spec, Makefile metadata, four-architecture winebuild output, three stub exception records and 21 wintrust forwarders validated against Wine 11.22 source, build tools and live i386 runtime
 srclient	partial	srclient.spec export table and stub model (partial)
 srvcli	partial	export table, netapi32 forwards and @ stub records

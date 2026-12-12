@@ -1,8 +1,8 @@
 //! Port of the portable logic in Wine's `dlls/slbcsp/slbcsp.spec`.
 //!
-//! The reference has no C sources and no `.idl`, `.rc` or `.tlb` files, so the port is partial.
-//! Its only definitions are the export table and the `@ stub` entries, which `winebuild` points at
-//! `__wine_spec_unimplemented_stub`.
+//! The reference has no C sources and no `.idl`, `.rc` or `.tlb` files, so its available runtime
+//! behavior is defined by the export table and the `@ stub` entries, which `winebuild` points at
+//! `__wine_spec_unimplemented_stub`. This port models that complete declared behavior.
 //!
 //! Ported:
 //! - `slbcsp.spec` declarations and Wine build metadata: [`EXPORTS`], [`ExportKind`],
