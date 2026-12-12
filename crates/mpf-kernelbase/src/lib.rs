@@ -1,7 +1,13 @@
-//! Safe Rust subset of Wine's `dlls/kernelbase/path.c` and `string.c` APIs.
+//! Safe Rust subset of Wine's `dlls/kernelbase/path.c`, `string.c`, and
+//! `version.c` APIs.
 //!
-//! Implemented functions use NUL-terminated UTF-16 buffers and Wine HRESULT
-//! values. No raw pointers or platform APIs are needed for this subset.
+//! Implemented path/string helpers use bounded UTF-16 buffers and HRESULT
+//! values. Version APIs use owned resource blocks, safe caller buffers, and
+//! Win32 error results instead of raw pointer outputs.
+
+mod version;
+
+pub use version::*;
 
 /// Success status returned when an extended path prefix was removed.
 pub const S_OK: i32 = 0;

@@ -6,3 +6,5 @@ license.workspace = true
 description = "version subset for MPF: headless VerInstallFile decision helpers"
 
 [dependencies]
+mpf-ntdll = { path = "../mpf-ntdll" }
+mpf-pe = { path = "../mpf-pe" }

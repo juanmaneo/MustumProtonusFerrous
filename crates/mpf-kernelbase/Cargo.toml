@@ -6,3 +6,6 @@ license.workspace = true
 description = "kernelbase path API subset for MPF"
 
 [dependencies]
+mpf-ntdll = { path = "../mpf-ntdll" }
+mpf-pe = { path = "../mpf-pe" }
+mpf-version = { path = "../mpf-version" }

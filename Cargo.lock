@@ -1235,6 +1235,11 @@ dependencies = [
 [[package]]
 name = "mpf-kernelbase"
 version = "0.1.0"
+dependencies = [
+ "mpf-ntdll",
+ "mpf-pe",
+ "mpf-version",
+]
 
 [[package]]
 name = "mpf-keyboard_drv16"
@@ -2570,6 +2575,10 @@ version = "0.1.0"
 [[package]]
 name = "mpf-version"
 version = "0.1.0"
+dependencies = [
+ "mpf-ntdll",
+ "mpf-pe",
+]
 
 [[package]]
 name = "mpf-vga"

@@ -1,11 +1,12 @@
-//! version subset for MPF: the headless logic of `dlls/version/version.c`.
+//! Rust port of the logic exported by Wine's `dlls/version/version.c` and the
+//! forwarded APIs in `dlls/kernelbase/version.c`.
 //!
-//! Reference Wine's `dlls/version` source implements `VerInstallFileA/W`, the
-//! `_fetch_versioninfo` helper, and the `VIF_*` error mapping. Its other exports
-//! forward to `dlls/kernelbase`. This crate does no file, heap, or registry
-//! access itself. `ver_install_file_a` runs the `VerInstallFileA` decision flow
-//! over the `VersionFileSystem` trait, which the caller implements. Paths are
-//! ANSI byte slices without a trailing NUL.
+//! `VerInstallFileA/W` run over the `VersionFileSystem` abstraction; the
+//! [`StdFs`] adapter and path convenience functions exercise the same flow on
+//! real host files. The kernelbase crate supplies the version-resource,
+//! `VerQueryValue`, `VerFindFile`, and `VerLanguageName` safe interfaces. This
+//! is not yet a raw Windows ABI DLL: callers provide process-dependent system
+//! directories and ANSI code-page behavior.
 //!
 //! Ported (verified against the reference by table tests):
 //! - `error_to_vif` (`_error2vif`): maps a Win32 error to a `VIF_*` bit.
@@ -30,32 +31,63 @@
 //! - `ver_install_file_w` (`VerInstallFileW`): wide-input conversion through a
 //!   caller-provided `VersionAnsiCodec`, followed by the A-export flow and its
 //!   `VIF_BUFFTOOSMALL` length update.
-//! - `ver_find_file_a` / `ver_find_file_w`: directory selection and status flags for
-//!   `VerFindFileA/W`, with file lookup and sharing facts supplied by the caller. Their
-//!   source is `dlls/kernelbase/version.c`, not `dlls/version`; this behavior has not
-//!   been re-checked against an independent reference table in this session.
+//! - Filesystem-backed `ver_find_file_a_fs` / `ver_find_file_w_fs` and
+//!   `StdFs`-backed `ver_install_file_a_paths` / `ver_install_file_w_paths`.
+//! - PE version-resource reading, size and data APIs, `VerQueryValueA/W` safe
+//!   projections, and the `VerLanguageNameA/W` language table captured from the
+//!   Wine 11.22 runtime.
+//! - The 16 public `version.spec` names, checked against Wine's live export table.
 //!
-//! Partial and skipped (reason per item):
-//! - `GetFileVersionInfoA/W`, `GetFileVersionInfoExA/W`, and
-//!   `GetFileVersionInfoSizeA/W`, `GetFileVersionInfoSizeExA/W`: forwarded to
-//!   `dlls/kernelbase`. Only the `_fetch_versioninfo` caller is modeled, through
-//!   `VersionFileSystem::version_info_block`.
-//! - `VerFindFileA/W`: forwarded to `dlls/kernelbase`. The directory and status logic is
-//!   ported with caller-supplied facts; the path lookups are not performed.
-//! - `VerLanguageNameA/W`: needs locale data; in `dlls/kernelbase/locale.c`.
-//! - `VerQueryValueA/W`: `query_value_w` implements PE lookups with ASCII case
-//!   folding. `query_ne_block` walks raw NE blocks; code-page conversion of NE
-//!   paths and values, and non-ASCII case matching, remain open.
-//!
-//! Not modeled: process-heap allocation and its failure paths, the `TRACE`,
-//! `WARN`, and `FIXME` logging, and the contents of the LZ copy, which
-//! `VersionFileSystem::lz_copy` stands for.
+//! Still incomplete for full behavioral equivalence:
+//! - W queries do not yet convert NE paths and text into Wine's scratch area.
+//! - PE key matching folds only ASCII; Wine uses locale-aware case-insensitive
+//!   comparisons. A API conversions use CP1252 in the safe wrappers rather than
+//!   the process's actual CP_ACP.
+//! - `VerFindFile` lookup does not reproduce the host process SearchPath, Windows
+//!   directory discovery, or sharing locks. Callers supply those system paths.
+//! - Export wrappers model values and errors with safe Rust buffers, not the raw
+//!   pointer/heap-failure behavior of the Windows ABI.
+//! - `StdFs::lz_copy` is an uncompressed host copy, not Wine's LZCopy semantics.
 
+mod exports;
+mod find_fs;
 mod ne;
 mod query;
+mod resource;
+mod std_fs;
 
+pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use find_fs::{ver_find_file_a_fs, ver_find_file_w_fs, VerFindFileFsResult};
 pub use ne::query_ne_block;
 pub use query::{query_value_a, query_value_w, VersionQueryAnsiCodec, VersionValue, VersionValueA};
+pub use resource::{
+    is_16bit, read_version_resource, read_version_resource_ne, read_version_resource_pe,
+    version_info_size, FILE_VER_GET_LOCALISED, VS_FILE_INFO, VS_VERSION_INFO,
+};
+pub use std_fs::{fixture_size, StdFs};
+
+/// ANSI codec that maps UTF-16 to UTF-8. The `StdFs` convenience entry points
+/// use it so wide paths reach the byte-oriented filesystem layer losslessly
+/// for valid text.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Utf8Codec;
+
+impl VersionAnsiCodec for Utf8Codec {
+    fn wide_to_ansi(&self, text: &[u16]) -> Vec<u8> {
+        let text = &text[..text
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(text.len())];
+        let mut out = String::new();
+        for unit in char::decode_utf16(text.iter().copied()) {
+            match unit {
+                Ok(ch) => out.push(ch),
+                Err(_) => out.push('\u{fffd}'),
+            }
+        }
+        out.into_bytes()
+    }
+}
 
 /// `VIF_TEMPFILE`: the temp file name was returned to the caller.
 pub const VIF_TEMPFILE: u32 = 0x0000_0001;
@@ -726,6 +758,64 @@ pub fn ver_install_file_w<F: VersionFileSystem, C: VersionAnsiCodec>(
             args.tmpfilelen
         },
     }
+}
+
+/// `VerInstallFileA` over [`StdFs`] with real paths.
+#[allow(clippy::too_many_arguments)]
+pub fn ver_install_file_a_paths(
+    fs: &mut StdFs,
+    flags: u32,
+    srcdir: Option<&[u8]>,
+    srcfilename: Option<&[u8]>,
+    destfilename: &[u8],
+    destdir: Option<&[u8]>,
+    curdir: Option<&[u8]>,
+    tmpfile: &[u8],
+    tmpfilelen: u32,
+) -> VerInstallFileOutcome {
+    ver_install_file_a(
+        fs,
+        VerInstallFileArgs {
+            flags,
+            srcfilename,
+            destfilename,
+            srcdir,
+            destdir,
+            curdir,
+            tmpfile,
+            tmpfilelen,
+        },
+    )
+}
+
+/// `VerInstallFileW` over [`StdFs`] with real paths, converting through
+/// [`Utf8Codec`].
+#[allow(clippy::too_many_arguments)]
+pub fn ver_install_file_w_paths(
+    fs: &mut StdFs,
+    flags: u32,
+    srcdir: Option<&[u16]>,
+    srcfilename: Option<&[u16]>,
+    destfilename: &[u16],
+    destdir: Option<&[u16]>,
+    curdir: Option<&[u16]>,
+    tmpfile: &[u16],
+    tmpfilelen: u32,
+) -> VerInstallFileWOutcome {
+    ver_install_file_w(
+        fs,
+        &Utf8Codec,
+        VerInstallFileWArgs {
+            flags,
+            srcfilename,
+            destfilename,
+            srcdir,
+            destdir,
+            curdir,
+            tmpfile,
+            tmpfilelen,
+        },
+    )
 }
 
 /// The `VIFF_FORCEINSTALL` shortcut: a non-empty `tmpfile` that already exists in
