@@ -266,7 +266,7 @@ resutils	partial	stub model of the 71 @ stub exports
 rsabase	partial	export table, winebuild .def lines, get_args_size
 samlib	partial	samlib.spec export table and 65 @ stub exports modelled
 sas	ported	Sole SendSAS export, ordinal/name lookup, MODULE metadata, and Wine stub exception validated against Wine 11.22 source, winebuild, and live i386 DLL
-scarddlg	extended	Wine 11.22 spec/Makefile metadata; all five exports resolve by name/ordinal and their stub exception records match live i386 Wine
+scarddlg	ported	Five named exports, automatic ordinals, MODULE/build flags, and all Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
 sccbase	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 26 declarations; all names/ordinals resolve live i386, and 24 stub exception records match
 security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 36 named exports resolve by name/ordinal to secur32 at live i386 runtime, and all x86_64 PE forwarders match
 sfc	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 16 ordinal forwarders and seven named exports resolve live i386 to the expected sfc_os targets

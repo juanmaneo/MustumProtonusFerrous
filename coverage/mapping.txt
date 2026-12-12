@@ -545,9 +545,9 @@ dlls/qmgrprxy            mpf-qmgrprxy             partial
 dlls/regapi              mpf-regapi               partial
 dlls/resutils            mpf-resutils             partial
 dlls/rsabase             mpf-rsabase              partial
-dlls/samlib              mpf-samlib               partial
+dlls/samlib              mpf-samlib              partial
 dlls/sas                 mpf-sas                  ported
-dlls/scarddlg            mpf-scarddlg             partial
+dlls/scarddlg            mpf-scarddlg             ported
 dlls/sccbase             mpf-sccbase              partial
 dlls/security            mpf-security             partial
 dlls/sfc                 mpf-sfc                  partial
