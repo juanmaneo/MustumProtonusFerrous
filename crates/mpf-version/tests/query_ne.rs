@@ -1,4 +1,23 @@
-use mpf_version::query_ne_block;
+use mpf_version::{query_ne_block, query_value_w_ne, NeValueW, VersionQueryAnsiCodec};
+
+struct TestCp1252;
+
+impl VersionQueryAnsiCodec for TestCp1252 {
+    fn ansi_to_wide(&self, text: &[u8]) -> Option<Vec<u16>> {
+        Some(text.iter().map(|&byte| u16::from(byte)).collect())
+    }
+
+    fn wide_to_ansi(&self, text: &[u16]) -> Option<Vec<u8>> {
+        Some(
+            text.iter()
+                .map(|&unit| match unit {
+                    0..=0x7f | 0x00a0..=0x00ff => unit as u8,
+                    _ => b'?',
+                })
+                .collect(),
+        )
+    }
+}
 
 fn node(key: &str, value: &[u8], children: &[u8]) -> Vec<u8> {
     let mut bytes = vec![0; 2];
@@ -15,6 +34,10 @@ fn node(key: &str, value: &[u8], children: &[u8]) -> Vec<u8> {
 
 fn query(block: &[u8], path: &str) -> Option<(usize, u16)> {
     query_ne_block(block, path.as_bytes()).map(|value| (value.offset, value.len))
+}
+
+fn query_w(block: &[u8], path: &str) -> Option<NeValueW> {
+    query_value_w_ne(block, &path.encode_utf16().collect::<Vec<_>>(), &TestCp1252)
 }
 
 fn sample() -> Vec<u8> {
@@ -113,4 +136,64 @@ fn truncated_value_and_child_outside_parent_are_rejected() {
     let mut parent = node("Root", &[], &node("Child", &[], &[]));
     parent[0] -= 1;
     assert_eq!(query(&parent, "Child"), None);
+}
+
+#[test]
+fn wide_query_converts_values_to_wide_including_the_terminator() {
+    let root = sample();
+    assert_eq!(
+        query_w(&root, "Group\\Name"),
+        Some(NeValueW::Wide(vec![65, 66, 0]))
+    );
+    assert_eq!(
+        query_w(&root, "group\\NAME"),
+        Some(NeValueW::Wide(vec![65, 66, 0]))
+    );
+}
+
+#[test]
+fn wide_query_leaves_the_root_and_translation_paths_as_raw_bytes() {
+    let root = sample();
+    assert_eq!(query_w(&root, ""), Some(NeValueW::Raw(Vec::new())));
+    assert_eq!(query_w(&root, "\\"), Some(NeValueW::Raw(Vec::new())));
+
+    let translation = node("Translation", b"\x09\x04\xb0\x04", &[]);
+    let var = node("VarFileInfo", &[], &translation);
+    let root = node("VS_VERSION_INFO", &[], &var);
+    assert_eq!(
+        query_w(&root, "\\VarFileInfo\\Translation"),
+        Some(NeValueW::Raw(vec![0x09, 0x04, 0xb0, 0x04]))
+    );
+    assert_eq!(
+        query_w(&root, "\\varfileinfo\\TRANSLATION"),
+        Some(NeValueW::Raw(vec![0x09, 0x04, 0xb0, 0x04]))
+    );
+}
+
+#[test]
+fn wide_query_converts_a_double_backslash_root_like_wine() {
+    let root = node("Root", b"AB\0", &node("Child", &[], &[]));
+    assert_eq!(query_w(&root, "\\"), Some(NeValueW::Raw(vec![65, 66, 0])));
+    assert_eq!(
+        query_w(&root, "\\\\"),
+        Some(NeValueW::Wide(vec![65, 66, 0])),
+        "only the exact root path is left unconverted"
+    );
+}
+
+#[test]
+fn wide_query_reports_missing_keys_and_unterminated_values() {
+    let root = sample();
+    assert_eq!(query_w(&root, "Group\\Missing"), None);
+
+    let unterminated = node("Name", b"ABCD", &[]);
+    let root = node("Root", &[], &unterminated);
+    assert_eq!(query_w(&root, "Name"), None);
+}
+
+#[test]
+fn wide_query_converts_high_bytes_through_the_code_page() {
+    let leaf = node("Name", &[0xe9, 0], &[]);
+    let root = node("Root", &[], &leaf);
+    assert_eq!(query_w(&root, "Name"), Some(NeValueW::Wide(vec![0xe9, 0])));
 }

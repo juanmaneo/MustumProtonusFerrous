@@ -1,8 +1,9 @@
 //! `VerQueryValueW` over 32-bit (wide-key) version blocks, from
-//! `dlls/kernelbase/version.c`. 16-bit NE blocks are not modeled. Keys match
-//! ASCII letters case-insensitively; Wine uses `wcsnicmp`, so non-ASCII keys
-//! may compare differently. Every read is bounds-checked, and a node that lies
-//! outside the block fails the query instead of reading past it.
+//! `dlls/kernelbase/version.c`. 16-bit NE blocks are handled by
+//! [`query_value_w_ne`]. Keys match ASCII letters case-insensitively; Wine uses
+//! `wcsnicmp`, so non-ASCII keys may compare differently. Every read is
+//! bounds-checked, and a node that lies outside the block fails the query
+//! instead of reading past it.
 
 const KEY_OFFSET: usize = 6;
 
@@ -63,6 +64,11 @@ fn fold(unit: u16) -> u16 {
     } else {
         unit
     }
+}
+
+/// ASCII case-insensitive equality, matching `wcsicmp` for ASCII text.
+fn eq_ignore_ascii_case(a: &[u16], b: &[u16]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| fold(x) == fold(y))
 }
 
 impl Node {
@@ -171,6 +177,96 @@ pub fn query_value_w(block: &[u8], sub_block: &[u16]) -> Option<VersionValue> {
         node = node.find_child(block, component)?;
     }
     node.value(block)
+}
+
+/// A `VerQueryValueW` value over a 16-bit NE block, copied into owned storage.
+///
+/// Wine converts the value to wide characters for every path except `\` and
+/// `\VarFileInfo\Translation`, which it returns as raw ANSI bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NeValueW {
+    /// The value converted to UTF-16, including the terminating NUL.
+    Wide(Vec<u16>),
+    /// The value left as raw ANSI bytes.
+    Raw(Vec<u8>),
+}
+
+impl NeValueW {
+    /// The length Wine reports through `puLen`: wide characters for `Wide`
+    /// (including the NUL), bytes for `Raw`.
+    pub fn len(&self) -> usize {
+        match self {
+            NeValueW::Wide(units) => units.len(),
+            NeValueW::Raw(bytes) => bytes.len(),
+        }
+    }
+
+    /// Whether the value is empty.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The wide spelling of `\VarFileInfo\Translation`, compared case-insensitively.
+const TRANSLATION_PATH: &[u16] = &[
+    b'\\' as u16,
+    b'V' as u16,
+    b'a' as u16,
+    b'r' as u16,
+    b'F' as u16,
+    b'i' as u16,
+    b'l' as u16,
+    b'e' as u16,
+    b'I' as u16,
+    b'n' as u16,
+    b'f' as u16,
+    b'o' as u16,
+    b'\\' as u16,
+    b'T' as u16,
+    b'r' as u16,
+    b'a' as u16,
+    b'n' as u16,
+    b's' as u16,
+    b'l' as u16,
+    b'a' as u16,
+    b't' as u16,
+    b'i' as u16,
+    b'o' as u16,
+    b'n' as u16,
+];
+
+/// Queries a 16-bit NE block for `VerQueryValueW`.
+///
+/// The wide path is converted to the active ANSI code page, the block is walked,
+/// and the value is converted back to wide unless the path is `\` or
+/// `\VarFileInfo\Translation`. Wine's scratch-size limit and its overflow when
+/// the value sits past the scratch are not modeled; the value must terminate
+/// with a NUL inside the block.
+pub fn query_value_w_ne(
+    block: &[u8],
+    sub_block: &[u16],
+    codec: &impl VersionQueryAnsiCodec,
+) -> Option<NeValueW> {
+    let path_len = sub_block
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(sub_block.len());
+    let path = &sub_block[..path_len];
+    let ansi_path = codec.wide_to_ansi(path)?;
+    let value = crate::ne::query_ne_block(block, &ansi_path)?;
+    let offset = value.offset;
+    let is_root = path.is_empty() || path == [u16::from(b'\\')];
+    if is_root || eq_ignore_ascii_case(path, TRANSLATION_PATH) {
+        let bytes = block
+            .get(offset..offset.checked_add(usize::from(value.len))?)?
+            .to_vec();
+        return Some(NeValueW::Raw(bytes));
+    }
+    let tail = block.get(offset..)?;
+    let nul = tail.iter().position(|&byte| byte == 0)?;
+    let mut units = codec.ansi_to_wide(&tail[..nul])?;
+    units.push(0);
+    Some(NeValueW::Wide(units))
 }
 
 /// Safely projects `VerQueryValueA` for a PE or NE version block.

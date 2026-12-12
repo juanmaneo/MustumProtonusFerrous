@@ -59,7 +59,10 @@ mod std_fs;
 pub use exports::{export_kind, ExportKind, EXPORTS};
 pub use find_fs::{ver_find_file_a_fs, ver_find_file_w_fs, VerFindFileFsResult};
 pub use ne::query_ne_block;
-pub use query::{query_value_a, query_value_w, VersionQueryAnsiCodec, VersionValue, VersionValueA};
+pub use query::{
+    query_value_a, query_value_w, query_value_w_ne, NeValueW, VersionQueryAnsiCodec, VersionValue,
+    VersionValueA,
+};
 pub use resource::{
     get_file_version_info_ex_w, is_16bit, read_version_resource, read_version_resource_ne,
     read_version_resource_pe, version_info_size, FILE_VER_GET_LOCALISED, VERSION_SIGNATURE,
