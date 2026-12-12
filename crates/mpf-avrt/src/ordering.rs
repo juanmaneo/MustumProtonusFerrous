@@ -1,7 +1,7 @@
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`, raised when a stub entry point is called.
-const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
+pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
-const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
+pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 const AVRT_MODULE_NAME: &str = "avrt.dll";
 const STUB_EXCEPTION_PARAMETER_COUNT: u32 = 2;
 

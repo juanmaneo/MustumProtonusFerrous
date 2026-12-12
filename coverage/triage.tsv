@@ -63,7 +63,7 @@ apphelp	partial	ApphelpCheckShellObject, SdbGetAppPatchDir, 155 stub exception m
 appxdeploymentclient	partial	DLL class dispatch, IID tables, refcounts, 34 E_NOTIMPL exports
 atmlib	partial	ATMProperlyLoaded, ATMFinish, export table, stub exception model
 authz	ported	42-export spec/ordinal table, seven C stubs and 35 Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
-avrt	partial	MM thread argument checks, stub returns, 7 ordering-group stub exceptions
+avrt	ported	14-export spec/ordinal table, default DllMain, MM thread behavior and seven Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
 bcryptprimitives	ported	ProcessPrng chunked fill loop
 capabilityaccessmanagerclient	partial	DllGetActivationFactory dispatch, factories, AppCapability, CheckAccess
 cdosys	partial	DllGetClassObject and DllCanUnloadNow/Register return values
