@@ -1,7 +1,8 @@
 use crate::stub::{wine_spec_unimplemented_stub, StubException};
+use crate::MODULE_NAME;
 
-/// `MODULE = odbcbcp.dll` in `dlls/odbcbcp/Makefile.in`. winebuild passes it as the module of every stub.
-const ODBCBCP_DLL_NAME: &str = "odbcbcp.dll";
+/// winebuild passes the Makefile module name as the module of every stub.
+const ODBCBCP_DLL_NAME: &str = MODULE_NAME;
 
 /// `bcp_batch`, exported as `@ stub` in `dlls/odbcbcp/odbcbcp.spec`.
 pub fn bcp_batch() -> StubException {

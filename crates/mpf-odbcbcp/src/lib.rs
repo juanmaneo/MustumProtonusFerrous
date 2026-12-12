@@ -5,6 +5,8 @@
 //!
 //! Ported:
 //! - `odbcbcp.spec` export table: [`EXPORTS`] and [`export_stub`], in spec order
+//! - `MODULE` and `EXTRADLLFLAGS` build metadata from `Makefile.in`: [`MODULE_NAME`],
+//!   [`EXTRA_DLL_FLAGS`]
 //! - `__wine_spec_unimplemented_stub`, the record each `@ stub` raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`] and [`EXCEPTION_NONCONTINUABLE`]
 //! - one helper per export that raises its record with the export's name, for example
@@ -14,11 +16,12 @@
 //! - Any behaviour behind the stubs. The C stub never returns: it raises the record in a loop,
 //!   so there is no return value to model.
 //! - Ordinals. Every export has a name, so winebuild passes names and no ordinals.
-//! - `EXTRADLLFLAGS = -Wb,--prefer-native` in `Makefile.in`. It is a build flag with no runtime code.
 
+mod build_metadata;
 mod exports;
 mod stub;
 
+pub use build_metadata::{EXTRA_DLL_FLAGS, MODULE_NAME};
 pub use exports::{
     bcp_batch, bcp_bind, bcp_colfmt, bcp_collen, bcp_colptr, bcp_columns, bcp_control, bcp_done,
     bcp_exec, bcp_getcolfmt, bcp_init_a, bcp_init_w, bcp_moretext, bcp_readfmt_a, bcp_readfmt_w,
@@ -35,3 +38,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod build_checks;
