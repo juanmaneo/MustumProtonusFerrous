@@ -7,6 +7,13 @@
 use super::*;
 
 #[test]
+fn resource_type_ids_match_the_win32_resource_contract() {
+    assert_eq!(RT_MENU, 4);
+    assert_eq!(RT_STRING, 6);
+    assert_eq!(RT_HTML, 23);
+}
+
+#[test]
 fn string_lookup_outside_the_table_is_none() {
     // Not oracle-derived: IDs beside the STRINGTABLE entries and the ends of the u32 range. The
     // oracle checks only 2212, in row 10.

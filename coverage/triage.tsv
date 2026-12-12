@@ -270,7 +270,7 @@ scarddlg	extended	Wine 11.22 spec/Makefile metadata; all five exports resolve by
 sccbase	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 26 declarations; all names/ordinals resolve live i386, and 24 stub exception records match
 security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 36 named exports resolve by name/ordinal to secur32 at live i386 runtime, and all x86_64 PE forwarders match
 sfc	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 16 ordinal forwarders and seven named exports resolve live i386 to the expected sfc_os targets
-shdoclc	partial	resource IDs, STRINGTABLE, browse context MENU, ERROR.HTM
+shdoclc	extended	data-only build metadata and resource types, STRINGTABLE, browse context MENU, ERROR.HTM; live Wine 11.22 oracle verified
 shfolder	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM winebuild .def outputs match; both exports resolve by name/ordinal to shell32 at live runtime
 slbcsp	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 27 declarations; all names/ordinals resolve live i386, and 25 stub exception records match
 softpub	partial	spec export table, wintrust forwards and stub records
