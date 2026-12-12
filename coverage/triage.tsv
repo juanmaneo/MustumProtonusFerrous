@@ -71,7 +71,7 @@ chakra	partial	Dll* return codes and 156 stub exception raises
 cldapi	partial	CfGetPlaceholderInfo, CfGetPlatformInfo, 49 stub exception raises
 clusapi	partial	7 fixed-return exports, 108 stub exception raises
 cng.sys	partial	DriverEntry, 35 bcrypt forwards, 28 stub exception raises
-connect	partial	IsInternetConnected, DllCanUnloadNow, 13 stub exception raises
+connect	extended	All fifteen export ordinals/private policies, IsInternetConnected and DllCanUnloadNow returns, default DllMain, and all thirteen EXCEPTION_WINE_STUB records validated against Wine 11.22 source, winebuild and live i386 DLL
 coremessaging	partial	IAsyncInfo state machine, dispatcher queue checks, class dispatch, stub returns
 cryptext	partial	ANSI-to-wide copy, OpenCER dialog choice, PFX stub returns
 cryptxml	partial	document and signature handles, 13 stub exception raises

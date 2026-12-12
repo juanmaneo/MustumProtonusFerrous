@@ -4,8 +4,8 @@ pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`, set on the record a stub raises.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
-/// Module name passed to `__wine_spec_unimplemented_stub`: the spec file name without `.spec`.
-pub const MODULE_NAME: &str = "connect";
+/// Module name passed to `__wine_spec_unimplemented_stub`, matching `MODULE = connect.dll`.
+pub const MODULE_NAME: &str = "connect.dll";
 
 /// Exports declared `stub` in `dlls/connect/connect.spec`.
 pub const STUB_EXPORTS: [&str; 13] = [
@@ -30,6 +30,7 @@ pub const STUB_EXPORTS: [&str; 13] = [
 pub struct StubFault {
     pub code: u32,
     pub flags: u32,
+    pub number_parameters: u32,
     pub module: &'static str,
     pub function: &'static str,
 }
@@ -43,6 +44,7 @@ pub fn stub_fault(function: &str) -> Option<StubFault> {
         .map(|&name| StubFault {
             code: EXCEPTION_WINE_STUB,
             flags: EXCEPTION_NONCONTINUABLE,
+            number_parameters: 2,
             module: MODULE_NAME,
             function: name,
         })

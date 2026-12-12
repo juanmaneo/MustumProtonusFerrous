@@ -1,40 +1,31 @@
-//! Port of the portable logic in Wine's `dlls/connect/main.c` and
-//! `dlls/connect/connect.spec`.
+//! Port of Wine's `dlls/connect/main.c`, `connect.spec`, and shared Wine CRT defaults.
 //!
 //! Ported:
-//! - `IsInternetConnected` (`main.c`), which reports success without probing
-//!   the network: [`is_internet_connected`]
-//! - `DllCanUnloadNow`, exported `-private` in `connect.spec` and supplied by
-//!   `libs/winecrt0/dll_canunload.c`: [`dll_can_unload_now`]
-//! - `S_OK` and `S_FALSE` from `winerror.h`: [`S_OK`], [`S_FALSE`]
-//! - The `stub` exports in `connect.spec` (generated `__wine_spec_unimplemented_stub`
-//!   call raises `EXCEPTION_WINE_STUB`): [`STUB_EXPORTS`], [`stub_fault`]
+//! - All fifteen PE exports, automatic ordinals and private import policy: [`EXPORTS`],
+//!   [`Export`], [`ExportKind`], [`export_kind`], [`export_ordinal`] and [`import_ordinal`].
+//! - `IsInternetConnected` always returns [`S_OK`], without checking network state.
+//! - `DllCanUnloadNow` always returns [`S_FALSE`].
+//! - The default Wine `DllMain` returns TRUE and disables thread notifications only on process
+//!   attach: [`dll_main`], [`DllMainOutcome`].
+//! - All thirteen `@ stub` exports raise `EXCEPTION_WINE_STUB`; [`stub_fault`] returns the exact
+//!   exception code, flags, parameter count and module/function names.
 //!
-//! Skipped:
-//! - The `stub` exports' real behaviour: Wine has none. Only the fault they raise is modelled.
-//! - The `FIXME` trace in `IsInternetConnected`.
+//! The portable model returns the noncontinuable exception record instead of raising it in Wine's
+//! infinite `RtlRaiseException` loop. The diagnostic `FIXME` trace and native `WINAPI` ABI are not
+//! represented.
 
+mod exports;
+mod runtime;
 mod stubs;
 
+pub use exports::{export_kind, export_ordinal, import_ordinal, Export, ExportKind, EXPORTS};
+pub use runtime::{
+    dll_can_unload_now, dll_main, is_internet_connected, DllMainOutcome, DLL_PROCESS_ATTACH,
+    S_FALSE, S_OK,
+};
 pub use stubs::{
     stub_fault, StubFault, EXCEPTION_NONCONTINUABLE, EXCEPTION_WINE_STUB, MODULE_NAME, STUB_EXPORTS,
 };
-
-/// `S_OK` from `winerror.h`.
-pub const S_OK: i32 = 0;
-
-/// `S_FALSE` from `winerror.h`.
-pub const S_FALSE: i32 = 1;
-
-/// `IsInternetConnected`: always `S_OK`.
-pub fn is_internet_connected() -> i32 {
-    S_OK
-}
-
-/// `DllCanUnloadNow`: always `S_FALSE`.
-pub fn dll_can_unload_now() -> i32 {
-    S_FALSE
-}
 
 #[cfg(test)]
 mod edge_checks;
