@@ -165,17 +165,31 @@ pub fn fixture_size(path: &[u8]) -> Option<u32> {
     version_info_size(&block)
 }
 
+/// `FILE_ATTRIBUTE_DIRECTORY`, which `CreateFile` without
+/// `FILE_FLAG_BACKUP_SEMANTICS` refuses to open.
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+
 impl StdFs {
-    /// Whether `path` exists, matching `file_exists*(path, file, FALSE)`.
+    /// Whether `path` names an openable non-directory, matching
+    /// `file_exists*(path, file, FALSE)`. Wine opens with `CreateFileA`, which
+    /// fails for directories, so a directory is reported as absent.
     pub fn file_exists(&mut self, path: &[u8]) -> bool {
-        self.file_attributes(path).is_some()
+        matches!(
+            self.file_attributes(path),
+            Some(attributes) if attributes & FILE_ATTRIBUTE_DIRECTORY == 0
+        )
     }
 
     /// Whether `path` can be opened with no sharing, matching
-    /// `file_exists*(path, file, TRUE)`. On Unix this only checks readability;
-    /// advisory locks are not enforced, so a host-side `VFF_FILEINUSE`
-    /// observation can differ from Wine's.
+    /// `file_exists*(path, file, TRUE)`. Directories are absent, as in
+    /// `file_exists`. On Unix this only checks readability; advisory locks are
+    /// not enforced, so a host-side `VFF_FILEINUSE` observation can differ from
+    /// Wine's.
     pub fn file_exists_exclusive(&mut self, path: &[u8]) -> bool {
-        std::fs::File::open(native_path(path)).is_ok()
+        let native = native_path(path);
+        match std::fs::metadata(&native) {
+            Ok(metadata) if !metadata.is_dir() => std::fs::File::open(&native).is_ok(),
+            _ => false,
+        }
     }
 }

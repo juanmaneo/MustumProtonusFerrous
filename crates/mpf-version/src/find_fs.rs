@@ -10,36 +10,17 @@
 use crate::{StdFs, VFFF_ISSHAREDFILE, VFF_BUFFTOOSMALL, VFF_CURNEDEST, VFF_FILEINUSE};
 
 /// Joins a directory and a file the way the C's `file_exists*` does: a
-/// separator is added when the directory does not end in one, and an empty
-/// directory becomes the drive root (`\`). On a non-Windows host the root is
-/// not meaningful, so callers should pass absolute directories.
+/// separator is added only when the directory is non-empty and does not already
+/// end in one, so an empty directory yields the bare file name (a relative
+/// path), matching `strcpy`/`strcat` on an empty `path`.
 fn join(dir: &[u8], file: &[u8]) -> Vec<u8> {
-    #[cfg(unix)]
-    {
-        let mut path = if dir.is_empty() {
-            vec![b'/']
-        } else {
-            dir.to_vec()
-        };
-        if path.last() != Some(&b'/') {
-            path.push(b'/');
-        }
-        path.extend_from_slice(file);
-        path
+    let separator = if cfg!(windows) { b'\\' } else { b'/' };
+    let mut path = dir.to_vec();
+    if !path.is_empty() && path.last() != Some(&separator) {
+        path.push(separator);
     }
-    #[cfg(windows)]
-    {
-        let mut path = if dir.is_empty() {
-            vec![b'\\']
-        } else {
-            dir.to_vec()
-        };
-        if path.last() != Some(&b'\\') {
-            path.push(b'\\');
-        }
-        path.extend_from_slice(file);
-        path
-    }
+    path.extend_from_slice(file);
+    path
 }
 
 fn exists(fs: &mut StdFs, path: &[u8]) -> bool {
