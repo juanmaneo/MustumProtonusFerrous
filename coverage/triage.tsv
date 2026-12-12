@@ -235,7 +235,7 @@ ksuser	partial	ksuser.spec export table and stub records for its @ stub exports
 lz32	extended	complete forwarder table, .def body, and live Wine 11.22 name/ordinal resolution; kernel32 LZ behavior remains separately partial
 mapistub	partial	export table and stub records
 mferror	partial	MessageId table, HRESULT composition and lookups
-mscat32	partial	mscat32.spec export table and @ stub records
+mscat32	extended	complete 35-export table, all wintrust forwarders resolved by name/ordinal, and all five @ stub exception records match live Wine 11.22; wintrust bodies remain a separate DLL
 mscorwks	partial	export table, forwards and 97 @ stub exports
 msctfp	partial	spec exports, proxy CLSID, DllMain and registry enumeration
 msdelta	partial	msdelta.spec export table and @ stub model

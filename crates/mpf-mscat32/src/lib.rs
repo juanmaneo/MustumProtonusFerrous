@@ -13,10 +13,13 @@
 //! - The `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE` values: [`EXCEPTION_WINE_STUB`],
 //!   [`EXCEPTION_NONCONTINUABLE`]
 //!
+//! - Live Wine 11.22 verification of all 30 forwarders by name and ordinal, and of the exception
+//!   records raised by all five stubs (`live_oracle_checks`).
+//!
 //! Skipped:
-//! - The 30 forwarded exports, including `DllRegisterServer` and `DllUnregisterServer`. Their bodies
-//!   are in `wintrust.dll`, which this DLL does not contain, and the loader's forward resolution
-//!   needs the OS.
+//! - The function bodies behind the 30 forwards, including `DllRegisterServer` and
+//!   `DllUnregisterServer`; those belong to `wintrust.dll`, not `mscat32.dll`. This crate models the
+//!   forwarding metadata only.
 //! - The `#@ stub CatalogCompactHashDatabase` line. It is commented out, so it is not an export.
 //! - The effect of `PRIVATE` on import libraries (`tools/winebuild/import.c`). It is a link-time
 //!   property. [`Export::private`] records the mark without acting on it.
@@ -33,6 +36,9 @@ pub use stub::{
 
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod live_oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;

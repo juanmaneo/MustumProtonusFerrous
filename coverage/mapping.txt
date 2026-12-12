@@ -516,7 +516,7 @@ dlls/ksuser              mpf-ksuser               partial
 dlls/lz32                mpf-lz32                 ported
 dlls/mapistub            mpf-mapistub             partial
 dlls/mferror             mpf-mferror              partial
-dlls/mscat32             mpf-mscat32              partial
+dlls/mscat32             mpf-mscat32              ported
 dlls/mscorwks            mpf-mscorwks             partial
 dlls/msctfp              mpf-msctfp               partial
 dlls/msdelta             mpf-msdelta              partial
