@@ -83,7 +83,7 @@ dhcpcsvc	partial	adapter name resolution, DhcpRequestParams mountmgr query, stub
 difxapi	partial	stub return codes, reboot clearing, log-callback no-ops
 dpnhpast	partial	stub exports, winecrt0 defaults, registration result fold
 dsuiext	partial	IDsDisplaySpecifier, class factory, stub exports
-fntcache	partial	service handler, ServiceMain status sequence, spec exports
+fntcache	extended	service status model, all private export ordinals/stubs, and Wine 11.22 source/live DLL parity
 fontsub	partial	CreateFontPackage format gate and copy path, MergeFontPackage stub
 gamingtcui	partial	picker and profile-card results, stub exception model
 geolocation	partial	DLL exports, Geolocator activation, weak reference control block

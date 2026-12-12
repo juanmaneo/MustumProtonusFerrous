@@ -3,18 +3,15 @@
 //! Ported:
 //! - `service_handler` (control code to `SERVICE_STATUS` and stop-event request):
 //!   [`service_handler`], [`HandlerResult`], [`ServiceStatus`]
-//! - `ServiceMain` status sequence and its wait on the stop event: [`service_main`], [`ServiceMainRun`]
+//! - `ServiceMain` status sequence and stop-event failure behavior: [`service_main`], [`service_main_with_event`], [`ServiceMainRun`]
 //! - `SERVICE_*` and `NO_ERROR` constants from `winsvc.h`, `winnt.h` and `winerror.h`
-//! - Export binding of the `fntcache.spec` entries against `main.c`: [`SPEC_EXPORTS`], [`defined_in_main_c`]
+//! - Export binding for every `fntcache.spec` entry, including private ordinals and generated stubs:
+//!   [`SPEC_EXPORTS`], [`SPEC_EXPORT_TABLE`], [`export_by_name`], [`export_by_ordinal`]
 //!
-//! Skipped:
-//! - `CreateEventW`, `RegisterServiceCtrlHandlerExW`, `SetServiceStatus`, `SetEvent`, `WaitForSingleObject`:
-//!   OS calls. The port takes the registration result and the control stream as arguments.
-//! - `service_handle` and `stop_event` statics: state is passed explicitly instead.
-//! - `TRACE` and `FIXME` logging, and the `WINE_DEFAULT_DEBUG_CHANNEL` declaration.
-//! - `DllRegisterServer` and `DllUnregisterServer`: declared in the spec but never defined in `main.c`,
-//!   so the reference has no behaviour or return value to port. See [`defined_in_main_c`].
-//! - `main.c` never closes the stop event handle, so there is no handle lifetime to model.
+//! Service state/control behavior is modeled without host OS calls; event creation, registration, and
+//! delivered controls are explicit inputs, while status writes and event signaling are returned as results.
+//! `service_handle` and `stop_event` statics are passed explicitly; Wine's trace logging and debug-channel
+//! declaration are omitted. `main.c` never closes the stop event handle, so there is no handle lifetime to model.
 
 mod control;
 mod exports;
@@ -25,8 +22,11 @@ pub use control::{
     SERVICE_ACCEPT_STOP, SERVICE_CONTROL_SHUTDOWN, SERVICE_CONTROL_STOP, SERVICE_RUNNING,
     SERVICE_STOPPED, SERVICE_STOP_PENDING, SERVICE_WIN32,
 };
-pub use exports::{defined_in_main_c, SPEC_EXPORTS};
-pub use service::{service_main, ServiceMainRun};
+pub use exports::{
+    defined_in_main_c, export_by_name, export_by_ordinal, generated_stub_result, ExportBehavior,
+    SpecExport, SPEC_EXPORTS, SPEC_EXPORT_TABLE,
+};
+pub use service::{service_main, service_main_with_event, ServiceMainRun};
 
 #[cfg(test)]
 mod oracle_checks;

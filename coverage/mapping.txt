@@ -331,7 +331,7 @@ dlls/dhcpcsvc           mpf-dhcpcsvc        partial
 dlls/difxapi            mpf-difxapi         partial
 dlls/dpnhpast           mpf-dpnhpast        partial
 dlls/dsuiext            mpf-dsuiext         partial
-dlls/fntcache           mpf-fntcache        partial
+dlls/fntcache           mpf-fntcache        ported
 dlls/fontsub            mpf-fontsub         partial
 dlls/gamingtcui         mpf-gamingtcui      partial
 dlls/geolocation        mpf-geolocation     partial

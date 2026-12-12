@@ -67,6 +67,22 @@ fn unregistered_service_main_never_reads_controls() {
 }
 
 #[test]
+fn failed_event_creation_makes_the_infinite_wait_fail_and_service_stop() {
+    // Not oracle-derived: CreateEventW failure leaves stop_event NULL, so WaitForSingleObject returns WAIT_FAILED.
+    let run = service_main_with_event(false, true, &[SERVICE_CONTROL_STOP]);
+    assert!(run.returned);
+    assert_eq!(run.statuses.len(), 2);
+    assert_eq!(run.statuses[0].current_state, SERVICE_RUNNING);
+    assert_eq!(run.statuses[1].current_state, SERVICE_STOPPED);
+    assert_eq!(run.statuses[1].controls_accepted, 0);
+    assert_eq!(run.statuses[1].wait_hint, 10000);
+
+    let unregistered = service_main_with_event(false, false, &[SERVICE_CONTROL_STOP]);
+    assert!(unregistered.returned);
+    assert!(unregistered.statuses.is_empty());
+}
+
+#[test]
 fn stopped_status_keeps_running_wait_hint() {
     // Oracle-derived (row ctrl=[1]). The final STOPPED write reuses ServiceMain's status,
     // so it keeps wait_hint 10000 and accepts nothing.

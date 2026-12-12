@@ -17,9 +17,19 @@ pub struct ServiceMainRun {
     pub returned: bool,
 }
 
-/// `ServiceMain`. `registered` is whether `RegisterServiceCtrlHandlerExW` succeeded. `controls` are the
-/// control codes delivered while the main thread waits on the stop event.
+/// `ServiceMain` with a successfully created stop event. `registered` is whether
+/// `RegisterServiceCtrlHandlerExW` succeeded; `controls` are the control codes delivered while waiting.
 pub fn service_main(registered: bool, controls: &[u32]) -> ServiceMainRun {
+    service_main_with_event(true, registered, controls)
+}
+
+/// `ServiceMain` with the outcome of `CreateEventW` made explicit. If event creation fails,
+/// `WaitForSingleObject(NULL, INFINITE)` returns `WAIT_FAILED`, and the C implementation still writes STOPPED.
+pub fn service_main_with_event(
+    stop_event_created: bool,
+    registered: bool,
+    controls: &[u32],
+) -> ServiceMainRun {
     if !registered {
         return ServiceMainRun {
             statuses: Vec::new(),
@@ -37,6 +47,15 @@ pub fn service_main(registered: bool, controls: &[u32]) -> ServiceMainRun {
         wait_hint: RUNNING_WAIT_HINT,
     };
     let mut statuses = vec![status];
+    if !stop_event_created {
+        status.current_state = SERVICE_STOPPED;
+        status.controls_accepted = 0;
+        statuses.push(status);
+        return ServiceMainRun {
+            statuses,
+            returned: true,
+        };
+    }
     // The stop event is CreateEventW(NULL, TRUE, FALSE, NULL): manual-reset and initially unsignaled.
     let mut stop_event_set = false;
     for &ctrl in controls {

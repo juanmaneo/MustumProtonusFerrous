@@ -88,12 +88,48 @@ fn oracle_service_main_rows() {
 
 #[test]
 fn oracle_spec_export_rows() {
-    // Reference source: fntcache.spec lists three exports. main.c defines only ServiceMain
-    // (line 63). A grep of dlls/fntcache finds no DllRegisterServer or DllUnregisterServer body.
+    // Reference source: fntcache.spec declares all three private exports in this ordinal order;
+    // only ServiceMain has a C body. The generated Wine stubs return zero in the live 11.22 DLL.
     assert_eq!(
         SPEC_EXPORTS,
         ["DllRegisterServer", "DllUnregisterServer", "ServiceMain"]
     );
+    assert_eq!(
+        SPEC_EXPORT_TABLE,
+        [
+            SpecExport {
+                ordinal: 1,
+                name: "DllRegisterServer",
+                private: true,
+                behavior: ExportBehavior::GeneratedStub { return_value: 0 },
+            },
+            SpecExport {
+                ordinal: 2,
+                name: "DllUnregisterServer",
+                private: true,
+                behavior: ExportBehavior::GeneratedStub { return_value: 0 },
+            },
+            SpecExport {
+                ordinal: 3,
+                name: "ServiceMain",
+                private: true,
+                behavior: ExportBehavior::ServiceMain,
+            },
+        ]
+    );
+
+    for (ordinal, name) in SPEC_EXPORTS.iter().enumerate() {
+        let ordinal = ordinal as u16 + 1;
+        let export = export_by_ordinal(ordinal).unwrap();
+        assert_eq!(export, export_by_name(name).unwrap());
+        assert_eq!(export.name, *name);
+        assert_eq!(export.ordinal, ordinal);
+    }
+    assert_eq!(generated_stub_result("DllRegisterServer"), Some(0));
+    assert_eq!(generated_stub_result("DllUnregisterServer"), Some(0));
+    assert_eq!(generated_stub_result("ServiceMain"), None);
+    assert_eq!(export_by_name("missing"), None);
+    assert_eq!(export_by_ordinal(0), None);
     assert!(!defined_in_main_c("DllRegisterServer"));
     assert!(!defined_in_main_c("DllUnregisterServer"));
     assert!(defined_in_main_c("ServiceMain"));
