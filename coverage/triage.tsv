@@ -268,7 +268,7 @@ samlib	partial	samlib.spec export table and 65 @ stub exports modelled
 sas	ported	Sole SendSAS export, ordinal/name lookup, MODULE metadata, and Wine stub exception validated against Wine 11.22 source, winebuild, and live i386 DLL
 scarddlg	ported	Five named exports, automatic ordinals, MODULE/build flags, and all Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
 sccbase	ported	Complete 26-entry spec, build metadata, private exports and 24 stub exception records validated against Wine 11.22 source, winebuild and live i386 runtime
-security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 36 named exports resolve by name/ordinal to secur32 at live i386 runtime, and all x86_64 PE forwarders match
+security	ported	Complete 36-export secur32 forwarding table, build metadata, four-architecture winebuild output and PE alias resolution validated against Wine 11.22 source, PE fixtures and live i386 runtime
 sfc	ported	All 16 forwarders, named/ordinal lookup, PE name hints, i386 stack sizes, and build metadata validated against Wine 11.22 source, winebuild, x86_64 PE, and live i386 DLL
 shdoclc	ported	Complete data-only module metadata, language, strings, menu hierarchy, constants and HTML resource validated against Wine 11.22 source and live i386 resource oracle
 shfolder	ported	Both SHGetFolderPath forwarders, full Makefile metadata, and i386/x86_64/ARM/AArch64 winebuild output validated against Wine 11.22 source and live i386 shell32 forwarding
