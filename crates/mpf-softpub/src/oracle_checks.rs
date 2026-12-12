@@ -149,10 +149,38 @@ const DEF_ROWS: [DefRow; 24] = [
     ),
 ];
 
+const ARGUMENTS: [&str; 24] = [
+    "ptr",
+    "ptr",
+    "ptr",
+    "ptr",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "ptr",
+    "ptr",
+    "ptr",
+    "ptr ptr ptr ptr long wstr long",
+    "ptr",
+    "ptr",
+    "ptr",
+    "long",
+    "ptr",
+    "ptr long long long",
+    "ptr",
+    "ptr",
+    "ptr",
+    "ptr",
+    "ptr",
+];
+
 #[test]
 fn oracle_export_table_rows() {
     for (index, &(ordinal, name, private, forward)) in DEF_ROWS.iter().enumerate() {
         let row = index + 1;
+        let arguments = ARGUMENTS[index];
         let kind = match forward {
             Some((module, function)) => ExportKind::Forward { module, function },
             None => ExportKind::Stub,
@@ -162,12 +190,17 @@ fn oracle_export_table_rows() {
             Some(Export {
                 ordinal,
                 name,
+                arguments,
                 private,
                 kind,
             }),
             "row {row:02} {name}"
         );
         assert_eq!(forward_target(name), forward, "row {row:02} {name}");
+        assert_eq!(
+            EXPORTS[index].stack_bytes(),
+            arguments.split_whitespace().count() as u32 * 4
+        );
     }
 }
 

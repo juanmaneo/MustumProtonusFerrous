@@ -273,7 +273,7 @@ sfc	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebui
 shdoclc	extended	data-only build metadata and resource types, STRINGTABLE, browse context MENU, ERROR.HTM; live Wine 11.22 oracle verified
 shfolder	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM winebuild .def outputs match; both exports resolve by name/ordinal to shell32 at live runtime
 slbcsp	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 27 declarations; all names/ordinals resolve live i386, and 25 stub exception records match
-softpub	partial	spec export table, wintrust forwards and stub records
+softpub	extended	Wine 11.22 Makefile/spec metadata and winebuild .def outputs across four architectures; all 24 exports resolve by name/ordinal live and all 21 forwarders match wintrust
 srclient	partial	srclient.spec export table and stub model (partial)
 srvcli	partial	export table, netapi32 forwards and @ stub records
 comctl32	partial	DPA/DSA pointer and item arrays, Str_GetPtr/SetPtr, export table, stubs

@@ -15,6 +15,8 @@ pub enum ExportKind {
 pub struct Export {
     pub ordinal: u16,
     pub name: &'static str,
+    /// Parameter tokens from the spec line, in declaration order.
+    pub arguments: &'static str,
     /// `PRIVATE` in the `winebuild --def` output. The spec sets it with `-private`, and winebuild
     /// sets it for every `stub`.
     pub private: bool,
@@ -26,6 +28,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 1,
         name: "GenericChainCertificateTrust",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -35,6 +38,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 2,
         name: "GenericChainFinalProv",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -44,6 +48,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 3,
         name: "HTTPSCertificateTrust",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -53,6 +58,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 4,
         name: "SoftpubDefCertInit",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -62,24 +68,28 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 5,
         name: "SoftpubFreeDefUsageCallData",
+        arguments: "",
         private: true,
         kind: ExportKind::Stub,
     },
     Export {
         ordinal: 6,
         name: "SoftpubLoadDefUsageCallData",
+        arguments: "",
         private: true,
         kind: ExportKind::Stub,
     },
     Export {
         ordinal: 7,
         name: "AddPersonalTrustDBPages",
+        arguments: "",
         private: true,
         kind: ExportKind::Stub,
     },
     Export {
         ordinal: 8,
         name: "DllRegisterServer",
+        arguments: "",
         private: true,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -89,6 +99,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 9,
         name: "DllUnregisterServer",
+        arguments: "",
         private: true,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -98,6 +109,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 10,
         name: "DriverCleanupPolicy",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -107,6 +119,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 11,
         name: "DriverFinalPolicy",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -116,6 +129,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 12,
         name: "DriverInitializePolicy",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -125,6 +139,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 13,
         name: "FindCertsByIssuer",
+        arguments: "ptr ptr ptr ptr long wstr long",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -134,6 +149,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 14,
         name: "HTTPSFinalProv",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -143,6 +159,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 15,
         name: "OfficeCleanupPolicy",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -152,6 +169,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 16,
         name: "OfficeInitializePolicy",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -161,6 +179,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 17,
         name: "OpenPersonalTrustDBDialog",
+        arguments: "long",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -170,6 +189,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 18,
         name: "SoftpubAuthenticode",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -179,6 +199,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 19,
         name: "SoftpubCheckCert",
+        arguments: "ptr long long long",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -188,6 +209,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 20,
         name: "SoftpubCleanup",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -197,6 +219,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 21,
         name: "SoftpubDumpStructure",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -206,6 +229,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 22,
         name: "SoftpubInitialize",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -215,6 +239,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 23,
         name: "SoftpubLoadMessage",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -224,6 +249,7 @@ pub const EXPORTS: [Export; 24] = [
     Export {
         ordinal: 24,
         name: "SoftpubLoadSignature",
+        arguments: "ptr",
         private: false,
         kind: ExportKind::Forward {
             module: "wintrust",
@@ -231,6 +257,13 @@ pub const EXPORTS: [Export; 24] = [
         },
     },
 ];
+
+impl Export {
+    /// The number of bytes a 32-bit stdcall entry removes from the stack.
+    pub fn stack_bytes(self) -> u32 {
+        4 * self.arguments.split_whitespace().count() as u32
+    }
+}
 
 /// The export named `name`, or `None` when `softpub.spec` does not export it. Names are
 /// case-sensitive.
