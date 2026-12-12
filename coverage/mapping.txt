@@ -534,7 +534,7 @@ dlls/msxml4              mpf-msxml4               partial
 dlls/msxml6              mpf-msxml6               partial
 dlls/normaliz            mpf-normaliz             ported
 dlls/npptools            mpf-npptools             partial
-dlls/odbcbcp             mpf-odbcbcp              partial
+dlls/odbcbcp             mpf-odbcbcp              ported
 dlls/odbccu32            mpf-odbccu32             partial
 dlls/olethk32            mpf-olethk32             partial
 dlls/photometadatahandler mpf-photometadatahandler partial

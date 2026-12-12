@@ -1,10 +1,8 @@
 //! Oracle-derived test vectors for the odbcbcp export stubs.
 //!
-//! Vectors were captured by compiling the verbatim `__wine_spec_unimplemented_stub` body
-//! (`dlls/ntdll/exception.c` lines 504-516) with `gcc -fsanitize=address,undefined -g` under
-//! `target/canon/odbcbcp/`. The harness called it once for each of the 28 `@ stub` names in
-//! `dlls/odbcbcp/odbcbcp.spec`, with `RtlRaiseException` replaced by a recorder that longjmps back
-//! to the harness. All 28 rows ran clean under the sanitizers, so none are excluded.
+//! The source-derived rows are independently verified by `tests/live_oracle.rs`, which invokes
+//! every named export in Wine 11.22 and compares the exception record field-for-field. The
+//! recorded exception includes the function name used as its second parameter.
 
 use super::*;
 
