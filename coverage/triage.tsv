@@ -119,7 +119,7 @@ mssign32	partial	fixed Pvk/Signer returns and stub exception records
 msttsengine	ported	class factory, ttsengine object, DLL exports
 msvcm80	partial	msvcm_main.c no-op exports and @ stub model
 msvcp140_atomic_wait	partial	shared mutex, tzdb names, stub records
-msvcp140_codecvt_ids	partial	locale id data exports
+msvcp140_codecvt_ids	extended	four data exports, ABI aliases and live zero-initialized storage verified against Wine 11.22
 msvcrt20	partial	argument forwarding, _matherr and stub records
 msvdsp	partial	DllRegisterServer/DllUnregisterServer registration tables, DllGetClassObject, DllCanUnloadNow
 mswsock	partial	extension-pointer dispatch, WSARecvEx, and 26 @ stub exports

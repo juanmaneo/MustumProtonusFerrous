@@ -1,19 +1,21 @@
-//! Port of the portable logic in Wine's `dlls/msvcp140_codecvt_ids/main.c` and
-//! `dlls/msvcp140_codecvt_ids/msvcp140_codecvt_ids.spec`.
+//! Port of Wine's data-only `dlls/msvcp140_codecvt_ids` DLL.
 //!
 //! Ported:
-//! - The four `@ extern` data exports and the `locale_id` storage that `main.c` defines for
-//!   each one: [`EXPORTS`], [`LocaleIdExport`], [`LocaleId`]
-//! - The lookup from an exported name to its C symbol and initial id: [`export_by_name`]
+//! - All four exported `locale_id` objects, their exact names, C symbols, ordinals and zero
+//!   initial values: [`EXPORTS`], [`LocaleIdExport`], [`LocaleId`]
+//! - Name lookup and generated `winebuild --def` output for four PE architectures:
+//!   [`export_by_name`], [`def_file`], [`def_line`], [`Cpu`]
+//! - DLL build metadata: [`MODULE_NAME`], [`SOURCES`], [`SPEC_FILE`]
 //!
-//! Skipped:
-//! - The id numbering. This DLL only defines zeroed storage. The `++_Id_cnt` numbering that
-//!   gives an id its value on first use lives in the msvcp runtime, for example in
-//!   `dlls/msvcp90/locale.c`.
-//! - The `@ stub` model. The spec has no `@ stub` exports, and `main.c` has no C functions.
+//! The DLL only defines zero-initialized storage. The runtime's `++_Id_cnt` numbering that assigns
+//! IDs on first use lives elsewhere (for example, `dlls/msvcp90/locale.c`).
 
+mod build_metadata;
+mod def;
 mod exports;
 
+pub use build_metadata::{MODULE_NAME, SOURCES, SPEC_FILE};
+pub use def::{def_file, def_line, Cpu};
 pub use exports::{export_by_name, LocaleId, LocaleIdExport, EXPORTS};
 
 #[cfg(test)]
@@ -21,3 +23,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod build_checks;
