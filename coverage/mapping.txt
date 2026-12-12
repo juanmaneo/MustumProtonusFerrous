@@ -337,7 +337,7 @@ dlls/gamingtcui         mpf-gamingtcui      partial
 dlls/geolocation        mpf-geolocation     partial
 dlls/graphicscapture    mpf-graphicscapture  partial
 dlls/hal                mpf-hal              partial
-dlls/hrtfapo            mpf-hrtfapo          partial
+dlls/hrtfapo            mpf-hrtfapo          ported
 dlls/hvsimanagementapi  mpf-hvsimanagementapi ported
 dlls/icmui              mpf-icmui            ported
 dlls/inkobj             mpf-inkobj           ported

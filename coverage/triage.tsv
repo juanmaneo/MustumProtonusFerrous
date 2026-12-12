@@ -89,7 +89,7 @@ gamingtcui	partial	picker and profile-card results, stub exception model
 geolocation	partial	DLL exports, Geolocator activation, weak reference control block
 graphicscapture	partial	class gate, session QueryInterface and refcount
 hal	partial	fast mutex, fixed IRQL/port/bus values, stub exports
-hrtfapo	extended	Wine 11.22 source/spec oracle; all five exports and i386 runtime behavior matched; diagnostic FIXME logging intentionally omitted
+hrtfapo	ported	Five exports, CreateHrtfApo E_NOTIMPL behavior, four stub exceptions, and module metadata validated against Wine 11.22 source, winebuild, and live i386 DLL
 hvsimanagementapi	ported	DllGetClassObject, DllGetActivationFactory, IsolatedWindowsEnvironmentHost statics model
 icmui	extended	Both exports and ordinals, signatures, Wine stub import policy, default DllMain, and SetupColorMatchingW runtime behavior validated against Wine 11.22
 inkobj	extended	All four exports and ordinals, private import policy, DllGetClassObject, Wine CRT default unload/register functions, and DllMain validated against Wine 11.22
