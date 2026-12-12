@@ -252,7 +252,7 @@ msxml2	partial	export table, typelib GUIDs and DOMNodeType enum
 msxml4	partial	msxml4.spec exports, msxml4_tlb CLSIDs and manifest constants
 msxml6	partial	msxml6.spec exports, MSXML2 library and coclass records
 normaliz	extended	complete five-forwarder table and i386 stdcall metadata; source matches normaliz.spec and live Wine 11.22 resolves all names/ordinals to kernel32
-npptools	partial	npptools.spec export table and @ stub records
+npptools	partial	60 named/ordinal @ stub exports and exception records match Wine 11.22 spec and live x86_64 runtime
 odbcbcp	extended	28 named stub exports and exception records match Wine 11.22 spec and live runtime
 odbccu32	partial	export table and stub record of odbccu32.spec
 olethk32	extended	14 named/ordinal stub exports and exception records match Wine 11.22 spec and live i386 runtime

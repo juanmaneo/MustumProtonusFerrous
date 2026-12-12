@@ -1,225 +1,176 @@
-//! Live Wine checks for the named `@ stub` exports in `STUB_EXPORTS`.
-//!
-//! This covers the public name table only. Ordinal-only exports and exports available only in a
-//! different architecture's DLL cannot be matched by this name-based probe and remain uncovered.
+//! Compares every `npptools` named and ordinal export with Wine 11.22.
 
-use mpf_npptools::{call_export, StubException, STUB_EXPORTS};
+#![cfg(target_os = "linux")]
+
+use mpf_npptools::{StubException, STUB_EXPORTS};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::{Command, Output};
 
-const EXPORTS_PER_BATCH: usize = 10;
-const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+const DLL_NAME: &str = "npptools.dll";
 
-#[derive(Debug, PartialEq, Eq)]
-struct ExceptionRow {
-    code: u32,
-    flags: u32,
-    number_parameters: u32,
-    module: String,
-    function: String,
-}
-
-impl From<StubException> for ExceptionRow {
-    fn from(exception: StubException) -> Self {
-        Self {
-            code: exception.code,
-            flags: exception.flags,
-            number_parameters: exception.number_parameters,
-            module: exception.module.to_owned(),
-            function: exception.function.to_owned(),
-        }
-    }
-}
-
-#[test]
-fn named_stub_exports_match_live_wine_exception_rows() {
-    let repo_root = repository_root();
-    let probe = repo_root.join("target/oracle/probes/stubprobe.exe");
-    let wine = repo_root.join("target/oracle/wine-build/wine");
-    let dll = repo_root.join("target/oracle/wine-build/dlls/npptools/x86_64-windows/npptools.dll");
-    let dll_search_path = repo_root.join("target/oracle/wine-build/dlls");
-    let wine_prefix = repo_root.join("target/oracle/prefix");
-
-    for artifact in [&probe, &wine, &dll] {
-        assert!(
-            artifact.is_file(),
-            "required live-oracle artifact is missing: {}",
-            artifact.display()
-        );
-    }
-
-    let exports = STUB_EXPORTS
-        .iter()
-        .map(|(name, _)| *name)
-        .collect::<Vec<_>>();
-    assert!(!exports.is_empty(), "the public stub export table is empty");
-
-    let dll_path_for_wine = wine_path(&dll);
-    for batch in exports.chunks(EXPORTS_PER_BATCH) {
-        let stdout = run_probe_batch(
-            &repo_root,
-            &probe,
-            &wine,
-            &dll_path_for_wine,
-            &dll_search_path,
-            &wine_prefix,
-            batch,
-        );
-        compare_batch(batch, &stdout);
-    }
-}
-
-fn repository_root() -> PathBuf {
-    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    crate_dir
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
-        .expect("CARGO_MANIFEST_DIR should be <repo>/crates/mpf-npptools")
+        .expect("mpf-npptools should be under the repository's crates directory")
         .to_path_buf()
 }
 
-fn wine_path(path: &Path) -> String {
-    let path = path
-        .to_str()
-        .expect("oracle DLL path should be valid UTF-8");
-    assert!(
-        path.starts_with('/'),
-        "Wine Z: path conversion expects an absolute Unix path: {path}"
-    );
-    format!("Z:{}", path.replace('/', "\\"))
+fn configure_wine(command: &mut Command, root: &Path, work: &Path) {
+    let home = work.join("home");
+    let prefix = work.join("prefix");
+    let xdg_data = work.join("xdg-data");
+    let xdg_config = work.join("xdg-config");
+    let xdg_cache = work.join("xdg-cache");
+    let xdg_runtime = work.join("xdg-runtime");
+    let temp = work.join("tmp");
+    for directory in [
+        &home,
+        &prefix,
+        &xdg_data,
+        &xdg_config,
+        &xdg_cache,
+        &xdg_runtime,
+        &temp,
+    ] {
+        fs::create_dir_all(directory).expect("create Wine oracle directory under target/");
+    }
+    fs::set_permissions(&xdg_runtime, fs::Permissions::from_mode(0o700))
+        .expect("restrict Wine runtime directory to the current user");
+
+    command
+        .current_dir(root)
+        .env("HOME", home)
+        .env("TMPDIR", &temp)
+        .env("TMP", &temp)
+        .env("TEMP", &temp)
+        .env("XDG_DATA_HOME", xdg_data)
+        .env("XDG_CONFIG_HOME", xdg_config)
+        .env("XDG_CACHE_HOME", xdg_cache)
+        .env("XDG_RUNTIME_DIR", xdg_runtime)
+        .env("WINEPREFIX", prefix)
+        .env("WINEDEBUG", "-all");
 }
 
-fn run_probe_batch(
-    repo_root: &Path,
-    probe: &Path,
-    wine: &Path,
-    dll: &str,
-    dll_search_path: &Path,
-    wine_prefix: &Path,
-    exports: &[&str],
-) -> String {
-    let batch_description = format!(
-        "{}..{} ({} exports)",
-        exports[0],
-        exports[exports.len() - 1],
-        exports.len()
-    );
-    let mut child = Command::new(wine)
-        .arg(probe)
-        .arg(dll)
-        .args(exports.iter().copied())
-        .current_dir(repo_root)
-        .env("WINEPREFIX", wine_prefix)
-        .env("WINEDEBUG", "-all")
-        .env("WINEDLLPATH", dll_search_path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap_or_else(|error| {
-            panic!("failed to start Wine probe for {batch_description}: {error}")
-        });
+fn cleanup_wineserver(root: &Path, work: &Path) {
+    for argument in ["-k", "-w"] {
+        let mut command = Command::new("wineserver");
+        configure_wine(&mut command, root, work);
+        let _ = command.arg(argument).output();
+    }
+}
 
-    wait_for_probe(&mut child, &batch_description);
-    let output = child
-        .wait_with_output()
-        .unwrap_or_else(|error| panic!("failed to collect Wine probe output: {error}"));
+struct WineCleanup {
+    root: PathBuf,
+    work: PathBuf,
+}
+
+impl Drop for WineCleanup {
+    fn drop(&mut self) {
+        cleanup_wineserver(&self.root, &self.work);
+    }
+}
+
+fn successful_output(output: Output, label: &str) -> String {
     assert!(
         output.status.success(),
-        "Wine probe failed for {batch_description} with {}\nstdout:\n{}\nstderr:\n{}",
+        "{label} failed with {}\nstdout:\n{}\nstderr:\n{}",
         output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-
-    String::from_utf8(output.stdout)
-        .unwrap_or_else(|error| panic!("Wine probe stdout was not UTF-8: {error}"))
-        .replace("\r\n", "\n")
+    String::from_utf8(output.stdout).expect("oracle stdout should be UTF-8")
 }
 
-fn wait_for_probe(child: &mut Child, batch_description: &str) {
-    let deadline = Instant::now() + PROBE_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("Wine probe timed out after 60 seconds for {batch_description}");
-            }
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("failed waiting for Wine probe for {batch_description}: {error}");
-            }
-        }
+fn expected_record(name: &str, ordinal: usize, stub: StubException) -> String {
+    format!(
+        "{name} ordinal={ordinal} code=0x{:08x} flags=0x{:x} n={} module=[{}] function=[{}]",
+        stub.code, stub.flags, stub.number_parameters, stub.module, stub.function
+    )
+}
+
+#[test]
+fn wine_spec_and_live_dll_match_all_named_and_ordinal_exports() {
+    assert_eq!(STUB_EXPORTS.len(), 60, "npptools.spec has 60 named stubs");
+
+    let root = repo_root();
+    let work = root.join("target/npptools-live-oracle");
+    let _cleanup = WineCleanup {
+        root: root.clone(),
+        work: work.clone(),
+    };
+    let spec = root.join("target/wine/dlls/npptools/npptools.spec");
+    let source_version = fs::read_to_string(root.join("target/wine/VERSION"))
+        .expect("Wine 11.22 source should be present under target/wine");
+    assert!(
+        source_version.contains("11.22"),
+        "unexpected Wine source: {source_version}"
+    );
+    assert!(spec.exists(), "missing reference spec: {}", spec.display());
+
+    let def = successful_output(
+        Command::new("winebuild")
+            .current_dir(&root)
+            .args(["--def", "-E", "target/wine/dlls/npptools/npptools.spec"])
+            .output()
+            .expect("launch winebuild --def"),
+        "winebuild --def",
+    );
+    let mut expected_def = format!(
+        "; File generated automatically from target/wine/dlls/npptools/npptools.spec; do not edit!\n\nLIBRARY {DLL_NAME}\n\nEXPORTS\n"
+    );
+    for (ordinal, (name, _)) in STUB_EXPORTS.iter().enumerate() {
+        expected_def.push_str(&format!("  {name} @{} PRIVATE\n", ordinal + 1));
     }
-}
+    assert_eq!(def, expected_def);
 
-fn compare_batch(exports: &[&str], stdout: &str) {
-    let rows = stdout.lines().collect::<Vec<_>>();
-    assert_eq!(
-        rows.len(),
-        exports.len(),
-        "probe returned the wrong number of rows for {exports:?}:\n{stdout}"
+    let mut wine_version = Command::new("wine");
+    configure_wine(&mut wine_version, &root, &work);
+    let version = successful_output(
+        wine_version.arg("--version").output().expect("launch Wine"),
+        "wine --version",
+    );
+    assert!(
+        version.contains("11.22"),
+        "unexpected Wine runtime: {version}"
     );
 
-    for (expected_export, line) in exports.iter().copied().zip(rows) {
-        let (actual_export, actual_row) = parse_exception_row(line)
-            .unwrap_or_else(|error| panic!("invalid oracle row for {expected_export}: {error}"));
-        assert_eq!(
-            actual_export, expected_export,
-            "oracle output was out of order or named the wrong export"
-        );
+    let executable = work.join("npptools-live-probe.exe");
+    let temp = work.join("tmp");
+    fs::create_dir_all(&temp).expect("create compiler temp directory under target/");
+    let compile = Command::new("x86_64-w64-mingw32-gcc")
+        .args(["-Wall", "-Wextra", "-Werror"])
+        .arg(root.join("crates/mpf-npptools/tests/live_probe.c"))
+        .arg("-o")
+        .arg(&executable)
+        .env("TMPDIR", &temp)
+        .env("TMP", &temp)
+        .env("TEMP", &temp)
+        .output()
+        .expect("launch x86_64-w64-mingw32-gcc");
+    successful_output(compile, "compile npptools x86_64 live probe");
 
-        let expected_row = call_export(expected_export)
-            .unwrap_or_else(|| panic!("STUB_EXPORTS entry {expected_export} has no Rust model"));
-        assert_eq!(
-            actual_row,
-            ExceptionRow::from(expected_row),
-            "live Wine exception row did not match the Rust model for {expected_export}"
-        );
+    let mut command = Command::new("timeout");
+    configure_wine(&mut command, &root, &work);
+    command.args(["90", "wine"]).arg(&executable);
+    for (ordinal, (name, _)) in STUB_EXPORTS.iter().enumerate() {
+        command.arg(name).arg((ordinal + 1).to_string());
     }
-}
+    let output = command
+        .output()
+        .expect("launch bounded Wine npptools probe");
+    let stderr = output.stderr.clone();
+    let stdout = successful_output(output, "live npptools x86_64 stubs");
+    let actual = stdout.lines().collect::<Vec<_>>();
+    let expected = STUB_EXPORTS
+        .iter()
+        .enumerate()
+        .map(|(ordinal, (name, stub))| expected_record(name, ordinal + 1, stub()))
+        .collect::<Vec<_>>();
+    assert_eq!(actual, expected);
 
-fn parse_exception_row(line: &str) -> Result<(String, ExceptionRow), String> {
-    let (export, fields) = line
-        .split_once(" code=0x")
-        .ok_or_else(|| format!("missing exception code in {line:?}"))?;
-    let (code, fields) = fields
-        .split_once(" flags=0x")
-        .ok_or_else(|| format!("missing exception flags in {line:?}"))?;
-    let (flags, fields) = fields
-        .split_once(" n=")
-        .ok_or_else(|| format!("missing parameter count in {line:?}"))?;
-    let (number_parameters, fields) = fields
-        .split_once(" module=[")
-        .ok_or_else(|| format!("missing module name in {line:?}"))?;
-    let (module, function) = fields
-        .split_once("] function=[")
-        .ok_or_else(|| format!("missing function name in {line:?}"))?;
-    let function = function
-        .strip_suffix(']')
-        .ok_or_else(|| format!("unterminated function name in {line:?}"))?;
-
-    let code = u32::from_str_radix(code, 16)
-        .map_err(|error| format!("invalid exception code {code:?}: {error}"))?;
-    let flags = u32::from_str_radix(flags, 16)
-        .map_err(|error| format!("invalid exception flags {flags:?}: {error}"))?;
-    let number_parameters = number_parameters
-        .parse::<u32>()
-        .map_err(|error| format!("invalid parameter count {number_parameters:?}: {error}"))?;
-
-    Ok((
-        export.to_owned(),
-        ExceptionRow {
-            code,
-            flags,
-            number_parameters,
-            module: module.to_owned(),
-            function: function.to_owned(),
-        },
-    ))
+    fs::write(work.join("live.stdout"), stdout).expect("save Wine stdout under target/");
+    fs::write(work.join("live.stderr"), stderr).expect("save Wine stderr under target/");
 }

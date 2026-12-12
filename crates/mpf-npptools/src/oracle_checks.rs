@@ -5,7 +5,9 @@
 //! `target/canon/npptools/`, and calling it once for each of the 60 `@ stub` names in
 //! `dlls/npptools/npptools.spec`, in spec order. The harness replaces `RtlRaiseException` with a
 //! recorder that jumps back with `longjmp`, because the C loop would otherwise never end. ASan and
-//! UBSan reported nothing for any row, so no vector is excluded and all 60 rows remain.
+//! UBSan reported nothing for any row, so no vector is excluded and all 60 rows remain. The
+//! integration test independently checks the source-derived export table and exception records
+//! against Wine 11.22's installed DLL.
 
 use super::*;
 
