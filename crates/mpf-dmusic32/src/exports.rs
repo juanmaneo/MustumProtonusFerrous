@@ -14,6 +14,7 @@ pub enum CallingConvention {
 pub struct Export {
     pub ordinal: u16,
     pub name: &'static str,
+    pub implementation_name: &'static str,
     pub argument_count: u8,
     pub calling_convention: CallingConvention,
 }
@@ -23,12 +24,14 @@ pub const EXPORTS: [Export; 2] = [
     Export {
         ordinal: 1,
         name: "CreateCDirectMusicEmulatePort",
+        implementation_name: "DMUSIC32_CreateCDirectMusicEmulatePort",
         argument_count: 3,
         calling_convention: CallingConvention::Stdcall,
     },
     Export {
         ordinal: 2,
         name: "EnumLegacyDevices",
+        implementation_name: "DMUSIC32_EnumLegacyDevices",
         argument_count: 2,
         calling_convention: CallingConvention::Stdcall,
     },
@@ -36,6 +39,9 @@ pub const EXPORTS: [Export; 2] = [
 
 /// Module name declared by Wine's `dlls/dmusic32/Makefile.in`.
 pub const MODULE_NAME: &str = "dmusic32.dll";
+
+/// Imported DLLs declared by Wine's `dlls/dmusic32/Makefile.in`.
+pub const IMPORTS: &[&str] = &["uuid"];
 
 /// File description declared by Wine's `dlls/dmusic32/Makefile.in`.
 pub const FILE_DESCRIPTION: &str = "Wine DirectMusic Legacy Port";
