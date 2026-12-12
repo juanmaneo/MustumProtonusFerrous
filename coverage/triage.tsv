@@ -92,7 +92,7 @@ hal	partial	fast mutex, fixed IRQL/port/bus values, stub exports
 hrtfapo	extended	Wine 11.22 source/spec oracle; all five exports and i386 runtime behavior matched; diagnostic FIXME logging intentionally omitted
 hvsimanagementapi	ported	DllGetClassObject, DllGetActivationFactory, IsolatedWindowsEnvironmentHost statics model
 icmui	extended	Both exports and ordinals, signatures, Wine stub import policy, default DllMain, and SetupColorMatchingW runtime behavior validated against Wine 11.22
-inkobj	partial	DllGetClassObject class-not-available result and export kinds
+inkobj	extended	All four exports and ordinals, private import policy, DllGetClassObject, Wine CRT default unload/register functions, and DllMain validated against Wine 11.22
 inseng	partial	class factory, InstallEngine methods and export stubs
 ksecdd.sys	partial	DriverEntry and the 73 stub exports
 ktmw32	partial	CommitTransaction, CreateTransaction, RollbackTransaction logic and stub model

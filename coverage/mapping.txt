@@ -340,7 +340,7 @@ dlls/hal                mpf-hal              partial
 dlls/hrtfapo            mpf-hrtfapo          partial
 dlls/hvsimanagementapi  mpf-hvsimanagementapi ported
 dlls/icmui              mpf-icmui            ported
-dlls/inkobj             mpf-inkobj           partial
+dlls/inkobj             mpf-inkobj           ported
 dlls/inseng             mpf-inseng           partial
 dlls/ksecdd.sys         mpf-ksecdd_sys       partial
 dlls/ktmw32             mpf-ktmw32           partial
