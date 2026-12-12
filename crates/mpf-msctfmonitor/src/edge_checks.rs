@@ -45,7 +45,7 @@ fn stub_names_pass_through_unchanged() {
 #[test]
 fn export_table_matches_spec_order() {
     // The names and their order come from dlls/msctfmonitor/msctfmonitor.spec.
-    let names: Vec<&str> = EXPORTS.iter().map(|(name, _)| *name).collect();
+    let names: Vec<&str> = EXPORTS.iter().map(|entry| entry.name).collect();
     assert_eq!(
         names,
         [
@@ -80,6 +80,21 @@ fn export_table_matches_spec_order() {
         export_kind("UnInitLocalMsCtfMonitor"),
         Some(ExportKind::Stub)
     );
+    assert_eq!(
+        EXPORTS
+            .iter()
+            .map(|entry| entry.ordinal)
+            .collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5, 6, 7]
+    );
+    assert_eq!(export_ordinal("InitLocalMsCtfMonitor"), Some(6));
+    assert_eq!(import_ordinal("InitLocalMsCtfMonitor"), Some(6));
+    assert_eq!(import_ordinal("DllCanUnloadNow"), None);
+    assert_eq!(EXPORTS[5].args, [ExportArg::Long]);
+    assert_eq!(EXPORTS[5].stdcall_arg_bytes(), 4);
+    assert!(EXPORTS
+        .iter()
+        .all(|entry| entry.name == "InitLocalMsCtfMonitor" || entry.private));
 }
 
 #[test]
@@ -90,4 +105,17 @@ fn unknown_and_case_mismatched_names_are_not_exports() {
     assert_eq!(export_kind("dllcanunloadnow"), None);
     assert_eq!(export_kind("DllGetClassObjectX"), None);
     assert_eq!(export_kind("DllMain"), None);
+}
+
+#[test]
+fn default_dll_main_only_disables_thread_notifications_on_process_attach() {
+    for reason in [0, DLL_PROCESS_ATTACH, 2, 3, u32::MAX] {
+        assert_eq!(
+            dll_main(reason),
+            DllMainOutcome {
+                ret: true,
+                disable_thread_library_calls: reason == DLL_PROCESS_ATTACH,
+            }
+        );
+    }
 }
