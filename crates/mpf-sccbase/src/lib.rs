@@ -5,7 +5,8 @@
 //! spec file only: its declarations and the stub records they raise.
 //!
 //! Ported:
-//! - `sccbase.spec` declarations: [`EXPORTS`], [`ExportKind`], [`export_kind`]
+//! - `sccbase.spec` declarations and Wine build metadata: [`EXPORTS`], [`ExportKind`],
+//!   [`export_kind`], [`export_ordinal`], [`MODULE_NAME`], [`EXTRA_DLL_FLAGS`]
 //! - The 24 `@ stub` CryptoAPI provider entry points, `CPAcquireContext` to `CPVerifySignature`,
 //!   one helper each, for example [`cp_acquire_context`]. Each returns the record that
 //!   `__wine_spec_unimplemented_stub` raises: [`wine_spec_unimplemented_stub`],
@@ -14,16 +15,16 @@
 //!   [`EXCEPTION_NONCONTINUABLE`]
 //!
 //! Skipped:
-//! - `DllRegisterServer` and `DllUnregisterServer` (`stdcall -private`). The reference has no
-//!   body for either. winebuild keeps `FLAG_PRIVATE` entries out of the export table and emits
-//!   no stub for them, so only their table entries are ported.
+//! - `DllRegisterServer` and `DllUnregisterServer` (`stdcall -private`). Wine resolves both by
+//!   name and ordinal, but the reference directory has no implementation body; the live test
+//!   verifies resolution and does not invoke them.
 //! - The ordinal form of the stub's function argument. Every `@ stub` in the spec has a name.
 //! - The endless `for (;;)` loop of the C stub, and the `__cdecl` calling convention.
 
 mod exports;
 mod stub;
 
-pub use exports::{export_kind, ExportKind, EXPORTS};
+pub use exports::{export_kind, export_ordinal, ExportKind, EXPORTS, EXTRA_DLL_FLAGS, MODULE_NAME};
 pub use stub::{
     cp_acquire_context, cp_acquire_context_w, cp_create_hash, cp_decrypt, cp_derive_key,
     cp_destroy_hash, cp_destroy_key, cp_encrypt, cp_export_key, cp_gen_key, cp_gen_random,

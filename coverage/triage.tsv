@@ -267,7 +267,7 @@ rsabase	partial	export table, winebuild .def lines, get_args_size
 samlib	partial	samlib.spec export table and 65 @ stub exports modelled
 sas	extended	Wine 11.22 spec/Makefile metadata and SendSAS name/ordinal resolution plus stub exception record match live i386
 scarddlg	extended	Wine 11.22 spec/Makefile metadata; all five exports resolve by name/ordinal and their stub exception records match live i386 Wine
-sccbase	partial	sccbase.spec export table and CP* stub records
+sccbase	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 26 declarations; all names/ordinals resolve live i386, and 24 stub exception records match
 security	partial	security.spec forwarder export table to secur32
 sfc	partial	sfc.spec export table, forwards to sfc_os
 shdoclc	partial	resource IDs, STRINGTABLE, browse context MENU, ERROR.HTM

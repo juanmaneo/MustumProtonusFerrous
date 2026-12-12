@@ -4,9 +4,7 @@ pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
 /// `EXCEPTION_NONCONTINUABLE` from `include/winnt.h`.
 pub const EXCEPTION_NONCONTINUABLE: u32 = 0x01;
 
-/// The module name `winebuild` passes to stubs, from `MODULE = sccbase.dll` in
-/// `dlls/sccbase/Makefile.in`.
-const SCCBASE_DLL_NAME: &str = "sccbase.dll";
+const SCCBASE_DLL_NAME: &str = crate::MODULE_NAME;
 
 /// The record that `__wine_spec_unimplemented_stub` raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
