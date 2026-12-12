@@ -3,6 +3,6 @@ name = "mpf-dmusic32"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Safe Rust model of Wine dmusic32 stub behavior and export metadata"
+description = "Wine dmusic32 exports, stub returns, and diagnostic trace records"
 
 [dependencies]

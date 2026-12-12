@@ -3,8 +3,9 @@
 #![cfg(target_os = "linux")]
 
 use mpf_dmusic32::{
-    create_cdirectmusic_emulate_port, enum_legacy_devices, Export, EXPORTS, IMPORTS, MODULE_NAME,
-    S_OK,
+    create_cdirectmusic_emulate_port, create_cdirectmusic_emulate_port_trace, enum_legacy_devices,
+    enum_legacy_devices_trace, Export, EXPORTS, FILE_DESCRIPTION, IMPORTS, MODULE_NAME,
+    PRODUCT_VERSION, S_OK,
 };
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -109,6 +110,42 @@ fn wine_spec_and_live_i386_dll_match_all_exports_and_returns() {
         source_version.contains("11.22"),
         "unexpected Wine source: {source_version}"
     );
+    let makefile = fs::read_to_string(root.join("target/wine/dlls/dmusic32/Makefile.in"))
+        .expect("pinned dmusic32 Makefile.in should be present");
+    for (key, expected) in [
+        ("MODULE", MODULE_NAME.to_string()),
+        ("IMPORTS", IMPORTS.join(" ")),
+        ("VER_FILEDESCRIPTION_STR", format!("\"{FILE_DESCRIPTION}\"")),
+        (
+            "VER_PRODUCTVERSION",
+            format!(
+                "{},{},{},{}",
+                PRODUCT_VERSION.0, PRODUCT_VERSION.1, PRODUCT_VERSION.2, PRODUCT_VERSION.3
+            ),
+        ),
+    ] {
+        let line = makefile
+            .lines()
+            .find(|line| {
+                line.split_once('=')
+                    .is_some_and(|(name, _)| name.trim() == key)
+            })
+            .unwrap_or_else(|| panic!("Makefile.in has no {key}"));
+        assert_eq!(line.split_once('=').unwrap().1.trim(), expected, "{key}");
+    }
+    assert!(
+        makefile.contains("\tdmusic32_main.c"),
+        "SOURCES must list dmusic32_main.c"
+    );
+    let source = fs::read_to_string(root.join("target/wine/dlls/dmusic32/dmusic32_main.c"))
+        .expect("pinned dmusic32 C source should be present");
+    let create_message = create_cdirectmusic_emulate_port_trace()
+        .message
+        .replace('\n', "\\n");
+    let enum_message = enum_legacy_devices_trace().message.replace('\n', "\\n");
+    assert!(source.contains(&create_message));
+    assert!(source.contains(&enum_message));
+    assert_eq!(source.matches("return S_OK;").count(), 2);
 
     let def = successful_output(
         Command::new("winebuild")
@@ -154,7 +191,10 @@ fn wine_spec_and_live_i386_dll_match_all_exports_and_returns() {
 
     let mut command = Command::new("timeout");
     configure_wine(&mut command, &root, &work);
-    command.args(["90", "wine"]).arg(&executable);
+    command
+        .args(["90", "wine"])
+        .arg(&executable)
+        .env("WINEDEBUG", "+dmusic32");
     let output = command
         .output()
         .expect("launch bounded Wine dmusic32 probe");
@@ -171,6 +211,24 @@ fn wine_spec_and_live_i386_dll_match_all_exports_and_returns() {
     );
     assert_eq!(S_OK, 0);
     assert_eq!(stdout, expected);
+
+    let actual_traces = String::from_utf8_lossy(&stderr)
+        .lines()
+        .filter_map(|line| {
+            line.split_once(":fixme:dmusic32:")
+                .map(|(_, trace)| trace.to_owned())
+        })
+        .collect::<Vec<_>>();
+    let mut expected_traces = Vec::new();
+    for trace in [
+        create_cdirectmusic_emulate_port_trace(),
+        enum_legacy_devices_trace(),
+    ] {
+        for _ in 0..3 {
+            expected_traces.push(format!("{} {}", trace.function, trace.message.trim_end()));
+        }
+    }
+    assert_eq!(actual_traces, expected_traces);
 
     fs::write(work.join("live.stdout"), stdout).expect("save Wine stdout under target/");
     fs::write(work.join("live.stderr"), stderr).expect("save Wine stderr under target/");

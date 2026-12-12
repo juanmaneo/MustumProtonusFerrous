@@ -47,7 +47,7 @@ dcomp	partial	E_NOTIMPL create-device exports and stub exception record
 dhtmled.ocx	partial	interface dispatch, refcount, class factory, MulDiv, default extent (about 200 stubs modelled)
 directmanipulation	partial	QI and refcount routing, factories, stub return codes
 dispex	partial	IDispatchEx InvokeEx proxy/stub argument and flag logic
-dmusic32	extended	two stdcall export aliases/ordinals and S_OK behavior match Wine 11.22 source and live i386 runtime; uuid import tracked, diagnostic FIXME trace omitted
+dmusic32	extended	Both stdcall exports, complete Makefile metadata, S_OK behavior, and FIXME trace descriptors validated against Wine 11.22 source, winebuild, live i386 runtime and WINEDEBUG output; actual trace emission awaits shared runtime logging
 dpnhupnp	partial	DirectPlayNATHelpCreate and class object stub results
 dsrole	partial	primary domain info argument checks and stub returns
 dx8vb	partial	DllGetClassObject dispatch, factory refcount, 135 stub exports as fault

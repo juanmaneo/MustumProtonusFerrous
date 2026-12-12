@@ -32,3 +32,23 @@ fn module_version_metadata_matches_wine_11_22_makefile() {
     assert_eq!(FILE_DESCRIPTION, "Wine DirectMusic Legacy Port");
     assert_eq!(PRODUCT_VERSION, (5, 3, 0, 900));
 }
+
+#[test]
+fn fixme_trace_descriptors_match_the_c_call_sites() {
+    assert_eq!(
+        create_cdirectmusic_emulate_port_trace(),
+        DebugTrace {
+            channel: "dmusic32",
+            function: "DMUSIC32_CreateCDirectMusicEmulatePort",
+            message: "stub (undocumented function); if you see this, you're probably using native dmusic.dll. Use native dmusic32.dll as well!\n",
+        }
+    );
+    assert_eq!(
+        enum_legacy_devices_trace(),
+        DebugTrace {
+            channel: "dmusic32",
+            function: "DMUSIC32_EnumLegacyDevices",
+            message: "stub (undocumented function); if you see this, you're probably using native dmusic.dll. Use native dmusic32.dll as well!\n",
+        }
+    );
+}
