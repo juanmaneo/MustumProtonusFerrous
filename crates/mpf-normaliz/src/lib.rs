@@ -13,6 +13,8 @@
 //! - ordinals, hints and `name@N` decoration: [`ordinal`], [`hint`], [`decorated_name`],
 //!   [`find_export_by_ordinal`]
 //! - the i386 stack bytes of each stdcall signature: [`stack_bytes`], [`ArgKind`]
+//! - Live Wine 11.22 verification that all five export names and ordinals resolve to their exact
+//!   `kernel32` targets (`live_oracle_checks`)
 //!
 //! Skipped:
 //! - The `kernel32` functions that the forwards reach. `kernel32.spec` lists them as `-import`
@@ -34,6 +36,9 @@ pub use exports::{
 
 #[cfg(test)]
 mod oracle_checks;
+
+#[cfg(test)]
+mod live_oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
