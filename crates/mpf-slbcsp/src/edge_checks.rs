@@ -106,6 +106,12 @@ fn export_table_matches_spec_order() {
             ("DllUnregisterServer", ExportKind::StdcallPrivate),
         ]
     );
+    assert_eq!(export_ordinal("CPAcquireContext"), Some(1));
+    assert_eq!(export_ordinal("CPVerifySignature"), Some(25));
+    assert_eq!(export_ordinal("DllRegisterServer"), Some(26));
+    assert_eq!(export_ordinal("DllUnregisterServer"), Some(27));
+    assert_eq!(export_ordinal("cpgenrandom"), None);
+    assert_eq!(export_ordinal("missing"), None);
     assert_eq!(export_kind("CPGenRandom"), Some(ExportKind::Stub));
     assert_eq!(
         export_kind("DllRegisterServer"),

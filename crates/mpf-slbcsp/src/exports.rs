@@ -1,10 +1,16 @@
+/// `MODULE` from Wine's `dlls/slbcsp/Makefile.in`.
+pub const MODULE_NAME: &str = "slbcsp.dll";
+
+/// `EXTRADLLFLAGS` from Wine's `dlls/slbcsp/Makefile.in`.
+pub const EXTRA_DLL_FLAGS: [&str; 1] = ["-Wb,--prefer-native"];
+
 /// How `dlls/slbcsp/slbcsp.spec` exports a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportKind {
     /// `@ stub`: raises `EXCEPTION_WINE_STUB` through [`crate::wine_spec_unimplemented_stub`].
     Stub,
-    /// `@ stdcall -private`: a function the spec names but the reference never defines, so no
-    /// record or return value is modelled for it.
+    /// `@ stdcall -private`: a private runtime export, not a `@ stub`. The reference directory has
+    /// no implementation body for it.
     StdcallPrivate,
 }
 
@@ -45,4 +51,13 @@ pub fn export_kind(name: &str) -> Option<ExportKind> {
         .iter()
         .find(|(n, _)| *n == name)
         .map(|&(_, kind)| kind)
+}
+
+/// The ordinal winebuild assigns to `name`, or `None` when the spec does not export it.
+/// Ordinals follow spec order, including private entries.
+pub fn export_ordinal(name: &str) -> Option<u16> {
+    EXPORTS
+        .iter()
+        .position(|(n, _)| *n == name)
+        .map(|index| index as u16 + 1)
 }
