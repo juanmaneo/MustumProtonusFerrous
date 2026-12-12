@@ -6,7 +6,8 @@
 
 use mpf_shfolder::{
     def_file, def_line, export_by_name, export_by_ordinal, forwarder_by_name, forwarder_by_ordinal,
-    get_args_size, ArgType, Cpu, Export, EXPORTS, MODULE_NAME,
+    get_args_size, ArgType, Cpu, Export, EXPORTS, EXTRA_DLL_FLAGS, FILE_DESCRIPTION, IMPORT_LIB,
+    MODULE_NAME, PRODUCT_VERSION, SOURCES,
 };
 
 const SPEC_SIGNATURE: [ArgType; 5] = [
@@ -127,11 +128,14 @@ fn pointer_size_is_4_on_32_bit_and_8_on_64_bit_targets() {
 }
 
 #[test]
-fn module_name_is_the_makefile_module() {
-    assert_eq!(
-        MODULE_NAME, "shfolder.dll",
-        "MODULE = shfolder.dll in Makefile.in"
-    );
+fn makefile_metadata_is_preserved() {
+    assert_eq!(MODULE_NAME, "shfolder.dll");
+    assert_eq!(IMPORT_LIB, "shfolder");
+    assert_eq!(EXTRA_DLL_FLAGS, ["-Wb,--data-only"]);
+    assert_eq!(FILE_DESCRIPTION, "Wine Shell Folder Service");
+    assert_eq!(PRODUCT_VERSION, [6, 0, 2800, 1106]);
+
+    assert_eq!(SOURCES, ["shfolder.spec"]);
 }
 
 #[test]

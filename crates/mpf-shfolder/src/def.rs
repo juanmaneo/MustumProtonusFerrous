@@ -1,7 +1,25 @@
 use crate::exports::{ArgType, Export, EXPORTS};
 
-/// The DLL name, from `MODULE = shfolder.dll` in `dlls/shfolder/Makefile.in`. winebuild writes it as `LIBRARY`.
+/// `MODULE` from `dlls/shfolder/Makefile.in`, written as `LIBRARY` in winebuild's `.def` output.
 pub const MODULE_NAME: &str = "shfolder.dll";
+
+/// `IMPORTLIB` from `dlls/shfolder/Makefile.in`.
+pub const IMPORT_LIB: &str = "shfolder";
+
+/// `EXTRADLLFLAGS` from `dlls/shfolder/Makefile.in`.
+pub const EXTRA_DLL_FLAGS: [&str; 1] = ["-Wb,--data-only"];
+
+/// `VER_FILEDESCRIPTION_STR` from `dlls/shfolder/Makefile.in`.
+pub const FILE_DESCRIPTION: &str = "Wine Shell Folder Service";
+
+/// `VER_PRODUCTVERSION` from `dlls/shfolder/Makefile.in`.
+pub const PRODUCT_VERSION: [u16; 4] = [6, 0, 2800, 1106];
+
+/// `VER_OLESELFREGISTER` from `dlls/shfolder/Makefile.in`.
+pub const OLE_SELF_REGISTER: bool = true;
+
+/// The source list from `dlls/shfolder/Makefile.in`.
+pub const SOURCES: [&str; 1] = ["shfolder.spec"];
 
 const SPEC_FILE_NAME: &str = "shfolder.spec";
 
