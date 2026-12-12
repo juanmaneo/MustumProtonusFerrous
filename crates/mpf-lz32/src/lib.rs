@@ -1,7 +1,9 @@
 //! Port of the portable logic in Wine's `dlls/lz32/lz32.spec` and `dlls/lz32/Makefile.in`.
 //!
 //! `dlls/lz32` has no C sources. Its `lz32.spec` lists twelve `@ stdcall` exports, each with a
-//! `kernel32.<name>` forward target, so the DLL carries no code of its own.
+//! `kernel32.<name>` forward target, so the DLL carries no code of its own. The forwarding table
+//! is complete and live-checked; this does not imply that all target `kernel32` LZ behavior is
+//! ported.
 //!
 //! Ported:
 //! - `lz32.spec` export table: [`EXPORTS`], [`Export`], [`ArgKind`] and [`export`], with the
@@ -9,6 +11,8 @@
 //!   target split ([`Export::forward`]) and the `.def` line ([`Export::def_line`])
 //! - the `.def` body that `winebuild --def` derives from the table: [`def_body`]
 //! - `Makefile.in` constants: [`MODULE_NAME`], [`IMPORT_LIB`] and [`PRODUCT_VERSION`]
+//! - Live Wine 11.22 verification that all twelve names and ordinals resolve to the corresponding
+//!   `kernel32` exports (`tests/live_forwarders.rs`)
 //!
 //! - the SZDD routines the forwards resolve to in `dlls/kernel32/lzexpand.c`: [`LzReader`]
 //!   (`LZInit`/`LZRead`/`LZSeek`/`LZCopy`/`LZOpenFileA` read mode) and [`expanded_name`]

@@ -232,7 +232,7 @@ irprops.cpl	partial	export table and @ stub records
 itircl	partial	itircl.spec export table and DllGetClassObject stub
 ksproxy.ax	partial	export table and @ stub records
 ksuser	partial	ksuser.spec export table and stub records for its @ stub exports
-lz32	partial	lz32.spec export table, kernel32 forwards and .def body
+lz32	extended	complete forwarder table, .def body, and live Wine 11.22 name/ordinal resolution; kernel32 LZ behavior remains separately partial
 mapistub	partial	export table and stub records
 mferror	partial	MessageId table, HRESULT composition and lookups
 mscat32	partial	mscat32.spec export table and @ stub records
