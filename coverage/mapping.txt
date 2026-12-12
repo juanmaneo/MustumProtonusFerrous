@@ -552,7 +552,7 @@ dlls/sccbase             mpf-sccbase              partial
 dlls/security            mpf-security             partial
 dlls/sfc                 mpf-sfc                  partial
 dlls/shdoclc             mpf-shdoclc              partial
-dlls/shfolder            mpf-shfolder             partial
+dlls/shfolder            mpf-shfolder             ported
 dlls/slbcsp              mpf-slbcsp               partial
 dlls/softpub             mpf-softpub              partial
 dlls/srclient            mpf-srclient             partial
