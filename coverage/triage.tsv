@@ -57,7 +57,7 @@ fltlib	partial	HRESULT_FROM_WIN32 and filter stub return values
 fltmgr.sys	partial	default security descriptor layout and export stub returns
 fwpuclnt	partial	WFP export stubs modelled as return values (137 spec-only stubs not modelled)
 gameinput	partial	GameInputCreate and DllGetClassObject stub codes
-acledit	partial	FMExtensionProcW, default DllMain, six stubs as stub exception
+acledit	extended	All eight PE exports/runtime lookup; Wine PRIVATE import-library policy; FMExtensionProcW, default DllMain and six stub exception models validated against Wine 11.22
 amsi	partial	AMSI context, session and scan model, stub exceptions
 apphelp	partial	ApphelpCheckShellObject, SdbGetAppPatchDir, 155 stub exception model
 appxdeploymentclient	partial	DLL class dispatch, IID tables, refcounts, 34 E_NOTIMPL exports

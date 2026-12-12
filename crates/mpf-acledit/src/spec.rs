@@ -109,7 +109,7 @@ pub enum SpecError {
     UnknownOrdinal(u16),
     /// No entry has this name (names are case-sensitive).
     UnknownName,
-    /// The entry is `-private` and cannot be imported by another DLL.
+    /// Wine's generated import library omits this entry.
     PrivateImport,
 }
 
@@ -120,9 +120,7 @@ impl core::fmt::Display for SpecError {
                 write!(f, "no acledit.spec entry with ordinal {ordinal}")
             }
             Self::UnknownName => f.write_str("no acledit.spec entry with this name"),
-            Self::PrivateImport => {
-                f.write_str("acledit.spec entry is private and cannot be imported")
-            }
+            Self::PrivateImport => f.write_str("acledit.spec entry is not importable"),
         }
     }
 }
@@ -154,12 +152,12 @@ pub fn export_ordinal(name: &str) -> Result<u16, SpecError> {
 
 /// The ordinal of an entry importable by another DLL.
 ///
-/// Wine's `-private` flag does not remove an entry from the PE export table; it
-/// only prevents ordinary import-library linking. Private entries remain
-/// accessible by name or ordinal through `GetProcAddress`.
+/// Wine's generated `.def` marks both `-private` entries and `stub` exports as
+/// `PRIVATE`. They remain PE exports accessible through `GetProcAddress`, but
+/// are omitted from ordinary import libraries.
 pub fn import_ordinal(name: &str) -> Result<u16, SpecError> {
     let entry = spec_entry_by_name(name)?;
-    if entry.private {
+    if entry.private || matches!(entry.kind, SpecKind::Stub) {
         return Err(SpecError::PrivateImport);
     }
     Ok(entry.ordinal)

@@ -4,20 +4,21 @@ Reference: Wine 11.22, `dlls/acledit` (`main.c`, `acledit.spec`, `Makefile.in`).
 The reference directory has no `tests/` directory, so there are no conformance cases to seed.
 
 The Wine DLL is almost entirely stubs. Its one C function, `FMExtensionProcW`, only traces
-and returns 0; six entries in the spec are `stub`s. The spec also marks `DllMain` `-private`:
-Wine still emits it as a PE export, but ordinary import libraries cannot link to it. This crate
-is a **headless model** of that behavior, not a loadable DLL.
+and returns 0; six entries in the spec are `stub`s. Wine 11.22's `winebuild --def` marks those
+six stub exports `PRIVATE`, as well as the spec's `-private` `DllMain`. All seven are present in
+the PE export table and reachable through `GetProcAddress`, but omitted from ordinary import
+libraries. This crate is a **headless model** of that behavior, not a loadable DLL.
 
 ## Inventory and coverage
 
 | Wine source | Real behavior | Rust coverage |
 | --- | --- | --- |
 | `main.c` | `FMExtensionProcW` traces with `FIXME` and returns 0 | `fm_extension_proc_w` returns 0 for every argument; the trace is not ported |
-| `acledit.spec` | Eight PE exports: stubs 1, 2, 3, 6, 7, 8; `FMExtensionProcW` (4); non-importable `DllMain` (5) | `SPEC_ENTRIES` preserves exact `long`/`ptr` arguments; PE export and import ordinal lookups are distinct; ordinal dispatch models all eight entries |
+| `acledit.spec` | Eight PE exports: stubs 1, 2, 3, 6, 7, 8; `FMExtensionProcW` (4); `DllMain` (5) | `SPEC_ENTRIES` preserves exact `long`/`ptr` arguments; PE export and import ordinal lookups are distinct; ordinal dispatch models all eight entries; only `FMExtensionProcW` is importable |
 | `Makefile.in` | Module `acledit.dll` | `MODULE_FILE_NAME` |
 | `libs/winecrt0/dll_main.c` | Default `DllMain`: returns TRUE; `DisableThreadLibraryCalls` on `DLL_PROCESS_ATTACH` | `dll_main`, which returns the decision to disable thread calls |
 | `libs/winecrt0/stub.c` | `__wine_spec_unimplemented_stub` raises `EXCEPTION_WINE_STUB` (`0x80000100`), `EXCEPTION_NONCONTINUABLE`, with module and function names | `unimplemented_stub`, `export_stub`, `export_stub_by_ordinal`, `call_export_by_ordinal` |
-| `tools/winebuild` | Emits private entries in the PE export table but omits them from import libraries; stub calls raise the Wine exception | `-private` importability is modeled separately from PE export lookup; module name and stub arguments are modeled |
+| `tools/winebuild` | Emits `-private` and `stub` entries in the PE export table as `PRIVATE`, omits them from import libraries; stub calls raise the Wine exception | The generated `.def` policy is modeled separately from PE export lookup; module name and stub arguments are modeled |
 
 The callable C logic is represented as a safe Rust model, not as a complete DLL. The `FIXME`
 trace, Windows loader/PE behavior, `DisableThreadLibraryCalls`, and actual SEH exception raising
@@ -31,10 +32,10 @@ are not executed; see the portable-model boundaries below.
   raise. `RaiseException`, SEH and the endless `for (;;)` loop are not reproduced.
 - `DisableThreadLibraryCalls` is an OS call and is not executed. `dll_main` returns only the
   decision to make it. The `inst` and `reserved` arguments of `DllMain` are unused.
-- `acledit.spec` is modeled as a Rust table. No PE file or loader is involved. `-private`
-  means non-importable, not absent from the PE export table; ordinal 5 dispatch is modeled for
-  direct export access. The exact `long`/`ptr` signature is retained, with i386 stack byte counts
-  exposed as metadata.
+- `acledit.spec` is modeled as a Rust table. No PE file or loader is involved. Wine's generated
+  `.def` marks `-private` entries and `stub` exports non-importable, not absent from the PE export
+  table; ordinal 5 dispatch is modeled for direct export access. The exact `long`/`ptr` signature
+  is retained, with i386 stack byte counts exposed as metadata.
 - The `LONG` return value is an `i32`. `BOOL` is a `bool`.
 
 ## Tests and sources
@@ -44,7 +45,8 @@ are not executed; see the portable-model boundaries below.
 | `src/oracle_checks.rs` | Vectors from compiling the verbatim C bodies of `main.c`, `dll_main.c` and `stub.c` (20 rows) |
 | `src/edge_checks.rs` | Reason boundaries, extreme arguments, stub table and every `u16` ordinal |
 | `tests/export_resolution.rs` | PE export names and their agreement with `SPEC_ENTRIES` |
-| `tests/spec_table.rs` | Spec signatures, PE-export vs importability distinction, dispatch, and errors |
+| `tests/spec_table.rs` | Spec signatures, PE-export vs importability distinction (including Wine's `PRIVATE` stub rows), dispatch, and errors |
+| `tests/live_oracle.rs` | Wine 11.22 source/build metadata, four architecture `.def` files, and bounded live export lookup/call checks |
 
 The source-level C oracle harness is not kept in the repository. The existing `oracle_checks.rs`
 records 20 vectors from that harness (the three C bodies were shimmed to record

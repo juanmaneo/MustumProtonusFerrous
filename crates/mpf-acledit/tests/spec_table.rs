@@ -111,6 +111,20 @@ fn export_and_import_ordinals_apply_private_differently() {
     assert_eq!(export_ordinal("nope"), Err(SpecError::UnknownName));
     assert_eq!(import_ordinal("FMExtensionProcW"), Ok(4));
     assert_eq!(import_ordinal("DllMain"), Err(SpecError::PrivateImport));
+    for name in [
+        "EditAuditInfo",
+        "EditOwnerInfo",
+        "EditPermissionInfo",
+        "SedDiscretionaryAclEditor",
+        "SedSystemAclEditor",
+        "SedTakeOwnership",
+    ] {
+        assert_eq!(
+            import_ordinal(name),
+            Err(SpecError::PrivateImport),
+            "winebuild marks stub export {name} PRIVATE in the generated .def"
+        );
+    }
     assert_eq!(import_ordinal("nope"), Err(SpecError::UnknownName));
 }
 
@@ -151,7 +165,7 @@ fn spec_errors_have_stable_messages() {
     );
     assert_eq!(
         SpecError::PrivateImport.to_string(),
-        "acledit.spec entry is private and cannot be imported"
+        "acledit.spec entry is not importable"
     );
 }
 
