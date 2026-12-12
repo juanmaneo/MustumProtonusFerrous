@@ -8,7 +8,7 @@ A Rust port of Wine (Proton flavour), built incrementally, one component at a ti
 
 All **747 total components** in `coverage/mapping.txt` have port crates: **744 DLL
 directories + `loader` + `programs/wineboot` + `include`**. The full mapping has
-**706 partial + 41 marked `ported`**; DLL-only totals are **705 partial + 39 marked
+**705 partial + 42 marked `ported`**; DLL-only totals are **704 partial + 40 marked
 `ported`**. No mapping entries are `native` or unported; these labels are not proof
 of complete API coverage or live Wine conformance.
 
