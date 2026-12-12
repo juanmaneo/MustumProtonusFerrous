@@ -128,6 +128,32 @@ fn version_info_and_query_value_a_match_wine() {
     assert_eq!(wine_sig, expected_sig, "Wine must write the same signature");
 
     let wine_desc = field("desc=");
+    let wine_translation_len: usize = field("translation_len=")
+        .parse()
+        .expect("translation length");
+    let wine_translation = field("translation=");
+    let rust_translation = query_value_a(&block, b"\\VarFileInfo\\Translation", &Cp1252)
+        .expect("Rust finds translation");
+    let rust_translation_bytes: String = rust_translation
+        .bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(rust_translation.len, wine_translation_len);
+    assert_eq!(rust_translation_bytes, wine_translation);
+
+    let wine_empty_len: usize = field("empty_len=").parse().expect("empty value length");
+    let wine_empty = field("empty=");
+    let rust_empty = query_value_a(&block, b"\\StringFileInfo\\040904b0\\Empty", &Cp1252)
+        .expect("Rust finds empty text value");
+    let rust_empty_bytes: String = rust_empty
+        .bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(rust_empty.len, wine_empty_len);
+    assert_eq!(rust_empty_bytes, wine_empty);
+
     let value = query_value_a(
         &block,
         b"\\StringFileInfo\\040904b0\\FileDescription",

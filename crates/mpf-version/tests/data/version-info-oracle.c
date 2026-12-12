@@ -48,6 +48,26 @@ int main(int argc, char **argv)
         } else {
             printf("desc=missing\n");
         }
+
+        ptr = NULL;
+        len = 0;
+        if (VerQueryValueA(buffer, "\\VarFileInfo\\Translation", &ptr, &len)) {
+            printf("translation_len=%lu translation=", (unsigned long)len);
+            for (i = 0; i < len; i++) printf("%02x", (unsigned)((BYTE *)ptr)[i]);
+            putchar('\n');
+        } else {
+            printf("translation=missing\n");
+        }
+
+        ptr = NULL;
+        len = 0;
+        if (VerQueryValueA(buffer, "\\StringFileInfo\\040904b0\\Empty", &ptr, &len)) {
+            printf("empty_len=%lu empty=", (unsigned long)len);
+            for (i = 0; i < len; i++) printf("%02x", (unsigned)((BYTE *)ptr)[i]);
+            putchar('\n');
+        } else {
+            printf("empty=missing\n");
+        }
     }
 
     free(buffer);
