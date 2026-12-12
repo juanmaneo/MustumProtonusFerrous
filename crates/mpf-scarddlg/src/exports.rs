@@ -1,3 +1,9 @@
+/// `MODULE` from Wine's `dlls/scarddlg/Makefile.in`.
+pub const MODULE_NAME: &str = "scarddlg.dll";
+
+/// `EXTRADLLFLAGS` from Wine's `dlls/scarddlg/Makefile.in`.
+pub const EXTRA_DLL_FLAGS: [&str; 1] = ["-Wb,--prefer-native"];
+
 /// The `scarddlg.spec` export table, in spec order: each ordinal with its name. Every entry is `@ stub`.
 pub const EXPORTS: [(u16, &str); 5] = [
     (1, "GetOpenCardNameA"),
