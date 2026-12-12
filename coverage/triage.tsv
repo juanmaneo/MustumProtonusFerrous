@@ -267,7 +267,7 @@ rsabase	partial	export table, winebuild .def lines, get_args_size
 samlib	partial	samlib.spec export table and 65 @ stub exports modelled
 sas	ported	Sole SendSAS export, ordinal/name lookup, MODULE metadata, and Wine stub exception validated against Wine 11.22 source, winebuild, and live i386 DLL
 scarddlg	ported	Five named exports, automatic ordinals, MODULE/build flags, and all Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
-sccbase	extended	Wine 11.22 spec/Makefile metadata and winebuild ordinals for all 26 declarations; all names/ordinals resolve live i386, and 24 stub exception records match
+sccbase	ported	Complete 26-entry spec, build metadata, private exports and 24 stub exception records validated against Wine 11.22 source, winebuild and live i386 runtime
 security	extended	Wine 11.22 spec/Makefile metadata and i386/x86_64/ARM/ARM64 winebuild .def outputs match; all 36 named exports resolve by name/ordinal to secur32 at live i386 runtime, and all x86_64 PE forwarders match
 sfc	ported	All 16 forwarders, named/ordinal lookup, PE name hints, i386 stack sizes, and build metadata validated against Wine 11.22 source, winebuild, x86_64 PE, and live i386 DLL
 shdoclc	extended	data-only build metadata and resource types, STRINGTABLE, browse context MENU, ERROR.HTM; live Wine 11.22 oracle verified
