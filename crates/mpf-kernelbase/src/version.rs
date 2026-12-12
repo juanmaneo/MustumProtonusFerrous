@@ -1,15 +1,13 @@
 //! Version resource reading and querying, from Wine's
 //! `dlls/kernelbase/version.c`.
 //!
-//! The PE path walks the resource directory tree with `mpf-ntdll::image` and
-//! interprets the payload with `mpf-version`'s block queries. 16-bit NE/OS2
-//! resources are recognized and sized, but not read from files yet.
+//! PE resource walking and version-block queries are provided by `mpf-version`.
+//! Callers can pass ordered thread/user/system language candidates to the
+//! localized file APIs. 16-bit NE/OS2 resources are recognized and sized, but
+//! not read from files yet.
 
 use std::path::Path;
 
-use mpf_ntdll::image::{
-    ldr_access_resource, ldr_find_resource_entry, ImageMapping, ResourceIdentifier,
-};
 use mpf_version::{query_ne_block, query_value_a, query_value_w, VersionQueryAnsiCodec};
 
 /// `RT_VERSION`, the resource type holding version information.
@@ -43,43 +41,28 @@ pub fn is_16bit(block: &[u8]) -> bool {
     block.get(4).is_some_and(|&byte| byte >= b' ')
 }
 
-/// Reads the `VS_VERSION_INFO` resource from a PE image.
-///
-/// `localised` selects the language list used by `find_entry_language`; the
-/// port uses the neutral and English entries because the full locale list
-/// comes from the process environment. Returns `None` when the data is not a
-/// PE, has no resource directory, or has no matching version resource.
+/// Reads the `VS_VERSION_INFO` resource from a PE image using the default
+/// English language preference.
 pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<VersionBlock> {
-    let pe = mpf_pe::PeImage::parse(data).ok()?;
-    let resource = pe.directory(2)?; // IMAGE_DIRECTORY_ENTRY_RESOURCE
-    if resource.size == 0 {
-        return None;
-    }
-    let entry = if localised {
-        ldr_find_resource_entry(
-            data,
-            ImageMapping::DataFile,
-            ResourceIdentifier::Id(VS_FILE_INFO),
-            ResourceIdentifier::Id(VS_VERSION_INFO),
-            0,
-            &[0, 0x0409],
-        )
-        .ok()?
-    } else {
-        ldr_find_resource_entry(
-            data,
-            ImageMapping::DataFile,
-            ResourceIdentifier::Id(VS_FILE_INFO),
-            ResourceIdentifier::Id(VS_VERSION_INFO),
-            0x0409,
-            &[0x0409],
-        )
-        .ok()?
-    };
-    let block = ldr_access_resource(data, ImageMapping::DataFile, entry).ok()?;
+    read_version_resource_pe_with_language_candidates(data, localised, &[0x0409])
+}
+
+/// Reads the `VS_VERSION_INFO` resource from a PE image with explicit ordered
+/// language preferences for localized lookup.
+pub fn read_version_resource_pe_with_language_candidates(
+    data: &[u8],
+    localised: bool,
+    preferred_languages: &[u16],
+) -> Option<VersionBlock> {
+    let block = mpf_version::read_version_resource_pe_with_language_candidates(
+        data,
+        localised,
+        preferred_languages,
+    )?;
+    let is_16bit = is_16bit(&block);
     Some(VersionBlock {
-        data: block.to_vec(),
-        is_16bit: is_16bit(block),
+        data: block,
+        is_16bit,
     })
 }
 
@@ -164,11 +147,24 @@ pub fn ver_query_value_a(
         .ok_or(ERROR_RESOURCE_TYPE_NOT_FOUND)
 }
 
-/// Reads the version resource from `path`.
+/// Reads the version resource from `path` using the default English language preference.
 pub fn read_version_resource_file(path: &Path, localised: bool) -> Result<VersionBlock, u32> {
+    read_version_resource_file_with_language_candidates(path, localised, &[0x0409])
+}
+
+/// Reads the version resource from `path` with explicit ordered language preferences.
+pub fn read_version_resource_file_with_language_candidates(
+    path: &Path,
+    localised: bool,
+    preferred_languages: &[u16],
+) -> Result<VersionBlock, u32> {
     let data = std::fs::read(path).map_err(|_| ERROR_RESOURCE_DATA_NOT_FOUND)?;
-    let resource = mpf_version::read_version_resource(&data, localised)
-        .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)?;
+    let resource = mpf_version::read_version_resource_with_language_candidates(
+        &data,
+        localised,
+        preferred_languages,
+    )
+    .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)?;
     let is_16bit = is_16bit(&resource);
     Ok(VersionBlock {
         data: resource,
@@ -178,7 +174,17 @@ pub fn read_version_resource_file(path: &Path, localised: bool) -> Result<Versio
 
 /// `GetFileVersionInfoSizeEx` for a file path.
 pub fn get_file_version_info_size_file(path: &Path, localised: bool) -> Result<u32, u32> {
-    let block = read_version_resource_file(path, localised)?;
+    get_file_version_info_size_file_with_language_candidates(path, localised, &[0x0409])
+}
+
+/// `GetFileVersionInfoSizeEx` for a file path with explicit language preferences.
+pub fn get_file_version_info_size_file_with_language_candidates(
+    path: &Path,
+    localised: bool,
+    preferred_languages: &[u16],
+) -> Result<u32, u32> {
+    let block =
+        read_version_resource_file_with_language_candidates(path, localised, preferred_languages)?;
     version_info_size(&block.data).ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)
 }
 
@@ -189,7 +195,25 @@ pub fn get_file_version_info_ex_file(
     datasize: usize,
     data: Option<&mut [u8]>,
 ) -> Result<bool, u32> {
-    let block = read_version_resource_file(path, localised)?;
+    get_file_version_info_ex_file_with_language_candidates(
+        path,
+        localised,
+        datasize,
+        data,
+        &[0x0409],
+    )
+}
+
+/// `GetFileVersionInfoEx` for a file path with explicit language preferences.
+pub fn get_file_version_info_ex_file_with_language_candidates(
+    path: &Path,
+    localised: bool,
+    datasize: usize,
+    data: Option<&mut [u8]>,
+    preferred_languages: &[u16],
+) -> Result<bool, u32> {
+    let block =
+        read_version_resource_file_with_language_candidates(path, localised, preferred_languages)?;
     get_file_version_info_ex(&block.data, datasize, data)
 }
 
@@ -260,6 +284,16 @@ pub fn get_file_version_info_size_ex_w(
     filename: Option<&[u16]>,
     ret_handle: Option<&mut u32>,
 ) -> Result<u32, u32> {
+    get_file_version_info_size_ex_w_with_language_candidates(flags, filename, ret_handle, &[0x0409])
+}
+
+/// `GetFileVersionInfoSizeExW` with explicit ordered language preferences.
+pub fn get_file_version_info_size_ex_w_with_language_candidates(
+    flags: u32,
+    filename: Option<&[u16]>,
+    ret_handle: Option<&mut u32>,
+    preferred_languages: &[u16],
+) -> Result<u32, u32> {
     if let Some(handle) = ret_handle {
         *handle = 0;
     }
@@ -270,8 +304,12 @@ pub fn get_file_version_info_size_ex_w(
         return Err(ERROR_BAD_PATHNAME);
     }
     let localised = flags & FILE_VER_GET_LOCALISED != 0;
-    let block = read_version_resource_file(&wide_to_path(filename), localised)
-        .map_err(|_| ERROR_RESOURCE_DATA_NOT_FOUND)?;
+    let block = read_version_resource_file_with_language_candidates(
+        &wide_to_path(filename),
+        localised,
+        preferred_languages,
+    )
+    .map_err(|_| ERROR_RESOURCE_DATA_NOT_FOUND)?;
     version_info_size(&block.data).ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)
 }
 
@@ -315,9 +353,28 @@ pub fn get_file_version_info_size_ex_a(
 pub fn get_file_version_info_ex_w(
     flags: u32,
     filename: Option<&[u16]>,
+    ignored: u32,
+    datasize: usize,
+    data: Option<&mut [u8]>,
+) -> Result<bool, u32> {
+    get_file_version_info_ex_w_with_language_candidates(
+        flags,
+        filename,
+        ignored,
+        datasize,
+        data,
+        &[0x0409],
+    )
+}
+
+/// `GetFileVersionInfoExW` with explicit ordered language preferences.
+pub fn get_file_version_info_ex_w_with_language_candidates(
+    flags: u32,
+    filename: Option<&[u16]>,
     _ignored: u32,
     datasize: usize,
     data: Option<&mut [u8]>,
+    preferred_languages: &[u16],
 ) -> Result<bool, u32> {
     if data.is_none() {
         return Err(ERROR_INVALID_DATA);
@@ -329,8 +386,12 @@ pub fn get_file_version_info_ex_w(
         return Err(ERROR_BAD_PATHNAME);
     }
     let localised = flags & FILE_VER_GET_LOCALISED != 0;
-    let block = read_version_resource_file(&wide_to_path(filename), localised)
-        .map_err(|_| ERROR_RESOURCE_DATA_NOT_FOUND)?;
+    let block = read_version_resource_file_with_language_candidates(
+        &wide_to_path(filename),
+        localised,
+        preferred_languages,
+    )
+    .map_err(|_| ERROR_RESOURCE_DATA_NOT_FOUND)?;
     get_file_version_info_ex(&block.data, datasize, data)
 }
 
@@ -920,6 +981,9 @@ mod tests {
     fn pe_resource_lookup_reads_the_fixture() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/version-fixture.dll");
         let block = read_version_resource_file(&path, true).expect("fixture version resource");
+        let fallback = read_version_resource_file_with_language_candidates(&path, true, &[0x0411])
+            .expect("English fallback resource");
+        assert_eq!(fallback, block);
         assert!(!block.is_16bit);
         let size = version_info_size(&block.data).unwrap();
         assert!(size > 0);
@@ -956,6 +1020,14 @@ mod tests {
         let wide: Vec<u16> = path.to_string_lossy().encode_utf16().collect();
         let size =
             get_file_version_info_size_ex_w(FILE_VER_GET_LOCALISED, Some(&wide), None).unwrap();
+        let fallback_size = get_file_version_info_size_ex_w_with_language_candidates(
+            FILE_VER_GET_LOCALISED,
+            Some(&wide),
+            None,
+            &[0x0411],
+        )
+        .unwrap();
+        assert_eq!(fallback_size, size);
         assert!(size > 0);
 
         let mut buffer = vec![0u8; size as usize];
@@ -967,6 +1039,17 @@ mod tests {
             Some(&mut buffer)
         )
         .unwrap());
+        let mut fallback_buffer = vec![0u8; size as usize];
+        assert!(get_file_version_info_ex_w_with_language_candidates(
+            FILE_VER_GET_LOCALISED,
+            Some(&wide),
+            0,
+            fallback_buffer.len(),
+            Some(&mut fallback_buffer),
+            &[0x0411],
+        )
+        .unwrap());
+        assert_eq!(fallback_buffer, buffer);
         let w_length = u16::from_le_bytes([buffer[0], buffer[1]]) as usize;
         assert_eq!(&buffer[w_length..w_length + 4], b"FE2X");
 

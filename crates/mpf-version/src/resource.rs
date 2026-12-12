@@ -22,14 +22,23 @@ pub fn is_16bit(block: &[u8]) -> bool {
     block.get(4).is_some_and(|&byte| byte >= b' ')
 }
 
+/// Reads the `VS_VERSION_INFO` resource from a PE image using the default
+/// English language preference.
+pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<Vec<u8>> {
+    read_version_resource_pe_with_language_candidates(data, localised, &[0x0409])
+}
+
 /// Reads the `VS_VERSION_INFO` resource from a PE image.
 ///
-/// `localised` selects the language preference path used by
-/// `find_entry_language`. The port currently tries neutral and English before
-/// falling back to the first resource entry. Without `localised`, English is
-/// preferred first, then the default-resource path is used. Returns `None`
-/// when the data is not a PE or has no matching version resource.
-pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<Vec<u8>> {
+/// For localized lookup, `preferred_languages` are tried in order after the
+/// neutral language, followed by English as Wine's final fallback. The default
+/// wrapper uses English because this pure helper has no process locale.
+/// Nonlocalized lookup always prefers English, then the default-resource path.
+pub fn read_version_resource_pe_with_language_candidates(
+    data: &[u8],
+    localised: bool,
+    preferred_languages: &[u16],
+) -> Option<Vec<u8>> {
     let pe = PeImage::parse(data).ok()?;
     let resource = pe.directory(2)?; // IMAGE_DIRECTORY_ENTRY_RESOURCE
     if resource.size == 0 {
@@ -47,7 +56,17 @@ pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<Vec<u8>>
         .ok()
     };
     let entry = if localised {
-        find_entry(0, &[0, 0x0409])?
+        let mut candidates = Vec::with_capacity(preferred_languages.len() + 2);
+        candidates.push(0);
+        for &language in preferred_languages {
+            if !candidates.contains(&language) {
+                candidates.push(language);
+            }
+        }
+        if !candidates.contains(&0x0409) {
+            candidates.push(0x0409);
+        }
+        find_entry(0, &candidates)?
     } else {
         find_entry(0x0409, &[0x0409]).or_else(|| find_entry(0, &[0, 0x0409]))?
     };
@@ -55,9 +74,21 @@ pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<Vec<u8>>
     Some(block.to_vec())
 }
 
-/// Reads the `VS_VERSION_INFO` resource from a PE or NE image.
+/// Reads the `VS_VERSION_INFO` resource from a PE or NE image using the default
+/// English language preference.
 pub fn read_version_resource(data: &[u8], localised: bool) -> Option<Vec<u8>> {
-    read_version_resource_pe(data, localised).or_else(|| read_version_resource_ne(data))
+    read_version_resource_with_language_candidates(data, localised, &[0x0409])
+}
+
+/// Reads a version resource while using explicit ordered language preferences
+/// for localized PE resources. NE resources do not carry PE language IDs.
+pub fn read_version_resource_with_language_candidates(
+    data: &[u8],
+    localised: bool,
+    preferred_languages: &[u16],
+) -> Option<Vec<u8>> {
+    read_version_resource_pe_with_language_candidates(data, localised, preferred_languages)
+        .or_else(|| read_version_resource_ne(data))
 }
 
 /// Reads the `VS_VERSION_INFO` resource from a 16-bit NE image.

@@ -33,9 +33,9 @@
 //!   `VIF_BUFFTOOSMALL` length update.
 //! - Filesystem-backed `ver_find_file_a_fs` / `ver_find_file_w_fs` and
 //!   `StdFs`-backed `ver_install_file_a_paths` / `ver_install_file_w_paths`.
-//! - PE version-resource reading, size and data APIs, `VerQueryValueA/W` safe
-//!   projections, and the `VerLanguageNameA/W` language table captured from the
-//!   Wine 11.22 runtime.
+//! - PE version-resource reading, explicit language-candidate selection, size
+//!   and data APIs, `VerQueryValueA/W` safe projections, and the `VerLanguageNameA/W`
+//!   language table captured from the Wine 11.22 runtime.
 //! - The 16 public `version.spec` names, checked against Wine's live export table.
 //!
 //! Still incomplete for full behavioral equivalence:
@@ -65,8 +65,9 @@ pub use query::{
 };
 pub use resource::{
     get_file_version_info_ex_w, is_16bit, read_version_resource, read_version_resource_ne,
-    read_version_resource_pe, version_info_size, FILE_VER_GET_LOCALISED, VERSION_SIGNATURE,
-    VS_FILE_INFO, VS_VERSION_INFO,
+    read_version_resource_pe, read_version_resource_pe_with_language_candidates,
+    read_version_resource_with_language_candidates, version_info_size, FILE_VER_GET_LOCALISED,
+    VERSION_SIGNATURE, VS_FILE_INFO, VS_VERSION_INFO,
 };
 pub use std_fs::{fixture_size, StdFs};
 
