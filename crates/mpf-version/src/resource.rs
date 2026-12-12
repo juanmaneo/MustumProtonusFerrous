@@ -24,36 +24,32 @@ pub fn is_16bit(block: &[u8]) -> bool {
 
 /// Reads the `VS_VERSION_INFO` resource from a PE image.
 ///
-/// `localised` selects the language list used by `find_entry_language`; the
-/// port uses the neutral and English entries because the full locale list
-/// comes from the process environment. Returns `None` when the data is not a
-/// PE, has no resource directory, or has no matching version resource.
+/// `localised` selects the language preference path used by
+/// `find_entry_language`. The port currently tries neutral and English before
+/// falling back to the first resource entry. Without `localised`, English is
+/// preferred first, then the default-resource path is used. Returns `None`
+/// when the data is not a PE or has no matching version resource.
 pub fn read_version_resource_pe(data: &[u8], localised: bool) -> Option<Vec<u8>> {
     let pe = PeImage::parse(data).ok()?;
     let resource = pe.directory(2)?; // IMAGE_DIRECTORY_ENTRY_RESOURCE
     if resource.size == 0 {
         return None;
     }
+    let find_entry = |language, language_candidates| {
+        ldr_find_resource_entry(
+            data,
+            ImageMapping::DataFile,
+            ResourceIdentifier::Id(VS_FILE_INFO),
+            ResourceIdentifier::Id(VS_VERSION_INFO),
+            language,
+            language_candidates,
+        )
+        .ok()
+    };
     let entry = if localised {
-        ldr_find_resource_entry(
-            data,
-            ImageMapping::DataFile,
-            ResourceIdentifier::Id(VS_FILE_INFO),
-            ResourceIdentifier::Id(VS_VERSION_INFO),
-            0,
-            &[0, 0x0409],
-        )
-        .ok()?
+        find_entry(0, &[0, 0x0409])?
     } else {
-        ldr_find_resource_entry(
-            data,
-            ImageMapping::DataFile,
-            ResourceIdentifier::Id(VS_FILE_INFO),
-            ResourceIdentifier::Id(VS_VERSION_INFO),
-            0x0409,
-            &[0x0409],
-        )
-        .ok()?
+        find_entry(0x0409, &[0x0409]).or_else(|| find_entry(0, &[0, 0x0409]))?
     };
     let block = ldr_access_resource(data, ImageMapping::DataFile, entry).ok()?;
     Some(block.to_vec())

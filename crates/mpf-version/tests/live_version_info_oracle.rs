@@ -200,3 +200,69 @@ fn version_info_and_query_value_a_match_wine() {
         "puLen must be the byte length"
     );
 }
+
+#[test]
+#[ignore = "requires installed Wine and MinGW"]
+fn nonlocalized_lookup_falls_back_when_english_resource_is_missing() {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let artifacts = workspace
+        .join("target/test-artifacts/version-language-oracle")
+        .join(std::process::id().to_string());
+    fs::create_dir_all(&artifacts).expect("create artifact directory");
+
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let resource = artifacts.join("version-language-oracle.res.o");
+    let mut windres = command_timeout("/usr/bin/x86_64-w64-mingw32-windres", "30s");
+    windres
+        .arg(data_dir.join("version-language-oracle.rc"))
+        .args(["-O", "coff", "-o"])
+        .arg(&resource);
+    checked(&mut windres);
+
+    let executable = artifacts.join("version-language-oracle.exe");
+    let mut compiler = command_timeout("/usr/bin/x86_64-w64-mingw32-gcc", "30s");
+    compiler
+        .args([
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Wshadow",
+            "-Wstrict-prototypes",
+            "-Wmissing-prototypes",
+        ])
+        .arg(data_dir.join("version-language-oracle.c"))
+        .arg(&resource)
+        .arg("-o")
+        .arg(&executable)
+        .arg("-lversion");
+    checked(&mut compiler);
+
+    let prefix = artifacts.join("prefix");
+    let mut wine = command_timeout("/usr/local/bin/wine", "60s");
+    wine.arg(&executable)
+        .env("WINEPREFIX", prefix)
+        .env("WINEARCH", "win64")
+        .env("WINEDEBUG", "-all")
+        .env("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY");
+    let output = checked(&mut wine);
+    let stdout = String::from_utf8(output.stdout).expect("Wine output is UTF-8");
+
+    let image = fs::read(&executable).expect("read probe image");
+    for (flags, localized) in [(0, false), (1, true)] {
+        let block = read_version_resource_pe(&image, localized)
+            .expect("French-only probe resource should be selected");
+        let rust_size = version_info_size(&block).expect("version resource size");
+        let translation = query_value_a(&block, b"\\VarFileInfo\\Translation", &Cp1252)
+            .expect("Rust finds translation");
+        assert_eq!(translation.bytes, [0x0c, 0x04, 0xb0, 0x04]);
+
+        let wine_line = format!("flags={flags} size={rust_size} ok=1 lang=040c codepage=04b0");
+        assert!(
+            stdout.lines().any(|line| line == wine_line),
+            "Wine must select the French resource for flags={flags}; output:\n{stdout}"
+        );
+    }
+}
