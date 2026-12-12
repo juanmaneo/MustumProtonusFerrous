@@ -22,6 +22,19 @@ static void print_hex(const unsigned char *bytes, UINT length)
     for (i = 0; i < length; ++i) printf("%02x", bytes[i]);
 }
 
+static void show_info_w_boundary(const WCHAR *path, const char *label, DWORD size)
+{
+    unsigned char *data = malloc(size ? size : 1);
+    BOOL ok;
+
+    memset(data, 0xa5, size ? size : 1);
+    ok = GetFileVersionInfoExW(FILE_VER_GET_LOCALISED, path, 0, size, data);
+    printf("%s=%d bytes=", label, ok);
+    print_hex(data, size);
+    putchar('\n');
+    free(data);
+}
+
 static int tmp_shape_a(const char *tmp)
 {
     size_t len = strlen(tmp);
@@ -68,6 +81,7 @@ int main(int argc, char **argv)
     WCHAR dest_file_w[1024], cur_small_w[16], dest_small_w[16];
     DWORD size_w, size_a, size_standard_w, size_standard_a, install_a, install_w;
     UINT tmp_len_a = 260, tmp_len_w = 260, len, cur_len, dest_len;
+    DWORD boundary_sizes[7], boundary_index, declared_len;
     char tmp_a[260], dest_file_a[1024], cur_small_a[16], dest_small_a[16];
     WCHAR tmp_w[260];
     void *data_w, *data_a, *value;
@@ -170,6 +184,20 @@ int main(int argc, char **argv)
     SetLastError(0xdeadbeef);
     ok = GetFileVersionInfoExW(FILE_VER_GET_LOCALISED, path, 0, size_w, data_w);
     printf("infoW=%d err=%lu\n", ok, (unsigned long)GetLastError());
+    declared_len = ((const WORD *)data_w)[0];
+    boundary_sizes[0] = 2;
+    boundary_sizes[1] = 7;
+    boundary_sizes[2] = declared_len > 2 ? declared_len - 1 : 2;
+    boundary_sizes[3] = declared_len;
+    boundary_sizes[4] = declared_len + 3;
+    boundary_sizes[5] = declared_len + 4;
+    boundary_sizes[6] = size_w;
+    for (boundary_index = 0; boundary_index < 7; ++boundary_index)
+    {
+        char label[64];
+        sprintf(label, "infoBoundaryW%lu", (unsigned long)boundary_sizes[boundary_index]);
+        show_info_w_boundary(path, label, boundary_sizes[boundary_index]);
+    }
     value = NULL;
     len = 0;
     ok = VerQueryValueW(data_w, L"\\StringFileInfo\\040904E4\\FileDescription", &value, &len);

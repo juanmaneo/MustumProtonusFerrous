@@ -394,6 +394,33 @@ fn rust_trace(fixture: &Path, dirs: &OracleDirs, newer_fixture: &Path) -> Vec<St
     .expect("get info W");
     lines.push(format!("infoW={} err=0", u8::from(ok_w)));
 
+    let declared_len = u16::from_le_bytes([data_w[0], data_w[1]]) as usize;
+    let boundary_sizes = [
+        2,
+        7,
+        declared_len.saturating_sub(1).max(2),
+        declared_len,
+        declared_len + 3,
+        declared_len + 4,
+        size_w as usize,
+    ];
+    for size in boundary_sizes {
+        let mut boundary = vec![0xa5; size];
+        let ok = get_file_version_info_ex_w(
+            FILE_VER_GET_LOCALISED,
+            Some(wide_path_nul_less),
+            0,
+            size,
+            Some(&mut boundary),
+        )
+        .expect("get info W boundary");
+        lines.push(format!(
+            "infoBoundaryW{size}={} bytes={}",
+            u8::from(ok),
+            hex(&boundary)
+        ));
+    }
+
     let sub_block_w = nul_terminated_wide("\\StringFileInfo\\040904E4\\FileDescription");
     let query_w = ver_query_value_w_export(Some(&data_w), Some(&sub_block_w)).expect("query W");
     lines.push(format!(
