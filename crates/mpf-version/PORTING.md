@@ -1,6 +1,6 @@
 # `version` Phase 5 port
 
-Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for this DLL is `target/wine/dlls/version/`; live behavior tests use the Wine runtime harnesses under `tests/` and `target/oracle`.
+Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for this DLL is `target/wine/dlls/version/`; live behavior tests use the Wine runtime harnesses under `tests/`, with generated artifacts confined to `target/`.
 
 ## Ported surface
 
