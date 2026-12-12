@@ -90,7 +90,7 @@ fn non_ascii_key_matching_matches_wine() {
     let wine_output = String::from_utf8(output.stdout).expect("Wine output is UTF-8");
     assert_eq!(
         wine_output.trim(),
-        "ascii=1 latin=0 latin_exact=1 greek=0 greek_exact=1 cyrillic=0 cyrillic_exact=1"
+        "ascii=1 latin=0 latin_exact=1 greek=0 greek_exact=1 cyrillic=0 cyrillic_exact=1 dotted_i=0 dotless_i_fold=0 sigma_upper=0 sigma_final=1 kelvin_fold=0 long_s_fold=0"
     );
 
     let mut children = Vec::new();
@@ -98,12 +98,19 @@ fn non_ascii_key_matching_matches_wine() {
     children.extend(child(0x00e9));
     children.extend(child(0x03b2));
     children.extend(child(0x044f));
+    children.extend(child(0x0069));
+    children.extend(child(0x0131));
+    children.extend(child(0x03c3));
+    children.extend(child(0x03c2));
+    children.extend(child(0x017f));
     let root = node(&"Root".encode_utf16().collect::<Vec<_>>(), &children);
     assert!(query_value_w(&root, &[u16::from(b'\\'), u16::from(b'A')]).is_some());
     for (uppercase, exact, label) in [
         (0x00c9, 0x00e9, "Latin"),
         (0x0392, 0x03b2, "Greek"),
         (0x042f, 0x044f, "Cyrillic"),
+        (0x0130, 0x0069, "Turkish dotted I"),
+        (0x03a3, 0x03c3, "Greek sigma"),
     ] {
         assert!(
             query_value_w(&root, &[u16::from(b'\\'), uppercase]).is_none(),
@@ -114,4 +121,16 @@ fn non_ascii_key_matching_matches_wine() {
             "Rust should match the exact {label} key as Wine does"
         );
     }
+
+    let dotless = node(&"Root".encode_utf16().collect::<Vec<_>>(), &child(0x0131));
+    assert!(query_value_w(&dotless, &[u16::from(b'\\'), u16::from(b'I')]).is_none());
+    assert!(query_value_w(&dotless, &[u16::from(b'\\'), 0x0131]).is_some());
+
+    let kelvin = node(&"Root".encode_utf16().collect::<Vec<_>>(), &child(0x212a));
+    assert!(query_value_w(&kelvin, &[u16::from(b'\\'), u16::from(b'K')]).is_none());
+    assert!(query_value_w(&kelvin, &[u16::from(b'\\'), 0x212a]).is_some());
+
+    assert!(query_value_w(&root, &[u16::from(b'\\'), 0x03c2]).is_some());
+    assert!(query_value_w(&root, &[u16::from(b'\\'), u16::from(b'S')]).is_none());
+    assert!(query_value_w(&root, &[u16::from(b'\\'), 0x017f]).is_some());
 }

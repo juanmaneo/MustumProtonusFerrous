@@ -40,7 +40,7 @@ fn nested_keys_match_case_insensitively_and_report_text_values() {
 
 #[test]
 fn non_ascii_key_matching_preserves_case_while_ascii_is_folded() {
-    let children = ["a", "é", "β", "я"]
+    let children = ["a", "é", "β", "я", "i", "ı", "σ", "ς", "ſ"]
         .into_iter()
         .map(|key| node(key, 0, 0, &[]))
         .collect::<Vec<_>>()
@@ -51,15 +51,21 @@ fn non_ascii_key_matching_preserves_case_while_ascii_is_folded() {
         query(&root, "A").is_some(),
         "ASCII keys match case-insensitively"
     );
-    for key in ["É", "Β", "Я"] {
+    for key in ["É", "Β", "Я", "İ", "Σ"] {
         assert_eq!(query(&root, key), None, "key {key:?} should preserve case");
     }
-    for key in ["é", "β", "я"] {
+    for key in ["é", "β", "я", "i", "ı", "σ", "ς", "ſ"] {
         assert!(
             query(&root, key).is_some(),
             "exact key {key:?} should match"
         );
     }
+
+    let dotless = node("Root", 0, 0, &node("ı", 0, 0, &[]));
+    assert_eq!(query(&dotless, "I"), None);
+    let kelvin = node("Root", 0, 0, &node("K", 0, 0, &[]));
+    assert_eq!(query(&kelvin, "K"), None);
+    assert!(query(&kelvin, "K").is_some());
 }
 
 #[test]
