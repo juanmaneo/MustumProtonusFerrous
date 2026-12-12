@@ -39,12 +39,13 @@ static unsigned int query(const WCHAR *key)
 
 int main(void)
 {
-    printf("ascii=%u latin=%u latin_exact=%u greek=%u greek_exact=%u cyrillic=%u cyrillic_exact=%u dotted_i=%u dotless_i_fold=%u sigma_upper=%u sigma_final=%u kelvin_fold=%u long_s_fold=%u\n",
+    printf("ascii=%u latin=%u latin_exact=%u greek=%u greek_exact=%u cyrillic=%u cyrillic_exact=%u dotted_i=%u dotless_i_fold=%u sigma_upper=%u sigma_final=%u kelvin_fold=%u long_s_fold=%u null_root=%u empty_root=%u\n",
            query(L"A"), query(L"\u00c9"), query(L"\u00e9"),
            query(L"\u0392"), query(L"\u03b2"),
            query(L"\u042f"), query(L"\u044f"),
            query(L"\u0130"), query_block(dotless_block, L"I"),
            query(L"\u03a3"), query(L"\u03c2"),
-           query_block(kelvin_block, L"K"), query(L"S"));
+           query_block(kelvin_block, L"K"), query(L"S"),
+           query(NULL), query(L""));
     return 0;
 }

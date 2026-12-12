@@ -90,7 +90,7 @@ fn non_ascii_key_matching_matches_wine() {
     let wine_output = String::from_utf8(output.stdout).expect("Wine output is UTF-8");
     assert_eq!(
         wine_output.trim(),
-        "ascii=1 latin=0 latin_exact=1 greek=0 greek_exact=1 cyrillic=0 cyrillic_exact=1 dotted_i=0 dotless_i_fold=0 sigma_upper=0 sigma_final=1 kelvin_fold=0 long_s_fold=0"
+        "ascii=1 latin=0 latin_exact=1 greek=0 greek_exact=1 cyrillic=0 cyrillic_exact=1 dotted_i=0 dotless_i_fold=0 sigma_upper=0 sigma_final=1 kelvin_fold=0 long_s_fold=0 null_root=1 empty_root=1"
     );
 
     let mut children = Vec::new();
@@ -104,6 +104,9 @@ fn non_ascii_key_matching_matches_wine() {
     children.extend(child(0x03c2));
     children.extend(child(0x017f));
     let root = node(&"Root".encode_utf16().collect::<Vec<_>>(), &children);
+    assert!(query_value_w(&root, &[]).is_some());
+    assert!(query_value_w(&root, &[0]).is_some());
+    assert!(query_value_w(&root, &[u16::from(b'\\')]).is_some());
     assert!(query_value_w(&root, &[u16::from(b'\\'), u16::from(b'A')]).is_some());
     for (uppercase, exact, label) in [
         (0x00c9, 0x00e9, "Latin"),
