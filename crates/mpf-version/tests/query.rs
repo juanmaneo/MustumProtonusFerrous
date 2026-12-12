@@ -39,6 +39,30 @@ fn nested_keys_match_case_insensitively_and_report_text_values() {
 }
 
 #[test]
+fn non_ascii_key_matching_preserves_case_while_ascii_is_folded() {
+    let children = ["a", "é", "β", "я"]
+        .into_iter()
+        .map(|key| node(key, 0, 0, &[]))
+        .collect::<Vec<_>>()
+        .concat();
+    let root = node("Root", 0, 0, &children);
+
+    assert!(
+        query(&root, "A").is_some(),
+        "ASCII keys match case-insensitively"
+    );
+    for key in ["É", "Β", "Я"] {
+        assert_eq!(query(&root, key), None, "key {key:?} should preserve case");
+    }
+    for key in ["é", "β", "я"] {
+        assert!(
+            query(&root, key).is_some(),
+            "exact key {key:?} should match"
+        );
+    }
+}
+
+#[test]
 fn query_path_stops_at_the_first_nul() {
     let root = node("Root", 0, 0, &node("Child", 1, 0, &[42]));
     assert_eq!(query(&root, "Child\0\\Missing"), Some((36, 1, false)));
