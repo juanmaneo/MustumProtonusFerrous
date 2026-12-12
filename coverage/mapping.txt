@@ -551,7 +551,7 @@ dlls/scarddlg            mpf-scarddlg             ported
 dlls/sccbase             mpf-sccbase              ported
 dlls/security            mpf-security             partial
 dlls/sfc                 mpf-sfc                  ported
-dlls/shdoclc             mpf-shdoclc              partial
+dlls/shdoclc             mpf-shdoclc              ported
 dlls/shfolder            mpf-shfolder             ported
 dlls/slbcsp              mpf-slbcsp               ported
 dlls/softpub             mpf-softpub              ported
