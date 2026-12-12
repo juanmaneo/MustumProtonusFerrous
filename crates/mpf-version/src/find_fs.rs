@@ -138,10 +138,8 @@ fn compute(
         let in_use = if wide {
             // W: no existence guard; a failed exclusive open is FILEINUSE.
             !exists_exclusive(fs, &path)
-        } else if exists(fs, &path) && !exists_exclusive(fs, &path) {
-            true
         } else {
-            false
+            exists(fs, &path) && !exists_exclusive(fs, &path)
         };
         if in_use {
             out_flags |= VFF_FILEINUSE;
@@ -188,15 +186,15 @@ pub fn ver_find_file_a_fs(
     windows_dir: &[u8],
     system_dir: &[u8],
     app_dir: Option<&[u8]>,
-    mut cur_dir: Option<&mut [u8]>,
+    cur_dir: Option<&mut [u8]>,
     curdir_len: &mut u32,
-    mut dest: Option<&mut [u8]>,
+    dest: Option<&mut [u8]>,
     dest_len: &mut u32,
 ) -> VerFindFileFsResult {
     let result = compute(fs, flags, filename, windows_dir, system_dir, app_dir, false);
     let mut flags_out = result.flags;
 
-    if let Some(buf) = dest.as_deref_mut() {
+    if let Some(buf) = dest {
         let required = result.destination_dir.len() as u32 + 1;
         if (*dest_len as usize).min(buf.len()) < required as usize {
             flags_out |= VFF_BUFFTOOSMALL;
@@ -204,7 +202,7 @@ pub fn ver_find_file_a_fs(
         copy_a(buf, *dest_len, &result.destination_dir);
         *dest_len = required;
     }
-    if let Some(buf) = cur_dir.as_deref_mut() {
+    if let Some(buf) = cur_dir {
         let required = result.current_dir.len() as u32 + 1;
         if (*curdir_len as usize).min(buf.len()) < required as usize {
             flags_out |= VFF_BUFFTOOSMALL;
@@ -229,9 +227,9 @@ pub fn ver_find_file_w_fs(
     windows_dir: &[u16],
     system_dir: &[u16],
     app_dir: Option<&[u16]>,
-    mut cur_dir: Option<&mut [u16]>,
+    cur_dir: Option<&mut [u16]>,
     curdir_len: &mut u32,
-    mut dest: Option<&mut [u16]>,
+    dest: Option<&mut [u16]>,
     dest_len: &mut u32,
 ) -> VerFindFileFsResult {
     let filename = filename.map(wide_to_utf8);
@@ -249,7 +247,7 @@ pub fn ver_find_file_w_fs(
     );
 
     let mut flags_out = result.flags;
-    if let Some(buf) = dest.as_deref_mut() {
+    if let Some(buf) = dest {
         let value = utf8_to_wide(&result.destination_dir);
         let required = value.len() as u32 + 1;
         if (*dest_len as usize).min(buf.len()) < required as usize {
@@ -258,7 +256,7 @@ pub fn ver_find_file_w_fs(
         copy_w(buf, *dest_len, &value);
         *dest_len = required;
     }
-    if let Some(buf) = cur_dir.as_deref_mut() {
+    if let Some(buf) = cur_dir {
         let value = utf8_to_wide(&result.current_dir);
         let required = value.len() as u32 + 1;
         if (*curdir_len as usize).min(buf.len()) < required as usize {

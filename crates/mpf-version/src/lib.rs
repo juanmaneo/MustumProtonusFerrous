@@ -48,7 +48,8 @@
 //!   directory discovery, or sharing locks. Callers supply those system paths.
 //! - Export wrappers model values and errors with safe Rust buffers, not the raw
 //!   pointer/heap-failure behavior of the Windows ABI.
-//! - `StdFs::lz_copy` is an uncompressed host copy, not Wine's LZCopy semantics.
+//! - `StdFs::lz_copy` uses the portable `mpf-lz32` reader; it does not reproduce
+//!   every Win32 handle, sharing, and error condition of Wine's LZCopy API.
 
 mod exports;
 mod find_fs;

@@ -85,7 +85,7 @@ fn non_shared_prefers_app_then_windows_then_system() {
     let windows_b = windows.to_string_lossy().into_owned().into_bytes();
     let system_b = system.to_string_lossy().into_owned().into_bytes();
 
-    let mut fs = StdFs::default();
+    let mut fs = StdFs;
     let (result, cur, dest, cur_len, dest_len) = run_a(
         &mut fs,
         0,
@@ -122,7 +122,7 @@ fn non_shared_prefers_app_then_windows_then_system() {
 
     fs::remove_file(app.join("file.dll")).unwrap();
     root.file("windows/file.dll");
-    let mut fs2 = StdFs::default();
+    let mut fs2 = StdFs;
     let (result, _, _, _, _) = run_a(
         &mut fs2,
         0,
@@ -138,7 +138,7 @@ fn non_shared_prefers_app_then_windows_then_system() {
 
     fs::remove_file(windows.join("file.dll")).unwrap();
     root.file("system/file.dll");
-    let mut fs3 = StdFs::default();
+    let mut fs3 = StdFs;
     let (result, _, _, _, _) = run_a(
         &mut fs3,
         0,
@@ -163,7 +163,7 @@ fn shared_defaults_to_system_and_flags_app_only() {
     let app_b = app.to_string_lossy().into_owned().into_bytes();
     let system_b = system.to_string_lossy().into_owned().into_bytes();
 
-    let mut fs = StdFs::default();
+    let mut fs = StdFs;
     let (result, _, _, _, _) = run_a(
         &mut fs,
         VFFF_ISSHAREDFILE,
@@ -193,7 +193,7 @@ fn shared_defaults_to_system_and_flags_app_only() {
     assert_eq!(result.flags, VFF_CURNEDEST);
 
     root.file("system/file.dll");
-    let mut fs2 = StdFs::default();
+    let mut fs2 = StdFs;
     let (result, _, _, _, _) = run_a(
         &mut fs2,
         VFFF_ISSHAREDFILE,
@@ -214,7 +214,7 @@ fn buffer_too_small_reports_required_length() {
     let app = root.path.join("app");
     fs::create_dir_all(&app).unwrap();
     let app_b = app.to_string_lossy().into_owned().into_bytes();
-    let mut fs = StdFs::default();
+    let mut fs = StdFs;
     let (result, cur, dest, cur_len, dest_len) =
         run_a(&mut fs, 0, b"missing.dll", b"", b"", Some(&app_b), 4, 4);
     assert_eq!(result.flags, VFF_CURNEDEST | VFF_BUFFTOOSMALL);
@@ -240,7 +240,7 @@ fn wide_entry_point_matches_ansi() {
         .encode_utf16()
         .collect();
 
-    let mut fs = StdFs::default();
+    let mut fs = StdFs;
     let mut cur = vec![0u16; 512];
     let mut dest = vec![0u16; 512];
     let mut cur_len = 512;

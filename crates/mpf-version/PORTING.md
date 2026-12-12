@@ -1,0 +1,23 @@
+# `version` Phase 5 port
+
+Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for this DLL is `target/wine/dlls/version/`; live behavior tests use the Wine runtime harnesses under `tests/` and `target/oracle`.
+
+## Ported surface
+
+- The version-resource APIs, language candidate selection, `VerQueryValueA/W`, NE version queries, and `VerLanguageNameA/W` safe Rust interfaces.
+- `VerFindFileA/W` directory-selection and output-size behavior, including filesystem-backed adapters.
+- `VerInstallFileA/W` decision flow, version/resource checks, temporary-file handling, LZ copy results, cleanup, and path helpers over the `VersionFileSystem` abstraction.
+- All 16 names in `version.spec`, in source order. Wine `-import` entries are recorded as `Import("kernelbase")`; the two explicit `VerLanguageNameA/W` entries are forwarders to `kernel32`. `-import` means an imported implementation re-exported by this DLL, not an export forwarder.
+- Oracle-derived unit/integration cases and live Wine probes for version resources and queries, language selection/names, NE queries, file lookup, LZ copy, and the export table.
+
+## Remaining differences
+
+This crate is a behavior model, not a loadable Windows ABI DLL. It does not yet provide raw ABI wrappers or reproduce pointer/heap-failure behavior. ANSI APIs rely on caller-provided conversion rather than the process's `CP_ACP`; `VerFindFile` does not discover process-specific Windows/search paths or reproduce sharing locks; and the portable `mpf-lz32` adapter does not cover every Win32 handle, sharing, and error condition. PE key comparison's non-ASCII Unicode case-folding behavior is not fully established. Keep `coverage/mapping.txt` at `partial` until these differences are addressed and validated.
+
+## Validation evidence
+
+- `cargo test -p mpf-version`
+- `cargo test -p mpf-version -- --ignored --nocapture` (7 live tests)
+- `cargo test -p mpf-kernelbase --test live_version_oracle -- --ignored --nocapture` (live export and API comparison)
+
+These results establish the covered cases only; they do not establish complete runtime parity.
