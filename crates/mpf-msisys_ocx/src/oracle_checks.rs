@@ -6,6 +6,7 @@
 //! ASan and UBSan, so none are excluded.
 
 use super::*;
+use std::ffi::c_void;
 
 /// (row, clsid, iid, ppv, hr) as printed by the harness. `hr` is the returned HRESULT in
 /// unsigned hex. `ppv` is NULL in the harness for odd-numbered rows and a non-NULL slot for
@@ -34,12 +35,33 @@ const ROWS: [(u8, &str, &str, &str, u32); 18] = [
 #[test]
 fn oracle_dll_get_class_object_rows() {
     for (row, clsid, iid, ppv, hr) in ROWS {
-        // The port takes no arguments. The C body ignores clsid, iid and ppv, so the same
-        // HRESULT comes back for every input row.
+        let clsid_value = [1u8; 16];
+        let zero_value = [0u8; 16];
+        let iid_value = [2u8; 16];
+        let clsid_ptr = match clsid {
+            "NULL" => std::ptr::null(),
+            "A" => clsid_value.as_ptr().cast::<c_void>(),
+            "ZERO" => zero_value.as_ptr().cast::<c_void>(),
+            _ => unreachable!(),
+        };
+        let iid_ptr = match iid {
+            "NULL" => std::ptr::null(),
+            "IUnknown" => iid_value.as_ptr().cast::<c_void>(),
+            "IClassFactory" => zero_value.as_ptr().cast::<c_void>(),
+            _ => unreachable!(),
+        };
+        let mut slot = 0x1234usize as *mut c_void;
+        let before = slot;
+        let ppv_ptr = if ppv == "NULL" {
+            std::ptr::null_mut()
+        } else {
+            &mut slot
+        };
         assert_eq!(
-            dll_get_class_object() as u32,
+            dll_get_class_object(clsid_ptr, iid_ptr, ppv_ptr) as u32,
             hr,
             "row {row:02} clsid={clsid} iid={iid} ppv={ppv}"
         );
+        assert_eq!(slot, before, "row {row:02} must preserve the output slot");
     }
 }

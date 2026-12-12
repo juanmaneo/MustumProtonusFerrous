@@ -13,7 +13,7 @@ fn constants_are_pinned() {
 #[test]
 fn returned_hresult_is_failed() {
     // Not oracle-derived: the severity bit is set, so the value is negative and FAILED() is true.
-    assert!(dll_get_class_object() < 0);
+    assert!(dll_get_class_object(std::ptr::null(), std::ptr::null(), std::ptr::null_mut()) < 0);
 }
 
 #[test]
@@ -25,7 +25,7 @@ fn spec_exports_match_msisys_ocx_spec() {
     );
     assert_eq!(
         export_kind("DllGetClassObject"),
-        Some(ExportKind::Implemented)
+        Some(ExportKind::PrivateImplemented)
     );
     assert_eq!(
         export_kind("DllRegisterServer"),
@@ -35,6 +35,16 @@ fn spec_exports_match_msisys_ocx_spec() {
         export_kind("DllUnregisterServer"),
         Some(ExportKind::PrivateWithoutBody)
     );
+    assert_eq!(
+        EXPORTS.map(|export| (export.name, export.ordinal)),
+        [
+            ("DllCanUnloadNow", 1),
+            ("DllGetClassObject", 2),
+            ("DllRegisterServer", 3),
+            ("DllUnregisterServer", 4),
+        ]
+    );
+    assert_eq!(IMPORTS, ["uuid"]);
 }
 
 #[test]
