@@ -333,7 +333,17 @@ pub fn get_file_version_info_size_a(
 pub fn get_file_version_info_size_ex_a(
     flags: u32,
     filename: Option<&[u8]>,
+    ret_handle: Option<&mut u32>,
+) -> Result<u32, u32> {
+    get_file_version_info_size_ex_a_with_language_candidates(flags, filename, ret_handle, &[0x0409])
+}
+
+/// `GetFileVersionInfoSizeExA` with explicit ordered language preferences.
+pub fn get_file_version_info_size_ex_a_with_language_candidates(
+    flags: u32,
+    filename: Option<&[u8]>,
     mut ret_handle: Option<&mut u32>,
+    preferred_languages: &[u16],
 ) -> Result<u32, u32> {
     if let Some(handle) = ret_handle.as_deref_mut() {
         *handle = 0;
@@ -345,7 +355,12 @@ pub fn get_file_version_info_size_ex_a(
         return Err(ERROR_BAD_PATHNAME);
     }
     let wide = ansi_to_wide(filename);
-    get_file_version_info_size_ex_w(flags, Some(&wide), ret_handle)
+    get_file_version_info_size_ex_w_with_language_candidates(
+        flags,
+        Some(&wide),
+        ret_handle,
+        preferred_languages,
+    )
 }
 
 /// `GetFileVersionInfoExW`, including the null-buffer check and the `FE2X`
@@ -399,9 +414,28 @@ pub fn get_file_version_info_ex_w_with_language_candidates(
 pub fn get_file_version_info_ex_a(
     flags: u32,
     filename: Option<&[u8]>,
-    _ignored: u32,
+    ignored: u32,
     datasize: usize,
     data: Option<&mut [u8]>,
+) -> Result<bool, u32> {
+    get_file_version_info_ex_a_with_language_candidates(
+        flags,
+        filename,
+        ignored,
+        datasize,
+        data,
+        &[0x0409],
+    )
+}
+
+/// `GetFileVersionInfoExA` with explicit ordered language preferences.
+pub fn get_file_version_info_ex_a_with_language_candidates(
+    flags: u32,
+    filename: Option<&[u8]>,
+    ignored: u32,
+    datasize: usize,
+    data: Option<&mut [u8]>,
+    preferred_languages: &[u16],
 ) -> Result<bool, u32> {
     if data.is_none() {
         return Err(ERROR_INVALID_DATA);
@@ -413,7 +447,14 @@ pub fn get_file_version_info_ex_a(
         return Err(ERROR_BAD_PATHNAME);
     }
     let wide = ansi_to_wide(filename);
-    get_file_version_info_ex_w(flags, Some(&wide), _ignored, datasize, data)
+    get_file_version_info_ex_w_with_language_candidates(
+        flags,
+        Some(&wide),
+        ignored,
+        datasize,
+        data,
+        preferred_languages,
+    )
 }
 
 /// `GetFileVersionInfoW` (always localised).
@@ -1050,6 +1091,26 @@ mod tests {
         )
         .unwrap());
         assert_eq!(fallback_buffer, buffer);
+        let ansi_path = path.to_string_lossy().as_bytes().to_vec();
+        let ansi_size = get_file_version_info_size_ex_a_with_language_candidates(
+            FILE_VER_GET_LOCALISED,
+            Some(&ansi_path),
+            None,
+            &[0x0411],
+        )
+        .unwrap();
+        assert_eq!(ansi_size, size);
+        let mut ansi_buffer = vec![0u8; size as usize];
+        assert!(get_file_version_info_ex_a_with_language_candidates(
+            FILE_VER_GET_LOCALISED,
+            Some(&ansi_path),
+            0,
+            ansi_buffer.len(),
+            Some(&mut ansi_buffer),
+            &[0x0411],
+        )
+        .unwrap());
+        assert_eq!(ansi_buffer, buffer);
         let w_length = u16::from_le_bytes([buffer[0], buffer[1]]) as usize;
         assert_eq!(&buffer[w_length..w_length + 4], b"FE2X");
 
