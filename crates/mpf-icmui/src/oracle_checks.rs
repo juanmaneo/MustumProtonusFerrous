@@ -1,7 +1,7 @@
 //! Oracle-derived test vectors for the ported icmui logic.
 //!
 //! Vectors were captured by compiling the verbatim Wine C bodies of `SetupColorMatchingW`
-//! (`dlls/icmui/icmui.c`) and `__wine_spec_unimplemented_stub` (`dlls/ntdll/exception.c`)
+//! (`dlls/icmui/icmui.c`) and `__wine_spec_unimplemented_stub` (`libs/winecrt0/stub.c`)
 //! with `gcc -fsanitize=address,undefined -g` under `target/canon/icmui/`, and running the
 //! harness. All 16 printed rows ran clean under ASan and UBSan, so none are excluded.
 

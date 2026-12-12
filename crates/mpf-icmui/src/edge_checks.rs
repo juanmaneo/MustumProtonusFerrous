@@ -81,3 +81,52 @@ fn stub_record_is_copy_and_debuggable() {
     assert_eq!(record, copy);
     assert!(format!("{record:?}").contains("SetupColorMatchingA"));
 }
+
+#[test]
+fn default_dll_main_matches_winecrt0_entrypoint() {
+    for reason in [0, DLL_PROCESS_ATTACH, 2, 3, u32::MAX] {
+        assert_eq!(
+            dll_main(reason),
+            DllMainOutcome {
+                ret: true,
+                disable_thread_library_calls: reason == DLL_PROCESS_ATTACH,
+            }
+        );
+    }
+}
+
+#[test]
+fn export_table_matches_spec_order_and_import_policy() {
+    assert_eq!(EXPORTS.len(), 2);
+    let stub = EXPORTS[0];
+    assert_eq!(
+        (stub.ordinal, stub.name, stub.kind),
+        (1, "SetupColorMatchingA", ExportKind::Stub)
+    );
+    assert_eq!(stub.args, &[]);
+    assert_eq!(stub.stdcall_arg_bytes(), None);
+    assert!(!stub.importable());
+    assert_eq!(export_ordinal(stub.name), Some(1));
+    assert_eq!(import_ordinal(stub.name), None);
+
+    let real = EXPORTS[1];
+    assert_eq!(
+        (real.ordinal, real.name, real.kind),
+        (2, "SetupColorMatchingW", ExportKind::Stdcall)
+    );
+    assert_eq!(real.args, &[ExportArg::Ptr]);
+    assert_eq!(real.stdcall_arg_bytes(), Some(4));
+    assert!(real.importable());
+    assert_eq!(export_ordinal(real.name), Some(2));
+    assert_eq!(import_ordinal(real.name), Some(2));
+    assert_eq!(export_kind("setupcolormatchingw"), None);
+    assert_eq!(export_kind("unknown"), None);
+}
+
+#[test]
+fn makefile_metadata_matches_wine_module() {
+    assert_eq!(MODULE_NAME, "icmui.dll");
+    assert_eq!(IMPORTLIB, "icmui");
+    assert_eq!(SOURCES, ["icmui.c"]);
+    assert!(EXTRA_DLL_FLAGS.is_empty());
+}

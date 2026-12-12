@@ -339,7 +339,7 @@ dlls/graphicscapture    mpf-graphicscapture  partial
 dlls/hal                mpf-hal              partial
 dlls/hrtfapo            mpf-hrtfapo          partial
 dlls/hvsimanagementapi  mpf-hvsimanagementapi ported
-dlls/icmui              mpf-icmui            partial
+dlls/icmui              mpf-icmui            ported
 dlls/inkobj             mpf-inkobj           partial
 dlls/inseng             mpf-inseng           partial
 dlls/ksecdd.sys         mpf-ksecdd_sys       partial
