@@ -39,10 +39,11 @@
 //! - The 16 public `version.spec` names, checked against Wine's live export table.
 //!
 //! Still incomplete for full behavioral equivalence:
-//! - W queries do not yet convert NE paths and text into Wine's scratch area.
-//! - PE key matching folds only ASCII; Wine uses locale-aware case-insensitive
-//!   comparisons. A API conversions use CP1252 in the safe wrappers rather than
-//!   the process's actual CP_ACP.
+//! - PE key matching folds only ASCII. The live Wine 11.22 probe confirms the
+//!   tested non-ASCII pairs remain case-sensitive, but does not establish every
+//!   Unicode case-mapping edge.
+//! - A API helpers require caller-supplied code-page conversion; they do not
+//!   obtain the process's actual `CP_ACP` themselves.
 //! - `VerFindFile` lookup does not reproduce the host process SearchPath, Windows
 //!   directory discovery, or sharing locks. Callers supply those system paths.
 //! - Export wrappers model values and errors with safe Rust buffers, not the raw
