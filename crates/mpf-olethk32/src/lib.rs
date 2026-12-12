@@ -2,6 +2,8 @@
 //!
 //! Ported:
 //! - `olethk32.spec` export table: [`EXPORTS`], [`Export`], [`export_stub`]
+//! - Build metadata from `Makefile.in`: [`MODULE_NAME`], [`ENABLE_ARCHS`], [`EXTRA_DLL_FLAGS`],
+//!   [`VER_PRODUCTVERSION`]
 //! - The 14 `@ stub` exports and the `__wine_spec_unimplemented_stub` record each one raises:
 //!   [`wine_spec_unimplemented_stub`], [`StubException`], and one helper per export, such as
 //!   [`invoke_on_32`]
@@ -13,12 +15,12 @@
 //!   Every `olethk32.spec` stub has a name, so the port takes only the name.
 //! - The `__cdecl` calling convention, and the `EXCEPTION_RECORD` fields the record does not
 //!   model (`ExceptionRecord` and `ExceptionAddress`).
-//! - The `i386`-only build (`ENABLE_ARCHS = i386`) and the link and version flags in
-//!   `dlls/olethk32/Makefile.in`.
 
+mod build_metadata;
 mod exports;
 mod stub;
 
+pub use build_metadata::{ENABLE_ARCHS, EXTRA_DLL_FLAGS, MODULE_NAME, VER_PRODUCTVERSION};
 pub use exports::{export_stub, Export, EXPORTS};
 pub use stub::{
     c_sm16_release_handler_release32, callback_processing_3216, convert_hr1632_thunk,
@@ -33,3 +35,6 @@ mod oracle_checks;
 
 #[cfg(test)]
 mod edge_checks;
+
+#[cfg(test)]
+mod build_checks;

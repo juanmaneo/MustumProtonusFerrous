@@ -2,13 +2,16 @@
 
 #![cfg(target_os = "linux")]
 
-use mpf_olethk32::{export_stub, StubException, EXPORTS};
+use mpf_olethk32::{
+    export_stub, StubException, ENABLE_ARCHS, EXPORTS, EXTRA_DLL_FLAGS, MODULE_NAME,
+    VER_PRODUCTVERSION,
+};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const DLL_NAME: &str = "olethk32.dll";
+const DLL_NAME: &str = MODULE_NAME;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -109,6 +112,31 @@ fn wine_spec_and_live_dll_match_all_named_and_ordinal_exports() {
         "unexpected Wine source: {source_version}"
     );
     assert!(spec.exists(), "missing reference spec: {}", spec.display());
+
+    let makefile = fs::read_to_string(root.join("target/wine/dlls/olethk32/Makefile.in"))
+        .expect("Wine Makefile.in should be present under target/wine");
+    for (key, expected) in [
+        ("MODULE", MODULE_NAME.to_string()),
+        ("ENABLE_ARCHS", ENABLE_ARCHS.join(" ")),
+        ("EXTRADLLFLAGS", EXTRA_DLL_FLAGS.join(" ")),
+        (
+            "VER_PRODUCTVERSION",
+            VER_PRODUCTVERSION
+                .iter()
+                .map(u16::to_string)
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
+    ] {
+        let line = makefile
+            .lines()
+            .find(|line| {
+                line.split_once('=')
+                    .is_some_and(|(name, _)| name.trim() == key)
+            })
+            .unwrap_or_else(|| panic!("Makefile.in has no {key}"));
+        assert_eq!(line.split_once('=').unwrap().1.trim(), expected);
+    }
 
     let def = successful_output(
         Command::new("winebuild")
