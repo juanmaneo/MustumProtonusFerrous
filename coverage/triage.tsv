@@ -255,7 +255,7 @@ normaliz	extended	complete five-forwarder table and i386 stdcall metadata; sourc
 npptools	partial	npptools.spec export table and @ stub records
 odbcbcp	extended	28 named stub exports and exception records match Wine 11.22 spec and live runtime
 odbccu32	partial	export table and stub record of odbccu32.spec
-olethk32	partial	olethk32.spec export table and stub records
+olethk32	extended	14 named/ordinal stub exports and exception records match Wine 11.22 spec and live i386 runtime
 photometadatahandler	partial	spec exports and DllGetClassObject stub
 profapi	extended	profapi.spec export table and all 17 unnamed stub exception records match Wine 11.22 source and live runtime
 psapi	partial	psapi.spec export table, stdcall decoration and .def body

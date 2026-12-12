@@ -536,7 +536,7 @@ dlls/normaliz            mpf-normaliz             ported
 dlls/npptools            mpf-npptools             partial
 dlls/odbcbcp             mpf-odbcbcp              ported
 dlls/odbccu32            mpf-odbccu32             partial
-dlls/olethk32            mpf-olethk32             partial
+dlls/olethk32            mpf-olethk32             ported
 dlls/photometadatahandler mpf-photometadatahandler partial
 dlls/profapi             mpf-profapi              ported
 dlls/psapi               mpf-psapi                partial

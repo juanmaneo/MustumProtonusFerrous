@@ -1,11 +1,8 @@
 //! Oracle-derived test vectors for the ported olethk32 stub records.
 //!
-//! Vectors were captured by compiling the verbatim Wine C body of `__wine_spec_unimplemented_stub`
-//! (`dlls/ntdll/exception.c`, lines 504-516) with `gcc -fsanitize=address,undefined -g`, using
-//! `target/canon/olethk32/oracle.c`, and running the harness. The harness has one wrapper per
-//! `@ stub` in `dlls/olethk32/olethk32.spec`, plus one call with an empty name, which the spec
-//! cannot produce. The 15 printed rows are all kept: ASan and UBSan flagged none of them, so no
-//! vector is excluded.
+//! These source-derived expected records are independently checked against the i386 Wine 11.22
+//! DLL by `tests/live_oracle.rs`, which resolves each export by both name and ordinal before
+//! comparing the live stub exception record.
 
 use super::*;
 
