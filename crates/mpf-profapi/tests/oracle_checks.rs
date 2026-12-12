@@ -1,12 +1,9 @@
 //! Oracle-derived test vectors for the ported profapi stubs.
 //!
-//! Vectors were captured by compiling the verbatim Wine C body of `__wine_spec_unimplemented_stub`
-//! (`dlls/ntdll/exception.c`) with `gcc -fsanitize=address,undefined -g` under
-//! `target/canon/profapi/`, and running the harness once per ordinal in `profapi.spec`. The
-//! harness recorder longjmps out of the C loop instead of returning. ASan and UBSan reported
-//! nothing for the 17 printed rows, so none are excluded. For `-noname` stubs the second
-//! argument is the integer ordinal (`movq $N,%rdx` in winebuild's `output_stub_funcs`), so the
-//! rows carry the ordinal as [`StubFunction::Ordinal`], not as a name string.
+//! These source-derived expected records are independently checked against Wine 11.22 by
+//! `tests/live_oracle.rs`, which loads the live DLL and invokes each ordinal. Wine's exception
+//! records contain the module name and the integer ordinal (the second argument passed by
+//! winebuild for `-noname` stubs), so the rows use [`StubFunction::Ordinal`], not a name string.
 
 use mpf_profapi::*;
 

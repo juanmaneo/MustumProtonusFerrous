@@ -257,7 +257,7 @@ odbcbcp	partial	odbcbcp.spec export table and @ stub records
 odbccu32	partial	export table and stub record of odbccu32.spec
 olethk32	partial	olethk32.spec export table and stub records
 photometadatahandler	partial	spec exports and DllGetClassObject stub
-profapi	partial	profapi.spec export table and unnamed @ stub exceptions
+profapi	extended	profapi.spec export table and all 17 unnamed stub exception records match Wine 11.22 source and live runtime
 psapi	partial	psapi.spec export table, stdcall decoration and .def body
 pwrshplugin	partial	spec export table and stub records for 12 @ stub exports
 qmgrprxy	partial	spec export table, proxy DllMain and register routing
