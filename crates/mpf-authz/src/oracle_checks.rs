@@ -1,12 +1,8 @@
-//! Oracle-derived vectors for the ported authz stubs.
+//! Source-seeded test vectors for the seven `authz.c` stubs.
 //!
-//! Vectors were captured by compiling the verbatim `dlls/authz/authz.c` bodies (lines 30-118)
-//! with the Windows shims in `target/canon/authz/authz_shim.h` under
-//! `gcc -fsanitize=address,undefined -g`. The harness printed 21 rows (7 exports x 3) with no
-//! ASan or UBSan reports, so no row is excluded. The stubs ignore their arguments, so each row
-//! is recorded as the prior last-error value, the expected return and the expected last error.
-//! Rows 01-03 are the first three, in the order `null` prior 0, `populated` prior 5, and
-//! `populated` prior 0xffffffff; the same three rows repeat for each export.
+//! Runtime behavior is independently checked against the installed Wine 11.22 DLL by
+//! `tests/live_oracle.rs`; this module's compact rows exercise the model across prior last-error
+//! states derived from the source's unconditional `SetLastError` and `return FALSE`.
 
 use super::*;
 

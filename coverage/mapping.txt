@@ -310,7 +310,7 @@ dlls/amsi               mpf-amsi            partial
 dlls/apphelp            mpf-apphelp         partial
 dlls/appxdeploymentclient mpf-appxdeploymentclient partial
 dlls/atmlib             mpf-atmlib          partial
-dlls/authz              mpf-authz           partial
+dlls/authz              mpf-authz           ported
 dlls/avrt               mpf-avrt            partial
 dlls/cdosys             mpf-cdosys          partial
 dlls/chakra             mpf-chakra          partial

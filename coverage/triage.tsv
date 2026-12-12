@@ -62,7 +62,7 @@ amsi	partial	AMSI context, session and scan model, stub exceptions
 apphelp	partial	ApphelpCheckShellObject, SdbGetAppPatchDir, 155 stub exception model
 appxdeploymentclient	partial	DLL class dispatch, IID tables, refcounts, 34 E_NOTIMPL exports
 atmlib	partial	ATMProperlyLoaded, ATMFinish, export table, stub exception model
-authz	partial	seven exports over the last-error slot (ERROR_CALL_NOT_IMPLEMENTED)
+authz	ported	42-export spec/ordinal table, seven C stubs and 35 Wine stub exceptions validated against Wine 11.22 source, winebuild, and live i386 DLL
 avrt	partial	MM thread argument checks, stub returns, 7 ordering-group stub exceptions
 bcryptprimitives	ported	ProcessPrng chunked fill loop
 capabilityaccessmanagerclient	partial	DllGetActivationFactory dispatch, factories, AppCapability, CheckAccess
