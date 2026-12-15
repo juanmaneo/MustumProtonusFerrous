@@ -1,7 +1,7 @@
 # `version.dll` Phase 5 runtime port
 
 Reference: Wine 11.22 `target/wine/dlls/version/version.c` and `version.spec`.
-This crate supplies a loadable Windows x64 ABI runtime, distinct from
+This crate supplies loadable Windows x86 and x64 ABI runtimes, distinct from
 `crates/mpf-version`, which remains a separate safe Rust behavior model. The
 runtime does not link that model or other MPF crates. **The port remains partial**:
 using native `kernelbase`/`kernel32` imports does not complete their Rust ports or
@@ -29,7 +29,31 @@ already-preseeded `CARGO_HOME` under `target/`, direct installed Cargo/Rustc bin
 with their toolchain bin directory on `PATH`, and checkout-local HOME, temporary
 and XDG directories. Do not install/update toolchains as part of this workflow.
 
-`xtask/src/version_dll.rs` reproducibly specifies the build steps:
+For 32-bit Windows with an installed `i686-pc-windows-gnu` Rust standard library:
+
+```sh
+cargo run --locked --offline -p xtask -- version-dll --target i686-pc-windows-gnu
+```
+
+If that target is not installed, an explicit offline core build is supported:
+
+```sh
+cargo run --locked --offline -p xtask -- version-dll \
+  --target i686-pc-windows-gnu --build-std
+```
+
+This requires installed, matching Rust library sources including their `vendor`
+directory, and `i686-w64-mingw32-{gcc,dlltool}`. It enables `RUSTC_BOOTSTRAP=1` only
+for the child core build (`-Z build-std=core`); no global toolchain or configuration
+is changed. An isolated generated package points to the actual runtime source,
+not a copied implementation. Its manifest, lockfile, Cargo home, imports, builds
+and temporary files stay under `target/version-runtime/i686`; the DLL is
+`target/version-runtime/i686/version.dll`. Native library imports use explicit
+stdcall byte counts; a supplemental kernel32 import archive supplies LZ helpers
+missing from the installed i686 MinGW import library. Core rebuilding is never
+implicitly enabled, and `--build-std` is rejected for x64.
+
+`xtask/src/version_dll.rs` reproducibly specifies the default x64 build steps:
 
 1. Build the Windows x64 static archive with `cargo rustc --locked --offline`,
    release mode and `-C panic=abort`, at
@@ -41,12 +65,13 @@ and XDG directories. Do not install/update toolchains as part of this workflow.
 
 The Windows runtime is `no_std`, with no Rust allocator, TLS or CRT startup;
 UCRT supplies C memory primitives. Non-Windows builds exercise host-testable
-logic, not a loadable DLL. Windows targets other than x86_64 are rejected; no
-32-bit ABI is implemented or validated.
+logic, not a loadable DLL. Windows architectures other than x86 and x86_64 are
+rejected. Both supported ABIs are built and exercised by the live oracle.
 
 ## Export boundary
 
-`version.def` fixes all 16 named exports and ordinals in Wine source order:
+`version.def` and `version-i686.def` fix all 16 named exports and ordinals in
+Wine source order:
 
 | Ordinals | Exports | Implementation |
 | --- | --- | --- |
@@ -57,8 +82,9 @@ logic, not a loadable DLL. Windows targets other than x86_64 are rejected; no
 | 15–16 | `VerQueryValueA/W` | Executable IAT thunks to kernelbase |
 
 The 12 thunks in `src/thunks.rs` are real local executable exports, **not PE
-forwarders**: each jumps through its kernelbase IAT slot, preserving Windows x64
-arguments and last-error state. Only the two language exports are PE forwarders.
+forwarders**: each jumps through its kernelbase IAT slot, preserving Windows
+arguments and last-error state. The i686 lane uses stdcall-decorated internal
+symbols and disables linker stdcall fixups; public export names remain undecorated. Only the two language exports are PE forwarders.
 Explicit imports avoid resolving through this DLL's own export aliases; no
 `version.dll` import library is linked. Rust installation still depends on native
 heap, ACP conversion, filesystem, version-query and kernel32 LZ/helper APIs.
@@ -89,7 +115,12 @@ cover explicit SZDD decompression, compressed-filename fallback, read-only sourc
 files and exclusive reopens proving source, temporary and destination handles
 are closed. All 81 install calls seed and immediately capture last error; all four
 traces match, including preservation of the sentinel on early null-input returns.
-This establishes those cases, not complete parity.
+The same 123 observations now pass on **both x86 and x64**, with PE machine and
+optional-header magic verified for the probe and candidate. Evidence:
+`target/version-runtime-live-oracle/863818` (x86) and `864116` (x64). All four traces
+agree across architectures. Both use native-only candidate loading; x86 resolves
+the Wine oracle explicitly from `SysWOW64`, x64 from `system32`. This establishes
+those cases, not complete parity.
 
 Opt in explicitly from the repository root:
 
@@ -97,6 +128,20 @@ Opt in explicitly from the repository root:
 MPF_VERSION_RUNTIME_LIVE=1 cargo test --locked --offline -p mpf-version-runtime \
   --test live_runtime_oracle -- --ignored --nocapture
 ```
+
+For the i686 lane with the offline core build:
+
+```sh
+MPF_VERSION_RUNTIME_LIVE=1 \
+MPF_VERSION_RUNTIME_TARGET=i686-pc-windows-gnu \
+MPF_VERSION_RUNTIME_BUILD_STD=1 \
+cargo test --locked --offline -p mpf-version-runtime \
+  --test live_runtime_oracle -- --ignored --nocapture
+```
+
+Omit `MPF_VERSION_RUNTIME_BUILD_STD` when the i686 Rust target is already installed.
+Both lanes use fresh `win64` prefixes; Wine must support 32-bit processes for the
+x86 lane. The harness selects architecture-specific MinGW defaults.
 
 The Linux harness requires Wine reporting exactly `wine-11.22`, wineserver, MinGW
 GCC/objdump and the build prerequisites above. Executable-only overrides are

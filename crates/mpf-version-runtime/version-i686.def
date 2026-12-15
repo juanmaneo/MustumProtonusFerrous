@@ -1,0 +1,18 @@
+LIBRARY version.dll
+EXPORTS
+    GetFileVersionInfoA=mpf_GetFileVersionInfoA@16 @1
+    GetFileVersionInfoExA=mpf_GetFileVersionInfoExA@20 @2
+    GetFileVersionInfoExW=mpf_GetFileVersionInfoExW@20 @3
+    GetFileVersionInfoSizeA=mpf_GetFileVersionInfoSizeA@8 @4
+    GetFileVersionInfoSizeExA=mpf_GetFileVersionInfoSizeExA@12 @5
+    GetFileVersionInfoSizeExW=mpf_GetFileVersionInfoSizeExW@12 @6
+    GetFileVersionInfoSizeW=mpf_GetFileVersionInfoSizeW@8 @7
+    GetFileVersionInfoW=mpf_GetFileVersionInfoW@16 @8
+    VerFindFileA=mpf_VerFindFileA@32 @9
+    VerFindFileW=mpf_VerFindFileW@32 @10
+    VerInstallFileA=mpf_VerInstallFileA@32 @11
+    VerInstallFileW=mpf_VerInstallFileW@32 @12
+    VerLanguageNameA=kernel32.VerLanguageNameA @13
+    VerLanguageNameW=kernel32.VerLanguageNameW @14
+    VerQueryValueA=mpf_VerQueryValueA@16 @15
+    VerQueryValueW=mpf_VerQueryValueW@16 @16

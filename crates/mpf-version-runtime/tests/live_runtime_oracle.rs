@@ -8,6 +8,10 @@
 //! raw stdout/stderr, normalized traces and invocation records stay under target/.
 //! Set CARGO_HOME to a preseeded directory under target/ for offline workspace
 //! resolution. Installed toolchains are read-only (use direct Cargo/Rustc paths).
+//! MPF_VERSION_RUNTIME_TARGET=i686-pc-windows-gnu selects the 32-bit lane (default:
+//! x86_64-pc-windows-gnu). MPF_VERSION_RUNTIME_BUILD_STD=1 is an explicit i686-only
+//! opt-in to rebuild core offline from installed sources, with output under target/.
+//! Both lanes use fresh win64 prefixes (Wine's new WoW64 supports 32-bit processes).
 //! The probe intentionally excludes Wine's uninitialized successful W output.
 
 #![cfg(target_os = "linux")]
@@ -24,6 +28,88 @@ type Result<T> = std::result::Result<T, String>;
 // 73 original observations, 30 fixed-version comparisons, 9 safe long-curdir cases
 // and 11 compressed/read-only input and handle-cleanup observations.
 const EXPECTED_OBSERVATIONS: usize = 123;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    X86_64,
+    I686,
+}
+
+impl Target {
+    fn triple(self) -> &'static str {
+        match self {
+            Self::X86_64 => "x86_64-pc-windows-gnu",
+            Self::I686 => "i686-pc-windows-gnu",
+        }
+    }
+
+    fn gcc(self) -> &'static str {
+        match self {
+            Self::X86_64 => "/usr/bin/x86_64-w64-mingw32-gcc",
+            Self::I686 => "/usr/bin/i686-w64-mingw32-gcc",
+        }
+    }
+
+    fn objdump(self) -> &'static str {
+        match self {
+            Self::X86_64 => "/usr/bin/x86_64-w64-mingw32-objdump",
+            Self::I686 => "/usr/bin/i686-w64-mingw32-objdump",
+        }
+    }
+
+    fn candidate(self) -> &'static str {
+        match self {
+            Self::X86_64 => "target/version-runtime/version.dll",
+            Self::I686 => "target/version-runtime/i686/version.dll",
+        }
+    }
+
+    fn builtin_module(self) -> &'static str {
+        match self {
+            Self::X86_64 => "C:\\windows\\system32\\version.dll",
+            Self::I686 => "C:\\windows\\syswow64\\version.dll",
+        }
+    }
+
+    fn pe_headers(self) -> (u16, u16) {
+        match self {
+            Self::X86_64 => (0x8664, 0x020b), // AMD64, PE32+
+            Self::I686 => (0x014c, 0x010b),   // I386, PE32
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LiveOptions {
+    target: Target,
+    build_std: bool,
+}
+
+impl LiveOptions {
+    fn parse(target: Option<&OsStr>, build_std: Option<&OsStr>) -> Result<Self> {
+        let target = match target {
+            None => Target::X86_64,
+            Some(value) if value == "x86_64-pc-windows-gnu" => Target::X86_64,
+            Some(value) if value == "i686-pc-windows-gnu" => Target::I686,
+            Some(value) => {
+                return Err(format!("unsupported MPF_VERSION_RUNTIME_TARGET: {value:?}"))
+            }
+        };
+        let build_std = match build_std {
+            None => false,
+            Some(value) if value == "1" => true,
+            Some(value) => {
+                return Err(format!(
+                    "MPF_VERSION_RUNTIME_BUILD_STD must be unset or 1, got {value:?}"
+                ))
+            }
+        };
+        if build_std && target != Target::I686 {
+            return Err("MPF_VERSION_RUNTIME_BUILD_STD=1 requires MPF_VERSION_RUNTIME_TARGET=i686-pc-windows-gnu".into());
+        }
+        Ok(Self { target, build_std })
+    }
+}
 
 fn tool(variable: &str, default: &str) -> OsString {
     let value = env::var_os(variable).unwrap_or_else(|| default.into());
@@ -134,6 +220,77 @@ fn compile_probe(root: &Path, work: &Path, gcc: &OsStr) -> Command {
         .arg(work.join("version-runtime-oracle.exe"));
     // Deliberately no -lversion: LoadLibrary/GetProcAddress select every tested API.
     command
+}
+
+fn build_candidate(
+    root: &Path,
+    work: &Path,
+    cargo: &Path,
+    options: LiveOptions,
+) -> Result<Command> {
+    // xtask invokes "cargo" and "rustc" by name: use the same installed toolchain,
+    // not rustup shims whose settings live outside the isolated HOME.
+    let mut path = vec![cargo
+        .parent()
+        .ok_or("Cargo has no parent directory")?
+        .to_path_buf()];
+    path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    let mut command = bounded(root, work, cargo.as_os_str(), "420s");
+    command
+        .env(
+            "PATH",
+            env::join_paths(path).map_err(|error| error.to_string())?,
+        )
+        .args([
+            "run",
+            "--locked",
+            "--offline",
+            "-p",
+            "xtask",
+            "--",
+            "version-dll",
+            "--target",
+            options.target.triple(),
+        ]);
+    if options.build_std {
+        command.arg("--build-std");
+    }
+    Ok(command)
+}
+
+fn verify_pe(image: &[u8], target: Target) -> Result<()> {
+    if image.get(..2) != Some(b"MZ") {
+        return Err("missing DOS signature".into());
+    }
+    let offset = image.get(0x3c..0x40).ok_or("truncated DOS header")?;
+    let offset = u32::from_le_bytes(offset.try_into().unwrap()) as usize;
+    let header = image.get(offset..).ok_or("PE header outside image")?;
+    if header.get(..4) != Some(b"PE\0\0") {
+        return Err("missing PE signature".into());
+    }
+    if header.len() < 26 {
+        return Err("truncated PE header".into());
+    }
+    let machine = u16::from_le_bytes(header[4..6].try_into().unwrap());
+    let optional_size = u16::from_le_bytes(header[20..22].try_into().unwrap()) as usize;
+    if optional_size < 2 || header.len() < 24 + optional_size {
+        return Err("truncated optional header".into());
+    }
+    let magic = u16::from_le_bytes(header[24..26].try_into().unwrap());
+    if (machine, magic) != target.pe_headers() {
+        return Err(format!(
+            "expected {} machine/magic {:04x}/{:04x}, got {machine:04x}/{magic:04x}",
+            target.triple(),
+            target.pe_headers().0,
+            target.pe_headers().1
+        ));
+    }
+    Ok(())
+}
+
+fn audit_pe(path: &Path, target: Target) -> Result<()> {
+    let image = fs::read(path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    verify_pe(&image, target).map_err(|error| format!("PE audit {}: {error}", path.display()))
 }
 
 fn windows_path(path: &Path) -> Result<String> {
@@ -393,6 +550,7 @@ fn run_probe(
     wine: &OsStr,
     server: &OsStr,
     native: bool,
+    target: Target,
 ) -> Result<String> {
     let work = artifacts.join(if native { "candidate" } else { "builtin" });
     fs::create_dir(&work).map_err(|error| error.to_string())?;
@@ -405,11 +563,15 @@ fn run_probe(
     let dll = if native {
         // Keep the exact tested image even if another developer rebuilds the DLL.
         let snapshot = work.join("version.dll");
-        fs::copy(root.join("target/version-runtime/version.dll"), &snapshot)
+        fs::copy(root.join(target.candidate()), &snapshot)
             .map_err(|error| format!("snapshot candidate DLL: {error}"))?;
+        // Audit the snapshot actually loaded, not a possibly rebuilt shared output.
+        audit_pe(&snapshot, target)?;
         windows_path(&snapshot)?
     } else {
-        "version.dll".into()
+        // A basename can report the redirected logical system32 path in WoW64.
+        // Load the selected system directory explicitly for an unambiguous proof.
+        target.builtin_module().into()
     };
     let mut session = WineSession {
         root,
@@ -455,7 +617,7 @@ fn run_probe(
     let expected = if native {
         &dll
     } else {
-        "C:\\windows\\system32\\version.dll"
+        target.builtin_module()
     };
     let stderr = fs::read(session.work.join("probe.stderr")).map_err(|error| error.to_string())?;
     verify_loaded(&stderr, expected)?;
@@ -478,11 +640,15 @@ fn run_probe(
 }
 
 #[test]
-#[ignore = "requires MPF_VERSION_RUNTIME_LIVE=1, Wine 11.22, MinGW and Windows Rust std"]
+#[ignore = "requires MPF_VERSION_RUNTIME_LIVE=1, Wine 11.22, MinGW and Windows Rust std or explicit i686 build-std"]
 fn native_version_runtime_matches_wine_builtin() -> Result<()> {
     if env::var_os("MPF_VERSION_RUNTIME_LIVE").as_deref() != Some(OsStr::new("1")) {
         return Err("set MPF_VERSION_RUNTIME_LIVE=1 and run with --ignored --nocapture".into());
     }
+    let options = LiveOptions::parse(
+        env::var_os("MPF_VERSION_RUNTIME_TARGET").as_deref(),
+        env::var_os("MPF_VERSION_RUNTIME_BUILD_STD").as_deref(),
+    )?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -494,11 +660,17 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
     let artifacts = parent.join(std::process::id().to_string());
     fs::create_dir(&artifacts).map_err(|error| error.to_string())?;
     prepare(&artifacts)?;
-    eprintln!("version runtime oracle artifacts: {}", artifacts.display());
+    fs::write(artifacts.join("lane.txt"), format!("{options:?}\n"))
+        .map_err(|error| error.to_string())?;
+    eprintln!(
+        "version runtime oracle {} artifacts: {}",
+        options.target.triple(),
+        artifacts.display()
+    );
     let wine = tool("MPF_WINE", "/usr/local/bin/wine");
     let server = tool("MPF_WINESERVER", "/usr/bin/wineserver");
-    let gcc = tool("MPF_MINGW_GCC", "/usr/bin/x86_64-w64-mingw32-gcc");
-    let objdump = tool("MPF_MINGW_OBJDUMP", "/usr/bin/x86_64-w64-mingw32-objdump");
+    let gcc = tool("MPF_MINGW_GCC", options.target.gcc());
+    let objdump = tool("MPF_MINGW_OBJDUMP", options.target.objdump());
 
     checked(
         bounded(&root, &artifacts, &wine, "10s").arg("--version"),
@@ -518,6 +690,11 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
         &artifacts,
         "compile",
     )?;
+    // Compiler overrides must still produce the selected architecture.
+    audit_pe(
+        &artifacts.join("version-runtime-oracle.exe"),
+        options.target,
+    )?;
     checked(
         bounded(&root, &artifacts, &objdump, "10s")
             .arg("-p")
@@ -534,36 +711,15 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
     }) {
         return Err("probe must not statically import version.dll".into());
     }
-    // xtask invokes "cargo" by name: use the same installed toolchain rather
-    // than a rustup shim whose default settings live outside the isolated HOME.
-    let cargo = Path::new(env!("CARGO"));
-    let mut path = vec![cargo
-        .parent()
-        .expect("Cargo has a parent directory")
-        .to_path_buf()];
-    path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
     checked(
-        bounded(&root, &artifacts, cargo.as_os_str(), "420s")
-            .env(
-                "PATH",
-                env::join_paths(path).map_err(|error| error.to_string())?,
-            )
-            .args([
-                "run",
-                "--locked",
-                "--offline",
-                "-p",
-                "xtask",
-                "--",
-                "version-dll",
-            ]),
+        &mut build_candidate(&root, &artifacts, Path::new(env!("CARGO")), options)?,
         &artifacts,
         "build",
     )?;
 
     // Run both, even when one probe fails; each independently kills and waits.
-    let builtin = run_probe(&root, &artifacts, &wine, &server, false);
-    let candidate = run_probe(&root, &artifacts, &wine, &server, true);
+    let builtin = run_probe(&root, &artifacts, &wine, &server, false, options.target);
+    let candidate = run_probe(&root, &artifacts, &wine, &server, true, options.target);
     let (builtin, candidate) = match (builtin, candidate) {
         (Ok(builtin), Ok(candidate)) => (builtin, candidate),
         (builtin, candidate) => {
@@ -599,7 +755,7 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
             artifacts.display()
         ));
     }
-    eprintln!("all {EXPECTED_OBSERVATIONS} native version.dll observations match Wine builtin; loader paths verified");
+    eprintln!("all {EXPECTED_OBSERVATIONS} {} native version.dll observations match Wine builtin; PE architecture and loader paths verified", options.target.triple());
     Ok(())
 }
 
@@ -827,6 +983,220 @@ fn install_calls_seed_and_immediately_capture_last_error() {
 }
 
 #[test]
+fn live_target_and_build_std_options_are_explicit_and_validated() {
+    let parse = |target: Option<&str>, build_std: Option<&str>| {
+        LiveOptions::parse(target.map(OsStr::new), build_std.map(OsStr::new))
+    };
+    for (target, build_std, expected) in [
+        (
+            None,
+            None,
+            LiveOptions {
+                target: Target::X86_64,
+                build_std: false,
+            },
+        ),
+        (
+            Some("x86_64-pc-windows-gnu"),
+            None,
+            LiveOptions {
+                target: Target::X86_64,
+                build_std: false,
+            },
+        ),
+        (
+            Some("i686-pc-windows-gnu"),
+            None,
+            LiveOptions {
+                target: Target::I686,
+                build_std: false,
+            },
+        ),
+        (
+            Some("i686-pc-windows-gnu"),
+            Some("1"),
+            LiveOptions {
+                target: Target::I686,
+                build_std: true,
+            },
+        ),
+    ] {
+        assert_eq!(parse(target, build_std).unwrap(), expected);
+    }
+    for (target, build_std) in [
+        (None, Some("1")),
+        (Some("x86_64-pc-windows-gnu"), Some("1")),
+        (Some("i686-pc-windows-gnu"), Some("0")),
+        (Some("i686-pc-windows-gnu"), Some("true")),
+        (Some("i686-pc-windows-gnu"), Some("")),
+        (Some("i686"), None),
+        (Some("aarch64-pc-windows-msvc"), None),
+        (Some(""), None),
+    ] {
+        assert!(
+            parse(target, build_std).is_err(),
+            "{target:?}, {build_std:?}"
+        );
+    }
+    use std::os::unix::ffi::OsStrExt;
+    assert!(LiveOptions::parse(Some(OsStr::from_bytes(&[0xff])), None).is_err());
+    assert!(LiveOptions::parse(
+        Some(OsStr::new("i686-pc-windows-gnu")),
+        Some(OsStr::from_bytes(&[0xff]))
+    )
+    .is_err());
+}
+
+#[test]
+fn target_selects_matching_tools_snapshot_and_builtin_module() {
+    for (target, prefix, candidate, module, headers) in [
+        (
+            Target::X86_64,
+            "x86_64",
+            "target/version-runtime/version.dll",
+            "C:\\windows\\system32\\version.dll",
+            (0x8664, 0x020b),
+        ),
+        (
+            Target::I686,
+            "i686",
+            "target/version-runtime/i686/version.dll",
+            "C:\\windows\\syswow64\\version.dll",
+            (0x014c, 0x010b),
+        ),
+    ] {
+        assert_eq!(target.triple(), format!("{prefix}-pc-windows-gnu"));
+        assert_eq!(target.gcc(), format!("/usr/bin/{prefix}-w64-mingw32-gcc"));
+        assert_eq!(
+            target.objdump(),
+            format!("/usr/bin/{prefix}-w64-mingw32-objdump")
+        );
+        assert_eq!(target.candidate(), candidate);
+        assert_eq!(target.builtin_module(), module);
+        assert_eq!(target.pe_headers(), headers);
+        verify_loaded(
+            format!("loaded module: {}\r\n", module.to_uppercase()).as_bytes(),
+            module,
+        )
+        .unwrap();
+        let other = if target == Target::I686 {
+            Target::X86_64
+        } else {
+            Target::I686
+        };
+        assert!(verify_loaded(
+            format!("loaded module: {}\n", other.builtin_module()).as_bytes(),
+            module
+        )
+        .is_err());
+        assert!(verify_loaded(
+            format!("loaded module: {module}.other\n").as_bytes(),
+            module
+        )
+        .is_err());
+        assert!(verify_loaded(
+            format!("loaded module: {module}\nloaded module: {module}\n").as_bytes(),
+            module
+        )
+        .is_err());
+    }
+}
+
+#[test]
+fn candidate_build_commands_are_targeted_offline_and_build_std_is_opt_in() {
+    let root = Path::new("/repo");
+    let work = root.join("target/oracle");
+    let cargo = Path::new("/toolchain/bin/cargo");
+    for (target, build_std) in [
+        (Target::X86_64, false),
+        (Target::I686, false),
+        (Target::I686, true),
+    ] {
+        let options = LiveOptions { target, build_std };
+        let command = build_candidate(root, &work, cargo, options).unwrap();
+        assert_eq!(command.get_program(), "/usr/bin/timeout");
+        let mut expected = vec![
+            "--kill-after=3s",
+            "420s",
+            "/toolchain/bin/cargo",
+            "run",
+            "--locked",
+            "--offline",
+            "-p",
+            "xtask",
+            "--",
+            "version-dll",
+            "--target",
+            target.triple(),
+        ];
+        if build_std {
+            expected.push("--build-std");
+        }
+        assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        let value = |key: &str| {
+            command
+                .get_envs()
+                .find(|(name, _)| *name == OsStr::new(key))
+                .and_then(|(_, value)| value)
+        };
+        assert_eq!(
+            env::split_paths(value("PATH").unwrap()).next().unwrap(),
+            cargo.parent().unwrap()
+        );
+        assert_eq!(
+            value("CARGO_TARGET_DIR"),
+            Some(root.join("target").as_os_str())
+        );
+        assert_eq!(value("RUSTUP_AUTO_INSTALL"), Some(OsStr::new("0")));
+        for key in ["HOME", "CARGO_HOME", "TMPDIR", "XDG_CACHE_HOME"] {
+            assert!(Path::new(value(key).unwrap()).starts_with(root.join("target")));
+        }
+    }
+}
+
+#[test]
+fn pe_audit_rejects_wrong_machine_magic_and_truncated_headers() {
+    for target in [Target::X86_64, Target::I686] {
+        let (machine, magic) = target.pe_headers();
+        let mut image = vec![0; 64 + 24 + 240];
+        image[..2].copy_from_slice(b"MZ");
+        image[0x3c..0x40].copy_from_slice(&64u32.to_le_bytes());
+        image[64..68].copy_from_slice(b"PE\0\0");
+        image[68..70].copy_from_slice(&machine.to_le_bytes());
+        image[84..86].copy_from_slice(&240u16.to_le_bytes());
+        image[88..90].copy_from_slice(&magic.to_le_bytes());
+        verify_pe(&image, target).unwrap();
+        let other = if target == Target::I686 {
+            Target::X86_64
+        } else {
+            Target::I686
+        };
+        assert!(verify_pe(&image, other).is_err());
+        for end in 0..image.len() {
+            assert!(
+                verify_pe(&image[..end], target).is_err(),
+                "{target:?} truncated at {end}"
+            );
+        }
+        for (offset, bytes) in [
+            (0, &b"xx"[..]),
+            (0x3c, &u32::MAX.to_le_bytes()[..]),
+            (64, &b"PX"[..]),
+            (68, &other.pe_headers().0.to_le_bytes()[..]),
+            (84, &0u16.to_le_bytes()[..]),
+            (88, &other.pe_headers().1.to_le_bytes()[..]),
+        ] {
+            let mut corrupt = image.clone();
+            corrupt[offset..offset + bytes.len()].copy_from_slice(bytes);
+            assert!(
+                verify_pe(&corrupt, target).is_err(),
+                "{target:?} header at {offset}"
+            );
+        }
+    }
+}
+
+#[test]
 fn normalization_only_changes_crlf() {
     assert_eq!(normalize(b"a\r\nb \r\n").unwrap(), "a\nb \n");
     assert_ne!(normalize(b"a\n").unwrap(), normalize(b"a").unwrap());
@@ -916,6 +1286,7 @@ fn commands_are_bounded_isolated_and_native_only_without_version_linking() {
             Some(OsStr::new(if native { "version=n" } else { "version=b" }))
         );
         assert_eq!(value("WINEPREFIX"), Some(work.join("prefix").as_os_str()));
+        assert_eq!(value("WINEARCH"), Some(OsStr::new("win64")));
         for key in [
             "HOME",
             "TMPDIR",

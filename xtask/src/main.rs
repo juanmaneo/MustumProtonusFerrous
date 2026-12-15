@@ -14,7 +14,8 @@
 //!   coverage                        run the tests under cargo-llvm-cov and fail
 //!                                   unless every file is at 100% of regions,
 //!                                   lines and functions
-//!   version-dll                     build the native Windows x64 version.dll
+//!   version-dll [--target TARGET] [--build-std]
+//!                                   build native Windows version.dll (default x64)
 
 mod compare_all;
 mod coverage;
@@ -37,8 +38,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   with port status
   coverage                        cargo-llvm-cov; fails unless every file is at
                                   100% of regions, lines and functions
-  version-dll                     build native Windows x64 version.dll at
-                                  target/version-runtime/version.dll
+  version-dll [--target TARGET] [--build-std]
+                                  build native Windows version.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/version-runtime/version.dll
+                                  i686: target/version-runtime/i686/version.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -84,6 +90,7 @@ enum Action {
     Dlls,
     Coverage,
     VersionDll,
+    VersionDllWithOptions(version_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -103,6 +110,10 @@ fn parse(args: &[String]) -> Action {
         ["dlls"] => Action::Dlls,
         ["coverage"] => Action::Coverage,
         ["version-dll"] => Action::VersionDll,
+        ["version-dll", options @ ..] => match version_dll::parse_options(options) {
+            Ok(options) => Action::VersionDllWithOptions(options),
+            Err(_) => Action::Usage,
+        },
         ["-h" | "--help"] | [] => Action::Help,
         _ => Action::Usage,
     }
@@ -128,16 +139,10 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             dlls::run(&root, &refs)
         }
         Action::Coverage => coverage::run_coverage_with(cargo),
-        Action::VersionDll => match version_dll::build(&project_root(), cargo) {
-            Ok(path) => {
-                println!("built {}", path.display());
-                ExitCode::SUCCESS
-            }
-            Err(error) => {
-                eprintln!("error: {error}");
-                ExitCode::FAILURE
-            }
-        },
+        Action::VersionDll => report_version_dll(version_dll::build(&project_root(), cargo)),
+        Action::VersionDllWithOptions(options) => report_version_dll(
+            version_dll::build_with_options(&project_root(), cargo, options),
+        ),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -145,6 +150,19 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         Action::Usage => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+fn report_version_dll(result: Result<PathBuf, String>) -> ExitCode {
+    match result {
+        Ok(path) => {
+            println!("built {}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -248,6 +266,54 @@ mod tests {
     }
 
     #[test]
+    fn parses_version_dll_targets_and_rejects_invalid_combinations() {
+        let parse_version = |options: &[&str]| {
+            let args: Vec<String> = std::iter::once("version-dll")
+                .chain(options.iter().copied())
+                .map(str::to_owned)
+                .collect();
+            parse(&args)
+        };
+        for options in [
+            vec!["--target", "i686-pc-windows-gnu", "--build-std"],
+            vec!["--build-std", "--target", "i686-pc-windows-gnu"],
+        ] {
+            assert_eq!(
+                parse_version(&options),
+                Action::VersionDllWithOptions(version_dll::BuildOptions {
+                    target: version_dll::Target::I686,
+                    build_std: true,
+                })
+            );
+        }
+        assert_eq!(
+            parse_version(&["--target", "i686-pc-windows-gnu"]),
+            Action::VersionDllWithOptions(version_dll::BuildOptions {
+                target: version_dll::Target::I686,
+                build_std: false,
+            })
+        );
+        assert_eq!(
+            parse_version(&["--target", "x86_64-pc-windows-gnu"]),
+            Action::VersionDllWithOptions(version_dll::BuildOptions::default())
+        );
+        for options in [
+            vec!["--build-std"],
+            vec!["--target", "x86_64-pc-windows-gnu", "--build-std"],
+            vec!["--target", "aarch64-pc-windows-msvc"],
+            vec!["--target"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std",
+                "--build-std",
+            ],
+        ] {
+            assert_eq!(parse_version(&options), Action::Usage, "{options:?}");
+        }
+    }
+
+    #[test]
     fn executes_help_and_usage() {
         assert_eq!(execute(Action::Help, "cargo"), ExitCode::SUCCESS);
         assert_eq!(execute(Action::Usage, "cargo"), ExitCode::from(2));
@@ -268,6 +334,8 @@ mod tests {
     fn version_dll_command_is_listed_in_help() {
         assert!(USAGE.contains("version-dll"));
         assert!(USAGE.contains("target/version-runtime/version.dll"));
+        assert!(USAGE.contains("target/version-runtime/i686/version.dll"));
+        assert!(USAGE.contains("--build-std: i686 only"));
     }
 
     #[test]
