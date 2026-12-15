@@ -6,6 +6,7 @@ Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for t
 
 - The version-resource APIs, language candidate selection, `VerQueryValueA/W`, NE version queries, and `VerLanguageNameA/W` safe Rust interfaces.
 - NE `VerQueryValueW` conversion applies Wine's scratch capacity, including successful lookups that return length zero when conversion cannot fit. Four live Wine 11.22 cases cover insufficient, exact, and spare capacity; `kernelbase`'s public query wrapper uses the same conversion logic. Owned results still do not model scratch pointers/writes or last-error state.
+- PE `VerQueryValueA` text conversion is limited by root `wLength` minus the value's byte offset, regardless of backing allocation size. A live UTF-8 ACP probe verifies insufficient, exact, spare, and ASCII cases, including successful lookup with length zero on insufficient capacity.
 - `VerFindFileA/W` directory-selection and output-size behavior, including filesystem-backed adapters.
 - `VerInstallFileA/W` decision flow, version/resource checks, temporary-file handling, LZ copy results, cleanup, and path helpers over the `VersionFileSystem` abstraction. A live Wine 11.22 comparison covers ANSI mismatch temp-name capacity, retained file contents, and `VIFF_FORCEINSTALL` reuse.
 - All 16 names in `version.spec`, in source order. Wine `-import` entries are recorded as `Import("kernelbase")`; the two explicit `VerLanguageNameA/W` entries are forwarders to `kernel32`. `-import` means an imported implementation re-exported by this DLL, not an export forwarder.
@@ -21,6 +22,8 @@ This crate is a behavior model, not a loadable Windows ABI DLL. It does not yet 
 - `cargo test -p mpf-version`
 - `cargo test -p mpf-version --test live_query_scratch_oracle -- --ignored --nocapture`
 - `cargo test -p mpf-kernelbase --test version_query_scratch`
+- `cargo test -p mpf-version --test query_pe_scratch`
+- `cargo test -p mpf-version --test live_query_pe_scratch_oracle -- --ignored --nocapture`
 - `cargo test -p mpf-version --test live_resource_edges_oracle -- --ignored --nocapture`
 - `cargo test -p mpf-version -- --ignored --nocapture` (live tests)
 - `cargo test -p mpf-kernelbase --test live_version_oracle -- --ignored --nocapture` (live export and API comparison)

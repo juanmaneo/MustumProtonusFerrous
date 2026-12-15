@@ -337,7 +337,14 @@ pub fn query_value_a(
             .iter()
             .map(|pair| u16::from_le_bytes(*pair))
             .collect::<Vec<_>>();
-        codec.wide_to_ansi(&wide_value)?
+        let mut converted = codec.wide_to_ansi(&wide_value)?;
+        // Wine bounds PE conversion by root wLength - pos, not backing storage.
+        // Conversion failure leaves the lookup successful with a zero length.
+        let capacity = usize::from(unit(block, 0)?).checked_sub(value.offset)?;
+        if converted.len() > capacity {
+            converted.clear();
+        }
+        converted
     } else {
         bytes
     };
