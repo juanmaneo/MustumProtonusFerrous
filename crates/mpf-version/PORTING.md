@@ -10,6 +10,7 @@ Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for t
 - `VerInstallFileA/W` decision flow, version/resource checks, temporary-file handling, LZ copy results, cleanup, and path helpers over the `VersionFileSystem` abstraction. A live Wine 11.22 comparison covers ANSI mismatch temp-name capacity, retained file contents, and `VIFF_FORCEINSTALL` reuse.
 - All 16 names in `version.spec`, in source order. Wine `-import` entries are recorded as `Import("kernelbase")`; the two explicit `VerLanguageNameA/W` entries are forwarders to `kernel32`. `-import` means an imported implementation re-exported by this DLL, not an export forwarder.
 - Oracle-derived unit/integration cases and live Wine probes for version resources and queries, language selection/names, NE queries, file lookup, LZ copy, and the export table.
+- NE resource lookup stops at the matching name without rejecting missing, unvisited entries later in the table. Six live Wine 11.22 comparisons cover first/second matches and both localization flags; visited records, skipped types, and payloads remain bounds-checked.
 
 ## Remaining differences
 
@@ -20,6 +21,7 @@ This crate is a behavior model, not a loadable Windows ABI DLL. It does not yet 
 - `cargo test -p mpf-version`
 - `cargo test -p mpf-version --test live_query_scratch_oracle -- --ignored --nocapture`
 - `cargo test -p mpf-kernelbase --test version_query_scratch`
+- `cargo test -p mpf-version --test live_resource_edges_oracle -- --ignored --nocapture`
 - `cargo test -p mpf-version -- --ignored --nocapture` (live tests)
 - `cargo test -p mpf-kernelbase --test live_version_oracle -- --ignored --nocapture` (live export and API comparison)
 

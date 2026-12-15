@@ -159,25 +159,27 @@ pub fn read_version_resource_ne(data: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         let count = usize::from(word(table, at + 2)?);
-        let type_end = at
-            .checked_add(NE_TYPEINFO_LEN)?
-            .checked_add(count.checked_mul(NE_NAMEINFO_LEN)?)?;
-        if type_end > table.len() {
-            return None;
-        }
         if type_id == wanted_type {
+            // Wine stops at the matching name without reading later entries.
             let mut entry = at + NE_TYPEINFO_LEN;
             for _ in 0..count {
-                let name_id = word(table, entry + 6)?;
+                let name = table.get(entry..entry.checked_add(NE_NAMEINFO_LEN)?)?;
+                let name_id = word(name, 6)?;
                 if name_id == wanted_name {
-                    let offset_units = u32::from(word(table, entry)?);
-                    let length_units = u32::from(word(table, entry + 2)?);
+                    let offset_units = u32::from(word(name, 0)?);
+                    let length_units = u32::from(word(name, 2)?);
                     let offset = offset_units.checked_shl(u32::from(alignment))? as usize;
                     let length = length_units.checked_shl(u32::from(alignment))? as usize;
                     return Some(data.get(offset..offset.checked_add(length)?)?.to_vec());
                 }
                 entry += NE_NAMEINFO_LEN;
             }
+            return None;
+        }
+        let type_end = at
+            .checked_add(NE_TYPEINFO_LEN)?
+            .checked_add(count.checked_mul(NE_NAMEINFO_LEN)?)?;
+        if type_end > table.len() {
             return None;
         }
         at = type_end;
