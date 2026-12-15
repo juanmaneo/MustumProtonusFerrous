@@ -540,7 +540,7 @@ pub fn ver_query_value_w_owned(
                     .ok_or(ERROR_INVALID_DATA)?,
         )
         .ok_or(ERROR_INVALID_DATA)?;
-    let root_path = ansi_path.as_slice() == b"\\";
+    let root_path = ansi_path.is_empty() || ansi_path.as_slice() == b"\\";
     let translation_path = ansi_path.eq_ignore_ascii_case(b"\\VarFileInfo\\Translation");
     if root_path || translation_path {
         return Ok(VersionQueryValueW {
@@ -551,12 +551,11 @@ pub fn ver_query_value_w_owned(
         });
     }
 
-    let value_bytes = &bytes[..bytes
-        .iter()
-        .position(|&byte| byte == 0)
-        .unwrap_or(bytes.len())];
-    let mut wide_value = ansi_to_wide(value_bytes);
-    wide_value.push(0);
+    let Some(mpf_version::NeValueW::Wide(wide_value)) =
+        mpf_version::query_value_w_ne(block, path, &LossyAnsiCodec)
+    else {
+        return Err(ERROR_INVALID_DATA);
+    };
     let wide_bytes = wide_value
         .iter()
         .flat_map(|unit| unit.to_le_bytes())

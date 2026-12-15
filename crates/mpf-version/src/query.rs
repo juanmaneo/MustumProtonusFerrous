@@ -239,9 +239,10 @@ const TRANSLATION_PATH: &[u16] = &[
 ///
 /// The wide path is converted to the active ANSI code page, the block is walked,
 /// and the value is converted back to wide unless the path is `\` or
-/// `\VarFileInfo\Translation`. Wine's scratch-size limit and its overflow when
-/// the value sits past the scratch are not modeled; the value must terminate
-/// with a NUL inside the block.
+/// `\VarFileInfo\Translation`. Wine's scratch conversion capacity is applied:
+/// a successful lookup can return an empty `Wide` when conversion does not fit.
+/// Scratch pointers and writes are not modeled; the value must terminate with
+/// a NUL inside the block.
 pub fn query_value_w_ne(
     block: &[u8],
     sub_block: &[u16],
@@ -266,6 +267,19 @@ pub fn query_value_w_ne(
     let nul = tail.iter().position(|&byte| byte == 0)?;
     let mut units = codec.ansi_to_wide(&tail[..nul])?;
     units.push(0);
+
+    // Wine's DWORD max wraps for small blocks, and pos is a byte offset
+    // subtracted from a WCHAR count (kernelbase/version.c:1212-1217).
+    let root_len = u32::from(unit(block, 0)?);
+    let scratch_bytes = root_len
+        .wrapping_sub(52)
+        .wrapping_mul(4)
+        .wrapping_sub(root_len);
+    let capacity = (scratch_bytes / 2).wrapping_sub(u32::try_from(offset).ok()?) as i32;
+    // Zero capacity is a size-only MultiByteToWideChar call, not a failure.
+    if capacity < 0 || (capacity > 0 && units.len() > capacity as usize) {
+        units.clear();
+    }
     Some(NeValueW::Wide(units))
 }
 
