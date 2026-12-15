@@ -2582,6 +2582,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpf-version-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-vga"
 version = "0.1.0"
 

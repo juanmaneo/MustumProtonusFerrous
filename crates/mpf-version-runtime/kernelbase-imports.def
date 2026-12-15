@@ -1,0 +1,24 @@
+LIBRARY kernelbase.dll
+EXPORTS
+    DeleteFileA
+    GetFileAttributesA
+    GetFileVersionInfoA
+    GetFileVersionInfoExA
+    GetFileVersionInfoExW
+    GetFileVersionInfoSizeA
+    GetFileVersionInfoSizeExA
+    GetFileVersionInfoSizeExW
+    GetFileVersionInfoSizeW
+    GetFileVersionInfoW
+    GetLastError
+    GetProcessHeap
+    GetTempFileNameA
+    HeapAlloc
+    HeapFree
+    MultiByteToWideChar
+    VerFindFileA
+    VerFindFileW
+    VerQueryValueA
+    VerQueryValueW
+    WideCharToMultiByte
+    lstrcmpiA

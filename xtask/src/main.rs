@@ -14,11 +14,13 @@
 //!   coverage                        run the tests under cargo-llvm-cov and fail
 //!                                   unless every file is at 100% of regions,
 //!                                   lines and functions
+//!   version-dll                     build the native Windows x64 version.dll
 
 mod compare_all;
 mod coverage;
 mod dlls;
 mod json;
+mod version_dll;
 
 use std::env;
 use std::ffi::OsString;
@@ -35,6 +37,8 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   with port status
   coverage                        cargo-llvm-cov; fails unless every file is at
                                   100% of regions, lines and functions
+  version-dll                     build native Windows x64 version.dll at
+                                  target/version-runtime/version.dll
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -79,6 +83,7 @@ enum Action {
     CompareAll { watch: Option<u64> },
     Dlls,
     Coverage,
+    VersionDll,
     Help,
     Usage,
 }
@@ -97,6 +102,7 @@ fn parse(args: &[String]) -> Action {
         },
         ["dlls"] => Action::Dlls,
         ["coverage"] => Action::Coverage,
+        ["version-dll"] => Action::VersionDll,
         ["-h" | "--help"] | [] => Action::Help,
         _ => Action::Usage,
     }
@@ -122,6 +128,16 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             dlls::run(&root, &refs)
         }
         Action::Coverage => coverage::run_coverage_with(cargo),
+        Action::VersionDll => match version_dll::build(&project_root(), cargo) {
+            Ok(path) => {
+                println!("built {}", path.display());
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -192,6 +208,7 @@ mod tests {
         assert_eq!(parse(&args(&["-h"])), Action::Help);
         assert_eq!(parse(&args(&["--help"])), Action::Help);
         assert_eq!(parse(&args(&["coverage"])), Action::Coverage);
+        assert_eq!(parse(&args(&["version-dll"])), Action::VersionDll);
         assert_eq!(
             parse(&args(&["compare", "dlls/x", "mpf-x"])),
             Action::Compare {
@@ -215,6 +232,8 @@ mod tests {
         assert_eq!(parse(&args(&["unknown"])), Action::Usage);
         assert_eq!(parse(&args(&["compare"])), Action::Usage);
         assert_eq!(parse(&args(&["coverage", "extra"])), Action::Usage);
+        assert_eq!(parse(&args(&["version-dll", "extra"])), Action::Usage);
+        assert_eq!(parse(&args(&["version-dll", "--help"])), Action::Usage);
         assert_eq!(parse(&args(&["dlls", "extra"])), Action::Usage);
         assert_eq!(parse(&args(&["compare-all", "--watch"])), Action::Usage);
         assert_eq!(
@@ -238,6 +257,17 @@ mod tests {
     fn executes_coverage_through_the_given_cargo() {
         // `false` fails at the first step, so no real coverage run starts.
         assert_eq!(execute(Action::Coverage, "false"), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn version_dll_command_reports_cargo_failure() {
+        assert_eq!(execute(Action::VersionDll, "false"), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn version_dll_command_is_listed_in_help() {
+        assert!(USAGE.contains("version-dll"));
+        assert!(USAGE.contains("target/version-runtime/version.dll"));
     }
 
     #[test]
