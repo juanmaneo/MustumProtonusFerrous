@@ -206,6 +206,160 @@ static void install(const char *root, const char *fixture, const struct scenario
                filled(a.pre, 16, 0x5a) && filled(a.post, 16, 0x5a), temps(dst));
     }
 }
+/* Read through the selected DLL too: parity must not hide two failed resource reads. */
+static int fixed_info(const char *file, VS_FIXEDFILEINFO *fixed)
+{
+    DWORD size = pGetFileVersionInfoSizeA(file, NULL);
+    BYTE *data;
+    void *value = NULL;
+    UINT length = 0;
+    if (!size) return 0;
+    REQUIRE(size >= sizeof(*fixed) && size < 1024 * 1024);
+    data = calloc(1, size + 16); REQUIRE(data); memset(data + size, 0x5a, 16);
+    REQUIRE(pGetFileVersionInfoA(file, 0, size, data));
+    REQUIRE(pVerQueryValueA(data, "\\", &value, &length) && length == sizeof(*fixed));
+    REQUIRE((BYTE *)value >= data && (BYTE *)value <= data + size - sizeof(*fixed));
+    memcpy(fixed, value, sizeof(*fixed));
+    REQUIRE(filled(data + size, 16, 0x5a));
+    free(data);
+    return 1;
+}
+static void version_copy(const char *fixture, const char *file, const VS_FIXEDFILEINFO *fixed, int padded)
+{
+    HMODULE module;
+    HRSRC resource;
+    HGLOBAL loaded;
+    HANDLE update;
+    const BYTE *original;
+    BYTE *data;
+    DWORD size, length, offset, child;
+    VS_FIXEDFILEINFO check;
+    REQUIRE(CopyFileA(fixture, file, TRUE));
+    module = LoadLibraryExA(file, NULL, LOAD_LIBRARY_AS_DATAFILE); REQUIRE(module);
+    resource = FindResourceExA(module, RT_VERSION, MAKEINTRESOURCEA(1), 0x409); REQUIRE(resource);
+    size = SizeofResource(module, resource);
+    loaded = LoadResource(module, resource); REQUIRE(loaded);
+    original = LockResource(loaded); REQUIRE(original && size >= 40 + sizeof(*fixed));
+    length = *(const WORD *)original;
+    REQUIRE(length <= size && length >= 40 + sizeof(*fixed));
+    REQUIRE(*(const WORD *)(original + 2) == sizeof(*fixed) && !*(const WORD *)(original + 4));
+    REQUIRE(!memcmp(original + 6, L"VS_VERSION_INFO", sizeof(L"VS_VERSION_INFO")));
+    REQUIRE(((const VS_FIXEDFILEINFO *)(original + 40))->dwSignature == VS_FFI_SIGNATURE);
+    offset = (length + 3) & ~3u;
+    child = 24 + 1200; /* Aligned binary child: header, UTF-16 "Padding", 1200 zero bytes. */
+    size = padded ? offset + child : length;
+    REQUIRE(size < 65536 && (!padded || size > 1000));
+    data = calloc(1, size); REQUIRE(data);
+    memcpy(data, original, length); memcpy(data + 40, fixed, sizeof(*fixed));
+    if (padded) {
+        *(WORD *)(data + offset) = (WORD)child;
+        *(WORD *)(data + offset + 2) = 1200;
+        memcpy(data + offset + 6, L"Padding", sizeof(L"Padding"));
+        *(WORD *)data = (WORD)size;
+    }
+    REQUIRE(FreeLibrary(module));
+    update = BeginUpdateResourceA(file, FALSE); REQUIRE(update);
+    REQUIRE(UpdateResourceA(update, RT_VERSION, MAKEINTRESOURCEA(1), 0x409, data, size));
+    REQUIRE(EndUpdateResourceA(update, FALSE));
+    free(data);
+    REQUIRE(fixed_info(file, &check) && !memcmp(&check, fixed, sizeof(check)));
+    if (padded) {
+        BYTE first[1000];
+        REQUIRE(pGetFileVersionInfoA(file, 0, sizeof(first), first));
+        REQUIRE(*(WORD *)first > sizeof(first));
+    }
+}
+static void print_fixed(const char *key, int present, const VS_FIXEDFILEINFO *fixed)
+{
+    printf(" %s=", key);
+    if (!present) printf("none");
+    else printf("%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx,%08lx",
+        (unsigned long)fixed->dwSignature, (unsigned long)fixed->dwStrucVersion,
+        (unsigned long)fixed->dwFileVersionMS, (unsigned long)fixed->dwFileVersionLS,
+        (unsigned long)fixed->dwProductVersionMS, (unsigned long)fixed->dwProductVersionLS,
+        (unsigned long)fixed->dwFileFlagsMask, (unsigned long)fixed->dwFileFlags,
+        (unsigned long)fixed->dwFileOS, (unsigned long)fixed->dwFileType, (unsigned long)fixed->dwFileSubtype,
+        (unsigned long)fixed->dwFileDateMS, (unsigned long)fixed->dwFileDateLS);
+}
+
+enum { SAME_FIXED, DIFF_TYPE, DIFF_SUBTYPE, DIFF_BOTH, DIFF_PRODUCT, DIFF_SIGNATURE, NO_DEST_INFO, PADDED_INFO };
+struct comparison {
+    const char *name;
+    DWORD src_ms, src_ls, dst_ms, dst_ls;
+    int change;
+    DWORD flags, expected;
+};
+static void compare_install(const char *root, const char *fixture, const struct comparison *s, int w)
+{
+    char dir[PATH_CAP], src[PATH_CAP], dst[PATH_CAP], sf[PATH_CAP], df[PATH_CAP], tf[PATH_CAP], label[64];
+    WCHAR ws[PATH_CAP], wd[PATH_CAP];
+    VS_FIXEDFILEINFO source, destination, actual, temporary;
+    struct guard_a a, before_a;
+    struct guard_w b, before_b;
+    UINT length = CAP;
+    DWORD result;
+    unsigned int count;
+    int mismatch = s->expected != 0, shape, unchanged, length_ok, canary, beyond;
+    REQUIRE(!w || (mismatch && !(s->flags & VIFF_FORCEINSTALL))); /* Never enter Wine W's uninitialized success/force path. */
+    REQUIRE(fixed_info(fixture, &source));
+    source.dwFileVersionMS = s->src_ms; source.dwFileVersionLS = s->src_ls;
+    source.dwFileType = VFT_DLL; source.dwFileSubtype = 0;
+    destination = source;
+    destination.dwFileVersionMS = s->dst_ms; destination.dwFileVersionLS = s->dst_ls;
+    if (s->change == DIFF_TYPE || s->change == DIFF_BOTH) source.dwFileType = VFT_DRV;
+    if (s->change == DIFF_SUBTYPE || s->change == DIFF_BOTH) source.dwFileSubtype = VFT2_DRV_PRINTER;
+    if (s->change == DIFF_PRODUCT) {
+        source.dwProductVersionMS = source.dwProductVersionLS = 0;
+        destination.dwProductVersionMS = destination.dwProductVersionLS = 0xffffffff;
+    }
+    if (s->change == DIFF_SIGNATURE) { source.dwSignature = 0; destination.dwSignature = 0x12345678; }
+    REQUIRE(snprintf(label, sizeof(label), "v-%s-%c", s->name, w ? 'W' : 'A') > 0);
+    path(dir, root, label); REQUIRE(CreateDirectoryA(dir, NULL));
+    path(src, dir, "src"); REQUIRE(CreateDirectoryA(src, NULL));
+    path(dst, dir, "dst"); REQUIRE(CreateDirectoryA(dst, NULL));
+    path(sf, src, "file.dll"); path(df, dst, "out.dll");
+    /* LZOpenFileA uses OFSTRUCT, not MAX_PATH, for both the source and generated temp. */
+    REQUIRE(strlen(sf) < 128 && strlen(df) < 128 && strlen(dst) + sizeof("\\verFFFF.tmp") <= 128);
+    version_copy(fixture, sf, &source, s->change == PADDED_INFO);
+    if (s->change == NO_DEST_INFO) {
+        payload(df, "plain-destination"); REQUIRE(!fixed_info(df, &actual) && content(df, "plain-destination"));
+    } else version_copy(fixture, df, &destination, s->change == PADDED_INFO);
+    memset(&a, 0x5a, sizeof(a)); memset(&b, 0x5a, sizeof(b));
+    if (s->flags & VIFF_FORCEINSTALL) a.text[0] = 0; /* Force a fresh temp, never interpret sentinel bytes as a name. */
+    before_a = a; before_b = b;
+    if (w) {
+        wide(ws, src); wide(wd, dst);
+        result = pVerInstallFileW(s->flags, L"file.dll", L"out.dll", ws, wd, NULL, b.text, &length);
+    } else result = pVerInstallFileA(s->flags, "file.dll", "out.dll", src, dst, NULL, a.text, &length);
+    REQUIRE(result == s->expected);
+    REQUIRE(fixed_info(sf, &actual) && !memcmp(&actual, &source, sizeof(actual)));
+    REQUIRE(fixed_info(df, &actual) && !memcmp(&actual, mismatch ? &destination : &source, sizeof(actual)));
+    count = temps(dst); REQUIRE(count == (unsigned int)mismatch);
+    if (mismatch) {
+        WIN32_FIND_DATAA found;
+        HANDLE search;
+        path(tf, dst, "ver*.tmp"); search = FindFirstFileA(tf, &found); REQUIRE(search != INVALID_HANDLE_VALUE);
+        REQUIRE(FindClose(search)); path(tf, dst, found.cFileName);
+        REQUIRE(fixed_info(tf, &temporary) && !memcmp(&temporary, &source, sizeof(temporary)));
+        if (!w) {
+            REQUIRE(temp_shape(a.text) && !strcmp(a.text + 1, found.cFileName));
+        }
+    }
+    shape = !w && mismatch && temp_shape(a.text);
+    unchanged = w ? !memcmp(b.text, before_b.text, sizeof(b.text)) : !memcmp(a.text, before_a.text, sizeof(a.text));
+    length_ok = shape ? length == strlen(a.text) + 1 : length == CAP;
+    REQUIRE(length_ok);
+    canary = w ? filled(b.pre, 16, 0x5a) && filled(b.post, 16, 0x5a) :
+                 filled(a.pre, 16, 0x5a) && filled(a.post, 16, 0x5a);
+    beyond = w ? filled(b.text + length, (CAP - length) * sizeof(WCHAR), 0x5a) :
+                 filled(a.text + length, CAP - length, 0x5a);
+    REQUIRE(length_ok && canary && beyond && unchanged == !shape);
+    printf("compare %s flags=%08lx result=%08lx", label, (unsigned long)s->flags, (unsigned long)result);
+    print_fixed("src", 1, &source); print_fixed("before_dst", s->change != NO_DEST_INFO, &destination);
+    print_fixed("dst", 1, &actual); print_fixed("temp", mismatch, &temporary);
+    printf(" unchanged=%d length_ok=%d shape=%d canary=%d beyond_length=%d temps=%u\n",
+           unchanged, length_ok, shape, canary, beyond, count);
+}
 static void resources(const char *fixture)
 {
     static const char *keys[] = {"\\", "\\VarFileInfo\\Translation",
@@ -297,6 +451,28 @@ int main(int argc, char **argv)
         {"readonly", READONLY, CAP}, {"small", MISMATCH, 4}, {"ample", MISMATCH, CAP},
         {"lock-src", LOCK_SRC, CAP}, {"lock-dst", LOCK_DST, CAP}, {"lock-old", LOCK_OLD, CAP}
     };
+    static const struct comparison comparisons[] = {
+        {"equal",         2, 3, 2, 3, SAME_FIXED, 0, 0},
+        {"ms-new",        3, 0, 2, 0xffffffff, SAME_FIXED, 0, 0},
+        {"ms-old",        1, 0xffffffff, 2, 0, SAME_FIXED, 0, 0x07},
+        {"ls-new",        2, 4, 2, 3, SAME_FIXED, 0, 0},
+        {"ls-old",        2, 2, 2, 3, SAME_FIXED, 0, 0x07},
+        {"high-ms-new",   0x80000000, 0, 0x7fffffff, 0xffffffff, SAME_FIXED, 0, 0},
+        {"high-ms-old",   0x7fffffff, 0xffffffff, 0x80000000, 0, SAME_FIXED, 0, 0x07},
+        {"high-ls-new",   2, 0x80000000, 2, 0x7fffffff, SAME_FIXED, 0, 0},
+        {"high-ls-old",   2, 0x7fffffff, 2, 0x80000000, SAME_FIXED, 0, 0x07},
+        {"type",          2, 3, 2, 3, DIFF_TYPE, 0, 0x23},
+        {"subtype",       2, 3, 2, 3, DIFF_SUBTYPE, 0, 0x23},
+        {"type-subtype",  2, 3, 2, 3, DIFF_BOTH, 0, 0x23},
+        {"old-type-sub",  1, 0xffffffff, 2, 0, DIFF_BOTH, 0, 0x27},
+        {"product",       2, 3, 2, 3, DIFF_PRODUCT, 0, 0},
+        {"signature",     2, 3, 2, 3, DIFF_SIGNATURE, 0, 0},
+        {"no-dst-info",   2, 3, 2, 3, NO_DEST_INFO, 0, 0},
+        {"force",         1, 0xffffffff, 2, 0, DIFF_BOTH, VIFF_FORCEINSTALL, 0},
+        {"keep-compare",  1, 0xffffffff, 2, 0, SAME_FIXED, VIFF_DONTDELETEOLD, 0x07},
+        {"padded-equal",  2, 3, 2, 3, PADDED_INFO, 0, 0},
+        {"padded-old",    1, 0xffffffff, 2, 0, PADDED_INFO, 0, 0x07},
+    };
     HMODULE module;
     char loaded[32768];
     DWORD attrs;
@@ -318,6 +494,10 @@ int main(int argc, char **argv)
     REQUIRE(pGetFileVersionInfoSizeA(argv[3], NULL));
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) install(argv[2], argv[3], &cases[i], 0);
     for (i = 0; i < sizeof(wc) / sizeof(wc[0]); ++i) install(argv[2], argv[3], &wc[i], 1);
+    for (i = 0; i < sizeof(comparisons) / sizeof(comparisons[0]); ++i) {
+        compare_install(argv[2], argv[3], &comparisons[i], 0);
+        if (comparisons[i].expected) compare_install(argv[2], argv[3], &comparisons[i], 1);
+    }
     resources(argv[3]); find_language(argv[2], argv[3]);
     REQUIRE(FreeLibrary(module));
     return 0;

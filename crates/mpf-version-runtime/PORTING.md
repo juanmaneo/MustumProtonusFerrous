@@ -65,11 +65,15 @@ heap, ACP conversion, filesystem, version-query and kernel32 LZ/helper APIs.
 
 ## Validation evidence
 
-The recorded candidate-versus-Wine 11.22 comparison passed **73 observations** in
-`target/version-runtime-live-oracle/449391`. Its `verification.json` records the
-candidate DLL hash, equal traces and verified loader paths; `comparison.diff` is
-empty. This is evidence for that candidate and those cases, not a claim that
-later runtime revisions have been rerun or that all behaviors match.
+The initial candidate-versus-Wine 11.22 comparison passed 73 observations in
+`target/version-runtime-live-oracle/449391`. The expanded comparison passes
+**103 observations** in `target/version-runtime-live-oracle/520609`, with verified
+loader paths and an empty `comparison.diff`. Twenty A and ten nonzero-only W
+version comparisons cover unsigned MS/LS ordering, file type/subtype flags,
+ignored product versions/signatures, an unversioned destination, force-install
+bypass and `VIFF_DONTDELETEOLD`. Padded 1628-byte resources exercise the installer's
+1000-byte fetch/retry path. Fixtures are copied and updated under `target/`; the
+tracked fixture is unchanged. This establishes those cases, not complete parity.
 
 Opt in explicitly from the repository root:
 

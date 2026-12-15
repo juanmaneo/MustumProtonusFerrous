@@ -21,6 +21,9 @@ use std::process::{Command, ExitStatus, Stdio};
 
 type Result<T> = std::result::Result<T, String>;
 
+// 73 original observations, 20 fixed-version A cases and 10 nonzero-only W cases.
+const EXPECTED_OBSERVATIONS: usize = 103;
+
 fn tool(variable: &str, default: &str) -> OsString {
     let value = env::var_os(variable).unwrap_or_else(|| default.into());
     assert!(!value.is_empty(), "{variable} must name one executable");
@@ -261,7 +264,7 @@ fn run_probe(
     prepare(&work)?;
     let fixture = windows_path(&root.join("crates/mpf-kernelbase/tests/data/version-fixture.dll"))?;
     let files = windows_path(&work.join("files"))?;
-    if files.len() + "\\reuse-changed-A\\dst\\verFFFF.tmp".len() >= 128 || fixture.len() >= 240 {
+    if files.len() + "\\v-type-subtype-A\\dst\\verFFFF.tmp".len() >= 128 || fixture.len() >= 240 {
         return Err("checkout path exceeds the probe's OFSTRUCT/fixture path capacity".into());
     }
     let dll = if native {
@@ -328,10 +331,10 @@ fn run_probe(
     ]
     .iter()
     .any(|message| String::from_utf8_lossy(&stderr).contains(message))
-        || trace.lines().count() != 73
+        || trace.lines().count() != EXPECTED_OBSERVATIONS
     {
         return Err(format!(
-            "incomplete/failed probe ({} of 73 rows); see {}",
+            "incomplete/failed probe ({} of {EXPECTED_OBSERVATIONS} rows); see {}",
             trace.lines().count(),
             session.work.display()
         ));
@@ -446,15 +449,49 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
         ));
     }
     // Equal empty/partial output is not a successful oracle.
-    if builtin.lines().count() != 73 {
+    if builtin.lines().count() != EXPECTED_OBSERVATIONS {
         return Err(format!(
-            "expected 73 complete observations, got {}; artifacts: {}",
+            "expected {EXPECTED_OBSERVATIONS} complete observations, got {}; artifacts: {}",
             builtin.lines().count(),
             artifacts.display()
         ));
     }
-    eprintln!("all 73 native version.dll observations match Wine builtin; loader paths verified");
+    eprintln!("all {EXPECTED_OBSERVATIONS} native version.dll observations match Wine builtin; loader paths verified");
     Ok(())
+}
+
+#[test]
+fn fixed_version_rows_include_only_nonzero_w_cases() {
+    let source = include_str!("data/version-runtime-oracle.c");
+    let table = source
+        .split_once("static const struct comparison comparisons[] = {")
+        .unwrap()
+        .1
+        .split_once("\n    };")
+        .unwrap()
+        .0;
+    let rows: Vec<_> = table
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("{\""))
+        .collect();
+    let w_rows = rows
+        .iter()
+        .filter(|line| {
+            line.trim_end_matches(',')
+                .trim_end_matches('}')
+                .rsplit(',')
+                .next()
+                .unwrap()
+                .trim()
+                != "0"
+        })
+        .count();
+    assert_eq!((rows.len(), w_rows), (20, 10));
+    assert_eq!(EXPECTED_OBSERVATIONS, 73 + rows.len() + w_rows);
+    assert!(source.contains("if (comparisons[i].expected) compare_install"));
+    assert!(source.contains("REQUIRE(!w || (mismatch && !(s->flags & VIFF_FORCEINSTALL)))"));
+    assert!(source.contains("REQUIRE(result == s->expected)"));
 }
 
 #[test]
