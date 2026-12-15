@@ -35,12 +35,17 @@ fn native_path(bytes: &[u8]) -> PathBuf {
 }
 
 #[cfg(unix)]
-fn path_bytes(path: PathBuf) -> Vec<u8> {
-    path.into_os_string().into_vec()
+fn temp_path_bytes(path: PathBuf) -> Vec<u8> {
+    let mut bytes = path.into_os_string().into_vec();
+    // VerInstallFileA locates the temp-name tail with strrchr(..., '\\').
+    if let Some(separator) = bytes.iter_mut().rfind(|byte| **byte == b'/') {
+        *separator = b'\\';
+    }
+    bytes
 }
 
 #[cfg(not(unix))]
-fn path_bytes(path: PathBuf) -> Vec<u8> {
+fn temp_path_bytes(path: PathBuf) -> Vec<u8> {
     path.into_os_string()
         .to_string_lossy()
         .into_owned()
@@ -87,13 +92,13 @@ impl VersionFileSystem for StdFs {
             match OpenOptions::new().write(true).create_new(true).open(&full) {
                 Ok(file) => {
                     drop(file);
-                    return path_bytes(full);
+                    return temp_path_bytes(full);
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(_) => {
                     // Fall back to a name without creating it; `create_file`
                     // will report the failure.
-                    return path_bytes(full);
+                    return temp_path_bytes(full);
                 }
             }
         }

@@ -6,7 +6,7 @@ Reference: pinned Wine 11.22 source under `target/wine`. The source oracle for t
 
 - The version-resource APIs, language candidate selection, `VerQueryValueA/W`, NE version queries, and `VerLanguageNameA/W` safe Rust interfaces.
 - `VerFindFileA/W` directory-selection and output-size behavior, including filesystem-backed adapters.
-- `VerInstallFileA/W` decision flow, version/resource checks, temporary-file handling, LZ copy results, cleanup, and path helpers over the `VersionFileSystem` abstraction.
+- `VerInstallFileA/W` decision flow, version/resource checks, temporary-file handling, LZ copy results, cleanup, and path helpers over the `VersionFileSystem` abstraction. A live Wine 11.22 comparison covers ANSI mismatch temp-name capacity, retained file contents, and `VIFF_FORCEINSTALL` reuse.
 - All 16 names in `version.spec`, in source order. Wine `-import` entries are recorded as `Import("kernelbase")`; the two explicit `VerLanguageNameA/W` entries are forwarders to `kernel32`. `-import` means an imported implementation re-exported by this DLL, not an export forwarder.
 - Oracle-derived unit/integration cases and live Wine probes for version resources and queries, language selection/names, NE queries, file lookup, LZ copy, and the export table.
 
@@ -17,7 +17,7 @@ This crate is a behavior model, not a loadable Windows ABI DLL. It does not yet 
 ## Validation evidence
 
 - `cargo test -p mpf-version`
-- `cargo test -p mpf-version -- --ignored --nocapture` (7 live tests)
+- `cargo test -p mpf-version -- --ignored --nocapture` (live tests)
 - `cargo test -p mpf-kernelbase --test live_version_oracle -- --ignored --nocapture` (live export and API comparison)
 
 These results establish the covered cases only; they do not establish complete runtime parity.
