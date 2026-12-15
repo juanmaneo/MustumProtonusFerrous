@@ -21,8 +21,9 @@ use std::process::{Command, ExitStatus, Stdio};
 
 type Result<T> = std::result::Result<T, String>;
 
-// 73 original observations, 30 fixed-version comparisons and 9 safe long-curdir cases.
-const EXPECTED_OBSERVATIONS: usize = 112;
+// 73 original observations, 30 fixed-version comparisons, 9 safe long-curdir cases
+// and 11 compressed/read-only input and handle-cleanup observations.
+const EXPECTED_OBSERVATIONS: usize = 123;
 
 fn tool(variable: &str, default: &str) -> OsString {
     let value = env::var_os(variable).unwrap_or_else(|| default.into());
@@ -193,12 +194,12 @@ fn differences(builtin: &str, candidate: &str) -> String {
 
 fn long_curdir_rows() -> Vec<String> {
     let mut rows = Vec::new();
-    for (name, result) in [
-        ("missing", 0x0001_0000),
-        ("readonly", 0x0040),
-        ("mismatch", 0x0007),
-        ("lock-dst", 0x1400),
-        ("keep", 0),
+    for (name, result, last_error) in [
+        ("missing", 0x0001_0000, 2),
+        ("readonly", 0x0040, 0),
+        ("mismatch", 0x0007, 0x0714),
+        ("lock-dst", 0x1400, 0x20),
+        ("keep", 0, 2),
     ] {
         for w in [false, true] {
             if w && result == 0 {
@@ -211,7 +212,7 @@ fn long_curdir_rows() -> Vec<String> {
             rows.push(format!(
                 "install cur-{name}-{} result={result:08x} unchanged={} length_ok=1 \
                  name_length={} shape={} retained={} canary=1 beyond_cap=1 dst_original={} \
-                 dst_protected={} dst_versioned={} old={} old_stale={} temps={} source_ok=1 temp_original={}",
+                 dst_protected={} dst_versioned={} old={} old_stale={} temps={} source_ok=1 temp_original={} last_error={last_error:08x}",
                 if w { 'W' } else { 'A' },
                 u8::from(!shape),
                 u8::from(shape),
@@ -230,20 +231,99 @@ fn long_curdir_rows() -> Vec<String> {
     rows
 }
 
-fn verify_long_curdir_rows(trace: &str) -> Result<()> {
+fn input_rows() -> Vec<String> {
+    let mut rows = Vec::new();
+    for (name, compressed, mismatch, readonly_src, readonly_dst) in [
+        ("szdd-copy", true, false, false, false),
+        ("szdd-fallback", true, false, false, false),
+        ("szdd-mismatch", true, true, false, false),
+        ("szdd-fb-mismatch", true, true, false, false),
+        ("readonly-src", false, false, true, false),
+        ("ro-dst-source", false, false, false, true),
+        ("szdd-readonly", true, false, false, true),
+    ] {
+        for w in [false, true] {
+            if w && !mismatch && !readonly_dst {
+                continue;
+            }
+            let result = if readonly_dst {
+                0x40
+            } else if mismatch {
+                7
+            } else {
+                0
+            };
+            let last_error = if readonly_dst {
+                0
+            } else if mismatch {
+                0x0714
+            } else {
+                2
+            };
+            let shape = mismatch && !w;
+            rows.push(format!(
+                "input {name}-{} result={result:08x} unchanged={} length_ok=1 shape={} canary=1 beyond_length=1 \
+                 source_ok=1 source_readonly={} plain_absent={} src_closed=1 temp_closed=1 dst_closed=1 \
+                 dst_original={} dst_protected={} dst_versioned={} temp_original={} temps={} last_error={last_error:08x}",
+                if w { 'W' } else { 'A' },
+                u8::from(!shape),
+                u8::from(shape),
+                u8::from(readonly_src),
+                u8::from(compressed),
+                u8::from(!mismatch && !readonly_dst),
+                u8::from(readonly_dst),
+                u8::from(mismatch),
+                u8::from(mismatch),
+                u8::from(mismatch),
+            ));
+        }
+    }
+    rows
+}
+
+fn null_install_rows() -> Vec<String> {
+    let mut rows = Vec::new();
+    for api in ['A', 'W'] {
+        for name in ["null-dir", "null-name"] {
+            rows.push(format!(
+                "install {name}-{api} result=00010000 unchanged=1 length_ok=1 name_length=0 shape=0 retained=0 \
+                 canary=1 beyond_cap=1 dst_original=0 dst_protected=0 dst_versioned=0 old=0 old_stale=0 temps=0 last_error=1234abcd"
+            ));
+        }
+    }
+    rows
+}
+
+fn verify_rows(trace: &str, prefixes: &[&str], expected: &[String]) -> Result<()> {
     let actual = trace
         .lines()
-        .filter(|line| line.starts_with("install cur-"))
+        .filter(|line| prefixes.iter().any(|prefix| line.starts_with(prefix)))
         .collect::<Vec<_>>()
         .join("\n");
-    let expected = long_curdir_rows().join("\n");
+    let expected = expected.join("\n");
     if actual != expected {
         return Err(format!(
-            "unexpected long-curdir observations:\n{}",
+            "unexpected {prefixes:?} observations:\n{}",
             differences(&expected, &actual)
         ));
     }
     Ok(())
+}
+
+fn verify_long_curdir_rows(trace: &str) -> Result<()> {
+    verify_rows(trace, &["install cur-"], &long_curdir_rows())
+}
+
+fn verify_input_rows(trace: &str) -> Result<()> {
+    verify_rows(trace, &["input "], &input_rows())
+}
+
+fn verify_null_install_rows(trace: &str) -> Result<()> {
+    verify_rows(
+        trace,
+        &["install null-dir-", "install null-name-"],
+        &null_install_rows(),
+    )
 }
 
 struct WineSession<'a> {
@@ -319,7 +399,7 @@ fn run_probe(
     prepare(&work)?;
     let fixture = windows_path(&root.join("crates/mpf-kernelbase/tests/data/version-fixture.dll"))?;
     let files = windows_path(&work.join("files"))?;
-    if files.len() + "\\v-type-subtype-A\\dst\\verFFFF.tmp".len() >= 128 || fixture.len() >= 240 {
+    if files.len() + "\\szdd-fb-mismatch-A\\dst\\verFFFF.tmp".len() >= 128 || fixture.len() >= 240 {
         return Err("checkout path exceeds the probe's OFSTRUCT/fixture path capacity".into());
     }
     let dll = if native {
@@ -498,8 +578,13 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
     let diff = differences(&builtin, &candidate);
     fs::write(artifacts.join("comparison.diff"), &diff).map_err(|error| error.to_string())?;
     // Check the reference's statuses, output guards and files, without hiding a candidate diff.
-    verify_long_curdir_rows(&builtin)
-        .map_err(|error| format!("{error}; artifacts: {}", artifacts.display()))?;
+    for validation in [
+        verify_long_curdir_rows(&builtin),
+        verify_input_rows(&builtin),
+        verify_null_install_rows(&builtin),
+    ] {
+        validation.map_err(|error| format!("{error}; artifacts: {}", artifacts.display()))?;
+    }
     if builtin != candidate {
         return Err(format!(
             "candidate differs from Wine builtin:\n{diff}artifacts: {}",
@@ -548,7 +633,7 @@ fn fixed_version_rows_include_only_nonzero_w_cases() {
     assert_eq!((rows.len(), w_rows), (20, 10));
     assert_eq!(
         EXPECTED_OBSERVATIONS,
-        73 + rows.len() + w_rows + long_curdir_rows().len()
+        73 + rows.len() + w_rows + long_curdir_rows().len() + input_rows().len()
     );
     assert!(source.contains("if (comparisons[i].expected) compare_install"));
     assert!(source.contains("REQUIRE(!w || (mismatch && !(s->flags & VIFF_FORCEINSTALL)))"));
@@ -608,6 +693,7 @@ fn long_curdir_validation_checks_status_output_guards_and_files() {
         ("temps=1", "temps=0"),
         ("source_ok=1", "source_ok=0"),
         ("temp_original=1", "temp_original=0"),
+        ("last_error=00000714", "last_error=1234abcd"),
     ] {
         assert!(
             verify_long_curdir_rows(&trace.replacen(before, after, 1)).is_err(),
@@ -616,6 +702,128 @@ fn long_curdir_validation_checks_status_output_guards_and_files() {
     }
     assert!(verify_long_curdir_rows(&long_curdir_rows()[1..].join("\n")).is_err());
     assert!(verify_long_curdir_rows(&(trace + "install cur-keep-W result=00000000\n")).is_err());
+}
+
+#[test]
+fn input_cases_cover_szdd_fallback_and_cleanup_without_w_success() {
+    let source = include_str!("data/version-runtime-oracle.c");
+    let table = source
+        .split_once("static const struct input_scenario inputs[] = {")
+        .unwrap()
+        .1
+        .split_once("\n    };")
+        .unwrap()
+        .0;
+    assert_eq!(table.matches("{\"").count(), 7);
+    for (name, flags) in [
+        ("szdd-copy", "1, 0, 0, 0, 0"),
+        ("szdd-fallback", "1, 1, 0, 0, 0"),
+        ("szdd-mismatch", "1, 0, 1, 0, 0"),
+        ("szdd-fb-mismatch", "1, 1, 1, 0, 0"),
+        ("readonly-src", "0, 0, 0, 1, 0"),
+        ("ro-dst-source", "0, 0, 0, 0, 1"),
+        ("szdd-readonly", "1, 0, 0, 0, 1"),
+    ] {
+        assert!(table
+            .lines()
+            .any(|line| line.contains(name) && line.contains(flags)));
+    }
+    assert!(source.contains("REQUIRE(!w || s->mismatch || s->readonly_dst)"));
+    assert!(source.contains("if (inputs[i].mismatch || inputs[i].readonly_dst) input_install"));
+    assert!(source.contains("s->compressed && !s->fallback ? L\"file.dl_\" : L\"file.dll\""));
+    assert!(source.contains("s->compressed && !s->fallback ? \"file.dl_\" : \"file.dll\""));
+    let szdd = source
+        .split_once("static const BYTE szdd[] = {")
+        .unwrap()
+        .1
+        .split_once("};")
+        .unwrap()
+        .0
+        .split(',')
+        .map(|byte| u8::from_str_radix(byte.trim().trim_start_matches("0x"), 16).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(szdd, b"SZDD\x88\xf0\x27\x33Al\x08\0\0\0\xfforiginal");
+    assert!(source.contains("bytes_content(sf, szdd, sizeof(szdd))"));
+    assert!(
+        source.contains("temp_original = content(tf, \"original\"); temp_closed = exclusive(tf)")
+    );
+    assert!(source.contains("exclusive(sf), temp_closed, exclusive(df)"));
+    assert!(source.contains("GENERIC_READ, 0, NULL, OPEN_EXISTING"));
+    assert_eq!(input_rows().len(), 11);
+    assert!(input_rows()
+        .iter()
+        .filter(|row| row.contains("-W "))
+        .all(|row| { row.contains("result=00000007") || row.contains("result=00000040") }));
+}
+
+#[test]
+fn input_validation_checks_decompression_outputs_guards_handles_and_errors() {
+    let trace = input_rows().join("\n") + "\n";
+    verify_input_rows(&trace).unwrap();
+    for (before, after) in [
+        ("result=00000007", "result=00000000"),
+        ("unchanged=1", "unchanged=0"),
+        ("length_ok=1", "length_ok=0"),
+        ("shape=1", "shape=0"),
+        ("canary=1", "canary=0"),
+        ("beyond_length=1", "beyond_length=0"),
+        ("source_ok=1", "source_ok=0"),
+        ("source_readonly=1", "source_readonly=0"),
+        ("plain_absent=1", "plain_absent=0"),
+        ("src_closed=1", "src_closed=0"),
+        ("temp_closed=1", "temp_closed=0"),
+        ("dst_closed=1", "dst_closed=0"),
+        ("dst_original=1", "dst_original=0"),
+        ("dst_protected=1", "dst_protected=0"),
+        ("dst_versioned=1", "dst_versioned=0"),
+        ("temp_original=1", "temp_original=0"),
+        ("temps=1", "temps=0"),
+        ("last_error=00000714", "last_error=00000000"),
+    ] {
+        assert!(
+            verify_input_rows(&trace.replacen(before, after, 1)).is_err(),
+            "{before}"
+        );
+    }
+    assert!(verify_input_rows(&input_rows()[1..].join("\n")).is_err());
+    assert!(verify_input_rows(&(trace.clone() + &input_rows()[0] + "\n")).is_err());
+    assert!(verify_input_rows(&(trace + "input szdd-copy-W result=00000000\n")).is_err());
+}
+
+#[test]
+fn install_calls_seed_and_immediately_capture_last_error() {
+    let source = include_str!("data/version-runtime-oracle.c");
+    let lines = source.lines().collect::<Vec<_>>();
+    let mut calls = 0;
+    for (index, line) in lines.iter().enumerate() {
+        if line.trim_start().starts_with("result = pVerInstallFile") {
+            calls += 1;
+            assert_eq!(
+                lines[index - 1].trim(),
+                "SetLastError(LAST_ERROR_SENTINEL);"
+            );
+            let end = index
+                + lines[index..]
+                    .iter()
+                    .position(|line| line.ends_with(";"))
+                    .unwrap();
+            assert_eq!(lines[end + 1].trim(), "last_error = GetLastError();");
+        }
+    }
+    assert_eq!(calls, 7);
+    assert!(source.contains("#define LAST_ERROR_SENTINEL 0x1234abcd"));
+    let trace = null_install_rows().join("\n") + "\n";
+    verify_null_install_rows(&trace).unwrap();
+    for (before, after) in [
+        ("last_error=1234abcd", "last_error=00000000"),
+        ("unchanged=1", "unchanged=0"),
+        ("length_ok=1", "length_ok=0"),
+        ("canary=1", "canary=0"),
+    ] {
+        assert!(verify_null_install_rows(&trace.replacen(before, after, 1)).is_err());
+    }
+    assert!(verify_null_install_rows(&null_install_rows()[1..].join("\n")).is_err());
+    assert!(verify_null_install_rows(&(trace + &null_install_rows()[0] + "\n")).is_err());
 }
 
 #[test]

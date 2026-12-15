@@ -75,14 +75,21 @@ bypass and `VIFF_DONTDELETEOLD`. Padded 1628-byte resources exercise the install
 1000-byte fetch/retry path. Fixtures are copied and updated under `target/`; the
 tracked fixture is unchanged.
 
-The current comparison passes **112 observations** in
+The current-path regression comparison passes 112 observations in
 `target/version-runtime-live-oracle/546640`. Nine long-`curdir` cases establish that
 unused paths do not mask source-open, write-protection, mismatch or destination-
 delete failures; an A `VIFF_DONTDELETEOLD` control succeeds without using the path.
 Eight cases failed before current-path validation was moved to Wine's stale-
 delete branch (`target/version-runtime-live-oracle/544358`). W cases never enter
-its uninitialized successful-output path. This establishes those cases, not
-complete parity.
+its uninitialized successful-output path.
+
+The latest comparison passes **123 observations**, reproduced in two independent
+runs (`target/version-runtime-live-oracle/555710` and `558392`). Eleven added cases
+cover explicit SZDD decompression, compressed-filename fallback, read-only source
+files and exclusive reopens proving source, temporary and destination handles
+are closed. All 81 install calls seed and immediately capture last error; all four
+traces match, including preservation of the sentinel on early null-input returns.
+This establishes those cases, not complete parity.
 
 Opt in explicitly from the repository root:
 

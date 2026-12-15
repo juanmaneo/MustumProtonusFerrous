@@ -29,6 +29,7 @@ API(BOOL, VerQueryValueW, (LPCVOID, LPCWSTR, LPVOID *, PUINT));
 #undef API
 #define PATH_CAP 240
 #define CAP 260
+#define LAST_ERROR_SENTINEL 0x1234abcd
 #define REQUIRE(x) do { if (!(x)) fail(#x); } while (0)
 static void fail(const char *what)
 {
@@ -56,15 +57,19 @@ static int absolute(const char *p)
            (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' && p[2] == '\\';
 }
 static int exists(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
-static void payload(const char *p, const char *text)
+static void bytes_payload(const char *p, const void *bytes, DWORD size)
 {
     DWORD written;
     HANDLE f = CreateFileA(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     REQUIRE(f != INVALID_HANDLE_VALUE);
-    REQUIRE(WriteFile(f, text, (DWORD)strlen(text), &written, NULL) && written == strlen(text));
+    REQUIRE(WriteFile(f, bytes, size, &written, NULL) && written == size);
     REQUIRE(CloseHandle(f));
 }
-static int content(const char *p, const char *text)
+static void payload(const char *p, const char *text)
+{
+    bytes_payload(p, text, (DWORD)strlen(text));
+}
+static int bytes_content(const char *p, const void *expected, size_t size)
 {
     char bytes[64];
     DWORD got = 0;
@@ -73,7 +78,18 @@ static int content(const char *p, const char *text)
     if (f == INVALID_HANDLE_VALUE) return 0;
     REQUIRE(ReadFile(f, bytes, sizeof(bytes), &got, NULL));
     REQUIRE(CloseHandle(f));
-    return got == strlen(text) && !memcmp(bytes, text, got);
+    return got == size && !memcmp(bytes, expected, got);
+}
+static int content(const char *p, const char *text)
+{
+    return bytes_content(p, text, strlen(text));
+}
+static int exclusive(const char *p)
+{
+    HANDLE f = CreateFileA(p, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    REQUIRE(CloseHandle(f));
+    return 1;
 }
 static unsigned int temps(const char *dir)
 {
@@ -147,7 +163,7 @@ static void install(const char *root, const char *fixture, const struct scenario
     struct guard_a a;
     struct guard_w b;
     UINT length = s->cap;
-    DWORD result, flags = s->kind == OLD_KEEP ? VIFF_DONTDELETEOLD : 0;
+    DWORD result, last_error, flags = s->kind == OLD_KEEP ? VIFF_DONTDELETEOLD : 0;
     HANDLE lock = INVALID_HANDLE_VALUE;
     int mismatch = s->kind >= MISMATCH && s->kind <= FORCE_FRESH;
     int has_old = s->kind == OLD_DELETE || s->kind == OLD_KEEP || s->kind == LOCK_OLD || s->kind == READONLY_OLD;
@@ -180,11 +196,17 @@ static void install(const char *root, const char *fixture, const struct scenario
     if (w) {
         wide(ws, src); wide(wd, dst); wide(wo, old);
         REQUIRE(MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, current, -1, wc, 301) == 301);
+        SetLastError(LAST_ERROR_SENTINEL);
         result = pVerInstallFileW(flags, s->kind == NULLNAME ? NULL : L"file.dll", L"out.dll",
                  s->kind == NULLDIR ? NULL : ws, wd, long_curdir ? wc : (has_old ? wo : NULL), b.text, &length);
-    } else result = pVerInstallFileA(flags, s->kind == NULLNAME ? NULL : "file.dll", "out.dll",
+        last_error = GetLastError();
+    } else {
+        SetLastError(LAST_ERROR_SENTINEL);
+        result = pVerInstallFileA(flags, s->kind == NULLNAME ? NULL : "file.dll", "out.dll",
                  s->kind == NULLDIR ? NULL : src, s->kind == FALLBACK ? NULL : dst,
                  long_curdir ? current : (has_old ? old : NULL), a.text, &length);
+        last_error = GetLastError();
+    }
     if (lock != INVALID_HANDLE_VALUE) REQUIRE(CloseHandle(lock));
     shape = !w && (result & VIF_TEMPFILE) && temp_shape(a.text);
     if (shape) { path(tf, dst, a.text); retained = content(tf, "original"); }
@@ -207,7 +229,7 @@ static void install(const char *root, const char *fixture, const struct scenario
            pGetFileVersionInfoSizeA(df, NULL) != 0, exists(of), content(of, "stale"), temps(dst));
     if (long_curdir) printf(" source_ok=%d temp_original=%d",
                            s->kind == MISSING ? !exists(sf) : content(sf, "original"), temp_original);
-    putchar('\n');
+    printf(" last_error=%08lx\n", (unsigned long)last_error);
     if (s->kind == FORCE_SAME || s->kind == FORCE_CHANGED || s->kind == FORCE_FRESH) {
         struct guard_a before;
         UINT before_length = length;
@@ -215,11 +237,13 @@ static void install(const char *root, const char *fixture, const struct scenario
         if (s->kind != FORCE_SAME) payload(sf, "changed");
         if (s->kind == FORCE_FRESH) { REQUIRE(DeleteFileA(tf)); a.text[0] = 0; }
         before = a;
+        SetLastError(LAST_ERROR_SENTINEL);
         result = pVerInstallFileA(VIFF_FORCEINSTALL, "file.dll", "out.dll", src, dst, NULL, a.text, &length);
-        printf("force %s result=%08lx original=%d changed=%d length_same=%d output_same=%d canary=%d temps=%u\n",
+        last_error = GetLastError();
+        printf("force %s result=%08lx original=%d changed=%d length_same=%d output_same=%d canary=%d temps=%u last_error=%08lx\n",
                label, (unsigned long)result, content(df, "original"), content(df, "changed"),
                length == before_length, !memcmp(&before, &a, sizeof(a)),
-               filled(a.pre, 16, 0x5a) && filled(a.post, 16, 0x5a), temps(dst));
+               filled(a.pre, 16, 0x5a) && filled(a.post, 16, 0x5a), temps(dst), (unsigned long)last_error);
     }
 }
 /* Read through the selected DLL too: parity must not hide two failed resource reads. */
@@ -313,7 +337,7 @@ static void compare_install(const char *root, const char *fixture, const struct 
     struct guard_a a, before_a;
     struct guard_w b, before_b;
     UINT length = CAP;
-    DWORD result;
+    DWORD result, last_error;
     unsigned int count;
     int mismatch = s->expected != 0, shape, unchanged, length_ok, canary, beyond;
     REQUIRE(!w || (mismatch && !(s->flags & VIFF_FORCEINSTALL))); /* Never enter Wine W's uninitialized success/force path. */
@@ -345,8 +369,14 @@ static void compare_install(const char *root, const char *fixture, const struct 
     before_a = a; before_b = b;
     if (w) {
         wide(ws, src); wide(wd, dst);
+        SetLastError(LAST_ERROR_SENTINEL);
         result = pVerInstallFileW(s->flags, L"file.dll", L"out.dll", ws, wd, NULL, b.text, &length);
-    } else result = pVerInstallFileA(s->flags, "file.dll", "out.dll", src, dst, NULL, a.text, &length);
+        last_error = GetLastError();
+    } else {
+        SetLastError(LAST_ERROR_SENTINEL);
+        result = pVerInstallFileA(s->flags, "file.dll", "out.dll", src, dst, NULL, a.text, &length);
+        last_error = GetLastError();
+    }
     REQUIRE(result == s->expected);
     REQUIRE(fixed_info(sf, &actual) && !memcmp(&actual, &source, sizeof(actual)));
     REQUIRE(fixed_info(df, &actual) && !memcmp(&actual, mismatch ? &destination : &source, sizeof(actual)));
@@ -373,8 +403,83 @@ static void compare_install(const char *root, const char *fixture, const struct 
     printf("compare %s flags=%08lx result=%08lx", label, (unsigned long)s->flags, (unsigned long)result);
     print_fixed("src", 1, &source); print_fixed("before_dst", s->change != NO_DEST_INFO, &destination);
     print_fixed("dst", 1, &actual); print_fixed("temp", mismatch, &temporary);
-    printf(" unchanged=%d length_ok=%d shape=%d canary=%d beyond_length=%d temps=%u\n",
-           unchanged, length_ok, shape, canary, beyond, count);
+    printf(" unchanged=%d length_ok=%d shape=%d canary=%d beyond_length=%d temps=%u last_error=%08lx\n",
+           unchanged, length_ok, shape, canary, beyond, count, (unsigned long)last_error);
+}
+
+struct input_scenario {
+    const char *name;
+    int compressed, fallback, mismatch, readonly_src, readonly_dst;
+};
+static void input_install(const char *root, const char *fixture, const struct input_scenario *s, int w)
+{
+    /* Valid SZDD, literal-only LZSS stream expanding to exactly eight bytes: "original". */
+    static const BYTE szdd[] = {0x53, 0x5a, 0x44, 0x44, 0x88, 0xf0, 0x27, 0x33,
+        0x41, 0x6c, 0x08, 0x00, 0x00, 0x00, 0xff, 0x6f, 0x72, 0x69, 0x67, 0x69, 0x6e, 0x61, 0x6c};
+    char dir[PATH_CAP], src[PATH_CAP], dst[PATH_CAP], sf[PATH_CAP], df[PATH_CAP], tf[PATH_CAP];
+    char plain[PATH_CAP], label[64];
+    WCHAR ws[PATH_CAP], wd[PATH_CAP];
+    struct guard_a a;
+    struct guard_w b;
+    VS_FIXEDFILEINFO before, after;
+    UINT length = CAP;
+    DWORD result, last_error;
+    int shape, source_ok, dst_versioned, temp_original = 0, temp_closed = 1;
+    unsigned int count;
+    REQUIRE(!w || s->mismatch || s->readonly_dst); /* No W success or force path. */
+    REQUIRE(!s->fallback || s->compressed);
+    REQUIRE(snprintf(label, sizeof(label), "%s-%c", s->name, w ? 'W' : 'A') > 0);
+    path(dir, root, label); REQUIRE(CreateDirectoryA(dir, NULL));
+    path(src, dir, "src"); REQUIRE(CreateDirectoryA(src, NULL));
+    path(dst, dir, "dst"); REQUIRE(CreateDirectoryA(dst, NULL));
+    path(sf, src, s->compressed ? "file.dl_" : "file.dll");
+    path(plain, src, "file.dll"); path(df, dst, "out.dll");
+    REQUIRE(strlen(sf) < 128 && strlen(df) < 128 && strlen(dst) + sizeof("\\verFFFF.tmp") <= 128);
+    if (s->compressed) { bytes_payload(sf, szdd, sizeof(szdd)); REQUIRE(!exists(plain)); }
+    else payload(sf, "original");
+    if (s->readonly_src) REQUIRE(SetFileAttributesA(sf, FILE_ATTRIBUTE_READONLY));
+    if (s->mismatch) { REQUIRE(CopyFileA(fixture, df, TRUE)); REQUIRE(fixed_info(df, &before)); }
+    if (s->readonly_dst) {
+        payload(df, "protected"); REQUIRE(SetFileAttributesA(df, FILE_ATTRIBUTE_READONLY));
+    }
+    memset(&a, 0x5a, sizeof(a)); memset(&b, 0x5a, sizeof(b));
+    if (w) {
+        wide(ws, src); wide(wd, dst);
+        SetLastError(LAST_ERROR_SENTINEL);
+        result = pVerInstallFileW(0, s->compressed && !s->fallback ? L"file.dl_" : L"file.dll",
+                                 L"out.dll", ws, wd, NULL, b.text, &length);
+        last_error = GetLastError();
+    } else {
+        SetLastError(LAST_ERROR_SENTINEL);
+        result = pVerInstallFileA(0, s->compressed && !s->fallback ? "file.dl_" : "file.dll",
+                                 "out.dll", src, dst, NULL, a.text, &length);
+        last_error = GetLastError();
+    }
+    source_ok = s->compressed ? bytes_content(sf, szdd, sizeof(szdd)) : content(sf, "original");
+    shape = !w && s->mismatch && temp_shape(a.text);
+    count = temps(dst);
+    if (count) {
+        WIN32_FIND_DATAA found;
+        HANDLE search;
+        path(tf, dst, "ver*.tmp"); search = FindFirstFileA(tf, &found); REQUIRE(search != INVALID_HANDLE_VALUE);
+        REQUIRE(FindClose(search)); path(tf, dst, found.cFileName);
+        temp_original = content(tf, "original"); temp_closed = exclusive(tf);
+        if (shape) REQUIRE(!strcmp(a.text + 1, found.cFileName));
+    }
+    dst_versioned = fixed_info(df, &after);
+    if (s->mismatch && dst_versioned) dst_versioned = !memcmp(&before, &after, sizeof(before));
+    printf("input %s result=%08lx unchanged=%d length_ok=%d shape=%d canary=%d beyond_length=%d "
+           "source_ok=%d source_readonly=%d plain_absent=%d src_closed=%d temp_closed=%d dst_closed=%d "
+           "dst_original=%d dst_protected=%d dst_versioned=%d temp_original=%d temps=%u last_error=%08lx\n",
+           label, (unsigned long)result,
+           filled(w ? (void *)b.text : (void *)a.text, w ? sizeof(b.text) : sizeof(a.text), 0x5a),
+           shape ? length == strlen(a.text) + 1 : length == CAP, shape,
+           filled(w ? b.pre : a.pre, 16, 0x5a) && filled(w ? b.post : a.post, 16, 0x5a),
+           length <= CAP && (w ? filled(b.text + length, (CAP - length) * sizeof(WCHAR), 0x5a) :
+                                                filled(a.text + length, CAP - length, 0x5a)),
+           source_ok, !!(GetFileAttributesA(sf) & FILE_ATTRIBUTE_READONLY), !exists(plain),
+           exclusive(sf), temp_closed, exclusive(df), content(df, "original"), content(df, "protected"),
+           dst_versioned, temp_original, count, (unsigned long)last_error);
 }
 static void resources(const char *fixture)
 {
@@ -472,6 +577,15 @@ int main(int argc, char **argv)
         {"cur-mismatch", MISMATCH, CAP}, {"cur-lock-dst", LOCK_DST, CAP},
         {"cur-keep", OLD_KEEP, CAP}
     };
+    static const struct input_scenario inputs[] = {
+        {"szdd-copy",        1, 0, 0, 0, 0},
+        {"szdd-fallback",    1, 1, 0, 0, 0},
+        {"szdd-mismatch",    1, 0, 1, 0, 0},
+        {"szdd-fb-mismatch", 1, 1, 1, 0, 0},
+        {"readonly-src",     0, 0, 0, 1, 0},
+        {"ro-dst-source",    0, 0, 0, 0, 1},
+        {"szdd-readonly",    1, 0, 0, 0, 1},
+    };
     static const struct comparison comparisons[] = {
         {"equal",         2, 3, 2, 3, SAME_FIXED, 0, 0},
         {"ms-new",        3, 0, 2, 0xffffffff, SAME_FIXED, 0, 0},
@@ -522,6 +636,10 @@ int main(int argc, char **argv)
     for (i = 0; i < sizeof(long_current) / sizeof(long_current[0]); ++i) {
         install(argv[2], argv[3], &long_current[i], 0, 1);
         if (long_current[i].kind != OLD_KEEP) install(argv[2], argv[3], &long_current[i], 1, 1);
+    }
+    for (i = 0; i < sizeof(inputs) / sizeof(inputs[0]); ++i) {
+        input_install(argv[2], argv[3], &inputs[i], 0);
+        if (inputs[i].mismatch || inputs[i].readonly_dst) input_install(argv[2], argv[3], &inputs[i], 1);
     }
     resources(argv[3]); find_language(argv[2], argv[3]);
     REQUIRE(FreeLibrary(module));
