@@ -227,8 +227,10 @@ fn pe_ansi_query_scratch_capacity_matches_wine() {
         let root_length = block.len();
         assert_eq!(root_length, number("root"));
         let value: Vec<_> = block[192..]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         assert_eq!(
             Utf8.wide_to_ansi(&value).unwrap(),

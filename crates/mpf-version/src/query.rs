@@ -1,9 +1,9 @@
 //! `VerQueryValueW` over 32-bit (wide-key) version blocks, from
 //! `dlls/kernelbase/version.c`. 16-bit NE blocks are handled by
-//! [`query_value_w_ne`]. Keys match ASCII letters case-insensitively; Wine uses
-//! `wcsnicmp`, so non-ASCII keys may compare differently. Every read is
-//! bounds-checked, and a node that lies outside the block fails the query
-//! instead of reading past it.
+//! [`query_value_w_ne`]. Keys match ASCII letters case-insensitively, like
+//! Wine 11.22's ntdll `_wcsnicmp` imported by kernelbase; other UTF-16 units
+//! compare exactly, independently of the CRT locale. Every read is bounds-checked,
+//! and a node outside the block fails the query instead of reading past it.
 
 const KEY_OFFSET: usize = 6;
 
@@ -57,7 +57,7 @@ pub(crate) fn align4(n: usize) -> usize {
     (n + 3) & !3
 }
 
-/// ASCII case folding, the only folding this port models.
+/// Wine 11.22 ntdll/wcstring.c `_wcsnicmp` folds only ASCII A-Z.
 fn fold(unit: u16) -> u16 {
     if (u16::from(b'A')..=u16::from(b'Z')).contains(&unit) {
         unit + 32
@@ -163,7 +163,8 @@ impl Node {
 ///
 /// The path ends at the first NUL, and empty components are skipped. Returns `None` for a missing component or
 /// malformed node. Unlike Wine, this rejects values or children extending beyond
-/// their enclosing node. NE blocks and non-ASCII case folding are not supported.
+/// their enclosing node. Like Wine's ntdll comparator, non-ASCII UTF-16 units are
+/// compared exactly. NE blocks use [`query_value_w_ne`] instead.
 pub fn query_value_w(block: &[u8], sub_block: &[u16]) -> Option<VersionValue> {
     let mut node = Node::read(block, 0)?;
     let path_len = sub_block
