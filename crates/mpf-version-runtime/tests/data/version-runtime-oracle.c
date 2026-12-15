@@ -139,11 +139,11 @@ struct guard_w { unsigned char pre[16]; WCHAR text[CAP]; unsigned char post[16];
 enum { NULLDIR, NULLNAME, MISSING, COPY, READONLY, MISMATCH, FORCE_SAME, FORCE_CHANGED,
        FORCE_FRESH, OLD_DELETE, OLD_KEEP, LOCK_SRC, LOCK_DST, LOCK_OLD, READONLY_OLD, FALLBACK };
 struct scenario { const char *name; int kind; UINT cap; };
-static void install(const char *root, const char *fixture, const struct scenario *s, int w)
+static void install(const char *root, const char *fixture, const struct scenario *s, int w, int long_curdir)
 {
-    char dir[PATH_CAP], src[PATH_CAP], dst[PATH_CAP], old[PATH_CAP];
+    char dir[PATH_CAP], src[PATH_CAP], dst[PATH_CAP], old[PATH_CAP], current[301];
     char sf[PATH_CAP], df[PATH_CAP], of[PATH_CAP], tf[PATH_CAP], label[64];
-    WCHAR ws[PATH_CAP], wd[PATH_CAP], wo[PATH_CAP];
+    WCHAR ws[PATH_CAP], wd[PATH_CAP], wo[PATH_CAP], wc[301];
     struct guard_a a;
     struct guard_w b;
     UINT length = s->cap;
@@ -151,7 +151,11 @@ static void install(const char *root, const char *fixture, const struct scenario
     HANDLE lock = INVALID_HANDLE_VALUE;
     int mismatch = s->kind >= MISMATCH && s->kind <= FORCE_FRESH;
     int has_old = s->kind == OLD_DELETE || s->kind == OLD_KEEP || s->kind == LOCK_OLD || s->kind == READONLY_OLD;
-    int shape, retained = 0;
+    int shape, retained = 0, temp_original = 0;
+    /* These branches never format curdir; W must return before converting its uninitialized output. */
+    REQUIRE(!long_curdir || s->kind == MISSING || s->kind == READONLY || s->kind == MISMATCH ||
+            s->kind == LOCK_DST || (!w && s->kind == OLD_KEEP));
+    memset(current, 'x', sizeof(current) - 1); current[sizeof(current) - 1] = 0;
     REQUIRE(snprintf(label, sizeof(label), "%s-%c", s->name, w ? 'W' : 'A') > 0);
     path(dir, root, label); REQUIRE(CreateDirectoryA(dir, NULL));
     path(src, dir, "src"); REQUIRE(CreateDirectoryA(src, NULL));
@@ -159,6 +163,7 @@ static void install(const char *root, const char *fixture, const struct scenario
     path(old, dir, "old"); REQUIRE(CreateDirectoryA(old, NULL));
     path(sf, src, "file.dll"); path(df, s->kind == FALLBACK ? src : dst, "out.dll");
     path(of, old, "out.dll");
+    REQUIRE(strlen(sf) < 128 && strlen(df) < 128 && strlen(dst) + sizeof("\\verFFFF.tmp") <= 128);
     if (s->kind != MISSING) payload(sf, "original");
     if (mismatch) REQUIRE(CopyFileA(fixture, df, TRUE));
     if (s->kind == READONLY || s->kind == LOCK_DST) payload(df, "protected");
@@ -174,16 +179,24 @@ static void install(const char *root, const char *fixture, const struct scenario
     memset(&a, 0x5a, sizeof(a)); memset(&b, 0x5a, sizeof(b));
     if (w) {
         wide(ws, src); wide(wd, dst); wide(wo, old);
+        REQUIRE(MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, current, -1, wc, 301) == 301);
         result = pVerInstallFileW(flags, s->kind == NULLNAME ? NULL : L"file.dll", L"out.dll",
-                 s->kind == NULLDIR ? NULL : ws, wd, has_old ? wo : NULL, b.text, &length);
+                 s->kind == NULLDIR ? NULL : ws, wd, long_curdir ? wc : (has_old ? wo : NULL), b.text, &length);
     } else result = pVerInstallFileA(flags, s->kind == NULLNAME ? NULL : "file.dll", "out.dll",
                  s->kind == NULLDIR ? NULL : src, s->kind == FALLBACK ? NULL : dst,
-                 has_old ? old : NULL, a.text, &length);
+                 long_curdir ? current : (has_old ? old : NULL), a.text, &length);
     if (lock != INVALID_HANDLE_VALUE) REQUIRE(CloseHandle(lock));
     shape = !w && (result & VIF_TEMPFILE) && temp_shape(a.text);
     if (shape) { path(tf, dst, a.text); retained = content(tf, "original"); }
+    if (long_curdir && temps(dst)) {
+        WIN32_FIND_DATAA found;
+        HANDLE search;
+        path(tf, dst, "ver*.tmp"); search = FindFirstFileA(tf, &found); REQUIRE(search != INVALID_HANDLE_VALUE);
+        REQUIRE(FindClose(search)); path(tf, dst, found.cFileName);
+        temp_original = content(tf, "original");
+    }
     printf("install %s result=%08lx unchanged=%d length_ok=%d name_length=%d shape=%d retained=%d "
-           "canary=%d beyond_cap=%d dst_original=%d dst_protected=%d dst_versioned=%d old=%d old_stale=%d temps=%u\n", label,
+           "canary=%d beyond_cap=%d dst_original=%d dst_protected=%d dst_versioned=%d old=%d old_stale=%d temps=%u", label,
            (unsigned long)result, filled(w ? (void *)b.text : (void *)a.text, w ? sizeof(b.text) : sizeof(a.text), 0x5a),
            w ? length == ((result & VIF_BUFFTOOSMALL) ? 2 * s->cap : s->cap) :
                (shape ? length == strlen(a.text) + 1 : length == s->cap),
@@ -192,6 +205,9 @@ static void install(const char *root, const char *fixture, const struct scenario
            w ? filled(b.text + s->cap, (CAP - s->cap) * sizeof(WCHAR), 0x5a) :
                filled(a.text + s->cap, CAP - s->cap, 0x5a), content(df, "original"), content(df, "protected"),
            pGetFileVersionInfoSizeA(df, NULL) != 0, exists(of), content(of, "stale"), temps(dst));
+    if (long_curdir) printf(" source_ok=%d temp_original=%d",
+                           s->kind == MISSING ? !exists(sf) : content(sf, "original"), temp_original);
+    putchar('\n');
     if (s->kind == FORCE_SAME || s->kind == FORCE_CHANGED || s->kind == FORCE_FRESH) {
         struct guard_a before;
         UINT before_length = length;
@@ -451,6 +467,11 @@ int main(int argc, char **argv)
         {"readonly", READONLY, CAP}, {"small", MISMATCH, 4}, {"ample", MISMATCH, CAP},
         {"lock-src", LOCK_SRC, CAP}, {"lock-dst", LOCK_DST, CAP}, {"lock-old", LOCK_OLD, CAP}
     };
+    static const struct scenario long_current[] = {
+        {"cur-missing", MISSING, CAP}, {"cur-readonly", READONLY, CAP},
+        {"cur-mismatch", MISMATCH, CAP}, {"cur-lock-dst", LOCK_DST, CAP},
+        {"cur-keep", OLD_KEEP, CAP}
+    };
     static const struct comparison comparisons[] = {
         {"equal",         2, 3, 2, 3, SAME_FIXED, 0, 0},
         {"ms-new",        3, 0, 2, 0xffffffff, SAME_FIXED, 0, 0},
@@ -492,11 +513,15 @@ int main(int argc, char **argv)
     RESOLVE(VerQueryValueA); RESOLVE(VerQueryValueW);
 #undef RESOLVE
     REQUIRE(pGetFileVersionInfoSizeA(argv[3], NULL));
-    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) install(argv[2], argv[3], &cases[i], 0);
-    for (i = 0; i < sizeof(wc) / sizeof(wc[0]); ++i) install(argv[2], argv[3], &wc[i], 1);
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) install(argv[2], argv[3], &cases[i], 0, 0);
+    for (i = 0; i < sizeof(wc) / sizeof(wc[0]); ++i) install(argv[2], argv[3], &wc[i], 1, 0);
     for (i = 0; i < sizeof(comparisons) / sizeof(comparisons[0]); ++i) {
         compare_install(argv[2], argv[3], &comparisons[i], 0);
         if (comparisons[i].expected) compare_install(argv[2], argv[3], &comparisons[i], 1);
+    }
+    for (i = 0; i < sizeof(long_current) / sizeof(long_current[0]); ++i) {
+        install(argv[2], argv[3], &long_current[i], 0, 1);
+        if (long_current[i].kind != OLD_KEEP) install(argv[2], argv[3], &long_current[i], 1, 1);
     }
     resources(argv[3]); find_language(argv[2], argv[3]);
     REQUIRE(FreeLibrary(module));

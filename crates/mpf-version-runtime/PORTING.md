@@ -67,13 +67,22 @@ heap, ACP conversion, filesystem, version-query and kernel32 LZ/helper APIs.
 
 The initial candidate-versus-Wine 11.22 comparison passed 73 observations in
 `target/version-runtime-live-oracle/449391`. The expanded comparison passes
-**103 observations** in `target/version-runtime-live-oracle/520609`, with verified
+103 observations in `target/version-runtime-live-oracle/520609`, with verified
 loader paths and an empty `comparison.diff`. Twenty A and ten nonzero-only W
 version comparisons cover unsigned MS/LS ordering, file type/subtype flags,
 ignored product versions/signatures, an unversioned destination, force-install
 bypass and `VIFF_DONTDELETEOLD`. Padded 1628-byte resources exercise the installer's
 1000-byte fetch/retry path. Fixtures are copied and updated under `target/`; the
-tracked fixture is unchanged. This establishes those cases, not complete parity.
+tracked fixture is unchanged.
+
+The current comparison passes **112 observations** in
+`target/version-runtime-live-oracle/546640`. Nine long-`curdir` cases establish that
+unused paths do not mask source-open, write-protection, mismatch or destination-
+delete failures; an A `VIFF_DONTDELETEOLD` control succeeds without using the path.
+Eight cases failed before current-path validation was moved to Wine's stale-
+delete branch (`target/version-runtime-live-oracle/544358`). W cases never enter
+its uninitialized successful-output path. This establishes those cases, not
+complete parity.
 
 Opt in explicitly from the repository root:
 
@@ -119,8 +128,9 @@ The current contracts are in `src/lib.rs` and `src/install.rs`:
 - Joined ANSI paths must fit 259 bytes plus NUL. Unsupported source,
   destination/temp and current paths return `VIF_CANNOTREADSRC`,
   `VIF_CANNOTCREATE` and `VIF_CANNOTDELETECUR`, respectively, rather than reproduce
-  Wine's unchecked stack writes. Current-path bounds are preflighted before
-  destructive filesystem work.
+  Wine's unchecked stack writes. Current-path validation occurs only in the
+  stale-delete branch, after destination deletion. An unsupported stale path is
+  skipped with `VIF_CANNOTDELETECUR`, and the final move is still attempted.
 - Heap allocations retain native flags/sizes but are explicitly zero-initialized
   before Rust reads them, including version buffers after truncated/malformed
   reads. Zero-sized W scratch uses a local empty string for string access. Heap

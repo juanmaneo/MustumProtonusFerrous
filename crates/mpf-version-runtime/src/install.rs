@@ -75,33 +75,13 @@ unsafe fn install_a(args: InstallArgs, backing: Option<usize>) -> u32 {
         let Some(destfn) = PathBuffer::join(pdest, args.destfilename) else {
             return VIF_CANNOTCREATE;
         };
-        // Preflight only: no extra native calls or last-error changes. Refuse an
-        // unsupported stale-copy path before any destructive filesystem work.
-        let current = if args.flags & VIFF_DONTDELETEOLD == 0
-            && !args.curdir.is_null()
-            && args.curdir.read() != 0
-        {
-            match PathBuffer::join(args.curdir, args.destfilename) {
-                Some(path) => Some(path),
-                None => return VIF_CANNOTDELETECUR,
-            }
-        } else {
-            None
-        };
+
         let mut ofs = OfStruct::new();
         let hfsrc = (LZOpenFileA)(srcfn.bytes.as_mut_ptr(), &mut ofs, 0 /* OF_READ */);
         if hfsrc < 0 {
             return VIF_CANNOTREADSRC;
         }
-        let result = install_with_source(
-            args,
-            backing,
-            pdest,
-            &destfn,
-            current.as_ref(),
-            hfsrc,
-            &mut ofs,
-        );
+        let result = install_with_source(args, backing, pdest, &destfn, hfsrc, &mut ofs);
         // All returns after opening the source, including FORCEINSTALL reuse,
         // close exactly this original LZ handle, after other cleanup is done.
         (LZClose)(hfsrc);
@@ -114,7 +94,6 @@ unsafe fn install_with_source(
     backing: Option<usize>,
     pdest: *const u8,
     destfn: &PathBuffer,
-    current: Option<&PathBuffer>,
     hfsrc: i32,
     ofs: &mut OfStruct,
 ) -> u32 {
@@ -190,12 +169,23 @@ unsafe fn install_with_source(
                 (DeleteFileA)(tmpfn.bytes.as_ptr());
                 return xret;
             }
-            if let Some(curfn) = current {
-                if (lstrcmpiA)(args.curdir, pdest) != 0
-                    && (GetFileAttributesA)(curfn.bytes.as_ptr()) != INVALID_FILE_ATTRIBUTES
-                    && (DeleteFileA)(curfn.bytes.as_ptr()) == 0
-                {
-                    xret |= error_to_vif((GetLastError)()) | VIF_CANNOTDELETECUR;
+            if args.flags & VIFF_DONTDELETEOLD == 0
+                && !args.curdir.is_null()
+                && args.curdir.read() != 0
+                && (lstrcmpiA)(args.curdir, pdest) != 0
+            {
+                // Wine does not use curdir until this branch. In particular,
+                // an unused overlong current path must not mask earlier errors.
+                if let Some(curfn) = PathBuffer::join(args.curdir, args.destfilename) {
+                    if (GetFileAttributesA)(curfn.bytes.as_ptr()) != INVALID_FILE_ATTRIBUTES
+                        && (DeleteFileA)(curfn.bytes.as_ptr()) == 0
+                    {
+                        xret |= error_to_vif((GetLastError)()) | VIF_CANNOTDELETECUR;
+                    }
+                } else {
+                    // Safely skip the unsupported stale path, then attempt the
+                    // installation just as after an ordinary stale-delete failure.
+                    xret |= VIF_CANNOTDELETECUR;
                 }
             }
             if (MoveFileA)(tmpfn.bytes.as_ptr(), destfn.bytes.as_ptr()) == 0 {

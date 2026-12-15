@@ -21,8 +21,8 @@ use std::process::{Command, ExitStatus, Stdio};
 
 type Result<T> = std::result::Result<T, String>;
 
-// 73 original observations, 20 fixed-version A cases and 10 nonzero-only W cases.
-const EXPECTED_OBSERVATIONS: usize = 103;
+// 73 original observations, 30 fixed-version comparisons and 9 safe long-curdir cases.
+const EXPECTED_OBSERVATIONS: usize = 112;
 
 fn tool(variable: &str, default: &str) -> OsString {
     let value = env::var_os(variable).unwrap_or_else(|| default.into());
@@ -189,6 +189,61 @@ fn differences(builtin: &str, candidate: &str) -> String {
         result.push_str("stdout differs in final newline or line terminators\n");
     }
     result
+}
+
+fn long_curdir_rows() -> Vec<String> {
+    let mut rows = Vec::new();
+    for (name, result) in [
+        ("missing", 0x0001_0000),
+        ("readonly", 0x0040),
+        ("mismatch", 0x0007),
+        ("lock-dst", 0x1400),
+        ("keep", 0),
+    ] {
+        for w in [false, true] {
+            if w && result == 0 {
+                continue;
+            }
+            let mismatch = name == "mismatch";
+            let shape = mismatch && !w;
+            let protected = name == "readonly" || name == "lock-dst";
+            let keep = name == "keep";
+            rows.push(format!(
+                "install cur-{name}-{} result={result:08x} unchanged={} length_ok=1 \
+                 name_length={} shape={} retained={} canary=1 beyond_cap=1 dst_original={} \
+                 dst_protected={} dst_versioned={} old={} old_stale={} temps={} source_ok=1 temp_original={}",
+                if w { 'W' } else { 'A' },
+                u8::from(!shape),
+                u8::from(shape),
+                u8::from(shape),
+                u8::from(shape),
+                u8::from(keep),
+                u8::from(protected),
+                u8::from(mismatch),
+                u8::from(keep),
+                u8::from(keep),
+                u8::from(mismatch),
+                u8::from(mismatch),
+            ));
+        }
+    }
+    rows
+}
+
+fn verify_long_curdir_rows(trace: &str) -> Result<()> {
+    let actual = trace
+        .lines()
+        .filter(|line| line.starts_with("install cur-"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let expected = long_curdir_rows().join("\n");
+    if actual != expected {
+        return Err(format!(
+            "unexpected long-curdir observations:\n{}",
+            differences(&expected, &actual)
+        ));
+    }
+    Ok(())
 }
 
 struct WineSession<'a> {
@@ -442,6 +497,9 @@ fn native_version_runtime_matches_wine_builtin() -> Result<()> {
     };
     let diff = differences(&builtin, &candidate);
     fs::write(artifacts.join("comparison.diff"), &diff).map_err(|error| error.to_string())?;
+    // Check the reference's statuses, output guards and files, without hiding a candidate diff.
+    verify_long_curdir_rows(&builtin)
+        .map_err(|error| format!("{error}; artifacts: {}", artifacts.display()))?;
     if builtin != candidate {
         return Err(format!(
             "candidate differs from Wine builtin:\n{diff}artifacts: {}",
@@ -488,10 +546,76 @@ fn fixed_version_rows_include_only_nonzero_w_cases() {
         })
         .count();
     assert_eq!((rows.len(), w_rows), (20, 10));
-    assert_eq!(EXPECTED_OBSERVATIONS, 73 + rows.len() + w_rows);
+    assert_eq!(
+        EXPECTED_OBSERVATIONS,
+        73 + rows.len() + w_rows + long_curdir_rows().len()
+    );
     assert!(source.contains("if (comparisons[i].expected) compare_install"));
     assert!(source.contains("REQUIRE(!w || (mismatch && !(s->flags & VIFF_FORCEINSTALL)))"));
     assert!(source.contains("REQUIRE(result == s->expected)"));
+}
+
+#[test]
+fn long_curdir_cases_are_bounded_and_w_never_succeeds() {
+    let source = include_str!("data/version-runtime-oracle.c");
+    let table = source
+        .split_once("static const struct scenario long_current[] = {")
+        .unwrap()
+        .1
+        .split_once("\n    };")
+        .unwrap()
+        .0;
+    assert_eq!(table.matches("{\"").count(), 5);
+    for (name, kind) in [
+        ("missing", "MISSING"),
+        ("readonly", "READONLY"),
+        ("mismatch", "MISMATCH"),
+        ("lock-dst", "LOCK_DST"),
+        ("keep", "OLD_KEEP"),
+    ] {
+        assert!(table.contains(&format!("{{\"cur-{name}\", {kind}, CAP}}")));
+    }
+    assert!(source.contains("current[301]"));
+    assert!(source
+        .contains("memset(current, 'x', sizeof(current) - 1); current[sizeof(current) - 1] = 0;"));
+    assert!(source.contains(
+        "MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, current, -1, wc, 301) == 301"
+    ));
+    assert!(source.contains("REQUIRE(!long_curdir || s->kind == MISSING || s->kind == READONLY || s->kind == MISMATCH ||"));
+    assert!(source.contains("s->kind == LOCK_DST || (!w && s->kind == OLD_KEEP)"));
+    assert!(source.contains(
+        "if (long_current[i].kind != OLD_KEEP) install(argv[2], argv[3], &long_current[i], 1, 1)"
+    ));
+    assert!(source.contains("REQUIRE(strlen(sf) < 128 && strlen(df) < 128 && strlen(dst) + sizeof(\"\\\\verFFFF.tmp\") <= 128)"));
+    assert!(source.contains("long_curdir ? current : (has_old ? old : NULL)"));
+    assert!(source.contains("long_curdir ? wc : (has_old ? wo : NULL)"));
+    assert_eq!(long_curdir_rows().len(), 9);
+}
+
+#[test]
+fn long_curdir_validation_checks_status_output_guards_and_files() {
+    let trace = long_curdir_rows().join("\n") + "\n";
+    verify_long_curdir_rows(&trace).unwrap();
+    for (before, after) in [
+        ("result=00010000", "result=00004000"),
+        ("unchanged=1", "unchanged=0"),
+        ("length_ok=1", "length_ok=0"),
+        ("canary=1", "canary=0"),
+        ("beyond_cap=1", "beyond_cap=0"),
+        ("dst_protected=1", "dst_protected=0"),
+        ("dst_versioned=1", "dst_versioned=0"),
+        ("old_stale=1", "old_stale=0"),
+        ("temps=1", "temps=0"),
+        ("source_ok=1", "source_ok=0"),
+        ("temp_original=1", "temp_original=0"),
+    ] {
+        assert!(
+            verify_long_curdir_rows(&trace.replacen(before, after, 1)).is_err(),
+            "{before}"
+        );
+    }
+    assert!(verify_long_curdir_rows(&long_curdir_rows()[1..].join("\n")).is_err());
+    assert!(verify_long_curdir_rows(&(trace + "install cur-keep-W result=00000000\n")).is_err());
 }
 
 #[test]
