@@ -25,12 +25,12 @@ fn version_block(key: &str, kind: u16, value: &[u8], children: &[Vec<u8>]) -> Ve
     for c in key.encode_utf16().chain(std::iter::once(0)) {
         b.extend_from_slice(&c.to_le_bytes());
     }
-    while b.len() % 4 != 0 {
+    while !b.len().is_multiple_of(4) {
         b.push(0);
     }
     b.extend_from_slice(value);
     for child in children {
-        while b.len() % 4 != 0 {
+        while !b.len().is_multiple_of(4) {
             b.push(0);
         }
         b.extend_from_slice(child);
