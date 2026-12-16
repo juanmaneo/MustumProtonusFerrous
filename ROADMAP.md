@@ -77,10 +77,15 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      699 partial + 48 marked `ported`; DLL-only: 698 partial + 46 marked `ported`.
+      698 partial + 49 marked `ported`; DLL-only: 697 partial + 47 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
+
+`acledit.dll` has a source-owned x86/x64 native port: 113 observations per DLL
+matched Wine 11.22 on each architecture, including caller SEH unwinding. Its
+Wine debug logging is omitted; other architectures and native OS dependencies are
+not covered. See [porting notes](crates/mpf-acledit-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

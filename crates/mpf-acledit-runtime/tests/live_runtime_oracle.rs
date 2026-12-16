@@ -7,9 +7,16 @@
 //! MPF_ACLEDIT_RUNTIME_BUILD_STD=1 explicitly enables its offline core build.
 //! Default: x86_64-pc-windows-gnu. Both use fresh win64/new-WoW64 prefixes.
 //! Executable-only overrides: MPF_WINE, MPF_WINESERVER, MPF_WINEBUILD,
-//! MPF_MINGW_GCC, MPF_MINGW_OBJDUMP. No shell argument strings are interpreted.
+//! MPF_MINGW_GCC, MPF_MINGW_OBJDUMP, MPF_CLANG, MPF_MINGW_OBJCOPY,
+//! MPF_MINGW_DLLTOOL. Objcopy/dlltool are needed only by the i686 SEH helper.
+//! No shell argument strings are interpreted. The unchanged GCC probe has 87
+//! observations; the separate Clang caller-SEH probe adds 26, for 113 per DLL.
 //! Use direct installed Cargo/Rustc paths and a preseeded CARGO_HOME under target/.
 //! All writable state, snapshots, commands, logs and full diffs stay under target/.
+//! Requires /usr/bin/bwrap with user/network namespaces; never runs unconfined.
+//! Every child gets a read-only host root, masked /run and repo-backed /tmp and /dev/shm.
+//! Assumes trusted tools and a repo not concurrently modified by an adversary;
+//! path checks do not defend against concurrent symlink/mount replacement.
 //! This file also supports rustc --test (set CARGO_MANIFEST_DIR and CARGO at build
 //! time); its ordinary host tests need neither Wine nor the runtime library.
 
@@ -17,7 +24,8 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -48,8 +56,13 @@ const MISSING_NAMES: [&str; 8] = [
 // PE + 8 exports + 11 negative lookups + 12 FM + 24 DllMain + 12*(stub,exit)
 // + 2 control payloads + 4 control exits + the completion sentinel.
 const EXPECTED_OBSERVATIONS: usize = 87;
+// Local caller-SEH control + 6 stubs * 2 lookup modes * 2 retry modes + sentinel.
+const UNWIND_OBSERVATIONS: usize = 26;
+const COMBINED_OBSERVATIONS: usize = 113;
 const EXPECTED_LOADS: usize = 13; // parent plus one process per stub/lookup mode
 const PROBE_SOURCE: &str = include_str!("data/acledit-runtime-oracle.c");
+const UNWIND_SOURCE: &str = include_str!("data/acledit-unwind-oracle.c");
+const SEH_HANDLER_DEF: &str = "LIBRARY msvcrt.dll\nEXPORTS\n    _except_handler3\n";
 // Verbatim Wine 11.22 dlls/acledit/acledit.spec. A tiny input for the installed
 // winebuild, not a downloaded source tree or a replacement runtime definition.
 const WINE_SPEC: &str = "1 stub EditAuditInfo\n2 stub EditOwnerInfo\n3 stub EditPermissionInfo\n4 stdcall FMExtensionProcW(long long long)\n5 stdcall -private DllMain(long long ptr)\n6 stub SedDiscretionaryAclEditor\n7 stub SedSystemAclEditor\n8 stub SedTakeOwnership\n";
@@ -77,6 +90,18 @@ impl Target {
         match self {
             Self::X86_64 => "/usr/bin/x86_64-w64-mingw32-objdump",
             Self::I686 => "/usr/bin/i686-w64-mingw32-objdump",
+        }
+    }
+    fn objcopy(self) -> &'static str {
+        match self {
+            Self::X86_64 => "/usr/bin/x86_64-w64-mingw32-objcopy",
+            Self::I686 => "/usr/bin/i686-w64-mingw32-objcopy",
+        }
+    }
+    fn dlltool(self) -> &'static str {
+        match self {
+            Self::X86_64 => "/usr/bin/x86_64-w64-mingw32-dlltool",
+            Self::I686 => "/usr/bin/i686-w64-mingw32-dlltool",
         }
     }
     fn candidate(self) -> &'static str {
@@ -153,39 +178,99 @@ fn tool(variable: &str, default: &str) -> OsString {
     value
 }
 
-fn prepare(directory: &Path) -> Result<()> {
-    for name in ["home", "tmp", "xdg", "cargo-home"] {
-        fs::create_dir_all(directory.join(name)).map_err(|error| error.to_string())?;
+fn artifact_parent(root: &Path, name: &str) -> Result<PathBuf> {
+    fn create_and_check(path: &Path, allowed: &Path) -> Result<PathBuf> {
+        match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("create {}: {error}", path.display())),
+        }
+        let resolved = path.canonicalize().map_err(|error| error.to_string())?;
+        if !resolved.is_dir()
+            || !resolved.starts_with(allowed)
+            || resolved == allowed
+            || resolved != path
+        {
+            return Err(format!(
+                "artifact directory escapes {}: {}",
+                allowed.display(),
+                path.display()
+            ));
+        }
+        Ok(resolved)
     }
+    let target = create_and_check(&root.join("target"), root)?;
+    create_and_check(&target.join(name), &target)
+}
+
+fn new_file(path: &Path) -> io::Result<File> {
+    OpenOptions::new().write(true).create_new(true).open(path)
+}
+
+fn write_new(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    new_file(path.as_ref())?.write_all(contents.as_ref())
+}
+
+fn copy_new(source: &Path, destination: &Path) -> io::Result<u64> {
+    io::copy(&mut File::open(source)?, &mut new_file(destination)?)
+}
+
+fn prepare(directory: &Path) -> Result<()> {
+    for name in ["home", "tmp", "xdg", "cargo-home", "run", "dev", "dev/shm"] {
+        fs::create_dir(directory.join(name)).map_err(|error| error.to_string())?;
+    }
+    // Only /dev/null is exposed as a device; the rest of /dev is repo-backed.
+    new_file(&directory.join("dev/null")).map_err(|error| error.to_string())?;
     fs::set_permissions(directory.join("xdg"), fs::Permissions::from_mode(0o700))
         .map_err(|error| error.to_string())
 }
 
-// Generic isolation/logging follows mpf-version-runtime's live harness. No
-// version.dll-specific parsing or fixtures are shared or duplicated here.
+// TMPDIR alone cannot contain Wine's /tmp/.wine-UID server sockets/locks.
+// Reuse the same backing directories (and prefix inode) for init, probes and
+// shutdown. Filesystem Unix sockets work across these private network namespaces;
+// abstract sockets cannot collide with those on the host. Never fall back.
 fn bounded(root: &Path, work: &Path, program: &OsStr, duration: &str) -> Command {
+    assert!(root.is_absolute() && work.starts_with(root.join("target")));
+    assert!(!work
+        .components()
+        .any(|part| part == std::path::Component::ParentDir));
     let mut command = Command::new("/usr/bin/timeout");
     command
-        .args(["--kill-after=3s", duration])
+        .args(["--kill-after=3s", duration, "/usr/bin/bwrap"])
+        .args([
+            "--die-with-parent",
+            "--unshare-user",
+            "--disable-userns",
+            "--unshare-net",
+            "--cap-drop",
+            "ALL",
+            "--ro-bind",
+            "/",
+            "/",
+            "--bind",
+        ])
+        .arg(root)
+        .arg(root)
+        .arg("--bind")
+        .arg(work.join("tmp"))
+        .arg("/tmp")
+        .arg("--ro-bind")
+        .arg(work.join("run"))
+        .arg("/run")
+        .arg("--ro-bind")
+        .arg(work.join("dev"))
+        .arg("/dev")
+        .args(["--dev-bind", "/dev/null", "/dev/null", "--bind"])
+        .arg(work.join("dev/shm"))
+        .arg("/dev/shm")
+        .arg("--chdir")
+        .arg(root)
+        .arg("--")
         .arg(program)
         .current_dir(root)
-        .stdin(Stdio::null());
-    for (key, _) in env::vars_os() {
-        if key.as_encoded_bytes().starts_with(b"XDG_")
-            || key.as_encoded_bytes().starts_with(b"WINE")
-        {
-            command.env_remove(key);
-        }
-    }
-    for key in [
-        "DISPLAY",
-        "WAYLAND_DISPLAY",
-        "DBUS_SESSION_BUS_ADDRESS",
-        "RUSTC_WRAPPER",
-        "RUSTC_WORKSPACE_WRAPPER",
-    ] {
-        command.env_remove(key);
-    }
+        .stdin(Stdio::null())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin");
     for key in ["TMPDIR", "TMP", "TEMP"] {
         command.env(key, work.join("tmp"));
     }
@@ -226,19 +311,19 @@ fn bounded(root: &Path, work: &Path, program: &OsStr, duration: &str) -> Command
 // the pipe, and preserve partial output when timeout kills a process group.
 fn logged(command: &mut Command, artifacts: &Path, label: &str) -> Result<ExitStatus> {
     let base = artifacts.join(label);
-    fs::write(
+    write_new(
         base.with_extension("invocation.txt"),
         format!("{command:?}\n"),
     )
     .map_err(|error| error.to_string())?;
-    let out = File::create(base.with_extension("stdout")).map_err(|error| error.to_string())?;
-    let err = File::create(base.with_extension("stderr")).map_err(|error| error.to_string())?;
+    let out = new_file(&base.with_extension("stdout")).map_err(|error| error.to_string())?;
+    let err = new_file(&base.with_extension("stderr")).map_err(|error| error.to_string())?;
     let status = command
         .stdout(out)
         .stderr(err)
         .status()
         .map_err(|error| format!("cannot launch {label}: {error}"))?;
-    fs::write(base.with_extension("status"), format!("{status}\n"))
+    write_new(base.with_extension("status"), format!("{status}\n"))
         .map_err(|error| error.to_string())?;
     Ok(status)
 }
@@ -274,17 +359,105 @@ fn compile_probe(root: &Path, work: &Path, gcc: &OsStr) -> Command {
     command
 }
 
+struct UnwindTools {
+    clang: OsString,
+    objcopy: OsString,
+    dlltool: OsString,
+}
+
+fn unwind_build_steps(
+    root: &Path,
+    work: &Path,
+    tools: &UnwindTools,
+    gcc: &OsStr,
+    target: Target,
+) -> Vec<(&'static str, Command)> {
+    let source = root.join("crates/mpf-acledit-runtime/tests/data/acledit-unwind-oracle.c");
+    let flags = [
+        "-fms-extensions",
+        "-std=c11",
+        "-O1",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wshadow",
+        "-Wstrict-prototypes",
+        "-Wmissing-prototypes",
+    ];
+    let mut steps = Vec::new();
+    if target == Target::I686 {
+        // Clang 23's GNU i686 backend leaves SEH table labels undefined. Keep
+        // MinGW's headers/ABI, but use the MSVC backend to emit Win32 scope tables.
+        let mut preprocess = bounded(root, work, &tools.clang, "30s");
+        preprocess
+            .arg("--target=i686-w64-windows-gnu")
+            .args(flags)
+            .arg("-E")
+            .arg(&source)
+            .arg("-o")
+            .arg(work.join("unwind.i"));
+        steps.push(("unwind-preprocess", preprocess));
+        let mut compile = bounded(root, work, &tools.clang, "30s");
+        compile
+            .arg("--target=i686-pc-windows-msvc")
+            .args(flags)
+            .arg("-c")
+            .arg(work.join("unwind.i"))
+            .arg("-o")
+            .arg(work.join("unwind-msvc.o"));
+        steps.push(("unwind-compile", compile));
+        // GNU ld cannot consume optional MS SafeSEH linker metadata (.sxdata);
+        // removing it does not change SEH registrations, scope tables or code.
+        let mut objcopy = bounded(root, work, &tools.objcopy, "30s");
+        objcopy
+            .arg("--remove-section=.sxdata")
+            .arg(work.join("unwind-msvc.o"))
+            .arg(work.join("unwind.o"));
+        steps.push(("unwind-objcopy", objcopy));
+        // Import this one legacy SEH handler from msvcrt, not UCRT's private
+        // API set. All remaining CRT imports use the ordinary MinGW defaults.
+        let mut dlltool = bounded(root, work, &tools.dlltool, "30s");
+        dlltool
+            .arg("-d")
+            .arg(work.join("unwind-handler.def"))
+            .arg("-l")
+            .arg(work.join("libunwind-handler.a"));
+        steps.push(("unwind-dlltool", dlltool));
+    } else {
+        let mut compile = bounded(root, work, &tools.clang, "30s");
+        compile
+            .arg("--target=x86_64-w64-windows-gnu")
+            .args(flags)
+            .arg("-c")
+            .arg(source)
+            .arg("-o")
+            .arg(work.join("unwind.o"));
+        steps.push(("unwind-compile", compile));
+    }
+    let mut link = bounded(root, work, gcc, "30s");
+    link.arg("-Wl,--fatal-warnings").arg(work.join("unwind.o"));
+    if target == Target::I686 {
+        link.arg(work.join("libunwind-handler.a"));
+    }
+    link.arg("-o").arg(work.join("unwind.exe"));
+    steps.push(("unwind-link", link));
+    steps
+}
+
 fn build_candidate(
     root: &Path,
     work: &Path,
     cargo: &Path,
     options: LiveOptions,
 ) -> Result<Command> {
+    if !cargo.is_absolute() {
+        return Err("Cargo must be an absolute installed executable path".into());
+    }
     let mut paths = vec![cargo
         .parent()
         .ok_or("Cargo has no parent directory")?
         .to_path_buf()];
-    paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    paths.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
     let mut command = bounded(root, work, cargo.as_os_str(), "420s");
     command
         .env(
@@ -452,7 +625,7 @@ fn audit_definitions(
         return Err("expected winebuild version 11.22".into());
     }
     let spec = artifacts.join("acledit.spec");
-    fs::write(&spec, WINE_SPEC).map_err(|error| error.to_string())?;
+    write_new(&spec, WINE_SPEC).map_err(|error| error.to_string())?;
     checked(
         bounded(root, artifacts, winebuild, "10s")
             .args(["--def", "-b", target.winebuild_target(), "-E"])
@@ -468,7 +641,7 @@ fn audit_definitions(
         .join(target.definition());
     let text =
         fs::read_to_string(&source).map_err(|error| format!("{}: {error}", source.display()))?;
-    fs::write(artifacts.join("candidate.def"), &text).map_err(|error| error.to_string())?;
+    write_new(artifacts.join("candidate.def"), &text).map_err(|error| error.to_string())?;
     verify_definition(&text, target, false)
 }
 
@@ -502,6 +675,32 @@ fn verify_loaded(stderr: &[u8], expected: &str) -> Result<()> {
     ] {
         if text.lines().filter(|line| *line == rejection).count() != 1 {
             return Err(format!("missing/duplicate positive control: {rejection}"));
+        }
+    }
+    Ok(())
+}
+
+fn verify_unwind_loaded(stderr: &[u8], expected: &str) -> Result<()> {
+    let text = std::str::from_utf8(stderr).map_err(|error| error.to_string())?;
+    let loaded: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("loaded unwind module: "))
+        .collect();
+    if loaded.len() != 1 || !loaded[0].eq_ignore_ascii_case(expected) {
+        return Err(format!(
+            "unwind loader proof failed: expected one load of {expected:?}, observed {loaded:?}"
+        ));
+    }
+    for marker in [
+        "unwind failure:",
+        "unwind unhandled:",
+        "unwind payload:",
+        "unwind state:",
+        "unhandled exception",
+        "unhandled page fault",
+    ] {
+        if text.to_ascii_lowercase().contains(marker) {
+            return Err(format!("unwind stderr contains {marker:?}"));
         }
     }
     Ok(())
@@ -594,6 +793,86 @@ fn verify_trace(trace: &str, target: Target) -> Result<()> {
     Ok(())
 }
 
+// Independently generated from the intended cases, never from the C probe's
+// stdout or its completion counters. Equal partial/wrong traces must fail too.
+fn expected_unwind_trace() -> String {
+    let mut trace = String::from("unwind control=local caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1\n");
+    for ordinal in STUB_ORDINALS {
+        for mode in ["name", "ordinal"] {
+            for (retry, calls) in [(0, 0), (2, 3)] {
+                trace.push_str(&format!("unwind ordinal={ordinal} via={mode} retry={retry} hook_calls={calls} code=80000100 flags=00000001 parameters=2 module=acledit.dll function={} caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1\n", EXPORTS[ordinal - 1]));
+            }
+        }
+    }
+    trace.push_str(
+        "unwind complete catches=25 stubs=24 retry=12 controls=1 persisted=25 usable=25\n",
+    );
+    trace
+}
+
+fn verify_unwind_trace(trace: &str) -> Result<()> {
+    let expected = expected_unwind_trace();
+    if trace.lines().count() != UNWIND_OBSERVATIONS || trace != expected {
+        return Err(format!(
+            "incorrect/incomplete unwind trace ({} of {UNWIND_OBSERVATIONS} rows)\n{}",
+            trace.lines().count(),
+            differences(&expected, trace)
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ProbeTraces {
+    main: String,
+    unwind: String,
+}
+
+fn verify_traces(traces: &ProbeTraces, target: Target) -> Result<()> {
+    verify_trace(&traces.main, target)?;
+    verify_unwind_trace(&traces.unwind)?;
+    let count = traces.main.lines().count() + traces.unwind.lines().count();
+    if count != COMBINED_OBSERVATIONS {
+        return Err(format!(
+            "expected {COMBINED_OBSERVATIONS} combined observations, got {count}"
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Probe {
+    Main,
+    Unwind,
+}
+
+impl Probe {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Main => "probe",
+            Self::Unwind => "unwind",
+        }
+    }
+    fn executable(self) -> &'static str {
+        match self {
+            Self::Main => "probe.exe",
+            Self::Unwind => "unwind.exe",
+        }
+    }
+    fn trace_file(self) -> &'static str {
+        match self {
+            Self::Main => "normalized.trace",
+            Self::Unwind => "unwind.trace",
+        }
+    }
+    fn duration(self) -> &'static str {
+        match self {
+            Self::Main => "120s",
+            Self::Unwind => "60s",
+        }
+    }
+}
+
 struct WineSession<'a> {
     root: &'a Path,
     work: PathBuf,
@@ -606,6 +885,7 @@ impl WineSession<'_> {
     fn command(&self, program: &OsStr, duration: &str) -> Command {
         let mut command = bounded(self.root, &self.work, program, duration);
         command
+            .env("WINESERVER", self.server)
             .env("WINEPREFIX", self.work.join("prefix"))
             .env("WINEARCH", "win64")
             .env("WINEDEBUG", "-all")
@@ -653,6 +933,37 @@ impl Drop for WineSession<'_> {
     }
 }
 
+fn run_session_probe(
+    session: &WineSession<'_>,
+    artifacts: &Path,
+    wine: &OsStr,
+    dll: &str,
+    probe: Probe,
+) -> Result<String> {
+    let label = probe.label();
+    let run = checked(
+        session
+            .command(wine, probe.duration())
+            .arg(artifacts.join(probe.executable()))
+            .arg(dll),
+        &session.work,
+        label,
+    );
+    // Persist even partial stdout before propagating a failing process status.
+    let stdout = fs::read(session.work.join(format!("{label}.stdout")))
+        .map_err(|error| error.to_string())?;
+    let trace = normalize(&stdout)?;
+    write_new(session.work.join(probe.trace_file()), &trace).map_err(|error| error.to_string())?;
+    run?;
+    let stderr = fs::read(session.work.join(format!("{label}.stderr")))
+        .map_err(|error| error.to_string())?;
+    match probe {
+        Probe::Main => verify_loaded(&stderr, dll)?,
+        Probe::Unwind => verify_unwind_loaded(&stderr, dll)?,
+    }
+    Ok(trace)
+}
+
 fn run_probe(
     root: &Path,
     artifacts: &Path,
@@ -661,13 +972,13 @@ fn run_probe(
     objdump: &OsStr,
     native: bool,
     target: Target,
-) -> Result<String> {
+) -> Result<ProbeTraces> {
     let work = artifacts.join(if native { "candidate" } else { "builtin" });
     fs::create_dir(&work).map_err(|error| error.to_string())?;
     prepare(&work)?;
     let dll = if native {
         let snapshot = work.join("acledit.dll");
-        fs::copy(root.join(target.candidate()), &snapshot)
+        copy_new(&root.join(target.candidate()), &snapshot)
             .map_err(|error| format!("snapshot candidate: {error}"))?;
         audit_pe(&snapshot, target)?;
         windows_path(&snapshot)?
@@ -681,7 +992,7 @@ fn run_probe(
         native,
         active: true,
     };
-    let result: Result<String> = (|| {
+    let result: Result<ProbeTraces> = (|| {
         if session.work.join("prefix").exists() {
             return Err("Wine prefix must be fresh".into());
         }
@@ -705,25 +1016,18 @@ fn run_probe(
             &session.work,
             "dll-pe",
         )?;
-        let run = checked(
-            session
-                .command(wine, "120s")
-                .arg(artifacts.join("probe.exe"))
-                .arg(&dll),
-            &session.work,
-            "probe",
-        );
-        // Persist even partial stdout before propagating a failing process status.
-        let stdout =
-            fs::read(session.work.join("probe.stdout")).map_err(|error| error.to_string())?;
-        let trace = normalize(&stdout)?;
-        fs::write(session.work.join("normalized.trace"), &trace)
-            .map_err(|error| error.to_string())?;
-        run?;
-        let stderr =
-            fs::read(session.work.join("probe.stderr")).map_err(|error| error.to_string())?;
-        verify_loaded(&stderr, &dll)?;
-        Ok(trace)
+        let main = run_session_probe(&session, artifacts, wine, &dll, Probe::Main);
+        // Use the same fresh prefix, snapshot and native/builtin policy, and
+        // attempt the helper even when the original probe failed.
+        let unwind = run_session_probe(&session, artifacts, wine, &dll, Probe::Unwind);
+        match (main, unwind) {
+            (Ok(main), Ok(unwind)) => Ok(ProbeTraces { main, unwind }),
+            (main, unwind) => Err(format!(
+                "main: {:?}; unwind: {:?}",
+                main.err(),
+                unwind.err()
+            )),
+        }
     })();
     // No status, path, payload or comparison failure may bypass kill AND wait.
     let cleanup = session.finish();
@@ -739,7 +1043,7 @@ fn run_probe(
 }
 
 #[test]
-#[ignore = "requires MPF_ACLEDIT_RUNTIME_LIVE=1, Wine 11.22, MinGW and the acledit-dll xtask"]
+#[ignore = "requires MPF_ACLEDIT_RUNTIME_LIVE=1, Wine 11.22, Clang, MinGW and the acledit-dll xtask"]
 fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
     if env::var_os("MPF_ACLEDIT_RUNTIME_LIVE").as_deref() != Some(OsStr::new("1")) {
         return Err("set MPF_ACLEDIT_RUNTIME_LIVE=1 and run with --ignored --nocapture".into());
@@ -752,17 +1056,22 @@ fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
         .join("../..")
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    let parent = root.join("target/acledit-runtime-live-oracle");
-    fs::create_dir_all(&parent).map_err(|error| error.to_string())?;
+    let parent = artifact_parent(&root, "acledit-runtime-live-oracle")?;
     let artifacts = parent.join(std::process::id().to_string());
     fs::create_dir(&artifacts).map_err(|error| error.to_string())?;
     prepare(&artifacts)?;
     windows_path(&artifacts.join("probe.exe"))?;
-    fs::write(artifacts.join("lane.txt"), format!("{options:?}\n"))
+    windows_path(&artifacts.join("unwind.exe"))?;
+    write_new(artifacts.join("lane.txt"), format!("{options:?}\n"))
         .map_err(|error| error.to_string())?;
-    fs::write(
+    write_new(
         artifacts.join("expected.trace"),
         expected_trace(options.target),
+    )
+    .map_err(|error| error.to_string())?;
+    write_new(
+        artifacts.join("unwind-expected.trace"),
+        expected_unwind_trace(),
     )
     .map_err(|error| error.to_string())?;
     eprintln!(
@@ -770,11 +1079,24 @@ fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
         options.target.triple(),
         artifacts.display()
     );
-    let wine = tool("MPF_WINE", "/usr/local/bin/wine");
+    checked(
+        &mut bounded(&root, &artifacts, OsStr::new("/bin/true"), "10s"),
+        &artifacts,
+        "confinement-check",
+    )
+    .map_err(|error| {
+        format!("required bubblewrap confinement unavailable (no unsafe fallback): {error}")
+    })?;
+    let wine = tool("MPF_WINE", "/usr/bin/wine");
     let server = tool("MPF_WINESERVER", "/usr/bin/wineserver");
     let winebuild = tool("MPF_WINEBUILD", "/usr/bin/winebuild");
     let gcc = tool("MPF_MINGW_GCC", options.target.gcc());
     let objdump = tool("MPF_MINGW_OBJDUMP", options.target.objdump());
+    let unwind_tools = UnwindTools {
+        clang: tool("MPF_CLANG", "/usr/bin/clang"),
+        objcopy: tool("MPF_MINGW_OBJCOPY", options.target.objcopy()),
+        dlltool: tool("MPF_MINGW_DLLTOOL", options.target.dlltool()),
+    };
     checked(
         bounded(&root, &artifacts, &wine, "10s").arg("--version"),
         &artifacts,
@@ -804,6 +1126,33 @@ fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
     )?;
     verify_no_static_import(
         &fs::read_to_string(artifacts.join("probe-pe.stdout"))
+            .map_err(|error| error.to_string())?,
+    )?;
+    checked(
+        bounded(&root, &artifacts, &unwind_tools.clang, "10s").arg("--version"),
+        &artifacts,
+        "clang-version",
+    )?;
+    if options.target == Target::I686 {
+        write_new(artifacts.join("unwind-handler.def"), SEH_HANDLER_DEF)
+            .map_err(|error| error.to_string())?;
+    }
+    for (label, mut command) in
+        unwind_build_steps(&root, &artifacts, &unwind_tools, &gcc, options.target)
+    {
+        checked(&mut command, &artifacts, label)?;
+    }
+    let unwind = artifacts.join("unwind.exe");
+    audit_pe(&unwind, options.target)?;
+    checked(
+        bounded(&root, &artifacts, &objdump, "10s")
+            .arg("-p")
+            .arg(unwind),
+        &artifacts,
+        "unwind-pe",
+    )?;
+    verify_no_static_import(
+        &fs::read_to_string(artifacts.join("unwind-pe.stdout"))
             .map_err(|error| error.to_string())?,
     )?;
     audit_definitions(&root, &artifacts, &winebuild, options.target)?;
@@ -836,11 +1185,21 @@ fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
     let a = fs::read_to_string(artifacts.join("builtin/normalized.trace")).unwrap_or_default();
     let b = fs::read_to_string(artifacts.join("candidate/normalized.trace")).unwrap_or_default();
     let diff = differences(&a, &b);
-    fs::write(artifacts.join("comparison.diff"), &diff).map_err(|error| error.to_string())?;
-    for (label, trace) in [("builtin", &a), ("candidate", &b)] {
-        fs::write(
+    write_new(artifacts.join("comparison.diff"), &diff).map_err(|error| error.to_string())?;
+    let unwind_a = fs::read_to_string(artifacts.join("builtin/unwind.trace")).unwrap_or_default();
+    let unwind_b = fs::read_to_string(artifacts.join("candidate/unwind.trace")).unwrap_or_default();
+    let unwind_diff = differences(&unwind_a, &unwind_b);
+    write_new(artifacts.join("unwind-comparison.diff"), &unwind_diff)
+        .map_err(|error| error.to_string())?;
+    for (label, main, unwind) in [("builtin", &a, &unwind_a), ("candidate", &b, &unwind_b)] {
+        write_new(
             artifacts.join(format!("{label}-expected.diff")),
-            differences(&expected_trace(options.target), trace),
+            differences(&expected_trace(options.target), main),
+        )
+        .map_err(|error| error.to_string())?;
+        write_new(
+            artifacts.join(format!("{label}-unwind-expected.diff")),
+            differences(&expected_unwind_trace(), unwind),
         )
         .map_err(|error| error.to_string())?;
     }
@@ -855,15 +1214,17 @@ fn native_acledit_runtime_matches_wine_builtin() -> Result<()> {
             ))
         }
     };
-    verify_trace(&builtin, options.target)?;
-    verify_trace(&candidate, options.target)?;
+    verify_traces(&builtin, options.target)
+        .map_err(|error| format!("builtin: {error}; artifacts: {}", artifacts.display()))?;
+    verify_traces(&candidate, options.target)
+        .map_err(|error| format!("candidate: {error}; artifacts: {}", artifacts.display()))?;
     if builtin != candidate {
         return Err(format!(
-            "candidate differs from builtin:\n{diff}artifacts: {}",
+            "candidate differs from builtin:\nmain:\n{diff}unwind:\n{unwind_diff}artifacts: {}",
             artifacts.display()
         ));
     }
-    eprintln!("all {EXPECTED_OBSERVATIONS} {} observations match Wine 11.22; eight exports, seven PRIVATE rows, PE machines, 13 loader paths, 12 isolated stub calls and four controls verified", options.target.triple());
+    eprintln!("all {COMBINED_OBSERVATIONS} {} observations match Wine 11.22 ({EXPECTED_OBSERVATIONS} original + {UNWIND_OBSERVATIONS} caller-SEH); PE machines, 14 loader paths, 25 real catches/finally/continuations, 24 unwound stub calls and 12 retry-two cases verified per DLL", options.target.triple());
     Ok(())
 }
 
@@ -1063,6 +1424,9 @@ fn paths_tools_and_builds_match_the_selected_lane() {
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
+        assert!(format!("{command:?}").contains("env -i "));
+        assert!(command.get_envs().any(|(key, value)| key == "PATH"
+            && value == Some(OsStr::new("/toolchain/bin:/usr/bin:/bin"))));
         assert!(args.contains(&"420s".into()));
         for required in ["--locked", "--offline", "acledit-dll"] {
             assert!(args.iter().any(|arg| arg == required));
@@ -1116,28 +1480,254 @@ fn commands_are_bounded_isolated_and_native_only() {
     assert_eq!(command.get_program(), "/usr/bin/timeout");
     let args: Vec<_> = command.get_args().collect();
     assert_eq!(
-        args[..2],
-        [OsStr::new("--kill-after=3s"), OsStr::new("120s")]
+        args,
+        [
+            "--kill-after=3s",
+            "120s",
+            "/usr/bin/bwrap",
+            "--die-with-parent",
+            "--unshare-user",
+            "--disable-userns",
+            "--unshare-net",
+            "--cap-drop",
+            "ALL",
+            "--ro-bind",
+            "/",
+            "/",
+            "--bind",
+            "/repo",
+            "/repo",
+            "--bind",
+            "/repo/target/work/tmp",
+            "/tmp",
+            "--ro-bind",
+            "/repo/target/work/run",
+            "/run",
+            "--ro-bind",
+            "/repo/target/work/dev",
+            "/dev",
+            "--dev-bind",
+            "/dev/null",
+            "/dev/null",
+            "--bind",
+            "/repo/target/work/dev/shm",
+            "/dev/shm",
+            "--chdir",
+            "/repo",
+            "--",
+            "/usr/local/bin/wine",
+        ]
+        .map(OsStr::new)
+    );
+    // Shutdown must see exactly the same /tmp, /dev/shm and prefix as Wine.
+    let shutdown = session.command(session.server, "120s");
+    let shutdown_args: Vec<_> = shutdown.get_args().collect();
+    assert_eq!(
+        &args[..args.len() - 1],
+        &shutdown_args[..shutdown_args.len() - 1]
+    );
+    assert_eq!(shutdown_args.last(), Some(&session.server));
+    assert_eq!(
+        command.get_envs().collect::<Vec<_>>(),
+        shutdown.get_envs().collect::<Vec<_>>()
     );
     let vars: Vec<_> = command.get_envs().collect();
     for (key, value) in [
         ("HOME", "/repo/target/work/home"),
         ("TMPDIR", "/repo/target/work/tmp"),
+        ("TMP", "/repo/target/work/tmp"),
+        ("TEMP", "/repo/target/work/tmp"),
+        ("XDG_RUNTIME_DIR", "/repo/target/work/xdg"),
+        ("WINESERVER", "/usr/bin/wineserver"),
         ("WINEPREFIX", "/repo/target/work/prefix"),
         ("WINEARCH", "win64"),
         ("WINEDLLOVERRIDES", "acledit=n"),
     ] {
         assert!(vars.contains(&(OsStr::new(key), Some(OsStr::new(value)))));
     }
-    for key in ["DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"] {
-        assert!(vars.contains(&(OsStr::new(key), None)));
+    assert!(format!("{command:?}").contains("env -i "));
+    assert!(vars.iter().all(|(key, value)| value.is_some()
+        && [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_RUNTIME_DIR",
+            "XDG_CONFIG_DIRS",
+            "XDG_DATA_DIRS",
+            "CARGO_HOME",
+            "CARGO_TARGET_DIR",
+            "RUSTUP_AUTO_INSTALL",
+            "RUSTUP_NO_UPDATE_CHECK",
+            "LC_ALL",
+            "TZ",
+            "WINESERVER",
+            "WINEPREFIX",
+            "WINEARCH",
+            "WINEDEBUG",
+            "WINEDLLOVERRIDES",
+        ]
+        .iter()
+        .any(|allowed| *key == OsStr::new(allowed))));
+    for key in [
+        "LD_PRELOAD",
+        "LD_AUDIT",
+        "LD_LIBRARY_PATH",
+        "LIBRARY_PATH",
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "RUSTC_WRAPPER",
+    ] {
+        assert!(!vars.iter().any(|(name, _)| *name == OsStr::new(key)));
     }
+    assert!(vars.contains(&(OsStr::new("PATH"), Some(OsStr::new("/usr/bin:/bin")))));
     let compile = compile_probe(root, &session.work, OsStr::new(Target::X86_64.gcc()));
+    let compile_args: Vec<_> = compile.get_args().collect();
+    assert_eq!(&compile_args[2..args.len() - 1], &args[2..args.len() - 1]);
     assert!(!compile
         .get_args()
         .any(|arg| arg.to_string_lossy().contains("-lacledit")));
     verify_no_static_import("DLL Name: KERNEL32.dll\n").unwrap();
     assert!(verify_no_static_import("  DLL Name: AcLeDiT.DlL\n").is_err());
+}
+
+#[test]
+fn bubblewrap_enforces_repo_backed_tmp_shm_and_private_network() {
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::net::UnixListener;
+
+    if let Some(work) = env::var_os("MPF_ORACLE_CONFINEMENT_CHILD") {
+        let work = PathBuf::from(work);
+        let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap();
+        // Check the effective mounts, without attempting any out-of-repo write.
+        for path in ["/", "/run", "/run/user", "/dev"] {
+            let mount = mounts
+                .lines()
+                .map(|line| line.split_whitespace().collect::<Vec<_>>())
+                .filter(|fields| Path::new(path).starts_with(fields[4]))
+                .max_by_key(|fields| fields[4].len())
+                .unwrap();
+            assert!(
+                mount[5].split(',').any(|flag| flag == "ro"),
+                "{path}: {mount:?}"
+            );
+        }
+        let run = fs::metadata("/run").unwrap();
+        let backing = fs::metadata(work.join("run")).unwrap();
+        assert_eq!((run.dev(), run.ino()), (backing.dev(), backing.ino()));
+        assert!(fs::read_dir("/run").unwrap().next().is_none());
+        assert!(new_file(Path::new("/run/must-not-write")).is_err());
+        for key in [
+            "LD_PRELOAD",
+            "LD_AUDIT",
+            "LD_LIBRARY_PATH",
+            "LIBRARY_PATH",
+            "DISPLAY",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "RUSTC_WRAPPER",
+        ] {
+            assert!(env::var_os(key).is_none(), "inherited {key}");
+        }
+        assert_eq!(env::var_os("PATH"), Some(OsString::from("/usr/bin:/bin")));
+        assert_ne!(
+            fs::read_link("/proc/self/ns/net").unwrap(),
+            PathBuf::from(env::var_os("MPF_ORACLE_HOST_NETNS").unwrap())
+        );
+        for (visible, backing) in [
+            ("/tmp/confinement-file", work.join("tmp/confinement-file")),
+            (
+                "/dev/shm/confinement-file",
+                work.join("dev/shm/confinement-file"),
+            ),
+        ] {
+            write_new(visible, b"repo-only\n").unwrap();
+            assert_eq!(fs::read(&backing).unwrap(), b"repo-only\n");
+            let a = fs::metadata(visible).unwrap();
+            let b = fs::metadata(backing).unwrap();
+            assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()));
+        }
+        let _socket = UnixListener::bind("/tmp/confinement.sock").unwrap();
+        let a = fs::metadata("/tmp/confinement.sock").unwrap();
+        let b = fs::metadata(work.join("tmp/confinement.sock")).unwrap();
+        assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()));
+        let mut devices = fs::read_dir("/dev")
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>();
+        devices.sort();
+        assert_eq!(devices, [OsStr::new("null"), OsStr::new("shm")]);
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let parent = artifact_parent(&root, "acledit-runtime-live-oracle").unwrap();
+    let work = parent.join(format!("host-confinement-{}", std::process::id()));
+    fs::create_dir(&work).unwrap();
+    prepare(&work).unwrap();
+    let synthetic = work.join("synthetic");
+    fs::create_dir(&synthetic).unwrap();
+    std::os::unix::fs::symlink(root.join("target"), synthetic.join("target")).unwrap();
+    assert!(artifact_parent(&synthetic, "escape").is_err());
+    let synthetic = work.join("synthetic-parent");
+    fs::create_dir(&synthetic).unwrap();
+    fs::create_dir(synthetic.join("target")).unwrap();
+    std::os::unix::fs::symlink(root.join("target"), synthetic.join("target/escape")).unwrap();
+    assert!(artifact_parent(&synthetic, "escape").is_err());
+    let target_file = work.join("sentinel");
+    write_new(&target_file, b"unchanged").unwrap();
+    let link = work.join("file-link");
+    std::os::unix::fs::symlink(&target_file, &link).unwrap();
+    assert!(write_new(&link, b"overwrite").is_err());
+    assert!(copy_new(&target_file, &link).is_err());
+    let dangling = work.join("dangling-link");
+    std::os::unix::fs::symlink(work.join("absent"), &dangling).unwrap();
+    assert!(write_new(&dangling, b"overwrite").is_err());
+    let log_link = work.join("symlink-test.invocation.txt");
+    std::os::unix::fs::symlink(&target_file, &log_link).unwrap();
+    assert!(logged(
+        &mut bounded(&root, &work, OsStr::new("/bin/true"), "10s"),
+        &work,
+        "symlink-test"
+    )
+    .is_err());
+    assert_eq!(fs::read(&target_file).unwrap(), b"unchanged");
+    for name in ["home", "tmp", "xdg", "cargo-home", "run", "dev"] {
+        let existing = work.join(format!("existing-{name}"));
+        fs::create_dir(&existing).unwrap();
+        std::os::unix::fs::symlink(&work, existing.join(name)).unwrap();
+        assert!(prepare(&existing).is_err(), "accepted symlink {name}");
+    }
+    checked(
+        bounded(&root, &work, env::current_exe().unwrap().as_os_str(), "10s")
+            .args([
+                "--exact",
+                "bubblewrap_enforces_repo_backed_tmp_shm_and_private_network",
+                "--nocapture",
+            ])
+            .env("MPF_ORACLE_CONFINEMENT_CHILD", &work)
+            .env(
+                "MPF_ORACLE_HOST_NETNS",
+                fs::read_link("/proc/self/ns/net").unwrap(),
+            ),
+        &work,
+        "confinement-host",
+    )
+    .unwrap();
+    for relative in [
+        "tmp/confinement-file",
+        "dev/shm/confinement-file",
+        "tmp/confinement.sock",
+    ] {
+        assert!(work.join(relative).exists());
+    }
 }
 
 #[test]
@@ -1164,4 +1754,308 @@ fn c_probe_contains_noncontinuable_exit_and_bounded_child_safety_mechanisms() {
     }
     assert!(!PROBE_SOURCE.contains("return EXCEPTION_CONTINUE_EXECUTION"));
     assert!(!PROBE_SOURCE.contains("#pragma comment(lib"));
+}
+
+#[test]
+fn unwind_expectations_require_every_catch_finally_continuation_and_retry() {
+    let trace = expected_unwind_trace();
+    assert_eq!(trace.lines().count(), UNWIND_OBSERVATIONS);
+    assert_eq!(
+        trace
+            .lines()
+            .filter(|line| line.starts_with("unwind ordinal="))
+            .count(),
+        24
+    );
+    assert_eq!(
+        trace
+            .lines()
+            .filter(|line| line.contains("retry=2 hook_calls=3"))
+            .count(),
+        12
+    );
+    assert_eq!(
+        trace
+            .lines()
+            .filter(|line| line.starts_with("unwind control="))
+            .count(),
+        1
+    );
+    assert_eq!(
+        trace
+            .matches("caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1")
+            .count(),
+        25
+    );
+    assert_eq!(
+        EXPECTED_OBSERVATIONS + UNWIND_OBSERVATIONS,
+        COMBINED_OBSERVATIONS
+    );
+    assert_eq!(COMBINED_OBSERVATIONS, 113);
+    verify_unwind_trace(&trace).unwrap();
+    let mut broken = vec![
+        String::new(),
+        trace.lines().skip(1).collect::<Vec<_>>().join("\n"),
+        format!("{trace}extra\n"),
+        trace.trim_end().to_string(),
+    ];
+    for (from, to) in [
+        ("code=80000100", "code=80000000"),
+        ("flags=00000001", "flags=00000000"),
+        ("parameters=2", "parameters=1"),
+        ("function=EditAuditInfo", "function=EditOwnerInfo"),
+        ("caught=1", "caught=0"),
+        ("finally=1", "finally=0"),
+        ("abnormal=1", "abnormal=0"),
+        ("continued=1", "continued=0"),
+        ("stack=1", "stack=0"),
+        ("persistent=1", "persistent=0"),
+        ("usable=1", "usable=0"),
+        ("retry=2", "retry=1"),
+        ("hook_calls=3", "hook_calls=2"),
+        ("catches=25", "catches=24"),
+        ("persisted=25", "persisted=24"),
+    ] {
+        broken.push(trace.replacen(from, to, 1));
+    }
+    for target in [Target::X86_64, Target::I686] {
+        verify_traces(
+            &ProbeTraces {
+                main: expected_trace(target),
+                unwind: trace.clone(),
+            },
+            target,
+        )
+        .unwrap();
+        for unwind in &broken {
+            assert!(verify_unwind_trace(unwind).is_err());
+            // Matching false/partial results on both DLLs are still failures.
+            let a = ProbeTraces {
+                main: expected_trace(target),
+                unwind: unwind.clone(),
+            };
+            let b = ProbeTraces {
+                main: expected_trace(target),
+                unwind: unwind.clone(),
+            };
+            assert_eq!(a, b);
+            assert!(verify_traces(&a, target).is_err());
+            assert!(verify_traces(&b, target).is_err());
+        }
+        assert!(verify_traces(
+            &ProbeTraces {
+                main: String::new(),
+                unwind: trace.clone()
+            },
+            target
+        )
+        .is_err());
+    }
+}
+
+#[test]
+fn unwind_loader_requires_exactly_one_requested_path_and_no_failure_markers() {
+    let path = "Z:\\repo\\target\\acledit.dll";
+    let good = format!("loaded unwind module: {path}\n");
+    verify_unwind_loaded(good.as_bytes(), path).unwrap();
+    for broken in [
+        String::new(),
+        good.replace(path, "C:\\windows\\system32\\acledit.dll"),
+        format!("{good}{good}"),
+        good.replace("loaded unwind module:", "loaded module:"),
+    ] {
+        assert!(verify_unwind_loaded(broken.as_bytes(), path).is_err());
+    }
+    for marker in [
+        "unwind failure:",
+        "unwind unhandled:",
+        "unwind payload:",
+        "unwind state:",
+        "Unhandled exception",
+        "Unhandled page fault",
+    ] {
+        assert!(verify_unwind_loaded(format!("{good}{marker} test\n").as_bytes(), path).is_err());
+    }
+    assert!(verify_unwind_loaded(&[255], path).is_err());
+}
+
+#[test]
+fn unwind_build_steps_are_explicit_strict_and_use_only_selected_tools() {
+    let root = Path::new("/repo");
+    let work = root.join("target/work");
+    let tools = UnwindTools {
+        clang: "/chosen/clang".into(),
+        objcopy: "/chosen/objcopy".into(),
+        dlltool: "/chosen/dlltool".into(),
+    };
+    for target in [Target::X86_64, Target::I686] {
+        let steps = unwind_build_steps(root, &work, &tools, OsStr::new("/chosen/gcc"), target);
+        let labels: Vec<_> = steps.iter().map(|(label, _)| *label).collect();
+        if target == Target::I686 {
+            assert_eq!(
+                labels,
+                [
+                    "unwind-preprocess",
+                    "unwind-compile",
+                    "unwind-objcopy",
+                    "unwind-dlltool",
+                    "unwind-link"
+                ]
+            );
+        } else {
+            assert_eq!(labels, ["unwind-compile", "unwind-link"]);
+        }
+        for (label, command) in steps {
+            assert_eq!(command.get_program(), "/usr/bin/timeout");
+            let args: Vec<_> = command
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect();
+            assert_eq!(&args[..2], ["--kill-after=3s", "30s"]);
+            assert_eq!(args[2], "/usr/bin/bwrap");
+            let args = &args[args.iter().position(|arg| *arg == "--").unwrap() + 1..];
+            assert_eq!(command.get_current_dir(), Some(root));
+            assert!(!args.iter().any(|arg| arg.starts_with("-lacledit")));
+            match label {
+                "unwind-preprocess" | "unwind-compile" => {
+                    assert_eq!(args[0], "/chosen/clang");
+                    for flag in [
+                        "-fms-extensions",
+                        "-std=c11",
+                        "-O1",
+                        "-Wall",
+                        "-Wextra",
+                        "-Werror",
+                        "-Wshadow",
+                        "-Wstrict-prototypes",
+                        "-Wmissing-prototypes",
+                    ] {
+                        assert!(args.contains(&flag));
+                    }
+                    let triple = if label == "unwind-preprocess" {
+                        "--target=i686-w64-windows-gnu"
+                    } else if target == Target::I686 {
+                        "--target=i686-pc-windows-msvc"
+                    } else {
+                        "--target=x86_64-w64-windows-gnu"
+                    };
+                    assert!(args.contains(&triple));
+                    if label == "unwind-preprocess" {
+                        assert!(args.contains(&"-E"));
+                    }
+                    if target == Target::I686 && label == "unwind-compile" {
+                        assert!(args.contains(&"/repo/target/work/unwind.i"));
+                    }
+                }
+                "unwind-objcopy" => {
+                    assert_eq!(
+                        args,
+                        [
+                            "/chosen/objcopy",
+                            "--remove-section=.sxdata",
+                            "/repo/target/work/unwind-msvc.o",
+                            "/repo/target/work/unwind.o"
+                        ]
+                    );
+                }
+                "unwind-dlltool" => {
+                    assert_eq!(
+                        args,
+                        [
+                            "/chosen/dlltool",
+                            "-d",
+                            "/repo/target/work/unwind-handler.def",
+                            "-l",
+                            "/repo/target/work/libunwind-handler.a"
+                        ]
+                    );
+                }
+                "unwind-link" => {
+                    assert_eq!(args[0], "/chosen/gcc");
+                    assert!(args.contains(&"-Wl,--fatal-warnings"));
+                    assert!(args.contains(&"/repo/target/work/unwind.o"));
+                    assert!(args.contains(&"/repo/target/work/unwind.exe"));
+                    assert_eq!(
+                        args.contains(&"/repo/target/work/libunwind-handler.a"),
+                        target == Target::I686
+                    );
+                }
+                other => panic!("unexpected build step {other}"),
+            }
+        }
+        assert_eq!(target.objcopy().contains("i686"), target == Target::I686);
+        assert_eq!(target.dlltool().contains("i686"), target == Target::I686);
+    }
+    assert_eq!(
+        SEH_HANDLER_DEF,
+        "LIBRARY msvcrt.dll\nEXPORTS\n    _except_handler3\n"
+    );
+    assert_ne!(Probe::Main.executable(), Probe::Unwind.executable());
+    assert_ne!(Probe::Main.label(), Probe::Unwind.label());
+    assert_ne!(Probe::Main.trace_file(), Probe::Unwind.trace_file());
+    assert_eq!(Probe::Unwind.duration(), "60s");
+}
+
+#[test]
+fn missing_unwind_tool_fails_with_retained_bounded_command_logs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let parent = artifact_parent(&root, "acledit-runtime-live-oracle").unwrap();
+    let work = parent.join(format!("host-missing-{}", std::process::id()));
+    fs::create_dir(&work).unwrap();
+    prepare(&work).unwrap();
+    let tools = UnwindTools {
+        clang: work.join("missing-clang").into_os_string(),
+        objcopy: "/unused/objcopy".into(),
+        dlltool: "/unused/dlltool".into(),
+    };
+    let (label, mut command) = unwind_build_steps(
+        &root,
+        &work,
+        &tools,
+        OsStr::new("/unused/gcc"),
+        Target::X86_64,
+    )
+    .into_iter()
+    .next()
+    .unwrap();
+    let error = checked(&mut command, &work, label).unwrap_err();
+    assert!(error.contains("unwind-compile failed:"));
+    for extension in ["invocation.txt", "stdout", "stderr", "status"] {
+        assert!(work.join(format!("{label}.{extension}")).is_file());
+    }
+    let stderr = fs::read_to_string(work.join("unwind-compile.stderr")).unwrap();
+    assert!(stderr.contains("bwrap: execvp") && stderr.contains("missing-clang"));
+}
+
+#[test]
+fn unwind_source_uses_caller_seh_and_continues_without_veh_or_longjmp() {
+    for marker in [
+        "__try",
+        "__finally",
+        "__except(catch_filter(GetExceptionInformation()))",
+        "return EXCEPTION_EXECUTE_HANDLER",
+        "AbnormalTermination() != 0",
+        "volatile ULONG_PTR before, after",
+        "READ_SP(before)",
+        "READ_SP(after)",
+        "clobber_stack()",
+        "check_persistent(observation)",
+        "WaitForSingleObject(event, 0)",
+        "if (raise_calls <= 2) return",
+        "raise_calls != 3",
+        "real_raise(code, flags, count, information)",
+        "write_slot(slot, original)",
+        "for (i = 0; i < used; ++i) check_persistent(&observations[i])",
+    ] {
+        assert!(
+            UNWIND_SOURCE.contains(marker),
+            "missing unwind mechanism: {marker}"
+        );
+    }
+    assert!(!UNWIND_SOURCE.contains("AddVectoredExceptionHandler"));
+    assert!(!UNWIND_SOURCE.contains("longjmp("));
+    assert!(!UNWIND_SOURCE.contains("return EXCEPTION_CONTINUE_EXECUTION"));
 }

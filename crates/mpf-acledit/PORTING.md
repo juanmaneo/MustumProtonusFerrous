@@ -1,12 +1,20 @@
 # Wine acledit port status
 
-A separate [native runtime](../mpf-acledit-runtime/PORTING.md) now builds loadable
-x86 and x64 `acledit.dll` files. Its real exports, attach callback, stub exceptions
-and `PRIVATE` import policy match 87 live Wine 11.22 observations per architecture.
-Caller-side SEH unwinding still needs integration into the tracked oracle; the
-mapping remains `partial` until that validation and final review are complete.
-The sections below describe this crate's separate portable model, not the native
-runtime.
+The separate [native runtime](../mpf-acledit-runtime/PORTING.md) is **source-owned
+API complete on x86/x64 only**, matching 113 live Wine 11.22 observations per DLL
+in `target/acledit-runtime-live-oracle/1256057/` (x64) and `1257468/` (x86).
+The original 87 rows cover exports, attach behavior, native stub payloads and
+controls; a dedicated Clang caller-SEH probe adds 26 rows: 25 real
+catches/finally/continuations (24 stub calls plus a local control), then a sentinel.
+It covers all six stubs by name and ordinal, both normally and with a hook that
+returns twice before raising, and checks persistent pointers, stack restoration
+and continued DLL/process usability. There are 14 module-path proofs per side
+across the two probes; `PRIVATE` policy is checked separately from PE lookup.
+
+This is Wine-stub compatibility, **not ACL UI**. Debug logging is omitted and
+native `kernel32` dependencies remain external. No native Windows, ARM or global
+coverage-gate completion is claimed. The sections below describe this crate's
+separate portable model, not the loadable runtime.
 
 Reference: Wine 11.22, `dlls/acledit` (`main.c`, `acledit.spec`, `Makefile.in`).
 The reference directory has no `tests/` directory, so there are no conformance cases to seed.
@@ -61,9 +69,9 @@ records 20 vectors from that harness (the three C bodies were shimmed to record
 `DisableThreadLibraryCalls` and `RaiseException`); its previous run used
 `gcc -fsanitize=address,undefined -g` and reported no sanitizer findings.
 
-A compiled Wine oracle is also present at
-`target/oracle/wine-build/dlls/acledit/x86_64-windows/acledit.dll`. Static inspection with
-`objdump -p` showed eight PE export names, including `DllMain` at ordinal 5, and imports for
+Earlier static inspection with `objdump -p` of a compiled Wine oracle at
+`target/oracle/wine-build/dlls/acledit/x86_64-windows/acledit.dll` showed eight PE
+export names, including `DllMain` at ordinal 5, and imports for
 `DisableThreadLibraryCalls` and `RaiseException`. This confirms export-table shape and the
 `-private` distinction; it is not a runtime conformance run of this Rust crate. Wine's
 `winebuild.man.in` documents `-private` as accessible through `GetProcAddress` but not importable.

@@ -305,7 +305,7 @@ dlls/fltlib             mpf-fltlib          partial
 dlls/fltmgr.sys         mpf-fltmgr_sys      partial
 dlls/fwpuclnt           mpf-fwpuclnt        partial
 dlls/gameinput          mpf-gameinput       partial
-dlls/acledit            mpf-acledit         partial
+dlls/acledit            mpf-acledit         ported
 dlls/amsi               mpf-amsi            partial
 dlls/apphelp            mpf-apphelp         partial
 dlls/appxdeploymentclient mpf-appxdeploymentclient partial
