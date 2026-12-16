@@ -295,7 +295,7 @@ dlls/dcomp              mpf-dcomp           partial
 dlls/dhtmled.ocx        mpf-dhtmled_ocx     partial
 dlls/directmanipulation mpf-directmanipulation partial
 dlls/dispex             mpf-dispex          partial
-dlls/dmusic32           mpf-dmusic32        partial
+dlls/dmusic32           mpf-dmusic32        ported
 dlls/dpnhupnp           mpf-dpnhupnp        partial
 dlls/dsrole             mpf-dsrole          partial
 dlls/dx8vb              mpf-dx8vb           partial

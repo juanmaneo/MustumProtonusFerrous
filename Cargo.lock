@@ -844,6 +844,10 @@ name = "mpf-dmusic32"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-dmusic32-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-dnsapi"
 version = "0.1.0"
 

@@ -1,0 +1,4 @@
+LIBRARY dmusic32.dll
+EXPORTS
+    CreateCDirectMusicEmulatePort=mpf_CreateCDirectMusicEmulatePort @1
+    EnumLegacyDevices=mpf_EnumLegacyDevices @2

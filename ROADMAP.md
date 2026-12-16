@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      697 partial + 50 marked `ported`; DLL-only: 696 partial + 48 marked `ported`.
+      696 partial + 51 marked `ported`; DLL-only: 695 partial + 49 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -91,6 +91,11 @@ not covered. See [porting notes](crates/mpf-acledit-runtime/PORTING.md).
 against Wine 11.22. It implements Wine's copy-through fallback, not real font
 subsetting; logging and other architectures are excluded. See
 [porting notes](crates/mpf-fontsub-runtime/PORTING.md).
+
+`dmusic32.dll` has native x86/x64 Wine-stub exports and a matching version
+resource. Caller ABI and loader-entry behavior were checked against Wine; Wine
+logging and other architectures are excluded. See
+[porting notes](crates/mpf-dmusic32-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

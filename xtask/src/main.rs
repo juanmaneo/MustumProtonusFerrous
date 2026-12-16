@@ -21,11 +21,14 @@
 //!   fontsub-dll [--target TARGET] [--build-std]
 //!                                   build native Windows fontsub.dll (default x64)
 //!   dpnaddr-dll [--target TARGET]   build data-only Windows dpnaddr.dll (default x64)
+//!   dmusic32-dll [--target TARGET] [--build-std]
+//!                                   build native Windows dmusic32.dll (default x64)
 
 mod acledit_dll;
 mod compare_all;
 mod coverage;
 mod dlls;
+mod dmusic32_dll;
 mod dpnaddr_dll;
 mod fontsub_dll;
 mod json;
@@ -65,6 +68,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/fontsub-runtime/fontsub.dll
                                   i686: target/fontsub-runtime/i686/fontsub.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  dmusic32-dll [--target TARGET] [--build-std]
+                                  build native Windows dmusic32.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/dmusic32-runtime/dmusic32.dll
+                                  i686: target/dmusic32-runtime/i686/dmusic32.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
   dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
@@ -119,6 +129,7 @@ enum Action {
     VersionDllWithOptions(version_dll::BuildOptions),
     AcleditDll(acledit_dll::BuildOptions),
     FontsubDll(fontsub_dll::BuildOptions),
+    Dmusic32Dll(dmusic32_dll::BuildOptions),
     DpnaddrDll(dpnaddr_dll::BuildOptions),
     Help,
     Usage,
@@ -149,6 +160,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["fontsub-dll", options @ ..] => match fontsub_dll::parse_options(options) {
             Ok(options) => Action::FontsubDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["dmusic32-dll", options @ ..] => match dmusic32_dll::parse_options(options) {
+            Ok(options) => Action::Dmusic32Dll(options),
             Err(_) => Action::Usage,
         },
         ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
@@ -192,6 +207,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::FontsubDll(options) => report_dll(fontsub_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::Dmusic32Dll(options) => report_dll(dmusic32_dll::build_with_options(
             &project_root(),
             cargo,
             options,
