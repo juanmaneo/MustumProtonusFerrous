@@ -22,6 +22,7 @@
 //!                                   build native Windows fontsub.dll (default x64)
 //!   dpnaddr-dll [--target TARGET]   build data-only Windows dpnaddr.dll (default x64)
 //!   vga-dll [--target TARGET]       build data-only native-subsystem vga.dll (default x64)
+//!   msimsg-dll [--target TARGET]    build resource-only Windows msimsg.dll (default x64)
 //!   dmusic32-dll [--target TARGET] [--build-std]
 //!                                   build native Windows dmusic32.dll (default x64)
 //!   gameinput-dll [--target TARGET] [--build-std]
@@ -39,6 +40,7 @@ mod dsrole_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
+mod msimsg_dll;
 mod version_dll;
 mod vga_dll;
 
@@ -108,6 +110,11 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   x64: target/vga-runtime/vga.dll
                                   i686: target/vga-runtime/i686/vga.dll
                                   no Rust DLL code; --build-std is not applicable
+  msimsg-dll [--target TARGET]     build resource-only Windows msimsg.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/msimsg-runtime/msimsg.dll
+                                  i686: target/msimsg-runtime/i686/msimsg.dll
+                                  no Rust DLL code; --build-std is not applicable
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -161,6 +168,7 @@ enum Action {
     DpnaddrDll(dpnaddr_dll::BuildOptions),
     DsroleDll(dsrole_dll::BuildOptions),
     VgaDll(vga_dll::BuildOptions),
+    MsimsgDll(msimsg_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -202,6 +210,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
             Ok(options) => Action::DpnaddrDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["msimsg-dll", options @ ..] => match msimsg_dll::parse_options(options) {
+            Ok(options) => Action::MsimsgDll(options),
             Err(_) => Action::Usage,
         },
         ["vga-dll", options @ ..] => match vga_dll::parse_options(options) {
@@ -268,6 +280,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         }
         Action::VgaDll(options) => {
             report_dll(vga_dll::build_with_options(&project_root(), options))
+        }
+        Action::MsimsgDll(options) => {
+            report_dll(msimsg_dll::build_with_options(&project_root(), options))
         }
         Action::DsroleDll(options) => report_dll(dsrole_dll::build_with_options(
             &project_root(),
@@ -349,6 +364,53 @@ fn compare_at(root: &Path, refs: &Path, wine_dir: &str, krate: &str, diff: &str)
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+
+    #[test]
+    fn msimsg_command_parses_targets_and_is_in_help() {
+        let action = |options: &[&str]| {
+            let args: Vec<String> = std::iter::once("msimsg-dll")
+                .chain(options.iter().copied())
+                .map(str::to_owned)
+                .collect();
+            parse(&args)
+        };
+        assert_eq!(action(&[]), Action::MsimsgDll(Default::default()));
+        for (triple, target) in [
+            ("x86_64-pc-windows-gnu", msimsg_dll::Target::X86_64),
+            ("i686-pc-windows-gnu", msimsg_dll::Target::I686),
+        ] {
+            assert_eq!(
+                action(&["--target", triple]),
+                Action::MsimsgDll(msimsg_dll::BuildOptions {
+                    target,
+                    build_std: false,
+                })
+            );
+            assert_eq!(action(&["--target", triple, "--build-std"]), Action::Usage);
+        }
+        for options in [
+            vec!["--build-std"],
+            vec!["--target"],
+            vec!["--target", "bad"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--target",
+                "i686-pc-windows-gnu",
+            ],
+            vec!["--help"],
+            vec!["extra"],
+        ] {
+            assert_eq!(action(&options), Action::Usage, "{options:?}");
+        }
+        for text in [
+            "msimsg-dll",
+            "target/msimsg-runtime/msimsg.dll",
+            "target/msimsg-runtime/i686/msimsg.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
 
     #[test]
     fn vga_command_parses_targets_and_is_in_help() {

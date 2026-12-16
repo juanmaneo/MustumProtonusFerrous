@@ -12,8 +12,24 @@ pub fn write_new(path: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 pub fn fresh(root: &Path, label: &str) -> Result<PathBuf> {
+    fresh_under(root, "vga-runtime-live-oracle", label)
+}
+#[allow(dead_code)] // Shared entry point; VGA deliberately keeps the original default.
+pub fn fresh_in(root: &Path, work_parent: &str, label: &str) -> Result<PathBuf> {
+    for name in [work_parent, label] {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("work parent and label must be single safe path components".into());
+        }
+    }
+    fresh_under(root, work_parent, label)
+}
+fn fresh_under(root: &Path, work_parent: &str, label: &str) -> Result<PathBuf> {
     let mut parent = root.to_path_buf();
-    for name in ["target", "vga-runtime-live-oracle"] {
+    for name in ["target", work_parent] {
         parent.push(name);
         match fs::create_dir(&parent) {
             Ok(()) => (),
@@ -210,15 +226,26 @@ pub struct Session<'a> {
     pub active: bool,
     pub native: bool,
     pub server: &'a str,
+    module: &'a str,
 }
 impl<'a> Session<'a> {
     pub fn new(root: &'a Path, work: PathBuf) -> Self {
+        Self::named(root, work, "vga")
+    }
+    pub fn named(root: &'a Path, work: PathBuf, module: &'a str) -> Self {
+        assert!(
+            !module.is_empty()
+                && module
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        );
         Self {
             root,
             work,
             active: true,
             native: true,
             server: "/usr/bin/wineserver",
+            module,
         }
     }
     pub fn command(&self, program: &str, duration: &str) -> Command {
@@ -231,7 +258,7 @@ impl<'a> Session<'a> {
             // its absolute prefix path and installed byte identity are checked separately.
             .env(
                 "WINEDLLOVERRIDES",
-                if self.native { "vga=n" } else { "vga=b" },
+                format!("{}={}", self.module, if self.native { "n" } else { "b" }),
             );
         c
     }

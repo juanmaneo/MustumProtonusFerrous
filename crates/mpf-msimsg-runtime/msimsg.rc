@@ -1,0 +1,8 @@
+/* Wine 11.22, commit 9f8c4ae4d35c7ff4153267aba9618c026f5f5583:
+ * dlls/msimsg/msimsg.rc; tools/makedep.c invokes wrc -u, whose lexer
+ * converts the narrow source literal to Unicode before raw-data emission.
+ * An explicit wide literal preserves those source-built bytes with windres.
+ */
+LANGUAGE 9, 1
+
+1703 RCDATA { L"You must simulate a Windows reboot to complete the installation of [2]. Click Yes to do this now or No if you want to restart later.\0\0" }

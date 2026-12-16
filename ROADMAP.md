@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      698 partial + 49 marked `ported`; DLL-only: 697 partial + 47 marked `ported`.
+      697 partial + 50 marked `ported`; DLL-only: 696 partial + 48 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -106,6 +106,14 @@ version-byte and resource-API comparisons, including deliberate wrong-handle
 and altered-resource rejection controls. Its `ported` label covers this
 source-defined x86/x64 image contract, not whole-file identity or native Windows
 validation. See [porting notes](crates/mpf-vga-runtime/PORTING.md).
+
+`msimsg.dll` now has a source-owned x86/x64 no-entry resource DLL with its
+complete Unicode reboot-prompt resource. The portable model's incorrect ANSI
+payload was corrected to the actual 268-byte UTF-16LE Wine build output. Fresh
+Wine comparisons passed normal/datafile lifecycle, full payload/resource-API
+checks and deliberate wrong-handle/resource rejection controls. Its `ported`
+label covers this x86/x64 source-defined contract, not exhaustive Win32 or
+native-Windows parity. See [porting notes](crates/mpf-msimsg-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

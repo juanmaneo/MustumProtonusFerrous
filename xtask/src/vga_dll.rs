@@ -82,7 +82,7 @@ pub fn build_with_options(root: &Path, options: BuildOptions) -> Result<PathBuf>
     Ok(dll)
 }
 
-fn ensure_directory(path: &Path) -> Result<()> {
+pub(super) fn ensure_directory(path: &Path) -> Result<()> {
     match fs::symlink_metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::create_dir(path) {
             Ok(()) => {}
@@ -115,7 +115,7 @@ fn prepare_lane(root: &Path, target: Target) -> Result<PathBuf> {
     Ok(lane)
 }
 
-fn check_file(path: &Path, allow_missing: bool) -> Result<()> {
+pub(super) fn check_file(path: &Path, allow_missing: bool) -> Result<()> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if allow_missing && error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -148,7 +148,7 @@ fn read_output(path: &Path) -> Result<Vec<u8>> {
     fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
-fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -158,7 +158,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
         .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
-fn prepare_stage(stage: &Path) -> Result<()> {
+pub(super) fn prepare_stage(stage: &Path) -> Result<()> {
     for directory in ["home", "tmp", "xdg", "shm", "run", "dev", "dev/shm"] {
         create_private_dir(&stage.join(directory))
             .map_err(|error| format!("cannot create {directory}: {error}"))?;
@@ -173,14 +173,18 @@ fn create_private_dir(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
-struct BuildDir {
-    path: PathBuf,
+pub(super) struct BuildDir {
+    pub(super) path: PathBuf,
 }
 impl BuildDir {
     fn new(artifacts: &Path) -> Result<Self> {
+        Self::new_named(artifacts, "vga")
+    }
+
+    pub(super) fn new_named(artifacts: &Path, name: &str) -> Result<Self> {
         for _ in 0..128 {
             let id = NEXT_BUILD.fetch_add(1, Ordering::Relaxed);
-            let path = artifacts.join(format!(".vga-build-{}-{id}", std::process::id()));
+            let path = artifacts.join(format!(".{name}-build-{}-{id}", std::process::id()));
             match create_private_dir(&path) {
                 Ok(()) => return Ok(Self { path }),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -199,12 +203,12 @@ impl Drop for BuildDir {
     }
 }
 
-fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
+pub(super) fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
     Some(u16::from_le_bytes(
         bytes.get(offset..offset.checked_add(2)?)?.try_into().ok()?,
     ))
 }
-fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
+pub(super) fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?,
     ))
@@ -456,7 +460,7 @@ fn validate_image(bytes: &[u8], target: Target, version: &[u8], linked: bool) ->
     Ok(opt)
 }
 
-fn pe_checksum(bytes: &[u8], offset: usize) -> u32 {
+pub(super) fn pe_checksum(bytes: &[u8], offset: usize) -> u32 {
     let mut sum = 0u32;
     for (index, word) in bytes.chunks(2).enumerate() {
         if index * 2 == offset || index * 2 == offset + 2 {
@@ -481,13 +485,13 @@ fn normalize_image(bytes: &mut [u8], target: Target, version: &[u8]) -> Result<(
     Ok(())
 }
 
-fn option_path(prefix: &str, path: &Path) -> OsString {
+pub(super) fn option_path(prefix: &str, path: &Path) -> OsString {
     let mut option = OsString::from(prefix);
     option.push(path);
     option
 }
 
-fn bounded(root: &Path, stage: &Path, program: &str) -> Command {
+pub(super) fn bounded(root: &Path, stage: &Path, program: &str) -> Command {
     let mut command = Command::new("/usr/bin/timeout");
     command
         .env_clear()

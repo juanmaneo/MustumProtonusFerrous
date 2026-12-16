@@ -521,7 +521,7 @@ dlls/mscorwks            mpf-mscorwks             partial
 dlls/msctfp              mpf-msctfp               partial
 dlls/msdelta             mpf-msdelta              partial
 dlls/mshtml.tlb          mpf-mshtml_tlb           partial
-dlls/msimsg              mpf-msimsg               partial
+dlls/msimsg              mpf-msimsg               ported
 dlls/msls31              mpf-msls31               partial
 dlls/mssip32             mpf-mssip32              ported
 dlls/msvcp120_app        mpf-msvcp120_app         partial

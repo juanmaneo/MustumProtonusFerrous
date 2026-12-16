@@ -3,6 +3,11 @@
 Reference: Wine 11.22, commit `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 The relevant sources are available under `target/wine`.
 
+The separate [native resource DLL](../mpf-msimsg-runtime/PORTING.md) now supplies
+loadable x86/x64 artifacts and an independent Wine loader/resource oracle.
+It does not use this model as either implementation input or expected output;
+the evidence below concerns this model's source/build encoding correction.
+
 ## Ported surface
 
 `dlls/msimsg/Makefile.in` builds a resource-only `msimsg.dll` with

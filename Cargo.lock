@@ -1582,6 +1582,10 @@ name = "mpf-msimsg"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msimsg-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msimtf"
 version = "0.1.0"
 
