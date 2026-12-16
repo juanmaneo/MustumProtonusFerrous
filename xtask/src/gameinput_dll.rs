@@ -28,7 +28,16 @@ pub fn build_with_options(
 ) -> Result<PathBuf, String> {
     options.validate()?;
     let runtime = root.join("crates/mpf-gameinput-runtime");
-    for name in ["Cargo.toml", "src/lib.rs", definition(options.target)] {
+    for name in [
+        "Cargo.toml",
+        "src/lib.rs",
+        "src/debug.rs",
+        match options.target {
+            Target::X86_64 => "src/debug_x86_64.S",
+            Target::I686 => "src/debug_x86.S",
+        },
+        definition(options.target),
+    ] {
         let path = runtime.join(name);
         if !path.is_file() {
             return Err(format!(

@@ -48,6 +48,12 @@ static void ensure_unmapped(uintptr_t addr)
         info.RegionSize < addr - (uintptr_t)info.BaseAddress + sizeof(GUID)) fatal("unmapped GUID range");
 }
 
+static NOINLINE void control_fault(void)
+{
+    volatile unsigned char value = *(volatile const unsigned char *)bad_clsid;
+    (void)value;
+}
+
 static NOINLINE void invoke(const char *scenario, unsigned step, unsigned kind,
                             const void *clsid, const void *riid)
 {
@@ -64,7 +70,7 @@ static NOINLINE void invoke(const char *scenario, unsigned step, unsigned kind,
     __try {
         if (kind == 0) result = class_object(clsid, riid, (void **)&guard[1]);
         else if (kind == 1) result = create((void **)&guard[1]);
-        else { volatile unsigned char value = *(volatile const unsigned char *)bad_clsid; (void)value; }
+        else control_fault();
         error = GetLastError();
     }
     __except(filter(GetExceptionInformation())) { caught = 1; error = ex_error; }
@@ -97,12 +103,23 @@ int main(int argc, char **argv)
     unsigned step = 0;
     if (argc != 3) fatal("expected dll and scenario");
     scenario = argv[2];
+    printf("case %s\n", scenario);
+    fflush(stdout);
     if (!strncmp(scenario, "warm-", 5)) { warm = 1; scenario += 5; }
     if (!strcmp(scenario, "clsid")) clsid = (void *)bad_clsid;
     else if (!strcmp(scenario, "riid")) riid = (void *)bad_riid;
     else if (!strcmp(scenario, "both")) { clsid = (void *)bad_clsid; riid = (void *)bad_riid; }
+    else if (!strcmp(scenario, "null-clsid")) clsid = NULL;
+    else if (!strcmp(scenario, "null-riid")) riid = NULL;
+    else if (!strcmp(scenario, "null-both")) { clsid = NULL; riid = NULL; }
+    else if (!strcmp(scenario, "low-clsid")) clsid = (void *)(uintptr_t)1;
+    else if (!strcmp(scenario, "low-riid")) riid = (void *)(uintptr_t)1;
+    else if (!strcmp(scenario, "low-both")) { clsid = (void *)(uintptr_t)1; riid = (void *)(uintptr_t)1; }
+    else if (!strcmp(scenario, "null-low")) { clsid = NULL; riid = (void *)(uintptr_t)1; }
+    else if (!strcmp(scenario, "low-null")) { clsid = (void *)(uintptr_t)1; riid = NULL; }
     else if (strcmp(scenario, "valid") && strcmp(scenario, "control")) fatal("unknown scenario");
-    if (warm && (!strcmp(scenario, "valid") || !strcmp(scenario, "control"))) fatal("invalid warm case");
+    if (warm && strcmp(scenario, "clsid") && strcmp(scenario, "riid") && strcmp(scenario, "both"))
+        fatal("invalid warm case");
     ensure_unmapped(bad_clsid); ensure_unmapped(bad_riid);
     guard = VirtualAlloc((void *)(uintptr_t)0x34560000u, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (guard != (ULONG_PTR *)(uintptr_t)0x34560000u) fatal("fixed output guard allocation");

@@ -26,34 +26,79 @@ verification):
 | 2 | `DllCanUnloadNow` | `stdcall -private ()` | `S_FALSE` (`1`) |
 | 3 | `DllGetClassObject` | `stdcall -private (ptr ptr ptr)` | `CLASS_E_CLASSNOTAVAILABLE` (`0x80040111`) |
 
-The native stubs accept raw pointer values, do not dereference arguments or
-write outputs, and do not modify last error themselves. `PRIVATE` affects import
-library generation, not named PE lookup: both private entries remain named
-exports. `gameinput.def` and `gameinput-i686.def` map exactly those names and
-ordinals. On x86 the internal stdcall symbols have `@4`, `@0`, and `@12` stack
-sizes; on x64 the Windows x64 ABI applies. Wine's `DllCanUnloadNow` is supplied
-by winecrt0 rather than `gameinput.c`.
+On normal return, the native stubs return the HRESULTs above without writing
+output storage. Output pointers are only formatted as raw values; class and
+interface GUID pointers can be read by the logging path described below.
+`PRIVATE` affects import library generation, not named PE lookup: both private
+entries remain named exports. `gameinput.def` and `gameinput-i686.def` map
+exactly those names and ordinals. On x86 the internal stdcall symbols have
+`@4`, `@0`, and `@12` stack sizes; on x64 the Windows x64 ABI applies. Wine's
+`DllCanUnloadNow` is supplied by winecrt0 rather than `gameinput.c`.
 
 The nonexported `mpf_gameinput_entry` mirrors winecrt0's default `DllMain`:
 on process attach it calls `DisableThreadLibraryCalls(module)`, ignores its
 result, and returns `TRUE`; all other reasons also return `TRUE` without that
-call. The native DLL is built from a dependency-free `no_std` static library
-without allocator, TLS, or CRT startup. The explicit PE entry and the only
-inspected PE import, `KERNEL32.dll!DisableThreadLibraryCalls`, require the
-operating system loader and kernel32.
+call. The native DLL is built from a dependency-free `no_std` Rust static
+library without a Rust allocator, TLS, or CRT startup. This does **not** mean
+CRT-free: the builder links `-lkernel32 -lucrtbase`. Both final native PE
+import tables contain only `KERNEL32.dll!DisableThreadLibraryCalls`,
+`GetLastError`, `SetLastError`, `GetModuleHandleW`, and `GetProcAddress`.
+The Rust formatters initialize and write the assembly caller's private buffers
+using volatile byte stores; the final x86/x64 disassemblies contain no calls
+inside any formatter and no CRT imports. The Wine debug helpers are resolved
+dynamically, not imported statically from ntdll.
 
-Wine emits `FIXME` messages on the `ginput` channel in `GameInputCreate` and
-`DllGetClassObject`; this port deliberately emits none. In particular Wine's
-enabled `FIXME` evaluates `debugstr_guid` for both class arguments: null is
-formatted as `(null)`, low nonzero values as `<guid-0x%04hx>`, and other values
-are read and formatted as GUIDs. Inaccessible non-low GUID pointers can fault
-when logging is enabled; this port never reads them. Wine logging may also have
-observable diagnostic and side effects, so raw-pointer and last-error parity
-is not claimed for enabled Wine logging. Even with `WINEDEBUG=-all`, lazy
-channel initialization evaluates the formatting arguments on a first, cold
-call to `DllGetClassObject`. On both architectures, an inaccessible GUID at
-`0x12345000` produced a Wine access violation reading `0x1234500f`; this port
-instead returned `CLASS_E_CLASSNOTAVAILABLE`. The live test rejects that mismatch.
+### Wine-helper-backed `ginput` logging
+
+`src/debug_x86.S` and `src/debug_x86_64.S` implement the `FIXME` paths for
+`GameInputCreate` and `DllGetClassObject` using ntdll's `__wine_dbg_header`,
+`__wine_dbg_output`, and `__wine_dbg_strdup` when available. Assembly owns the
+channel, raw flag checks, lazy resolver, atomically published helper caches,
+and all helper calls. Lookup saves and restores last error. `src/debug.rs`
+contains only bounded formatting leaves using the assembly caller's private
+buffers. Wine supplies channel initialization, headers, output and
+temporary-string storage. Null GUIDs return static `(null)` without invoking
+the formatter, resolver or `strdup`; low nonzero values format as
+`<guid-0x%04hx>` and are duplicated. Other values are read and formatted as
+GUIDs. The tested serial calls preserve the last-error sentinel and output
+guards; this is not an unconditional guarantee about arbitrary backend effects.
+
+`DllGetClassObject` preserves argument-evaluation order: read RIID, format and
+duplicate RIID, then read, format and duplicate CLSID, then header and output.
+The GUID load sequence matches the inspected architecture-specific Wine code:
+x64 reads byte +15, dword +0, bytes +14 through +8, then words +6 and +4;
+x86 reads bytes +15 through +8, words +6 and +4, then dword +0.
+Potentially faulting caller-GUID reads, resolver calls, and debug-helper calls
+occur in standalone assembly, with no active Rust formatter frames. The x64
+wrappers supply handler-free SEH unwind metadata; x86 preserves stdcall cleanup.
+Assembly owns the mutable `ginput` channel record, initially flagged `0xff`,
+without constructing Rust references to storage that Wine mutates. These fixes
+do not establish correctness of every logging exception or concurrent call.
+
+On a first, cold `DllGetClassObject` call, GUID formatting arguments are still
+evaluated before lazy channel initialization, even with `WINEDEBUG=-all`.
+An inaccessible GUID at `0x12345000` can thus fault reading `0x1234500f`.
+Once the channel is warm and disabled, GUID reads are skipped; when FIXME is
+enabled they continue. The former native-return-versus-Wine-fault mismatch is
+**resolved in the retained cold-call and serial logging cases**, including
+caller SEH unwind and continuation on both architectures. This is not evidence
+for arbitrary pointer access patterns or exceptions inside the backend.
+
+### Open logging work: status remains partial
+
+- The winecrt0 **native-Windows fallback is missing**. When the Wine header
+  helper is unavailable, the current path permanently disables this channel
+  instead of providing winecrt0's fallback diagnostics. Native Windows has
+  **not been tested**.
+- The RIID/CLSID duplication order and backend exception boundaries are now
+  implemented in assembly and reviewed in both final disassemblies. The tracked
+  tests cover caller-GUID read faults, not injected resolver/header/output/
+  `strdup` exceptions, scratch-ring aliasing or prefilled output-buffer overflow.
+  No dedicated runtime regression for those side effects is claimed.
+- Serial cold/warm cases do not prove concurrent channel initialization,
+  helper-cache publication, temporary-string side effects, reentrancy, or
+  behavior under concurrent GUID mutation. Atomic helper caches and
+  assembly-owned channel storage are not a concurrency-parity test.
 
 ## Resources and Wine loader preference
 
@@ -85,36 +130,42 @@ Whole PE headers and files are not claimed identical.
 
 ## Build
 
-From the repository root on Linux, install the Rust toolchains, the x64 Windows
-GNU target, matching MinGW GCC and import libraries, and `/usr/bin/timeout`.
-The following are the direct toolchain paths used by the retained runs on this
-host; adjust them to installed toolchains on another machine. The outer Cargo
-home must already contain the locked workspace dependencies. The builder does
-not fetch or install tools.
+From the repository root on Linux, use an installed Rust toolchain, the x64
+Windows GNU target, matching MinGW GCC and kernel32/UCRT import libraries, and
+`/usr/bin/timeout`. The installed stable toolchain on this host is
+`rustc 1.100.1 (20ddd0171 2026-11-25)` / `cargo 1.100.1 (3acc79c0c 2026-11-05)`.
+It has the x64 target and Rust `library/core` and `library/vendor` sources, but
+no installed i686 target libraries. These examples use its direct paths for
+both architectures; adjust them on another machine. The outer Cargo home must
+already contain the locked workspace dependencies. The builder does not fetch
+or install tools.
 
 ```sh
-X64_TOOLCHAIN=/home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu
-X86_TOOLCHAIN=/home/neo/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu
+STABLE_TOOLCHAIN=/home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu
 mkdir -p target/gameinput-validation/home target/gameinput-validation/tmp
 export HOME="$PWD/target/gameinput-validation/home"
 export TMPDIR="$PWD/target/gameinput-validation/tmp" TMP="$PWD/target/gameinput-validation/tmp" TEMP="$PWD/target/gameinput-validation/tmp"
 export CARGO_HOME="$PWD/target/version-runtime-live-runner/cargo-home" CARGO_TARGET_DIR="$PWD/target"
 export RUSTUP_AUTO_INSTALL=0 RUSTUP_NO_UPDATE_CHECK=1
 
-PATH="$X64_TOOLCHAIN/bin:/usr/bin:/bin" RUSTC="$X64_TOOLCHAIN/bin/rustc" \
-  "$X64_TOOLCHAIN/bin/cargo" run --locked --offline -p xtask -- gameinput-dll
+PATH="$STABLE_TOOLCHAIN/bin:/usr/bin:/bin" RUSTC="$STABLE_TOOLCHAIN/bin/rustc" \
+  "$STABLE_TOOLCHAIN/bin/cargo" run --locked --offline -p xtask -- gameinput-dll
 # target/gameinput-runtime/gameinput.dll
-PATH="$X86_TOOLCHAIN/bin:/usr/bin:/bin" RUSTC="$X86_TOOLCHAIN/bin/rustc" \
-  "$X86_TOOLCHAIN/bin/cargo" run --locked --offline -p xtask -- gameinput-dll --target i686-pc-windows-gnu --build-std
+PATH="$STABLE_TOOLCHAIN/bin:/usr/bin:/bin" RUSTC="$STABLE_TOOLCHAIN/bin/rustc" \
+  "$STABLE_TOOLCHAIN/bin/cargo" run --locked --offline -p xtask -- gameinput-dll --target i686-pc-windows-gnu --build-std
 # target/gameinput-runtime/i686/gameinput.dll
 ```
 
 The i686 `--build-std` option requires installed Rust `library/core` and
 `library/vendor` sources, rebuilds core offline with scoped
-`RUSTC_BOOTSTRAP=1`, and is accepted only for i686. Omit it if the i686 target
-libraries are installed. The standalone packages and artifacts live under
-`target/gameinput-runtime/`. These standalone build commands are not a security
-sandbox; the live harness below confines its build subprocess.
+`RUSTC_BOOTSTRAP=1` inside the builder, and is accepted only for i686. A nightly
+outer toolchain is not required by this implementation. Omit `--build-std` if
+the selected toolchain has i686 target libraries installed. The retained runs
+below used stable for x64 and nightly for the i686 DLL build; these stable-only
+examples were not rerun for this documentation update. The standalone packages
+and artifacts live under `target/gameinput-runtime/`. These standalone build
+commands are not a security sandbox; the live harness below confines its build
+subprocess.
 
 ## Isolated live tests
 
@@ -133,24 +184,32 @@ from the repository root:
 ```sh
 mkdir -p target/gameinput-host/home target/gameinput-host/tmp
 env -i PATH=/usr/bin:/bin HOME="$PWD/target/gameinput-host/home" TMPDIR="$PWD/target/gameinput-host/tmp" \
-  CARGO_MANIFEST_DIR="$PWD/crates/mpf-gameinput-runtime" CARGO="$X64_TOOLCHAIN/bin/cargo" \
-  "$X64_TOOLCHAIN/bin/rustc" --edition=2021 --test \
+  CARGO_MANIFEST_DIR="$PWD/crates/mpf-gameinput-runtime" CARGO="$STABLE_TOOLCHAIN/bin/cargo" \
+  "$STABLE_TOOLCHAIN/bin/rustc" --edition=2021 --test \
   crates/mpf-gameinput-runtime/tests/live_runtime_oracle.rs -o target/gameinput-oracle
 
-# Host tests only; both opt-in tests remain ignored.
+# Host tests only; four opt-in tests remain ignored.
 target/gameinput-oracle --nocapture
 
-# Isolated live x64 and i686 tests; the latter rebuilds core offline.
+# Isolated main and strict-logging tests for x64.
 env -u MPF_GAMEINPUT_RUNTIME_TARGET -u MPF_GAMEINPUT_RUNTIME_BUILD_STD \
-  MPF_GAMEINPUT_RUNTIME_LIVE=1 MPF_CARGO="$X64_TOOLCHAIN/bin/cargo" \
+  MPF_GAMEINPUT_RUNTIME_LIVE=1 MPF_CARGO="$STABLE_TOOLCHAIN/bin/cargo" \
+  target/gameinput-oracle --ignored --exact native_gameinput_matches_wine_builtin --nocapture
+env -u MPF_GAMEINPUT_RUNTIME_TARGET -u MPF_GAMEINPUT_RUNTIME_BUILD_STD \
+  MPF_GAMEINPUT_RUNTIME_LIVE=1 MPF_CARGO="$STABLE_TOOLCHAIN/bin/cargo" \
+  target/gameinput-oracle --ignored --exact native_ginput_logging_matches_wine --nocapture
+
+# Repeat both suites for i686, rebuilding core offline.
+MPF_GAMEINPUT_RUNTIME_LIVE=1 MPF_GAMEINPUT_RUNTIME_TARGET=i686-pc-windows-gnu \
+  MPF_GAMEINPUT_RUNTIME_BUILD_STD=1 MPF_CARGO="$STABLE_TOOLCHAIN/bin/cargo" \
   target/gameinput-oracle --ignored --exact native_gameinput_matches_wine_builtin --nocapture
 MPF_GAMEINPUT_RUNTIME_LIVE=1 MPF_GAMEINPUT_RUNTIME_TARGET=i686-pc-windows-gnu \
-  MPF_GAMEINPUT_RUNTIME_BUILD_STD=1 MPF_CARGO="$X86_TOOLCHAIN/bin/cargo" \
-  target/gameinput-oracle --ignored --exact native_gameinput_matches_wine_builtin --nocapture
+  MPF_GAMEINPUT_RUNTIME_BUILD_STD=1 MPF_CARGO="$STABLE_TOOLCHAIN/bin/cargo" \
+  target/gameinput-oracle --ignored --exact native_ginput_logging_matches_wine --nocapture
 
-# Compare the retained completed runs below, or use the paths printed by new runs.
-MPF_GAMEINPUT_X64_RUN="$PWD/target/gameinput-runtime-live-oracle/x86_64-pc-windows-gnu-1432703" \
-  MPF_GAMEINPUT_X86_RUN="$PWD/target/gameinput-runtime-live-oracle/i686-pc-windows-gnu-1433283" \
+# Compare retained completed main runs, or use the paths printed by new runs.
+MPF_GAMEINPUT_X64_RUN="$PWD/target/gameinput-runtime-live-oracle/x86_64-pc-windows-gnu-1722878" \
+  MPF_GAMEINPUT_X86_RUN="$PWD/target/gameinput-runtime-live-oracle/i686-pc-windows-gnu-1723587" \
   target/gameinput-oracle --ignored --exact compare_architectures --nocapture
 ```
 
@@ -174,17 +233,26 @@ concurrent path replacement. Do not run Wine directly outside the sandbox.
 
 ## Retained evidence and limits
 
-The recorded runs from 2026-12-16 are:
+The final tracked Cargo verification from 2026-12-16 is recorded in
+`target/gameinput-final-20261216/evidence.json`, with invocations, statuses and
+Cargo logs beside it. It was rerun after the assembly boundary, evaluation-order,
+null/low GUID and formatter CRT-call fixes. See `tests/README.md` for the
+independent expected logging matrix and test methodology.
 
-| Architecture | Artifacts under `target/gameinput-runtime-live-oracle/` |
-| --- | --- |
-| x64 | `x86_64-pc-windows-gnu-1432703/` |
-| i686, rebuilt core | `i686-pc-windows-gnu-1433283/` |
+| Suite | Architecture | Artifacts under `target/gameinput-runtime-live-oracle/` |
+| --- | --- | --- |
+| Main | x64 | `x86_64-pc-windows-gnu-1722878/` |
+| Main | i686, rebuilt core | `i686-pc-windows-gnu-1723587/` |
+| Strict logging | x64 | `logging-x86_64-pc-windows-gnu-1720944/` |
+| Strict logging | i686, rebuilt core | `logging-i686-pc-windows-gnu-1721796/` |
 
-In each run the build and baseline probes succeeded. Both builtin and candidate
-matched their independently generated expectations: **42 baseline rows and 32
-synthetic entry rows per DLL**. The baseline checks the three nonforwarded
-exports by name and ordinal, absent lookups, the empty PE resource directory,
+### Main ABI, entry and cold-channel results
+
+Both main tests passed. Builtin and candidate each matched independently
+generated expectations: **42 baseline + 32 synthetic entry + 4 cold rows per
+DLL**, or **312 rows** across both DLLs and architectures. The baseline checks
+the three nonforwarded exports by name and ordinal, absent lookups, the empty
+PE resource directory,
 36 calls with return values, unchanged guarded buffers and last-error
 sentinels, plus repeat-load, thread and unload/reload behavior. Pointer-taking
 calls include null, invalid, aliased, inaccessible and read-only values. On x86
@@ -199,24 +267,57 @@ restoration of the slot and page protection. Wine's PE entry includes CRT
 processing. These are synthetic calls, **not** interception of the original
 loader attach; the separate baseline exercises normal loader lifecycle.
 
-The four saved traces agree across 41 portable baseline rows and all 32 entry
-rows; the architecture-specific stack-control row is checked separately. All
-entry subprocesses and all four sessions' kill and wait commands have zero
-statuses. Saved loader paths identify the builtin `system32`/`syswow64` images
-and the exact native snapshots. The harness checks the builtin prefix image
+The four cold-channel cases use `WINEDEBUG=-all` and require the same return
+or precise access violation on both sides, including the GUID read at
+`0x1234500f`. The tracked `compare_architectures` test also passed: the four
+saved traces agree across **41 portable baseline + 32 entry + 4 cold rows**
+(77 portable rows per trace); the architecture-specific stack-control row is
+checked separately. Saved loader paths identify the builtin
+`system32`/`syswow64` images and the exact native snapshots. The harness checks
+the builtin prefix image
 against the installed Wine image, verifies the builtin marker versus the native
 snapshot, and uses `gameinput=b` or `gameinput=n` without fallback. It checks
 both native definition files and winebuild's architecture-specific definition,
 including `PRIVATE`; the probe has no static gameinput import. PE dumps and full
 commands, traces and cleanup logs are retained with each run.
 
-The test README also records its host test result. The retained runs were
-inspected for this update, not rerun. All live calls use `WINEDEBUG=-all`.
-The baseline calls `GameInputCreate` before `DllGetClassObject`, warming the
-`ginput` channel before testing invalid GUID pointers. Subsequent cold-call runs
-`x86_64-pc-windows-gnu-1437629/` and `i686-pc-windows-gnu-1438281/` exposed
-the access-violation mismatch described above; the expanded live test is expected
-to fail until the logging path is ported. Active Wine logging remains untested.
-These results do not establish exact parity for arbitrary GUID pointers, native
-Windows behavior, other Wine versions or architectures, real input support,
-untested loader states, or whole-PE identity.
+### Serial strict-logging results
+
+Both `native_ginput_logging_matches_wine` tests passed. Each uses a fresh
+process for every combination of sixteen scenarios and three settings:
+`-all`, `-all,fixme+ginput`, and `-all,+ginput,fixme-ginput`. Across builtin and
+native x86/x64 lanes the audit counts **192 cases, 816 steps: 180 caught/unwound
+exceptions and 636 returns**. The matrix includes cold/warm, valid, bad-CLSID,
+bad-RIID, both-bad, caller-control and eight null/low GUID combinations.
+Exceptions require access-violation
+code, flags, operation and address, last error, unchanged output guards, stack
+restoration, and actual caller SEH continuation, not just a printed fault.
+
+The FIXME-enabled setting produced **196 exact debug messages** (49 per DLL per
+architecture); all **128 non-FIXME processes** emitted no debug messages. Entire
+stdout/stderr streams are checked against independent expectations and compared
+between builtin and candidate (48 pairs per architecture), including order,
+GUID and pointer formatting, CRLF/LF and final newlines. Only validated thread
+IDs and independently verified per-lane DLL paths are normalized; no lines are
+filtered. This supersedes the old claim that active logging was untested or
+that the expanded cold-call oracle was expected to fail.
+
+### Audit and coverage limits
+
+The final host run passed **7 tests with 4 opt-in tests ignored**, including
+isolation and strict logging/negative checks. All eight live sessions' **16
+kill/wait commands exited 0**. Source/builder hashes were unchanged during those
+runs; main and logging used identical native DLL snapshots per architecture.
+Disassembly and import evidence for the formatter-only change is retained under
+`target/gameinput-formatter-no-foreign-calls-20261216/`.
+
+No builtin/native mismatches remain **within these tested serial cases**. The
+baseline warms the channel with `GameInputCreate` before invalid GUID cases;
+the separate cold and logging suites cover the listed cold/warm transitions.
+The baseline also exercises thread lifecycle, but it is not a concurrent
+logging stress test. None of these results proves the untested scratch-ring
+side effects or backend exceptions listed above, or establishes parity for
+arbitrary GUID access patterns, concurrent initialization/calls, native Windows,
+other Wine versions or architectures, real input devices, untested loader states,
+or whole-PE identity. The missing native-Windows fallback is an implementation
+gap, not merely a test limitation. The port remains **partial**.

@@ -1,6 +1,6 @@
 //! Native x86/x64 Windows ABI port of Wine 11.22 gameinput.dll at
 //! commit `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
-//! Wine debug logging is omitted; in particular, no GUID pointer is read.
+//! Wine debug logging uses ntdll's dynamically resolved Wine helpers when available.
 
 #![cfg_attr(all(windows, not(test)), no_std)]
 #![deny(unsafe_op_in_unsafe_fn)]
@@ -13,8 +13,9 @@ compile_error!("mpf-gameinput-runtime supports Windows x86 and x86_64 only");
 mod runtime {
     use core::ffi::c_void;
 
-    #[cfg_attr(windows, unsafe(no_mangle))]
-    pub extern "system" fn mpf_GameInputCreate(_out: *mut c_void) -> i32 {
+    #[cfg(any(not(windows), test))]
+    pub extern "system" fn mpf_GameInputCreate(out: *mut c_void) -> i32 {
+        let _ = out;
         0x80004001u32 as i32 // E_NOTIMPL
     }
 
@@ -23,13 +24,19 @@ mod runtime {
         1 // S_FALSE
     }
 
-    #[cfg_attr(windows, unsafe(no_mangle))]
+    #[cfg(any(not(windows), test))]
     pub extern "system" fn mpf_DllGetClassObject(
-        _clsid: *const c_void,
-        _riid: *const c_void,
-        _out: *mut c_void,
+        clsid: *const c_void,
+        riid: *const c_void,
+        out: *mut c_void,
     ) -> i32 {
-        0x80040111u32 as i32 // CLASS_E_CLASSNOTAVAILABLE
+        let _ = (clsid, riid, out);
+        0x80040111u32 as i32
+    }
+
+    #[cfg(all(windows, not(test)))]
+    mod debug {
+        include!("debug.rs");
     }
 
     /// Default winecrt0 DllMain, selected as the nonexported PE entry point.
