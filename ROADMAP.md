@@ -115,6 +115,16 @@ checks and deliberate wrong-handle/resource rejection controls. Its `ported`
 label covers this x86/x64 source-defined contract, not exhaustive Win32 or
 native-Windows parity. See [porting notes](crates/mpf-msimsg-runtime/PORTING.md).
 
+`msvcp140_codecvt_ids.dll` now has a native x86/x64 `no_std` DLL exporting the
+four writable, zero-initialized codecvt `locale_id` objects as data at the exact
+mangled names and ordinals, with winecrt0's default entry. Paired builtin/native
+Wine 11.22 runs produced identical source-derived traces for exports, storage
+width/placement, independent writes, repeat/thread/unload/reload lifecycle,
+loader flags and 24 IAT-hooked entry cases, plus native-reference,
+altered-export and missing-file controls. The existing `ported` label now also
+covers this x86/x64 contract. See
+[porting notes](crates/mpf-msvcp140_codecvt_ids-runtime/PORTING.md).
+
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
 across clones, with rights-preserving/reducing duplicates, condition-variable

@@ -29,6 +29,8 @@
 //!                                   build native Windows gameinput.dll (default x64)
 //!   dsrole-dll [--target TARGET] [--build-std]
 //!                                   build native Windows dsrole.dll (default x64)
+//!   msvcp140_codecvt_ids-dll [--target TARGET] [--build-std]
+//!                                   build native Windows msvcp140_codecvt_ids.dll
 
 mod acledit_dll;
 mod compare_all;
@@ -41,6 +43,7 @@ mod fontsub_dll;
 mod gameinput_dll;
 mod json;
 mod msimsg_dll;
+mod msvcp140_codecvt_ids_dll;
 mod version_dll;
 mod vga_dll;
 
@@ -99,6 +102,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/dsrole-runtime/dsrole.dll
                                   i686: target/dsrole-runtime/i686/dsrole.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  msvcp140_codecvt_ids-dll [--target TARGET] [--build-std]
+                                  build native Windows msvcp140_codecvt_ids.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/msvcp140_codecvt_ids-runtime/msvcp140_codecvt_ids.dll
+                                  i686: target/msvcp140_codecvt_ids-runtime/i686/msvcp140_codecvt_ids.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
   dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
@@ -169,6 +179,7 @@ enum Action {
     DsroleDll(dsrole_dll::BuildOptions),
     VgaDll(vga_dll::BuildOptions),
     MsimsgDll(msimsg_dll::BuildOptions),
+    Msvcp140CodecvtIdsDll(msvcp140_codecvt_ids_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -224,6 +235,12 @@ fn parse(args: &[String]) -> Action {
             Ok(options) => Action::DsroleDll(options),
             Err(_) => Action::Usage,
         },
+        ["msvcp140_codecvt_ids-dll", options @ ..] => {
+            match msvcp140_codecvt_ids_dll::parse_options(options) {
+                Ok(options) => Action::Msvcp140CodecvtIdsDll(options),
+                Err(_) => Action::Usage,
+            }
+        }
         ["-h" | "--help"] | [] => Action::Help,
         _ => Action::Usage,
     }
@@ -289,6 +306,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             cargo,
             options,
         )),
+        Action::Msvcp140CodecvtIdsDll(options) => report_dll(
+            msvcp140_codecvt_ids_dll::build_with_options(&project_root(), cargo, options),
+        ),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -490,6 +510,37 @@ mod tests {
             Action::Usage
         );
         assert!(USAGE.contains("gameinput-dll"));
+    }
+
+    #[test]
+    fn msvcp140_codecvt_ids_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let command = "msvcp140_codecvt_ids-dll";
+        assert_eq!(
+            parse(&args(&[command])),
+            Action::Msvcp140CodecvtIdsDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                command,
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::Msvcp140CodecvtIdsDll(msvcp140_codecvt_ids_dll::BuildOptions {
+                target: msvcp140_codecvt_ids_dll::Target::I686,
+                build_std: true
+            })
+        );
+        assert_eq!(parse(&args(&[command, "--build-std"])), Action::Usage);
+        assert_eq!(parse(&args(&[command, "--target", "bad"])), Action::Usage);
+        for text in [
+            command,
+            "target/msvcp140_codecvt_ids-runtime/msvcp140_codecvt_ids.dll",
+            "target/msvcp140_codecvt_ids-runtime/i686/msvcp140_codecvt_ids.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
     }
 
     #[test]

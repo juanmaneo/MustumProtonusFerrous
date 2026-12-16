@@ -1,0 +1,6 @@
+LIBRARY msvcp140_codecvt_ids.dll
+EXPORTS
+    "?id@?$codecvt@_SDU_Mbstatet@@@std@@2V0locale@2@A"=mpf_codecvt_char16_id @1 DATA
+    "?id@?$codecvt@_S_QU_Mbstatet@@@std@@2V0locale@2@A"=mpf_codecvt_char16_char8_id @2 DATA
+    "?id@?$codecvt@_UDU_Mbstatet@@@std@@2V0locale@2@A"=mpf_codecvt_char32_id @3 DATA
+    "?id@?$codecvt@_U_QU_Mbstatet@@@std@@2V0locale@2@A"=mpf_codecvt_char32_char8_id @4 DATA

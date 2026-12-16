@@ -3,6 +3,10 @@
 Reference: Wine 11.22 (`target/wine/VERSION`, source revision `9f8c4ae`):
 `dlls/msvcp140_codecvt_ids/{main.c,msvcp140_codecvt_ids.spec,Makefile.in}`.
 
+The separate [native DLL](../mpf-msvcp140_codecvt_ids-runtime/PORTING.md) now
+supplies loadable x86/x64 artifacts with an independent paired Wine oracle. It
+does not use this model as implementation input or expected output.
+
 ## Coverage
 
 - The complete four-entry spec/PE data-export table, including exact MSVC-mangled
