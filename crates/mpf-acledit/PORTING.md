@@ -1,7 +1,7 @@
 # Wine acledit port status
 
-The separate [native runtime](../mpf-acledit-runtime/PORTING.md) is **source-owned
-API complete on x86/x64 only**, matching 113 live Wine 11.22 observations per DLL
+The separate [native runtime](../mpf-acledit-runtime/PORTING.md) is **partial**:
+its x86/x64 non-logging paths match 113 live Wine 11.22 observations per DLL
 in `target/acledit-runtime-live-oracle/1256057/` (x64) and `1257468/` (x86).
 The original 87 rows cover exports, attach behavior, native stub payloads and
 controls; a dedicated Clang caller-SEH probe adds 26 rows: 25 real

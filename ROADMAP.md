@@ -77,24 +77,26 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      696 partial + 51 marked `ported`; DLL-only: 695 partial + 49 marked `ported`.
+      699 partial + 48 marked `ported`; DLL-only: 698 partial + 46 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
 
-`acledit.dll` has a source-owned x86/x64 native port: 113 observations per DLL
+`acledit.dll` has a partial x86/x64 native port: 113 observations per DLL
 matched Wine 11.22 on each architecture, including caller SEH unwinding. Its
-Wine debug logging is omitted; other architectures and native OS dependencies are
-not covered. See [porting notes](crates/mpf-acledit-runtime/PORTING.md).
+Wine debug logging is omitted, so the mapping remains partial; other architectures
+and native OS dependencies are not covered. See [porting notes](crates/mpf-acledit-runtime/PORTING.md).
 
 `fontsub.dll` now has x86/x64 native exports with caller-SEH and ABI checks
 against Wine 11.22. It implements Wine's copy-through fallback, not real font
-subsetting; logging and other architectures are excluded. See
+subsetting; missing logging keeps the mapping partial, and other architectures
+remain untested. See
 [porting notes](crates/mpf-fontsub-runtime/PORTING.md).
 
 `dmusic32.dll` has native x86/x64 Wine-stub exports and a matching version
-resource. Caller ABI and loader-entry behavior were checked against Wine; Wine
-logging and other architectures are excluded. See
+resource. Caller ABI and loader-entry behavior were checked against Wine; missing
+Wine logging keeps the mapping partial, and other architectures remain untested.
+These three mappings no longer treat omitted diagnostics as completed behavior. See
 [porting notes](crates/mpf-dmusic32-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process

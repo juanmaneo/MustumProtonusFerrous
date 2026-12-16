@@ -2,6 +2,8 @@
 
 ## Scope and reference
 
+**Status: partial; Wine diagnostic output is not implemented.**
+
 This is a native Windows PE implementation of the **Wine 11.22** `dmusic32`
 stubs for x86 and x64 only, not an implementation of DirectMusic or a port of
 native Windows `dmusic32.dll`. The reference is Wine tag `wine-11.22`, commit

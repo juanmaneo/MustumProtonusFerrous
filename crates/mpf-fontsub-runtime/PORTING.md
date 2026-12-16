@@ -2,11 +2,11 @@
 
 ## Scope and pinned source
 
-**Source-complete for the pinned Wine behavioral implementation on x86/x64,
-subject to review and the evidence limits below.** This is not real font
-subsetting or a whole-Phase-5/coverage completion claim. Other architectures are
-unsupported. Wine's argument `FIXME` diagnostic is omitted; logging parity is
-not claimed. Candidate-only exception tests are not Wine-parity evidence.
+**Status: partial.** The pinned Wine non-logging paths are implemented on
+x86/x64, subject to the evidence limits below. This is not real font subsetting
+or a whole-Phase-5/coverage completion claim. Other architectures are unsupported.
+Wine's argument `FIXME` diagnostic is not implemented; that runtime behavior gap
+keeps the component partial. Candidate-only exception tests are not Wine-parity evidence.
 
 Reference: Wine **11.22**, commit
 `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`:

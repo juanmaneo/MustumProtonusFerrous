@@ -2,17 +2,18 @@
 
 ## Scope and status
 
-**Source-owned API behavior is complete on x86 and x64 only**, relative to Wine
-11.22 `dlls/acledit/{main.c,acledit.spec}` and `libs/winecrt0/{dll_main,stub}.c`.
+**Status: partial.** The non-logging API paths are implemented on x86 and x64,
+relative to Wine 11.22 `dlls/acledit/{main.c,acledit.spec}` and `libs/winecrt0/{dll_main,stub}.c`.
 The loadable DLLs match **113 live observations per DLL per architecture**,
 including real caller-side SEH unwinding and the retry-if-`RaiseException`-returns
 path. Implementation: `src/lib.rs`, `acledit.def`, and `acledit-i686.def`.
 
 This is **Wine-stub compatibility, not an ACL editor**: no dialogs, ACL mutation,
 ownership changes or other ACL UI are implemented by the reference stubs.
-Wine's `FIXME` logging/debug-channel plumbing is intentionally omitted. The
+Wine's `FIXME` logging/debug-channel plumbing is not implemented; that runtime
+behavior gap keeps the component partial. The
 [portable model](../mpf-acledit/PORTING.md) is separate and is not a dependency.
-Completion here does not claim native Windows execution, ARM support, exhaustive
+The recorded checks do not claim native Windows execution, ARM support, exhaustive
 ABI coverage, ported OS dependencies, or global coverage-gate completion.
 
 ## Native contract and dependencies

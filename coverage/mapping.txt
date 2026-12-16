@@ -295,7 +295,7 @@ dlls/dcomp              mpf-dcomp           partial
 dlls/dhtmled.ocx        mpf-dhtmled_ocx     partial
 dlls/directmanipulation mpf-directmanipulation partial
 dlls/dispex             mpf-dispex          partial
-dlls/dmusic32           mpf-dmusic32        ported
+dlls/dmusic32           mpf-dmusic32        partial
 dlls/dpnhupnp           mpf-dpnhupnp        partial
 dlls/dsrole             mpf-dsrole          partial
 dlls/dx8vb              mpf-dx8vb           partial
@@ -305,7 +305,7 @@ dlls/fltlib             mpf-fltlib          partial
 dlls/fltmgr.sys         mpf-fltmgr_sys      partial
 dlls/fwpuclnt           mpf-fwpuclnt        partial
 dlls/gameinput          mpf-gameinput       partial
-dlls/acledit            mpf-acledit         ported
+dlls/acledit            mpf-acledit         partial
 dlls/amsi               mpf-amsi            partial
 dlls/apphelp            mpf-apphelp         partial
 dlls/appxdeploymentclient mpf-appxdeploymentclient partial
@@ -332,7 +332,7 @@ dlls/difxapi            mpf-difxapi         partial
 dlls/dpnhpast           mpf-dpnhpast        partial
 dlls/dsuiext            mpf-dsuiext         partial
 dlls/fntcache           mpf-fntcache        ported
-dlls/fontsub            mpf-fontsub         ported
+dlls/fontsub            mpf-fontsub         partial
 dlls/gamingtcui         mpf-gamingtcui      partial
 dlls/geolocation        mpf-geolocation     partial
 dlls/graphicscapture    mpf-graphicscapture  partial
