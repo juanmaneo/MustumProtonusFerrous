@@ -1,5 +1,13 @@
 # Wine acledit port status
 
+A separate [native runtime](../mpf-acledit-runtime/PORTING.md) now builds loadable
+x86 and x64 `acledit.dll` files. Its real exports, attach callback, stub exceptions
+and `PRIVATE` import policy match 87 live Wine 11.22 observations per architecture.
+Caller-side SEH unwinding still needs integration into the tracked oracle; the
+mapping remains `partial` until that validation and final review are complete.
+The sections below describe this crate's separate portable model, not the native
+runtime.
+
 Reference: Wine 11.22, `dlls/acledit` (`main.c`, `acledit.spec`, `Makefile.in`).
 The reference directory has no `tests/` directory, so there are no conformance cases to seed.
 

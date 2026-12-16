@@ -13,6 +13,10 @@ name = "mpf-acledit"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-acledit-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-aclui"
 version = "0.1.0"
 

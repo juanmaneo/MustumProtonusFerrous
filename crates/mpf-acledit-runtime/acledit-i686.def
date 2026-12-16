@@ -1,0 +1,10 @@
+LIBRARY acledit.dll
+EXPORTS
+    EditAuditInfo=mpf_EditAuditInfo @1 PRIVATE
+    EditOwnerInfo=mpf_EditOwnerInfo @2 PRIVATE
+    EditPermissionInfo=mpf_EditPermissionInfo @3 PRIVATE
+    FMExtensionProcW=mpf_FMExtensionProcW@12 @4
+    DllMain=mpf_DllMain@12 @5 PRIVATE
+    SedDiscretionaryAclEditor=mpf_SedDiscretionaryAclEditor @6 PRIVATE
+    SedSystemAclEditor=mpf_SedSystemAclEditor @7 PRIVATE
+    SedTakeOwnership=mpf_SedTakeOwnership @8 PRIVATE

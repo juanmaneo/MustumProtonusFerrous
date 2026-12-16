@@ -16,7 +16,10 @@
 //!                                   lines and functions
 //!   version-dll [--target TARGET] [--build-std]
 //!                                   build native Windows version.dll (default x64)
+//!   acledit-dll [--target TARGET] [--build-std]
+//!                                   build native Windows acledit.dll (default x64)
 
+mod acledit_dll;
 mod compare_all;
 mod coverage;
 mod dlls;
@@ -43,6 +46,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/version-runtime/version.dll
                                   i686: target/version-runtime/i686/version.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  acledit-dll [--target TARGET] [--build-std]
+                                  build native Windows acledit.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/acledit-runtime/acledit.dll
+                                  i686: target/acledit-runtime/i686/acledit.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -91,6 +101,7 @@ enum Action {
     Coverage,
     VersionDll,
     VersionDllWithOptions(version_dll::BuildOptions),
+    AcleditDll(acledit_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -112,6 +123,10 @@ fn parse(args: &[String]) -> Action {
         ["version-dll"] => Action::VersionDll,
         ["version-dll", options @ ..] => match version_dll::parse_options(options) {
             Ok(options) => Action::VersionDllWithOptions(options),
+            Err(_) => Action::Usage,
+        },
+        ["acledit-dll", options @ ..] => match acledit_dll::parse_options(options) {
+            Ok(options) => Action::AcleditDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -139,10 +154,17 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             dlls::run(&root, &refs)
         }
         Action::Coverage => coverage::run_coverage_with(cargo),
-        Action::VersionDll => report_version_dll(version_dll::build(&project_root(), cargo)),
-        Action::VersionDllWithOptions(options) => report_version_dll(
-            version_dll::build_with_options(&project_root(), cargo, options),
-        ),
+        Action::VersionDll => report_dll(version_dll::build(&project_root(), cargo)),
+        Action::VersionDllWithOptions(options) => report_dll(version_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::AcleditDll(options) => report_dll(acledit_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -154,7 +176,7 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
     }
 }
 
-fn report_version_dll(result: Result<PathBuf, String>) -> ExitCode {
+fn report_dll(result: Result<PathBuf, String>) -> ExitCode {
     match result {
         Ok(path) => {
             println!("built {}", path.display());
@@ -311,6 +333,81 @@ mod tests {
         ] {
             assert_eq!(parse_version(&options), Action::Usage, "{options:?}");
         }
+    }
+
+    #[test]
+    fn parses_acledit_dll_targets_and_rejects_invalid_combinations() {
+        let parse_acledit = |options: &[&str]| {
+            let args: Vec<String> = std::iter::once("acledit-dll")
+                .chain(options.iter().copied())
+                .map(str::to_owned)
+                .collect();
+            parse(&args)
+        };
+        assert_eq!(
+            parse_acledit(&[]),
+            Action::AcleditDll(acledit_dll::BuildOptions::default())
+        );
+        assert_eq!(
+            parse_acledit(&["--target", "x86_64-pc-windows-gnu"]),
+            Action::AcleditDll(acledit_dll::BuildOptions::default())
+        );
+        for build_std in [false, true] {
+            let mut options = vec!["--target", "i686-pc-windows-gnu"];
+            if build_std {
+                options.push("--build-std");
+            }
+            assert_eq!(
+                parse_acledit(&options),
+                Action::AcleditDll(acledit_dll::BuildOptions {
+                    target: acledit_dll::Target::I686,
+                    build_std,
+                })
+            );
+        }
+        assert_eq!(
+            parse_acledit(&["--build-std", "--target", "i686-pc-windows-gnu"]),
+            Action::AcleditDll(acledit_dll::BuildOptions {
+                target: acledit_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["--build-std"],
+            vec!["--target", "x86_64-pc-windows-gnu", "--build-std"],
+            vec!["--target", "aarch64-pc-windows-msvc"],
+            vec!["--target"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--target",
+                "i686-pc-windows-gnu",
+            ],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std",
+                "--build-std",
+            ],
+            vec!["--help"],
+            vec!["extra"],
+        ] {
+            assert_eq!(parse_acledit(&options), Action::Usage, "{options:?}");
+        }
+    }
+
+    #[test]
+    fn acledit_dll_command_reports_failure_and_is_listed_in_help() {
+        assert_eq!(
+            execute(
+                Action::AcleditDll(acledit_dll::BuildOptions::default()),
+                "false"
+            ),
+            ExitCode::FAILURE
+        );
+        assert!(USAGE.contains("acledit-dll"));
+        assert!(USAGE.contains("target/acledit-runtime/acledit.dll"));
+        assert!(USAGE.contains("target/acledit-runtime/i686/acledit.dll"));
     }
 
     #[test]

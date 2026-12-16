@@ -16,7 +16,7 @@ pub struct BuildOptions {
 }
 
 impl BuildOptions {
-    fn validate(self) -> Result<(), String> {
+    pub(crate) fn validate(self) -> Result<(), String> {
         if self.build_std && self.target != Target::I686 {
             return Err("--build-std is only supported with --target i686-pc-windows-gnu".into());
         }
@@ -25,6 +25,10 @@ impl BuildOptions {
 }
 
 pub fn parse_options(args: &[&str]) -> Result<BuildOptions, String> {
+    parse_runtime_options(args, "version-dll")
+}
+
+pub(crate) fn parse_runtime_options(args: &[&str], command: &str) -> Result<BuildOptions, String> {
     let mut options = BuildOptions::default();
     let mut target_seen = false;
     let mut args = args.iter().copied();
@@ -35,12 +39,12 @@ pub fn parse_options(args: &[&str]) -> Result<BuildOptions, String> {
                 options.target = match target {
                     "x86_64-pc-windows-gnu" => Target::X86_64,
                     "i686-pc-windows-gnu" => Target::I686,
-                    _ => return Err(format!("unsupported version-dll target: {target}")),
+                    _ => return Err(format!("unsupported {command} target: {target}")),
                 };
                 target_seen = true;
             }
             "--build-std" if !options.build_std => options.build_std = true,
-            _ => return Err(format!("unknown or repeated version-dll option: {arg}")),
+            _ => return Err(format!("unknown or repeated {command} option: {arg}")),
         }
     }
     options.validate()?;
@@ -171,7 +175,7 @@ pub fn build_with_options(
     check_i686_toolchain(&sysroot, options.build_std)?;
     let manifest = artifacts.join("package/Cargo.toml");
     let contents = i686_manifest();
-    if fs::read_to_string(&manifest).ok().as_deref() != Some(contents) {
+    if fs::read_to_string(&manifest).ok().as_deref() != Some(contents.as_str()) {
         fs::write(&manifest, contents)
             .map_err(|error| format!("cannot write {}: {error}", manifest.display()))?;
     }
@@ -188,17 +192,7 @@ pub fn build_with_options(
 }
 
 fn i686_bounded(root: &Path, program: &Path, duration: &str) -> Command {
-    let mut command = Command::new("/usr/bin/timeout");
-    let artifacts = root.join("target/version-runtime/i686");
-    command
-        .args(["--kill-after=5s", duration])
-        .arg(program)
-        .current_dir(root)
-        .env("TMPDIR", artifacts.join("tmp"))
-        .env("TMP", artifacts.join("tmp"))
-        .env("TEMP", artifacts.join("tmp"))
-        .env("RUSTUP_AUTO_INSTALL", "0");
-    command
+    Runtime { name: "version" }.bounded(root, Target::I686, program, duration)
 }
 
 fn sysroot_command(root: &Path) -> Command {
@@ -208,7 +202,10 @@ fn sysroot_command(root: &Path) -> Command {
 }
 
 fn rust_sysroot(root: &Path) -> Result<PathBuf, String> {
-    let mut command = sysroot_command(root);
+    installed_sysroot(sysroot_command(root))
+}
+
+pub(crate) fn installed_sysroot(mut command: Command) -> Result<PathBuf, String> {
     let output = command
         .output()
         .map_err(|error| format!("cannot query installed Rust sysroot: {command:?}: {error}"))?;
@@ -231,7 +228,7 @@ fn rust_sysroot(root: &Path) -> Result<PathBuf, String> {
     Ok(sysroot)
 }
 
-fn check_i686_toolchain(sysroot: &Path, build_std: bool) -> Result<(), String> {
+pub(crate) fn check_i686_toolchain(sysroot: &Path, build_std: bool) -> Result<(), String> {
     if build_std {
         let library = sysroot.join("lib/rustlib/src/rust/library");
         for path in [
@@ -265,26 +262,8 @@ fn check_i686_toolchain(sysroot: &Path, build_std: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn i686_manifest() -> &'static str {
-    // Relative to target/version-runtime/i686/package: compile the real source,
-    // without copying it or becoming a member of the repository workspace.
-    r#"[package]
-name = "mpf-version-runtime"
-version = "0.1.0"
-edition = "2021"
-publish = false
-
-[workspace]
-
-[lib]
-name = "mpf_version_runtime"
-path = "../../../../crates/mpf-version-runtime/src/lib.rs"
-crate-type = ["staticlib"]
-
-[profile.release]
-debug = true
-panic = "abort"
-"#
+fn i686_manifest() -> String {
+    Runtime { name: "version" }.manifest(Target::I686)
 }
 
 fn toml_string(value: &str) -> String {
@@ -299,6 +278,128 @@ fn toml_string(value: &str) -> String {
     )
 }
 
+/// Shared mechanics for dependency-free runtime archives; DLL-specific imports and
+/// link contracts stay in their respective builders.
+#[derive(Clone, Copy)]
+pub(crate) struct Runtime {
+    pub name: &'static str,
+}
+
+impl Runtime {
+    pub(crate) fn artifacts(self, root: &Path, target: Target) -> PathBuf {
+        let artifacts = root.join(format!("target/{}-runtime", self.name));
+        match target {
+            Target::X86_64 => artifacts,
+            Target::I686 => artifacts.join("i686"),
+        }
+    }
+
+    pub(crate) fn bounded(
+        self,
+        root: &Path,
+        target: Target,
+        program: &Path,
+        duration: &str,
+    ) -> Command {
+        let mut command = Command::new("/usr/bin/timeout");
+        let artifacts = self.artifacts(root, target);
+        command
+            .args(["--kill-after=5s", duration])
+            .arg(program)
+            .current_dir(root)
+            .env("TMPDIR", artifacts.join("tmp"))
+            .env("TMP", artifacts.join("tmp"))
+            .env("TEMP", artifacts.join("tmp"))
+            .env("RUSTUP_AUTO_INSTALL", "0");
+        command
+    }
+
+    pub(crate) fn manifest(self, target: Target) -> String {
+        // Compile live sources without copying them or inheriting the repository
+        // workspace; i686 has one extra artifact directory level.
+        let name = self.name;
+        let parents = match target {
+            Target::X86_64 => "../../..",
+            Target::I686 => "../../../..",
+        };
+        format!(
+            r#"[package]
+name = "mpf-{name}-runtime"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "mpf_{name}_runtime"
+path = "{parents}/crates/mpf-{name}-runtime/src/lib.rs"
+crate-type = ["staticlib"]
+
+[profile.release]
+debug = true
+panic = "abort"
+"#
+        )
+    }
+
+    pub(crate) fn rust_command(
+        self,
+        root: &Path,
+        cargo: &str,
+        sysroot: &Path,
+        options: BuildOptions,
+    ) -> Result<Command, String> {
+        options.validate()?;
+        let artifacts = self.artifacts(root, options.target);
+        let triple = match options.target {
+            Target::X86_64 => "x86_64-pc-windows-gnu",
+            Target::I686 => "i686-pc-windows-gnu",
+        };
+        let cargo = if cargo == "cargo" {
+            sysroot.join("bin/cargo")
+        } else {
+            PathBuf::from(cargo)
+        };
+        let mut rust = self.bounded(root, options.target, &cargo, "300s");
+        // Match the compiler queried on PATH, bypassing any rustup selection.
+        rust.env("RUSTC", sysroot.join("bin/rustc"))
+            .env("CARGO_HOME", artifacts.join("cargo-home"))
+            .env_remove("RUSTC_BOOTSTRAP");
+        if options.build_std {
+            let vendor = sysroot.join("lib/rustlib/src/rust/library/vendor");
+            let vendor = vendor
+                .to_str()
+                .ok_or_else(|| format!("Rust vendor path is not UTF-8: {}", vendor.display()))?;
+            rust.env("RUSTC_BOOTSTRAP", "1").args([
+                "-Z",
+                "build-std=core",
+                "--config",
+                "source.crates-io.replace-with=\"installed-rust-vendor\"",
+                "--config",
+                &format!(
+                    "source.installed-rust-vendor.directory={}",
+                    toml_string(vendor)
+                ),
+            ]);
+        }
+        // Only the standalone package's lockfile may be created offline.
+        rust.args([
+            "build",
+            "--offline",
+            "--release",
+            "--lib",
+            "--target",
+            triple,
+            "--manifest-path",
+        ])
+        .arg(artifacts.join("package/Cargo.toml"))
+        .arg("--target-dir")
+        .arg(artifacts.join("build"));
+        Ok(rust)
+    }
+}
+
 fn i686_build_steps(
     root: &Path,
     cargo: &str,
@@ -311,47 +412,15 @@ fn i686_build_steps(
     let imports = artifacts.join("libkernelbase.a");
     let lz_imports = artifacts.join("libkernel32-lz.a");
     let archive = build.join("i686-pc-windows-gnu/release/libmpf_version_runtime.a");
-    let cargo = if cargo == "cargo" {
-        sysroot.join("bin/cargo")
-    } else {
-        PathBuf::from(cargo)
-    };
-    let mut rust = i686_bounded(root, &cargo, "300s");
-    // Use the compiler queried on PATH directly, avoiding a second rustup
-    // selection (or any attempt to install a toolchain) inside Cargo.
-    rust.env("RUSTC", sysroot.join("bin/rustc"))
-        .env("CARGO_HOME", artifacts.join("cargo-home"))
-        .env_remove("RUSTC_BOOTSTRAP");
-    if build_std {
-        let vendor = sysroot.join("lib/rustlib/src/rust/library/vendor");
-        let vendor = vendor
-            .to_str()
-            .ok_or_else(|| format!("Rust vendor path is not UTF-8: {}", vendor.display()))?;
-        rust.env("RUSTC_BOOTSTRAP", "1").args([
-            "-Z",
-            "build-std=core",
-            "--config",
-            "source.crates-io.replace-with=\"installed-rust-vendor\"",
-            "--config",
-            &format!(
-                "source.installed-rust-vendor.directory={}",
-                toml_string(vendor)
-            ),
-        ]);
-    }
-    // The first offline build creates only package/Cargo.lock, never the workspace lock.
-    rust.args([
-        "build",
-        "--offline",
-        "--release",
-        "--lib",
-        "--target",
-        "i686-pc-windows-gnu",
-        "--manifest-path",
-    ])
-    .arg(artifacts.join("package/Cargo.toml"))
-    .arg("--target-dir")
-    .arg(build);
+    let rust = Runtime { name: "version" }.rust_command(
+        root,
+        cargo,
+        sysroot,
+        BuildOptions {
+            target: Target::I686,
+            build_std,
+        },
+    )?;
 
     let import_library = |dll: &str, definition: &str, archive: &Path| {
         let mut command = i686_bounded(root, Path::new("i686-w64-mingw32-dlltool"), "30s");
@@ -387,7 +456,7 @@ fn i686_build_steps(
     ])
 }
 
-fn run_step(name: &str, command: &mut Command) -> Result<(), String> {
+pub(crate) fn run_step(name: &str, command: &mut Command) -> Result<(), String> {
     let status = command
         .status()
         .map_err(|error| format!("cannot start {name}: {command:?}: {error}"))?;
