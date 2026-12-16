@@ -8,9 +8,13 @@ A Rust port of Wine (Proton flavour), built incrementally, one component at a ti
 
 All **747 total components** in `coverage/mapping.txt` have port crates: **744 DLL
 directories + `loader` + `programs/wineboot` + `include`**. The full mapping has
-**699 partial + 48 marked `ported`**; DLL-only totals are **698 partial + 46 marked
+**698 partial + 49 marked `ported`**; DLL-only totals are **697 partial + 47 marked
 `ported`**. No mapping entries are `native` or unported; these labels are not proof
 of complete API coverage or live Wine conformance.
+
+The native x86/x64 [`vga.dll` image](crates/mpf-vga-runtime/PORTING.md) now has
+Wine-checked loader and full resource behavior. It is data-only, not a VGA driver;
+`cargo xtask vga-dll` builds it without executable code or Windows Rust libraries.
 
 The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's caller-positioned `RtlRbInsertNodeEx` and `RtlRbRemoveNode` operations. It preserves node handles while replacing intrusive raw-pointer links with tree-bound IDs. The `mpf-ntdll::splay` module provides the corresponding safe arena API for `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`, `RtlRealSuccessor`, `RtlSplay`, `RtlDeleteNoSplay`, and `RtlDelete`. The `mpf-ntdll::acl` module provides safe Rust models of `RtlAddAce`, `RtlAddAccessAllowedAce`, `RtlAddAccessAllowedAceEx`, `RtlAddAccessDeniedAce`, `RtlAddAccessDeniedAceEx`, `RtlAddAuditAccessAce`, `RtlAddAuditAccessAceEx`, `RtlAddMandatoryAce`, `RtlAddProcessTrustLabelAce`, `RtlQueryInformationAcl`, `RtlCreateAcl`, `RtlDefaultNpAcl`, `RtlDeleteAce`, `RtlGetAce`, `RtlValidAcl`, and `RtlFirstFreeAce`, preserving Wine's status/result behavior and avoiding out-of-bounds reads and writes in slice-based APIs. It also preserves Wine's unconditional `STATUS_NOT_IMPLEMENTED` stubs for `RtlAddAccessAllowedObjectAce`, `RtlAddAccessDeniedObjectAce`, `RtlAddAuditAccessObjectAce`, and `RtlSetInformationAcl`. The `mpf-ntdll::sid` module provides safe SID byte helpers and an owned-output model of `RtlAllocateAndInitializeSid`.
 

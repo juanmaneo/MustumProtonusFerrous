@@ -705,7 +705,7 @@ dlls/vcomp90          mpf-vcomp90         partial
 dlls/vcruntime140_1    mpf-vcruntime140_1  partial
 dlls/vdhcp.vxd         mpf-vdhcp_vxd       partial
 dlls/ver.dll16         mpf-ver_dll16       partial
-dlls/vga               mpf-vga             partial
+dlls/vga               mpf-vga             ported
 dlls/vidreszr          mpf-vidreszr        partial
 dlls/vmm.vxd           mpf-vmm_vxd         partial
 dlls/vnbt.vxd          mpf-vnbt_vxd        partial

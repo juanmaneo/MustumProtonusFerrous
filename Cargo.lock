@@ -2614,6 +2614,10 @@ name = "mpf-vga"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-vga-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-vidreszr"
 version = "0.1.0"
 

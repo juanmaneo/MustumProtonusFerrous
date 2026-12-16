@@ -1,0 +1,32 @@
+// Wine wine-11.22, commit 9f8c4ae4d35c7ff4153267aba9618c026f5f5583:
+// dlls/vga/Makefile.in, tools/makedep.c and include/common.ver.
+// The PE uses the native subsystem, but common.ver still uses VFT_DLL.
+LANGUAGE 0, 0
+1 VERSIONINFO
+ FILEVERSION 6,1,7600,16385
+ PRODUCTVERSION 6,1,7600,16385
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0
+ FILEOS 0x40004L
+ FILETYPE 0x2L
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Microsoft Corporation"
+            VALUE "FileDescription", "Wine vga"
+            VALUE "FileVersion", "6.1.7600.16385"
+            VALUE "InternalName", "vga.dll"
+            VALUE "LegalCopyright", "Copyright (c) 1993-2026 the Wine project authors (see the file AUTHORS for a complete list)"
+            VALUE "OriginalFilename", "vga.dll"
+            VALUE "ProductName", "Wine 11.22"
+            VALUE "ProductVersion", "6.1.7600.16385"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

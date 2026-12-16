@@ -21,6 +21,7 @@
 //!   fontsub-dll [--target TARGET] [--build-std]
 //!                                   build native Windows fontsub.dll (default x64)
 //!   dpnaddr-dll [--target TARGET]   build data-only Windows dpnaddr.dll (default x64)
+//!   vga-dll [--target TARGET]       build data-only native-subsystem vga.dll (default x64)
 //!   dmusic32-dll [--target TARGET] [--build-std]
 //!                                   build native Windows dmusic32.dll (default x64)
 //!   gameinput-dll [--target TARGET] [--build-std]
@@ -39,6 +40,7 @@ mod fontsub_dll;
 mod gameinput_dll;
 mod json;
 mod version_dll;
+mod vga_dll;
 
 use std::env;
 use std::ffi::OsString;
@@ -101,6 +103,11 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/dpnaddr-runtime/dpnaddr.dll
                                   i686: target/dpnaddr-runtime/i686/dpnaddr.dll
+  vga-dll [--target TARGET]        build data-only native-subsystem vga.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/vga-runtime/vga.dll
+                                  i686: target/vga-runtime/i686/vga.dll
+                                  no Rust DLL code; --build-std is not applicable
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -153,6 +160,7 @@ enum Action {
     GameinputDll(gameinput_dll::BuildOptions),
     DpnaddrDll(dpnaddr_dll::BuildOptions),
     DsroleDll(dsrole_dll::BuildOptions),
+    VgaDll(vga_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -194,6 +202,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
             Ok(options) => Action::DpnaddrDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["vga-dll", options @ ..] => match vga_dll::parse_options(options) {
+            Ok(options) => Action::VgaDll(options),
             Err(_) => Action::Usage,
         },
         ["dsrole-dll", options @ ..] => match dsrole_dll::parse_options(options) {
@@ -253,6 +265,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         )),
         Action::DpnaddrDll(options) => {
             report_dll(dpnaddr_dll::build_with_options(&project_root(), options))
+        }
+        Action::VgaDll(options) => {
+            report_dll(vga_dll::build_with_options(&project_root(), options))
         }
         Action::DsroleDll(options) => report_dll(dsrole_dll::build_with_options(
             &project_root(),
@@ -334,6 +349,56 @@ fn compare_at(root: &Path, refs: &Path, wine_dir: &str, krate: &str, diff: &str)
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+
+    #[test]
+    fn vga_command_parses_targets_and_is_in_help() {
+        let parse_vga = |options: &[&str]| {
+            let args: Vec<String> = std::iter::once("vga-dll")
+                .chain(options.iter().copied())
+                .map(str::to_owned)
+                .collect();
+            parse(&args)
+        };
+        assert_eq!(parse_vga(&[]), Action::VgaDll(Default::default()));
+        for (triple, target) in [
+            ("x86_64-pc-windows-gnu", vga_dll::Target::X86_64),
+            ("i686-pc-windows-gnu", vga_dll::Target::I686),
+        ] {
+            assert_eq!(
+                parse_vga(&["--target", triple]),
+                Action::VgaDll(vga_dll::BuildOptions {
+                    target,
+                    build_std: false
+                })
+            );
+            assert_eq!(
+                parse_vga(&["--target", triple, "--build-std"]),
+                Action::Usage
+            );
+        }
+        for options in [
+            vec!["--build-std"],
+            vec!["--target"],
+            vec!["--target", "bad"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--target",
+                "i686-pc-windows-gnu",
+            ],
+            vec!["--help"],
+            vec!["extra"],
+        ] {
+            assert_eq!(parse_vga(&options), Action::Usage, "{options:?}");
+        }
+        for text in [
+            "vga-dll",
+            "target/vga-runtime/vga.dll",
+            "target/vga-runtime/i686/vga.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
 
     #[test]
     fn gameinput_command_parses_targets_and_is_in_help() {

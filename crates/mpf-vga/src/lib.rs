@@ -1,4 +1,6 @@
-//! Build-contract subset of Wine `dlls/vga`; runtime behavior is not reimplemented.
+//! Build contract for Wine `dlls/vga`, a data-only native-subsystem image.
+//! The source-owned version resource, loadable x86/x64 artifacts and live oracle
+//! are in `mpf-vga-runtime`; `cargo xtask vga-dll` builds the native image.
 pub const MODULE: &str = "vga.dll";
 pub const EXPORT_DECLARATIONS: usize = 0;
 pub const STUB_DECLARATIONS: usize = 0;

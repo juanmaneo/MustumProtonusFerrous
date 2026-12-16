@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      699 partial + 48 marked `ported`; DLL-only: 698 partial + 46 marked `ported`.
+      698 partial + 49 marked `ported`; DLL-only: 697 partial + 47 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -98,6 +98,14 @@ resource. Caller ABI and loader-entry behavior were checked against Wine; missin
 Wine logging keeps the mapping partial, and other architectures remain untested.
 These three mappings no longer treat omitted diagnostics as completed behavior. See
 [porting notes](crates/mpf-dmusic32-runtime/PORTING.md).
+
+`vga.dll` now has a source-owned x86/x64 data-only native image with no code,
+entry point, imports or exports, and the complete generated version resource.
+Fresh builtin/native Wine 11.22 runs passed loader identity/lifecycle, full
+version-byte and resource-API comparisons, including deliberate wrong-handle
+and altered-resource rejection controls. Its `ported` label covers this
+source-defined x86/x64 image contract, not whole-file identity or native Windows
+validation. See [porting notes](crates/mpf-vga-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
