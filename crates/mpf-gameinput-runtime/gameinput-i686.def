@@ -1,0 +1,5 @@
+LIBRARY gameinput.dll
+EXPORTS
+    GameInputCreate=mpf_GameInputCreate@4 @1
+    DllCanUnloadNow=mpf_DllCanUnloadNow@0 @2 PRIVATE
+    DllGetClassObject=mpf_DllGetClassObject@12 @3 PRIVATE

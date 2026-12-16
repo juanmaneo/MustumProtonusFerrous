@@ -23,6 +23,8 @@
 //!   dpnaddr-dll [--target TARGET]   build data-only Windows dpnaddr.dll (default x64)
 //!   dmusic32-dll [--target TARGET] [--build-std]
 //!                                   build native Windows dmusic32.dll (default x64)
+//!   gameinput-dll [--target TARGET] [--build-std]
+//!                                   build native Windows gameinput.dll (default x64)
 
 mod acledit_dll;
 mod compare_all;
@@ -31,6 +33,7 @@ mod dlls;
 mod dmusic32_dll;
 mod dpnaddr_dll;
 mod fontsub_dll;
+mod gameinput_dll;
 mod json;
 mod version_dll;
 
@@ -75,6 +78,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/dmusic32-runtime/dmusic32.dll
                                   i686: target/dmusic32-runtime/i686/dmusic32.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  gameinput-dll [--target TARGET] [--build-std]
+                                  build native Windows gameinput.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/gameinput-runtime/gameinput.dll
+                                  i686: target/gameinput-runtime/i686/gameinput.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
   dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
@@ -130,6 +140,7 @@ enum Action {
     AcleditDll(acledit_dll::BuildOptions),
     FontsubDll(fontsub_dll::BuildOptions),
     Dmusic32Dll(dmusic32_dll::BuildOptions),
+    GameinputDll(gameinput_dll::BuildOptions),
     DpnaddrDll(dpnaddr_dll::BuildOptions),
     Help,
     Usage,
@@ -164,6 +175,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["dmusic32-dll", options @ ..] => match dmusic32_dll::parse_options(options) {
             Ok(options) => Action::Dmusic32Dll(options),
+            Err(_) => Action::Usage,
+        },
+        ["gameinput-dll", options @ ..] => match gameinput_dll::parse_options(options) {
+            Ok(options) => Action::GameinputDll(options),
             Err(_) => Action::Usage,
         },
         ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
@@ -212,6 +227,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::Dmusic32Dll(options) => report_dll(dmusic32_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::GameinputDll(options) => report_dll(gameinput_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -294,6 +314,36 @@ fn compare_at(root: &Path, refs: &Path, wine_dir: &str, krate: &str, diff: &str)
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+
+    #[test]
+    fn gameinput_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["gameinput-dll"])),
+            Action::GameinputDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "gameinput-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::GameinputDll(gameinput_dll::BuildOptions {
+                target: gameinput_dll::Target::I686,
+                build_std: true
+            })
+        );
+        assert_eq!(
+            parse(&args(&["gameinput-dll", "--build-std"])),
+            Action::Usage
+        );
+        assert_eq!(
+            parse(&args(&["gameinput-dll", "--target", "bad"])),
+            Action::Usage
+        );
+        assert!(USAGE.contains("gameinput-dll"));
+    }
 
     #[test]
     fn parses_every_command_shape() {

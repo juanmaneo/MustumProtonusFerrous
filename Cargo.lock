@@ -1017,6 +1017,10 @@ name = "mpf-gameinput"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-gameinput-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-gameux"
 version = "0.1.0"
 
