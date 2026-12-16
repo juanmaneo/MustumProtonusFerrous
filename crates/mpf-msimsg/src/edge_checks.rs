@@ -25,19 +25,27 @@ fn make_lang_id_truncates_like_the_word_macro() {
 }
 
 #[test]
-fn reboot_prompt_payload_is_text_plus_two_nuls() {
-    // Not oracle-derived: the structure of the `\0\0` literal, checked against the oracle's
-    // text_len and data_size rows.
+fn reboot_prompt_payload_is_utf16le_text_plus_two_nul_words() {
+    // Structural regression: decode words rather than treating the high zero bytes of ASCII
+    // characters as terminators. The full built-byte vector is checked in oracle_checks.
     let data = reboot_prompt_rcdata();
-    assert_eq!(data.len(), REBOOT_PROMPT.len() + 2);
-    assert_eq!(&data[..REBOOT_PROMPT.len()], REBOOT_PROMPT.as_bytes());
-    assert_eq!(&data[REBOOT_PROMPT.len()..], &[0, 0]);
+    let (pairs, remainder) = data.as_chunks::<2>();
+    assert!(remainder.is_empty());
+    let words: Vec<u16> = pairs.iter().copied().map(u16::from_le_bytes).collect();
+    let text_len = REBOOT_PROMPT.encode_utf16().count();
+    assert_eq!(words.len(), text_len + 2);
+    assert_eq!(words.iter().position(|&word| word == 0), Some(text_len));
+    assert_eq!(&words[text_len..], &[0, 0]);
+    assert_eq!(
+        String::from_utf16(&words[..text_len]).unwrap(),
+        REBOOT_PROMPT
+    );
 }
 
 #[test]
 fn reboot_prompt_text_has_no_embedded_nul() {
-    // Not oracle-derived: the first NUL of the payload is the text's end, so the text itself
-    // must not hold one (the oracle's text_len row finds the first NUL at 132).
+    // Not oracle-derived: the source text has no NUL; the first NUL word in the built
+    // payload is at word offset 132 (byte offset 264), not the first zero byte.
     assert!(!REBOOT_PROMPT.contains('\0'));
     assert_eq!(REBOOT_PROMPT.matches("[2]").count(), 1);
 }

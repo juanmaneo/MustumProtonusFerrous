@@ -19,8 +19,9 @@ pub const fn make_lang_id(primary: u16, sublang: u16) -> u16 {
 /// The language of the reboot prompt: `LANGUAGE LANG_ENGLISH, SUBLANG_DEFAULT` in `msimsg.rc`.
 pub const REBOOT_PROMPT_LANG_ID: u16 = make_lang_id(LANG_ENGLISH, SUBLANG_DEFAULT);
 
-/// The text of the reboot prompt, without the two NUL bytes that `msimsg.rc` appends. The
-/// `[2]` placeholder is kept as written.
+/// The source text of the reboot prompt, without the two explicit `\0` escapes in
+/// `msimsg.rc`. The `[2]` placeholder is kept as written. The built resource encodes this
+/// text as UTF-16LE, not as the UTF-8 bytes of this Rust string.
 pub const REBOOT_PROMPT: &str = "You must simulate a Windows reboot to complete the installation of [2]. Click Yes to do this now or No if you want to restart later.";
 
 /// A resource as the resource compiler lays it out: its type and name ids, its language id, and
@@ -33,12 +34,15 @@ pub struct ResourceEntry {
     pub data: Vec<u8>,
 }
 
-/// The data of `1703 RCDATA { "...\0\0" }`: the bytes of the literal, then the two NUL bytes
-/// from the `\0\0` escapes.
+/// The built data of `1703 RCDATA { "...\0\0" }`. Wine's build passes `-u` to `wrc`,
+/// converting the string to UTF-16LE, including the two explicit NUL words. There is no
+/// BOM or implicit terminator: 132 text words plus two NUL words give 268 bytes.
 pub fn reboot_prompt_rcdata() -> Vec<u8> {
-    let mut data = REBOOT_PROMPT.as_bytes().to_vec();
-    data.extend_from_slice(&[0, 0]);
-    data
+    REBOOT_PROMPT
+        .encode_utf16()
+        .chain([0, 0])
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 /// The `1703 RCDATA` entry that `msimsg.rc` defines.
