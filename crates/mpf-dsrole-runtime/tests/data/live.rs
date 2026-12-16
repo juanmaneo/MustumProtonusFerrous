@@ -78,7 +78,37 @@ fn expected(target: Target) -> String {
             "fault {i} sequence=1 result=1 output=1 length=1 stack=0\n"
         ));
     }
-    out.push_str("free-null-heap forwarded=1 stack=0\nfault-hooks restored=1\nloader reload=1\n");
+    out.push_str("free-null-heap forwarded=1 stack=0\nfault-hooks restored=1\nseh-control caller-catch-finally=1\n");
+    for i in 0..2 {
+        for level in 1..=3 {
+            out.push_str(&format!(
+                "seh-output {i} {level} write-fault=1 untouched=1 no-calls=1 unwind=1\n"
+            ));
+        }
+    }
+    for i in 1..4 {
+        out.push_str(&format!(
+            "seh-open {i} nonzero-fails=1 output-null=1 no-cleanup=1\n"
+        ));
+    }
+    for i in 0..4 {
+        out.push_str(&format!(
+            "seh-query {i} status-ignored=1 close-release-errors-ignored=1\n"
+        ));
+    }
+    out.push_str("seh-allocation-failure null=1 release-error-ignored=1\n");
+    for i in 0..5 {
+        out.push_str(&format!(
+            "seh-query-fault {i} read-fault=1 output-null=1 no-cleanup=1 unwind=1\n"
+        ));
+    }
+    out.push_str("seh-copy-fault no-release=1 allocation-reclaimed=1 unwind=1\nseh-late-output no-release=1 allocation-reclaimed=1 unwind=1\n");
+    for hook in ['O', 'Q', 'C', 'A', 'R', 'F'] {
+        out.push_str(&format!(
+            "seh-hook {hook} propagated=1 sequence=1 output=1 unwind=1\n"
+        ));
+    }
+    out.push_str("seh-hooks restored=1\nloader reload=1\n");
     out
 }
 fn verify_trace(trace: &str, target: Target) -> Result<()> {
@@ -99,6 +129,7 @@ fn session(
     server: &OsStr,
     target: Target,
     native: bool,
+    diagnostics: bool,
 ) -> Result<SessionOutput> {
     let work = artifacts.join(if native { "candidate" } else { "builtin" });
     fs::create_dir(&work).map_err(|e| e.to_string())?;
@@ -156,8 +187,12 @@ fn session(
             &s.work,
             "dll-pe",
         )?;
-        let mut traces = Vec::new();
-        for i in 0..2 {
+        let mut traces = if diagnostics {
+            diagnostics::run(&s, artifacts, wine, &dll, target)?
+        } else {
+            Vec::new()
+        };
+        for i in 0..if diagnostics { 0 } else { 2 } {
             let label = format!("probe-{i}");
             let status = checked(
                 s.command(wine, "90s")
@@ -254,6 +289,10 @@ fn source_audit(root: &Path, work: &Path, target: Target, winebuild: &OsStr) -> 
 #[test]
 #[ignore = "requires explicit opt-in, pinned Wine 11.22, bwrap, MinGW and native DLL builder"]
 fn native_dsrole_matches_wine_builtin() -> Result<()> {
+    run_native_dsrole_oracle(false)
+}
+
+fn run_native_dsrole_oracle(diagnostics: bool) -> Result<()> {
     if env::var_os("MPF_DSROLE_RUNTIME_LIVE").as_deref() != Some(OsStr::new("1")) {
         return Err("set MPF_DSROLE_RUNTIME_LIVE=1".into());
     }
@@ -267,7 +306,8 @@ fn native_dsrole_matches_wine_builtin() -> Result<()> {
     let root = root()?;
     let parent = artifact_parent(&root)?;
     let work = parent.join(format!(
-        "{}-{}",
+        "{}-{}-{}",
+        if diagnostics { "diagnostics" } else { "main" },
         options.target.triple(),
         std::process::id()
     ));
@@ -294,24 +334,118 @@ fn native_dsrole_matches_wine_builtin() -> Result<()> {
         return Err("expected wine-11.22".into());
     }
     source_audit(&root, &work, options.target, &winebuild)?;
+    let clang = tool("MPF_CLANG", "/usr/bin/clang");
+    let source = root.join("crates/mpf-dsrole-runtime/tests/data/caller_seh.c");
+    let flags = [
+        "-fms-extensions",
+        "-std=c11",
+        "-O1",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wshadow",
+        "-Wstrict-prototypes",
+        "-Wmissing-prototypes",
+    ];
+    if options.target == Target::X86 {
+        // Clang's GNU i686 SEH backend leaves scope labels unresolved. Use the
+        // MSVC backend with MinGW headers and the same Win32 ABI, then discard
+        // only optional SafeSEH metadata that GNU ld cannot consume.
+        checked(
+            bounded(&root, &work, &clang, "30s")
+                .arg("--target=i686-w64-windows-gnu")
+                .args(flags)
+                .arg("-E")
+                .arg(&source)
+                .arg("-o")
+                .arg(work.join("seh.i")),
+            &work,
+            "seh-preprocess",
+        )?;
+        checked(
+            bounded(&root, &work, &clang, "30s")
+                .arg("--target=i686-pc-windows-msvc")
+                .args(flags)
+                .arg("-c")
+                .arg(work.join("seh.i"))
+                .arg("-o")
+                .arg(work.join("seh-msvc.o")),
+            &work,
+            "seh-compile",
+        )?;
+        checked(
+            bounded(
+                &root,
+                &work,
+                &tool("MPF_MINGW_OBJCOPY", "/usr/bin/i686-w64-mingw32-objcopy"),
+                "30s",
+            )
+            .arg("--remove-section=.sxdata")
+            .arg(work.join("seh-msvc.o"))
+            .arg(work.join("seh.o")),
+            &work,
+            "seh-objcopy",
+        )?;
+        write_new(
+            &work.join("seh-handler.def"),
+            "LIBRARY msvcrt.dll\nEXPORTS\n    _except_handler3\n",
+        )
+        .map_err(|e| e.to_string())?;
+        checked(
+            bounded(&root, &work, OsStr::new("/usr/bin/env"), "30s")
+                .arg("--chdir")
+                .arg(&work)
+                .arg(tool(
+                    "MPF_MINGW_DLLTOOL",
+                    "/usr/bin/i686-w64-mingw32-dlltool",
+                ))
+                .arg("-d")
+                .arg(work.join("seh-handler.def"))
+                .arg("-l")
+                .arg(work.join("libseh-handler.a")),
+            &work,
+            "seh-dlltool",
+        )?;
+    } else {
+        checked(
+            bounded(&root, &work, &clang, "30s")
+                .arg("--target=x86_64-w64-windows-gnu")
+                .args(flags)
+                .arg("-c")
+                .arg(&source)
+                .arg("-o")
+                .arg(work.join("seh.o")),
+            &work,
+            "seh-compile",
+        )?;
+    }
+    let mut probe_compile = bounded(&root, &work, OsStr::new(options.target.gcc()), "30s");
+    probe_compile
+        .args([
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Wshadow",
+            "-Wstrict-prototypes",
+            "-Wmissing-prototypes",
+        ])
+        .arg(root.join("crates/mpf-dsrole-runtime/tests/data/dsrole-runtime-oracle.c"))
+        .arg(work.join("seh.o"));
+    if options.target == Target::X86 {
+        probe_compile.arg(work.join("libseh-handler.a"));
+    }
     checked(
-        bounded(&root, &work, OsStr::new(options.target.gcc()), "30s")
-            .args([
-                "-std=c11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-Wshadow",
-                "-Wstrict-prototypes",
-                "-Wmissing-prototypes",
-            ])
-            .arg(root.join("crates/mpf-dsrole-runtime/tests/data/dsrole-runtime-oracle.c"))
+        probe_compile
             .args(["-ladvapi32", "-o"])
             .arg(work.join("probe.exe")),
         &work,
         "compile",
     )?;
     audit_pe(&work.join("probe.exe"), options.target)?;
+    if diagnostics {
+        diagnostics::compile(&root, &work, options.target)?;
+    }
     checked(
         bounded(&root, &work, OsStr::new(options.target.gcc()), "30s")
             .args([
@@ -340,9 +474,25 @@ fn native_dsrole_matches_wine_builtin() -> Result<()> {
     no_import(&text(&work.join("probe-pe.stdout"))?)?;
     // Preserve an independent builtin run even if the builder is unavailable; never load stale output.
     let built = checked(&mut build(&root, &work, &cargo, options)?, &work, "build");
-    let builtin = session(&root, &work, &wine, &server, options.target, false);
+    let builtin = session(
+        &root,
+        &work,
+        &wine,
+        &server,
+        options.target,
+        false,
+        diagnostics,
+    );
     let candidate = if built.is_ok() {
-        session(&root, &work, &wine, &server, options.target, true)
+        session(
+            &root,
+            &work,
+            &wine,
+            &server,
+            options.target,
+            true,
+            diagnostics,
+        )
     } else {
         Err("candidate build failed; stale DLL not used".into())
     };
@@ -367,11 +517,15 @@ fn native_dsrole_matches_wine_builtin() -> Result<()> {
             )
             .map_err(|e| e.to_string())?;
             result?;
-            eprintln!(
-                "both DLLs: two independent processes, {} rows each, {} matching version resources",
-                expected(options.target).lines().count(),
-                a.versions.count()
-            );
+            if diagnostics {
+                eprintln!("both DLLs: six WINEDEBUG configurations, exact messages/silence, conversion/status/error/order; native: five helper SEH cases; {} matching version resources", a.versions.count());
+            } else {
+                eprintln!(
+                    "both DLLs: two independent processes, {} rows each, {} matching version resources",
+                    expected(options.target).lines().count(),
+                    a.versions.count()
+                );
+            }
             Ok(())
         }
         (build, builtin, candidate) => Err(format!(
@@ -390,6 +544,8 @@ fn complete_trace_and_definitions_reject_mutation() {
         verify_trace(&trace, t).unwrap();
         assert!(verify_trace(&trace.replace("lsa=1", "lsa=0"), t).is_err());
         assert!(verify_trace(&trace.replace("stack=0", "stack=4"), t).is_err());
+        assert!(verify_trace(&trace.replace("unwind=1", "unwind=0"), t).is_err());
+        assert!(verify_trace(&trace.replace("status-ignored=1", "status-ignored=0"), t).is_err());
         assert!(verify_trace(trace.trim_end(), t).is_err());
         assert!(verify_trace(&(trace.clone() + "extra\n"), t).is_err());
     }

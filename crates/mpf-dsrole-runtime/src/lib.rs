@@ -1,5 +1,6 @@
 //! Native x86/x64 implementation of Wine 11.22 dsrole.dll at commit
-//! 9f8c4ae4d35c7ff4153267aba9618c026f5f5583. Wine debug output is omitted.
+//! 9f8c4ae4d35c7ff4153267aba9618c026f5f5583. Diagnostics use Wine ntdll's
+//! lazily resolved helpers; native Windows falls back to disabled diagnostics.
 //!
 //! These functions are in assembly so invalid pointers and native exceptions can
 //! unwind through the DLL without Rust's panic-abort landing pads. In particular,
@@ -7,6 +8,15 @@
 //! intentionally ignored, just as in Wine. Do not turn these into checked APIs.
 
 #![cfg_attr(all(windows, not(test)), no_std)]
+#![deny(unsafe_op_in_unsafe_fn)]
+
+#[cfg(all(windows, not(test), any(target_arch = "x86", target_arch = "x86_64")))]
+mod debug;
+
+#[cfg(all(windows, not(test), target_arch = "x86_64"))]
+core::arch::global_asm!(include_str!("debug_x86_64.S"));
+#[cfg(all(windows, not(test), target_arch = "x86"))]
+core::arch::global_asm!(include_str!("debug_x86.S"));
 
 #[cfg(all(windows, not(any(target_arch = "x86", target_arch = "x86_64"))))]
 compile_error!("mpf-dsrole-runtime supports Windows x86 and x86_64 only");
@@ -19,13 +29,24 @@ core::arch::global_asm!(
     .text
     .globl mpf_DsRoleFreeMemory
     .def mpf_DsRoleFreeMemory; .scl 2; .type 32; .endef
+    .seh_proc mpf_DsRoleFreeMemory
 mpf_DsRoleFreeMemory:
-    mov r8, rcx
+    push rbx
+    .seh_pushreg rbx
+    sub rsp, 0x20
+    .seh_stackalloc 0x20
+    .seh_endprologue
+    mov rbx, rcx
+    call mpf_dsrole_debug_free
+    mov r8, rbx
     xor edx, edx
     mov rax, gs:[0x30]
     mov rax, [rax + 0x60]
     mov rcx, [rax + 0x30]
+    add rsp, 0x20
+    pop rbx
     jmp qword ptr [rip + __imp_HeapFree]
+    .seh_endproc
 
     .globl mpf_DsRoleGetPrimaryDomainInformation
     .def mpf_DsRoleGetPrimaryDomainInformation; .scl 2; .type 32; .endef
@@ -37,6 +58,9 @@ mpf_DsRoleGetPrimaryDomainInformation:
     .seh_stackalloc 0x80
     .seh_endprologue
     mov rbx, r8
+    mov [rsp + 0x70], edx
+    call mpf_dsrole_debug_get_info
+    mov edx, [rsp + 0x70]
     test rbx, rbx
     jz 8f
     lea eax, [rdx - 1]
@@ -105,7 +129,9 @@ mpf_DsRoleGetPrimaryDomainInformation:
     jmp 10f
 8:  mov eax, 87
     jmp 10f
-9:  mov eax, 14
+9:  mov ecx, eax
+    call mpf_dsrole_debug_open_failure
+    mov eax, 14
 10: add rsp, 0x80
     pop rbx
     ret
@@ -139,6 +165,9 @@ core::arch::global_asm!(
     .globl _mpf_DsRoleFreeMemory@4
     .def _mpf_DsRoleFreeMemory@4; .scl 2; .type 32; .endef
 _mpf_DsRoleFreeMemory@4:
+    push dword ptr [esp + 4]
+    call _mpf_dsrole_debug_free
+    add esp, 4
     mov eax, fs:[0x18]
     mov eax, [eax + 0x30]
     push dword ptr [esp + 4]
@@ -157,6 +186,11 @@ _mpf_DsRoleGetPrimaryDomainInformation@12:
     push edi
     sub esp, 32
     mov ebx, [ebp + 16]
+    push ebx
+    push dword ptr [ebp + 12]
+    push dword ptr [ebp + 8]
+    call _mpf_dsrole_debug_get_info
+    add esp, 12
     test ebx, ebx
     jz 8f
     mov eax, [ebp + 12]
@@ -229,7 +263,10 @@ _mpf_DsRoleGetPrimaryDomainInformation@12:
     jmp 10f
 8:  mov eax, 87
     jmp 10f
-9:  mov eax, 14
+9:  push eax
+    call _mpf_dsrole_debug_open_failure
+    add esp, 4
+    mov eax, 14
 10: lea esp, [ebp - 12]
     pop edi
     pop esi

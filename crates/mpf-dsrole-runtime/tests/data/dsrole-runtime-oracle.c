@@ -148,6 +148,7 @@ static size_t lsa_domain(WCHAR *domain, size_t capacity)
     return n;
 }
 #include "fault_cases.h"
+#include "seh_cases.h"
 
 struct guarded { uintptr_t before; PBYTE out; uintptr_t after; };
 static void guard_check(const struct guarded *g)
@@ -235,6 +236,7 @@ int main(int argc, char **argv)
     if (error_actual != error_control) die("null free must match HeapFree");
     puts("free-null matches-process-heap=1 stack=0");
     fault_cases(module, f);
+    seh_cases(module, f);
     if (!VirtualFree(inaccessible, 0, MEM_RELEASE) || !FreeLibrary(module)) die("cleanup");
     if (GetModuleHandleA("dsrole.dll")) die("module still loaded");
     module = LoadLibraryA(argv[2]);

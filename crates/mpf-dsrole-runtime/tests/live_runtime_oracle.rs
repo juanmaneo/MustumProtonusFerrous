@@ -1,6 +1,8 @@
 //! Sandboxed Wine 11.22 dsrole differential oracle; see tests/README.md.
 #![cfg(target_os = "linux")]
 
+#[path = "data/diagnostics.rs"]
+mod diagnostics;
 #[path = "data/version_resource.rs"]
 mod version_resource;
 

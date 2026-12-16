@@ -34,7 +34,14 @@ pub fn build_with_options(
             "dsrole-i686.def",
         ),
     };
-    for name in ["Cargo.toml", "src/lib.rs", definition] {
+    for name in [
+        "Cargo.toml",
+        "src/lib.rs",
+        "src/debug.rs",
+        "src/debug_x86.S",
+        "src/debug_x86_64.S",
+        definition,
+    ] {
         let path = runtime.join(name);
         if !path.is_file() {
             return Err(format!("missing dsrole runtime input: {}", path.display()));
@@ -75,12 +82,15 @@ pub fn build_with_options(
         .arg(&dll)
         .arg(runtime.join(definition))
         .arg(artifacts.join(format!("build/{triple}/release/libmpf_dsrole_runtime.a")))
-        .args(["-ladvapi32", "-lkernel32"]);
+        .args(["-ladvapi32", "-lkernel32", "-lucrtbase"]);
     println!("== link dsrole.dll");
     run_step("link dsrole.dll", &mut linker)?;
     if !dll.is_file() {
         return Err(format!("linker did not produce {}", dll.display()));
     }
+    println!(
+        "dsrole diagnostics require Wine ntdll __wine_dbg_header/__wine_dbg_output; native Windows fallback disables diagnostics"
+    );
     Ok(dll)
 }
 
