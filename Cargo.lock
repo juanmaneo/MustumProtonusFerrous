@@ -993,6 +993,10 @@ name = "mpf-fontsub"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-fontsub-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-fusion"
 version = "0.1.0"
 

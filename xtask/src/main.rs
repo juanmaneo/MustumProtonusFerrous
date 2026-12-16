@@ -18,11 +18,14 @@
 //!                                   build native Windows version.dll (default x64)
 //!   acledit-dll [--target TARGET] [--build-std]
 //!                                   build native Windows acledit.dll (default x64)
+//!   fontsub-dll [--target TARGET] [--build-std]
+//!                                   build native Windows fontsub.dll (default x64)
 
 mod acledit_dll;
 mod compare_all;
 mod coverage;
 mod dlls;
+mod fontsub_dll;
 mod json;
 mod version_dll;
 
@@ -53,6 +56,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/acledit-runtime/acledit.dll
                                   i686: target/acledit-runtime/i686/acledit.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  fontsub-dll [--target TARGET] [--build-std]
+                                  build native Windows fontsub.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/fontsub-runtime/fontsub.dll
+                                  i686: target/fontsub-runtime/i686/fontsub.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -102,6 +112,7 @@ enum Action {
     VersionDll,
     VersionDllWithOptions(version_dll::BuildOptions),
     AcleditDll(acledit_dll::BuildOptions),
+    FontsubDll(fontsub_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -127,6 +138,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["acledit-dll", options @ ..] => match acledit_dll::parse_options(options) {
             Ok(options) => Action::AcleditDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["fontsub-dll", options @ ..] => match fontsub_dll::parse_options(options) {
+            Ok(options) => Action::FontsubDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -161,6 +176,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::AcleditDll(options) => report_dll(acledit_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::FontsubDll(options) => report_dll(fontsub_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -408,6 +428,52 @@ mod tests {
         assert!(USAGE.contains("acledit-dll"));
         assert!(USAGE.contains("target/acledit-runtime/acledit.dll"));
         assert!(USAGE.contains("target/acledit-runtime/i686/acledit.dll"));
+    }
+
+    #[test]
+    fn fontsub_dll_command_parses_targets_and_is_listed_in_help() {
+        let command = |options: &[&str]| {
+            parse(
+                &std::iter::once("fontsub-dll")
+                    .chain(options.iter().copied())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            command(&[]),
+            Action::FontsubDll(fontsub_dll::BuildOptions::default())
+        );
+        assert_eq!(
+            command(&["--target", "x86_64-pc-windows-gnu"]),
+            Action::FontsubDll(fontsub_dll::BuildOptions::default())
+        );
+        for build_std in [false, true] {
+            let mut options = vec!["--target", "i686-pc-windows-gnu"];
+            if build_std {
+                options.push("--build-std");
+            }
+            assert_eq!(
+                command(&options),
+                Action::FontsubDll(fontsub_dll::BuildOptions {
+                    target: fontsub_dll::Target::I686,
+                    build_std,
+                })
+            );
+        }
+        for options in [
+            vec!["--build-std"],
+            vec!["--target"],
+            vec!["--target", "unsupported"],
+            vec!["--help"],
+            vec!["extra"],
+        ] {
+            assert_eq!(command(&options), Action::Usage);
+        }
+        assert_eq!(execute(command(&[]), "false"), ExitCode::FAILURE);
+        assert!(USAGE.contains("fontsub-dll"));
+        assert!(USAGE.contains("target/fontsub-runtime/fontsub.dll"));
+        assert!(USAGE.contains("target/fontsub-runtime/i686/fontsub.dll"));
     }
 
     #[test]

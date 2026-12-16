@@ -1,0 +1,4 @@
+LIBRARY fontsub.dll
+EXPORTS
+    CreateFontPackage=mpf_CreateFontPackage @1
+    MergeFontPackage=mpf_MergeFontPackage @2 PRIVATE

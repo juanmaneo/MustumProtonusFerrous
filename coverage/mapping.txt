@@ -332,7 +332,7 @@ dlls/difxapi            mpf-difxapi         partial
 dlls/dpnhpast           mpf-dpnhpast        partial
 dlls/dsuiext            mpf-dsuiext         partial
 dlls/fntcache           mpf-fntcache        ported
-dlls/fontsub            mpf-fontsub         partial
+dlls/fontsub            mpf-fontsub         ported
 dlls/gamingtcui         mpf-gamingtcui      partial
 dlls/geolocation        mpf-geolocation     partial
 dlls/graphicscapture    mpf-graphicscapture  partial
