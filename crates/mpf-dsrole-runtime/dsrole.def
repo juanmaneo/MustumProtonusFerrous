@@ -1,0 +1,4 @@
+LIBRARY dsrole.dll
+EXPORTS
+    DsRoleFreeMemory=mpf_DsRoleFreeMemory @1
+    DsRoleGetPrimaryDomainInformation=mpf_DsRoleGetPrimaryDomainInformation @2

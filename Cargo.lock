@@ -918,6 +918,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpf-dsrole-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-dssenh"
 version = "0.1.0"
 

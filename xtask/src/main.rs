@@ -25,6 +25,8 @@
 //!                                   build native Windows dmusic32.dll (default x64)
 //!   gameinput-dll [--target TARGET] [--build-std]
 //!                                   build native Windows gameinput.dll (default x64)
+//!   dsrole-dll [--target TARGET] [--build-std]
+//!                                   build native Windows dsrole.dll (default x64)
 
 mod acledit_dll;
 mod compare_all;
@@ -32,6 +34,7 @@ mod coverage;
 mod dlls;
 mod dmusic32_dll;
 mod dpnaddr_dll;
+mod dsrole_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
@@ -85,6 +88,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/gameinput-runtime/gameinput.dll
                                   i686: target/gameinput-runtime/i686/gameinput.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+  dsrole-dll [--target TARGET] [--build-std]
+                                  build native Windows dsrole.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/dsrole-runtime/dsrole.dll
+                                  i686: target/dsrole-runtime/i686/dsrole.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
   dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
@@ -142,6 +152,7 @@ enum Action {
     Dmusic32Dll(dmusic32_dll::BuildOptions),
     GameinputDll(gameinput_dll::BuildOptions),
     DpnaddrDll(dpnaddr_dll::BuildOptions),
+    DsroleDll(dsrole_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -183,6 +194,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
             Ok(options) => Action::DpnaddrDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["dsrole-dll", options @ ..] => match dsrole_dll::parse_options(options) {
+            Ok(options) => Action::DsroleDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -239,6 +254,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         Action::DpnaddrDll(options) => {
             report_dll(dpnaddr_dll::build_with_options(&project_root(), options))
         }
+        Action::DsroleDll(options) => report_dll(dsrole_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
