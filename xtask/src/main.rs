@@ -20,11 +20,13 @@
 //!                                   build native Windows acledit.dll (default x64)
 //!   fontsub-dll [--target TARGET] [--build-std]
 //!                                   build native Windows fontsub.dll (default x64)
+//!   dpnaddr-dll [--target TARGET]   build data-only Windows dpnaddr.dll (default x64)
 
 mod acledit_dll;
 mod compare_all;
 mod coverage;
 mod dlls;
+mod dpnaddr_dll;
 mod fontsub_dll;
 mod json;
 mod version_dll;
@@ -65,6 +67,10 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   i686: target/fontsub-runtime/i686/fontsub.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
+  dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/dpnaddr-runtime/dpnaddr.dll
+                                  i686: target/dpnaddr-runtime/i686/dpnaddr.dll
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -113,6 +119,7 @@ enum Action {
     VersionDllWithOptions(version_dll::BuildOptions),
     AcleditDll(acledit_dll::BuildOptions),
     FontsubDll(fontsub_dll::BuildOptions),
+    DpnaddrDll(dpnaddr_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -142,6 +149,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["fontsub-dll", options @ ..] => match fontsub_dll::parse_options(options) {
             Ok(options) => Action::FontsubDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["dpnaddr-dll", options @ ..] => match dpnaddr_dll::parse_options(options) {
+            Ok(options) => Action::DpnaddrDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -185,6 +196,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             cargo,
             options,
         )),
+        Action::DpnaddrDll(options) => {
+            report_dll(dpnaddr_dll::build_with_options(&project_root(), options))
+        }
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
