@@ -40,6 +40,7 @@
 //!                                   build data-only .apiset Windows apisetschema.dll
 //!   wmilib-sys [--target TARGET] [--build-std]
 //!                                   build native Windows wmilib.sys
+//!   stdole32-tlb [--target TARGET] build data-only SLTG Windows stdole32.tlb
 
 mod acledit_dll;
 mod apisetschema_dll;
@@ -58,6 +59,7 @@ mod mferror_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod shdoclc_dll;
+mod stdole32_tlb;
 mod tzres_dll;
 mod version_dll;
 mod vga_dll;
@@ -177,6 +179,12 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  stdole32-tlb [--target TARGET]   build data-only SLTG Windows stdole32.tlb (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/stdole32-runtime/stdole32.tlb
+                                  i686: target/stdole32-runtime/i686/stdole32.tlb
+                                  no Rust DLL code; --build-std is not applicable
+
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
 /// Test helpers shared by the unit tests of every module.
@@ -237,6 +245,7 @@ enum Action {
     TzresDll(tzres_dll::BuildOptions),
     ApisetschemaDll(apisetschema_dll::BuildOptions),
     WmilibSys(wmilib_sys::BuildOptions),
+    Stdole32Tlb(stdole32_tlb::BuildOptions),
     Help,
     Usage,
 }
@@ -322,6 +331,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wmilib-sys", options @ ..] => match wmilib_sys::parse_options(options) {
             Ok(options) => Action::WmilibSys(options),
+            Err(_) => Action::Usage,
+        },
+        ["stdole32-tlb", options @ ..] => match stdole32_tlb::parse_options(options) {
+            Ok(options) => Action::Stdole32Tlb(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -413,6 +426,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             cargo,
             options,
         )),
+        Action::Stdole32Tlb(options) => {
+            report_dll(stdole32_tlb::build_with_options(&project_root(), options))
+        }
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -689,6 +705,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn stdole32_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["stdole32-tlb"])),
+            Action::Stdole32Tlb(Default::default())
+        );
+        for (triple, target) in [
+            ("x86_64-pc-windows-gnu", version_dll::Target::X86_64),
+            ("i686-pc-windows-gnu", version_dll::Target::I686),
+        ] {
+            assert_eq!(
+                parse(&args(&["stdole32-tlb", "--target", triple])),
+                Action::Stdole32Tlb(stdole32_tlb::BuildOptions {
+                    target,
+                    build_std: false,
+                })
+            );
+        }
+        for options in [
+            vec!["stdole32-tlb", "--build-std"],
+            vec!["stdole32-tlb", "--target", "bad"],
+            vec!["stdole32-tlb", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "stdole32-tlb",
+            "target/stdole32-runtime/stdole32.tlb",
+            "target/stdole32-runtime/i686/stdole32.tlb",
         ] {
             assert!(USAGE.contains(text));
         }

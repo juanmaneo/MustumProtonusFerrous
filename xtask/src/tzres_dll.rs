@@ -12,7 +12,7 @@ fn resources() -> Result<Vec<Resource>> {
     Ok(mpf_tzres_runtime::resources()?
         .into_iter()
         .map(|r| Resource {
-            kind: mpf_tzres_runtime::RT_STRING,
+            kind: ResName::Id(mpf_tzres_runtime::RT_STRING),
             name: ResName::Id(r.name),
             language: r.language,
             data: r.data,
@@ -22,6 +22,7 @@ fn resources() -> Result<Vec<Resource>> {
 
 pub const SPEC: Spec = Spec {
     name: "tzres",
+    output_filename: "tzres.dll",
     krate: "crates/mpf-tzres-runtime",
     inputs: &["tzres.rc", "translations.tsv"],
     resources,

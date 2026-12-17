@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      694 partial + 53 marked `ported`; DLL-only: 693 partial + 51 marked `ported`.
+      693 partial + 54 marked `ported`; DLL-only: 692 partial + 52 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -191,6 +191,19 @@ position-independent because Wine skips relocation for that geometry. The
 mapping moves from `partial` to `ported` for this source-defined stub contract,
 not actual WMI functionality. See
 [porting notes](crates/mpf-wmilib-runtime/PORTING.md).
+
+`stdole32.tlb` now has a source-owned x86/x64 data-only PE wrapper. Rust
+generates its complete 4,078-byte Win32 SLTG typelib, registration script and
+version resource from the pinned IDL/writer contract, without invoking WIDL
+or embedding a builtin payload. Paired Wine 11.22 runs matched repeated
+163-line traces covering all resources, three loader modes, refcounts/unload,
+and the six-type COM inventory (17 fields, 11 methods, 24 parameters).
+Meaningful VARTYPE/registration mutations, corrupted SLTG, wrong-handle,
+installed-overlay and missing-native controls passed. Only six source-proven
+uninitialized name-padding bytes can be normalized; the observed payloads
+match without masking. The mapping moves from `partial` to `ported` for this
+data-module contract, not an Automation engine. See
+[porting notes](crates/mpf-stdole32-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

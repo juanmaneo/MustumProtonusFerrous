@@ -12,7 +12,7 @@ fn resources() -> Result<Vec<Resource>> {
     Ok(mpf_shdoclc_runtime::resources()?
         .into_iter()
         .map(|r| Resource {
-            kind: r.kind,
+            kind: ResName::Id(r.kind),
             name: match r.name {
                 mpf_shdoclc_runtime::ResName::Id(id) => ResName::Id(id),
                 mpf_shdoclc_runtime::ResName::Name(s) => ResName::Name(s),
@@ -25,6 +25,7 @@ fn resources() -> Result<Vec<Resource>> {
 
 pub const SPEC: Spec = Spec {
     name: "shdoclc",
+    output_filename: "shdoclc.dll",
     krate: "crates/mpf-shdoclc-runtime",
     inputs: &[
         "shdoclc.rc",

@@ -11,3 +11,4 @@ mpf-mferror-runtime = { path = "../crates/mpf-mferror-runtime" }
 mpf-shdoclc-runtime = { path = "../crates/mpf-shdoclc-runtime" }
 mpf-tzres-runtime = { path = "../crates/mpf-tzres-runtime" }
 mpf-apisetschema-runtime = { path = "../crates/mpf-apisetschema-runtime" }
+mpf-stdole32-runtime = { path = "../crates/mpf-stdole32-runtime" }

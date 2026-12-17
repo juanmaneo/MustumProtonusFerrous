@@ -2380,6 +2380,10 @@ name = "mpf-stdole2_tlb"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-stdole32-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-stdole32_tlb"
 version = "0.1.0"
 
@@ -3437,5 +3441,6 @@ dependencies = [
  "mpf-apisetschema-runtime",
  "mpf-mferror-runtime",
  "mpf-shdoclc-runtime",
+ "mpf-stdole32-runtime",
  "mpf-tzres-runtime",
 ]

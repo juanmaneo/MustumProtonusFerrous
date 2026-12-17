@@ -683,7 +683,7 @@ dlls/setupx.dll16     mpf-setupx_dll16   partial
 dlls/shell.dll16      mpf-shell_dll16    partial
 dlls/sound.drv16     mpf-sound_drv16    partial
 dlls/stdole2.tlb      mpf-stdole2_tlb    partial
-dlls/stdole32.tlb     mpf-stdole32_tlb   partial
+dlls/stdole32.tlb     mpf-stdole32_tlb   ported
 dlls/storage.dll16    mpf-storage_dll16  partial
 dlls/stress.dll16     mpf-stress_dll16   partial
 dlls/strmdll          mpf-strmdll        partial

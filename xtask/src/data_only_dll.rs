@@ -1,9 +1,10 @@
-//! Builds Wine 11.22's data-only (`-Wb,--data-only`) resource DLLs from the
+//! Builds Wine 11.22's data-only (`-Wb,--data-only`) resource PE modules from the
 //! source-owned inputs of their runtime crates. Each crate produces its `.res`
 //! file in Rust (mirroring `tools/wrc` and `winebuild`); lld-link links it and
 //! this module validates the whole image before applying Wine's header flags.
 //! There is no code.
 
+use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,15 +22,32 @@ type Result<T> = std::result::Result<T, String>;
 const STRIPPED: u16 = 0x000c;
 
 /// A resource type or name: PE directories list names before IDs.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResName {
     Name(String),
     Id(u16),
 }
 
+impl Ord for ResName {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Name(a), Self::Name(b)) => a.encode_utf16().cmp(b.encode_utf16()),
+            (Self::Id(a), Self::Id(b)) => a.cmp(b),
+            (Self::Name(_), Self::Id(_)) => Ordering::Less,
+            (Self::Id(_), Self::Name(_)) => Ordering::Greater,
+        }
+    }
+}
+
+impl PartialOrd for ResName {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resource {
-    pub kind: u16,
+    pub kind: ResName,
     pub name: ResName,
     pub language: u16,
     pub data: Vec<u8>,
@@ -37,7 +55,10 @@ pub struct Resource {
 
 /// One data-only module: its name, runtime crate and source-owned inputs.
 pub struct Spec {
+    /// Stem used for the runtime artifact directory and staging files.
     pub name: &'static str,
+    /// A single filename, including the extension (not necessarily `.dll`).
+    pub output_filename: &'static str,
     pub krate: &'static str,
     pub inputs: &'static [&'static str],
     /// Expected leaves in PE order.
@@ -46,19 +67,49 @@ pub struct Spec {
 }
 
 pub fn parse_options(args: &[&str], spec: &Spec) -> Result<BuildOptions> {
-    let options = parse_runtime_options(args, &format!("{}-dll", spec.name))?;
+    let options = parse_runtime_options(args, &spec.output_filename.replace('.', "-"))?;
     validate_options(options, spec)?;
     Ok(options)
 }
 
 fn validate_options(options: BuildOptions, spec: &Spec) -> Result<()> {
+    if spec.name.is_empty()
+        || !spec
+            .name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+    {
+        return Err(format!("unsafe data-only module stem: {:?}", spec.name));
+    }
+    // Check both path separators and Windows drive/stream syntax even on Unix.
+    if !spec
+        .output_filename
+        .bytes()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+        || !spec
+            .output_filename
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+    {
+        return Err(format!(
+            "unsafe data-only output filename: {:?}",
+            spec.output_filename
+        ));
+    }
     if options.build_std {
         return Err(format!(
-            "{}-dll has no Rust DLL code; --build-std is not applicable",
-            spec.name
+            "{} has no Rust DLL code; --build-std is not applicable",
+            spec.output_filename.replace('.', "-")
         ));
     }
     Ok(())
+}
+
+fn output_path(root: &Path, target: Target, spec: &Spec) -> PathBuf {
+    Runtime { name: spec.name }
+        .artifacts(root, target)
+        .join(spec.output_filename)
 }
 
 pub fn build_with_options(root: &Path, options: BuildOptions, spec: &Spec) -> Result<PathBuf> {
@@ -90,8 +141,8 @@ pub fn build_with_options(root: &Path, options: BuildOptions, spec: &Spec) -> Re
     if options.target == Target::I686 {
         ensure_directory(&artifacts)?;
     }
-    let dll = artifacts.join(format!("{name}.dll"));
-    check_file(&dll, true)?;
+    let output = output_path(&root, options.target, spec);
+    check_file(&output, true)?;
     let stage = BuildDir::new_named(&artifacts, name)?;
     prepare_stage(&stage.path)?;
     write_new(&stage.path.join(format!("{name}.res")), &res)?;
@@ -110,12 +161,12 @@ pub fn build_with_options(root: &Path, options: BuildOptions, spec: &Spec) -> Re
     let mut image =
         fs::read(&linked).map_err(|error| format!("cannot read {}: {error}", linked.display()))?;
     normalize_image(&mut image, options.target, &expected)?;
-    let pending = stage.path.join(format!("{name}.dll"));
+    let pending = stage.path.join(spec.output_filename);
     write_new(&pending, &image)?;
-    check_file(&dll, true)?;
-    fs::rename(&pending, &dll)
-        .map_err(|error| format!("cannot install {}: {error}", dll.display()))?;
-    Ok(dll)
+    check_file(&output, true)?;
+    fs::rename(&pending, &output)
+        .map_err(|error| format!("cannot install {}: {error}", output.display()))?;
+    Ok(output)
 }
 
 /// lld-link of one input in `stage` (a `.res` or a COFF object) into
@@ -269,7 +320,7 @@ fn directory(rsrc: &[u8], offset: u32) -> Result<Vec<(ResName, u32)>> {
     let o = offset as usize;
     let named = u16_at(rsrc, o + 12).ok_or_else(|| image_error("resource directory"))? as usize;
     let ids = u16_at(rsrc, o + 14).ok_or_else(|| image_error("resource directory"))? as usize;
-    (0..named + ids)
+    let entries = (0..named + ids)
         .map(|i| {
             let e = o + 16 + 8 * i;
             let id = u32_at(rsrc, e).ok_or_else(|| image_error("resource entry"))?;
@@ -289,7 +340,11 @@ fn directory(rsrc: &[u8], offset: u32) -> Result<Vec<(ResName, u32)>> {
             };
             Ok((name, target))
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    if entries.windows(2).any(|w| w[0].0 >= w[1].0) {
+        return Err(image_error("resource directory order"));
+    }
+    Ok(entries)
 }
 
 /// Every leaf of the three-level tree in stored order. Subdirectory flags must
@@ -297,9 +352,6 @@ fn directory(rsrc: &[u8], offset: u32) -> Result<Vec<(ResName, u32)>> {
 fn tree(bytes: &[u8], l: &Layout, rsrc: &[u8]) -> Result<Vec<Resource>> {
     let mut out = Vec::new();
     for (kind, names) in directory(rsrc, 0)? {
-        let ResName::Id(kind) = kind else {
-            return Err(image_error("named resource type"));
-        };
         if names & 0x8000_0000 == 0 {
             return Err(image_error("type subdirectory flag"));
         }
@@ -318,7 +370,7 @@ fn tree(bytes: &[u8], l: &Layout, rsrc: &[u8]) -> Result<Vec<Resource>> {
                 let rva = u32_at(rsrc, at).ok_or_else(|| image_error("leaf"))?;
                 let size = u32_at(rsrc, at + 4).ok_or_else(|| image_error("leaf"))?;
                 out.push(Resource {
-                    kind,
+                    kind: kind.clone(),
                     name: name.clone(),
                     language,
                     data: rva_slice(bytes, l, rva, size)?.to_vec(),
@@ -417,7 +469,7 @@ fn validate_image(
         return Err(image_error("leaf count"));
     }
     for (got, want) in leaves.iter().zip(expected) {
-        if (got.kind, &got.name, got.language) != (want.kind, &want.name, want.language) {
+        if (&got.kind, &got.name, got.language) != (&want.kind, &want.name, want.language) {
             return Err(image_error("leaf order"));
         }
         if got.data != want.data {
@@ -436,7 +488,7 @@ fn normalize_image(bytes: &mut [u8], target: Target, expected: &[Resource]) -> R
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn shdoclc() -> Vec<Resource> {
@@ -455,6 +507,72 @@ mod tests {
         );
         assert!(parse_options(&["--build-std"], spec).is_err());
         assert!(parse_options(&["--target", "aarch64-pc-windows-gnu"], spec).is_err());
+    }
+
+    #[test]
+    fn explicit_output_filename_keeps_the_runtime_stem_and_target_lanes() {
+        let spec = Spec {
+            name: "stdole32",
+            output_filename: "stdole32.tlb",
+            ..crate::shdoclc_dll::SPEC
+        };
+        assert_eq!(
+            output_path(Path::new("/r"), Target::X86_64, &spec),
+            Path::new("/r/target/stdole32-runtime/stdole32.tlb")
+        );
+        assert_eq!(
+            output_path(Path::new("/r"), Target::I686, &spec),
+            Path::new("/r/target/stdole32-runtime/i686/stdole32.tlb")
+        );
+        for spec in [&crate::shdoclc_dll::SPEC, &crate::tzres_dll::SPEC] {
+            assert_eq!(
+                output_path(Path::new("/r"), Target::X86_64, spec),
+                Path::new("/r")
+                    .join(format!("target/{}-runtime", spec.name))
+                    .join(format!("{}.dll", spec.name))
+            );
+        }
+    }
+
+    #[test]
+    fn unsafe_output_filenames_and_stems_fail_before_filesystem_access() {
+        for filename in [
+            "",
+            ".",
+            "..",
+            "../outside.tlb",
+            "sub/file.tlb",
+            "sub\\file.tlb",
+            "/absolute.tlb",
+            "\\absolute.tlb",
+            "C:drive.tlb",
+            "C:\\drive.tlb",
+            "file.tlb:stream",
+            "file\0.tlb",
+            "file\n.tlb",
+        ] {
+            let spec = Spec {
+                output_filename: filename,
+                ..crate::shdoclc_dll::SPEC
+            };
+            assert!(parse_options(&[], &spec).unwrap_err().contains("unsafe"));
+            let error =
+                build_with_options(Path::new("/nonexistent"), BuildOptions::default(), &spec)
+                    .unwrap_err();
+            assert!(
+                error.contains("unsafe data-only output filename"),
+                "{filename:?}: {error}"
+            );
+        }
+        for name in ["", "..", "../escape", "sub/name", "sub\\name", "C:drive"] {
+            let spec = Spec {
+                name,
+                ..crate::shdoclc_dll::SPEC
+            };
+            assert!(parse_options(&[], &spec)
+                .unwrap_err()
+                .contains("unsafe data-only module stem"));
+        }
     }
 
     #[test]
@@ -521,10 +639,10 @@ mod tests {
         w32(&mut b, opt + dirs - 4, 16);
         // Group leaves (already in PE order) by type, then name.
         type Names<'a> = Vec<(ResName, Vec<&'a Resource>)>;
-        let mut groups: Vec<(u16, Names)> = Vec::new();
+        let mut groups: Vec<(ResName, Names)> = Vec::new();
         for r in leaves {
             if groups.last().is_none_or(|g| g.0 != r.kind) {
-                groups.push((r.kind, Vec::new()));
+                groups.push((r.kind.clone(), Vec::new()));
             }
             let names = &mut groups.last_mut().unwrap().1;
             if names.last().is_none_or(|n| n.0 != r.name) {
@@ -542,7 +660,11 @@ mod tests {
             r[at + 14..at + 16].copy_from_slice(&(ids as u16).to_le_bytes());
             at
         };
-        let root = dir(&mut r, 0, groups.len());
+        let named = groups
+            .iter()
+            .filter(|g| matches!(g.0, ResName::Name(_)))
+            .count();
+        let root = dir(&mut r, named, groups.len() - named);
         let mut fixups = Vec::new(); // (leaf entry offset, data)
         let mut strings = Vec::new(); // (entry offset, name)
         for (t, (kind, names)) in groups.iter().enumerate() {
@@ -551,7 +673,10 @@ mod tests {
                 .filter(|n| matches!(n.0, ResName::Name(_)))
                 .count();
             let at = dir(&mut r, named, names.len() - named);
-            rw32(&mut r, root + 16 + 8 * t, u32::from(*kind));
+            match kind {
+                ResName::Id(id) => rw32(&mut r, root + 16 + 8 * t, u32::from(*id)),
+                ResName::Name(s) => strings.push((root + 16 + 8 * t, s.clone())),
+            }
             rw32(&mut r, root + 20 + 8 * t, 0x8000_0000 | at as u32);
             for (n, (name, langs)) in names.iter().enumerate() {
                 let lat = dir(&mut r, 0, langs.len());
@@ -607,6 +732,155 @@ mod tests {
         b.extend_from_slice(&r);
         b.resize(0x200 + raw_size, 0);
         b
+    }
+
+    /// Exercise every key and payload, not just the first (typelib) leaf.
+    pub(crate) fn assert_resource_tree_parity(target: Target, leaves: &[Resource]) {
+        let mut bytes = image(target, leaves, true);
+        assert!(validate_image(&bytes, target, leaves, true).is_ok());
+        normalize_image(&mut bytes, target, leaves).unwrap();
+        let (layout, dirs) = validate_header(&bytes, target, false).unwrap();
+        let rsrc = rva_slice(
+            &bytes,
+            &layout,
+            u32_at(&bytes, dirs + 16).unwrap(),
+            u32_at(&bytes, dirs + 20).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tree(&bytes, &layout, rsrc).unwrap(), leaves);
+        for i in 0..leaves.len() {
+            for field in 0..4 {
+                let mut changed = leaves.to_vec();
+                match field {
+                    0 => changed[i].kind = ResName::Name("ALTERED_TYPE".into()),
+                    1 => changed[i].name = ResName::Name("ALTERED_NAME".into()),
+                    2 => changed[i].language ^= 1,
+                    _ => changed[i].data.push(0xff),
+                }
+                assert!(
+                    validate_image(&image(target, &changed, true), target, leaves, true).is_err(),
+                    "{target:?} leaf={i} field={field}"
+                );
+            }
+            let mut missing = leaves.to_vec();
+            missing.remove(i);
+            assert!(validate_image(&image(target, &missing, true), target, leaves, true).is_err());
+        }
+        let mut extra = leaves.to_vec();
+        extra.push(Resource {
+            kind: ResName::Id(u16::MAX),
+            name: ResName::Id(1),
+            language: 0,
+            data: vec![0xff],
+        });
+        assert!(validate_image(&image(target, &extra, true), target, leaves, true).is_err());
+    }
+
+    fn named_types() -> Vec<Resource> {
+        vec![
+            Resource {
+                kind: ResName::Name("TYPELIB".into()),
+                name: ResName::Id(1),
+                language: 0,
+                data: b"SLTG fixture".to_vec(),
+            },
+            Resource {
+                kind: ResName::Name("WINE_REGISTRY".into()),
+                name: ResName::Name("DLLS/STDOLE32.TLB/X86_64-WINDOWS/STD_OLE_V1_T.RES".into()),
+                language: 0,
+                data: b"HKCR fixture".to_vec(),
+            },
+            Resource {
+                kind: ResName::Id(16),
+                name: ResName::Id(1),
+                language: 0,
+                data: b"VERSIONINFO fixture".to_vec(),
+            },
+        ]
+    }
+
+    #[test]
+    fn named_types_precede_ids_and_all_three_leaves_are_strict() {
+        let leaves = named_types();
+        for target in [Target::X86_64, Target::I686] {
+            assert_resource_tree_parity(target, &leaves);
+            let bytes = image(target, &leaves, true);
+            assert_eq!(u16_at(&bytes, 0x200 + 12), Some(2));
+            assert_eq!(u16_at(&bytes, 0x200 + 14), Some(1));
+            // Even a caller supplying the same noncanonical order cannot
+            // authorize an unsorted or duplicate directory.
+            let mut changed = leaves.clone();
+            changed.swap(0, 1);
+            assert!(
+                validate_image(&image(target, &changed, true), target, &changed, true).is_err()
+            );
+            changed.swap(0, 2);
+            assert!(
+                validate_image(&image(target, &changed, true), target, &changed, true).is_err()
+            );
+            changed = leaves.clone();
+            changed.insert(0, leaves[0].clone());
+            assert!(
+                validate_image(&image(target, &changed, true), target, &changed, true).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn utf16_named_types_and_names_round_trip_but_changed_or_invalid_keys_fail() {
+        let mut leaves = named_types();
+        // UTF-16 orders this supplementary character before the BMP private-use
+        // character, unlike Rust's default string ordering.
+        leaves[0].kind = ResName::Name("\u{10000}".into());
+        leaves[1].kind = ResName::Name("\u{e000}".into());
+        leaves[1].name = ResName::Name("类型/名😀".into());
+        for target in [Target::X86_64, Target::I686] {
+            assert_resource_tree_parity(target, &leaves);
+            let good = image(target, &leaves, true);
+            let type_name = 0x200 + (u32_at(&good, 0x210).unwrap() & 0x7fff_ffff) as usize;
+            let names = 0x200 + (u32_at(&good, 0x21c).unwrap() & 0x7fff_ffff) as usize;
+            let resource_name = 0x200 + (u32_at(&good, names + 16).unwrap() & 0x7fff_ffff) as usize;
+            for (offset, unit) in [
+                (type_name + 4, 0xdc01u16),  // different valid surrogate pair
+                (type_name + 4, 0x0041),     // unpaired high surrogate
+                (resource_name + 2, 0x7c7c), // another valid non-ASCII key
+                (resource_name + 2, 0xdc00), // unpaired low surrogate
+            ] {
+                let mut bad = good.clone();
+                bad[offset..offset + 2].copy_from_slice(&unit.to_le_bytes());
+                assert!(
+                    validate_image(&bad, target, &leaves, true).is_err(),
+                    "{target:?} offset={offset:#x} unit={unit:#x}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn named_types_do_not_relax_directory_flags_or_ordinal_languages() {
+        let leaves = named_types();
+        for target in [Target::X86_64, Target::I686] {
+            let good = image(target, &leaves, true);
+            let names = 0x200 + (u32_at(&good, 0x214).unwrap() & 0x7fff_ffff) as usize;
+            let languages = 0x200 + (u32_at(&good, names + 20).unwrap() & 0x7fff_ffff) as usize;
+            for (offset, value) in [
+                (0x214, u32_at(&good, 0x214).unwrap() & 0x7fff_ffff),
+                (names + 20, u32_at(&good, names + 20).unwrap() & 0x7fff_ffff),
+                (
+                    languages + 20,
+                    u32_at(&good, languages + 20).unwrap() | 0x8000_0000,
+                ),
+                (languages + 16, u32_at(&good, 0x210).unwrap()),
+            ] {
+                let mut bad = good.clone();
+                if offset == languages + 16 {
+                    bad[languages + 12..languages + 14].copy_from_slice(&1u16.to_le_bytes());
+                    bad[languages + 14..languages + 16].copy_from_slice(&0u16.to_le_bytes());
+                }
+                bad[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+                assert!(validate_image(&bad, target, &leaves, true).is_err());
+            }
+        }
     }
 
     #[test]
@@ -715,7 +989,10 @@ mod tests {
         let fewer = &leaves[1..];
         assert!(validate_image(&image(target, fewer, true), target, &leaves, true).is_err());
         let mut renamed = leaves.clone();
-        let html = renamed.iter_mut().find(|r| r.kind == 23).unwrap();
+        let html = renamed
+            .iter_mut()
+            .find(|r| r.kind == ResName::Id(23))
+            .unwrap();
         html.name = ResName::Name("ERROR.HTX".into());
         assert!(validate_image(&image(target, &renamed, true), target, &leaves, true).is_err());
         let mut relang = leaves.clone();
