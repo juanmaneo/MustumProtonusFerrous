@@ -2199,6 +2199,10 @@ name = "mpf-resutils"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-resutils-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-riched20"
 version = "0.1.0"
 

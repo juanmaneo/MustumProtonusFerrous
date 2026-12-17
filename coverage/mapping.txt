@@ -543,7 +543,7 @@ dlls/psapi               mpf-psapi                partial
 dlls/pwrshplugin         mpf-pwrshplugin          partial
 dlls/qmgrprxy            mpf-qmgrprxy             partial
 dlls/regapi              mpf-regapi               ported
-dlls/resutils            mpf-resutils             partial
+dlls/resutils            mpf-resutils             ported
 dlls/rsabase             mpf-rsabase              partial
 dlls/samlib              mpf-samlib               ported
 dlls/sas                 mpf-sas                  ported

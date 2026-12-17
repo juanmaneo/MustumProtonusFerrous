@@ -17,8 +17,10 @@ pub struct StubException {
     pub function: &'static str,
 }
 
-/// `__wine_spec_unimplemented_stub` from `dlls/ntdll/exception.c`. The C function raises
-/// the record in a loop and never returns, so the port returns the record instead.
+/// Models `__wine_spec_unimplemented_stub` from Wine 11.22 `libs/winecrt0/stub.c`.
+/// The shared helper calls imported `RaiseException` with two string pointers and retries
+/// forever if it returns; it is not `RtlRaiseException` or a `FIXME` logger. This portable
+/// helper returns a record instead of raising and does not prove native ABI/SEH behavior.
 pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str) -> StubException {
     StubException {
         code: EXCEPTION_WINE_STUB,
@@ -30,8 +32,8 @@ pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str
     }
 }
 
-// One helper per `@ stub` export of `dlls/resutils/resutils.spec`, in spec order. Each returns the
-// record that `wine_spec_unimplemented_stub` raises for the export's name.
+// One helper per `@ stub` export of `dlls/resutils/resutils.spec`, in spec order. Each returns
+// the modeled exception record for the export's name.
 pub fn clus_worker_check_terminate() -> StubException {
     wine_spec_unimplemented_stub(RESUTILS_DLL_NAME, "ClusWorkerCheckTerminate")
 }

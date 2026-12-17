@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   resutils-dll [--target TARGET] [--build-std]
+//!                                   build native Windows resutils.dll
 //!   regapi-dll [--target TARGET] [--build-std]
 //!                                   build native Windows regapi.dll
 //!   samlib-dll [--target TARGET] [--build-std]
@@ -94,6 +96,7 @@ mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod npptools_dll;
 mod regapi_dll;
+mod resutils_dll;
 mod samlib_dll;
 mod shdoclc_dll;
 mod stdole32_tlb;
@@ -259,6 +262,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  resutils-dll [--target TARGET] [--build-std]
+                                  build native Windows resutils.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/resutils-runtime/resutils.dll
+                                  i686: target/resutils-runtime/i686/resutils.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   regapi-dll [--target TARGET] [--build-std]
                                   build native Windows regapi.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -414,6 +425,7 @@ enum Action {
     NpptoolsDll(npptools_dll::BuildOptions),
     SamlibDll(samlib_dll::BuildOptions),
     RegapiDll(regapi_dll::BuildOptions),
+    ResutilsDll(resutils_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -519,6 +531,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["resutils-dll", options @ ..] => match resutils_dll::parse_options(options) {
+            Ok(options) => Action::ResutilsDll(options),
             Err(_) => Action::Usage,
         },
         ["regapi-dll", options @ ..] => match regapi_dll::parse_options(options) {
@@ -669,6 +685,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::ResutilsDll(options) => report_dll(resutils_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -999,6 +1020,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn resutils_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["resutils-dll"])),
+            Action::ResutilsDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "resutils-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::ResutilsDll(resutils_dll::BuildOptions {
+                target: resutils_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["resutils-dll", "--build-std"],
+            vec!["resutils-dll", "--target", "bad"],
+            vec!["resutils-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "resutils-dll",
+            "target/resutils-runtime/resutils.dll",
+            "target/resutils-runtime/i686/resutils.dll",
         ] {
             assert!(USAGE.contains(text));
         }

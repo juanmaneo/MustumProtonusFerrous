@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      679 partial + 68 marked `ported`; DLL-only: 678 partial + 66 marked `ported`.
+      678 partial + 69 marked `ported`; DLL-only: 677 partial + 67 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -372,6 +372,17 @@ matrices and strict mutation/no-fallback controls passed per architecture on
 the first attempt. The mapping moves from `partial` to `ported` for this
 stub/entry/loader-policy contract, not terminal-server-management functionality.
 See [porting notes](crates/mpf-regapi-runtime/PORTING.md).
+
+`resutils.dll` now has a source-owned x86/x64 native DLL with all 71 Wine-spec
+exception stubs, default BOOL entry and source-required prefer-native bit.
+`IMPORTLIB = resutils` is a build output, not an extra runtime dependency.
+Paired Wine 11.22 runs matched repeated 3,401-line API traces and complete
+428-line x64 / 855-line WoW64 diagnostics. Each probe covers 2,880 entry calls,
+426 stub catches, one caller-SEH control and 142 retry cases. Both 24-case policy
+matrices and strict mutation/no-fallback controls passed per architecture on
+the first attempt. The mapping moves from `partial` to `ported` for this
+stub/entry/loader-policy contract, not cluster-resource-service functionality.
+See [porting notes](crates/mpf-resutils-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
