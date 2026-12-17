@@ -1,4 +1,12 @@
-//! Build-contract subset of Wine's `dlls/utildll`; all 36 declared exports are stubs.
+//! Build-contract subset of Wine 11.22's `dlls/utildll`, pinned at
+//! `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`; all 36 declared exports are stubs.
+//!
+//! `dlls/utildll/{Makefile.in,utildll.spec}` defines the inventory and prefer-native
+//! flag; shared `libs/winecrt0/{dll_main.c,stub.c}` supplies the default BOOL entry
+//! and imported `RaiseException` retry loop, not `RtlRaiseException` or a logger.
+//! These export constants are not native ABI, entry, SEH or loader proof. See the
+//! [native runtime port](../../mpf-utildll-runtime/PORTING.md) for implementation,
+//! source attribution, build commands and validation scope.
 pub const MODULE: &str = "utildll.dll";
 
 /// Named exports from `dlls/utildll/utildll.spec`, in ordinal order.

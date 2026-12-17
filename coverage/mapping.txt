@@ -696,7 +696,7 @@ dlls/typelib.dll16    mpf-typelib_dll16  partial
 dlls/tzres            mpf-tzres           ported
 dlls/unicows          mpf-unicows         partial
 dlls/user.exe16       mpf-user_exe16      partial
-dlls/utildll          mpf-utildll         partial
+dlls/utildll          mpf-utildll         ported
 dlls/vcomp100         mpf-vcomp100        partial
 dlls/vcomp110         mpf-vcomp110        partial
 dlls/vcomp120         mpf-vcomp120        partial

@@ -1,0 +1,1135 @@
+//! Independent Wine 11.22 utildll oracle. No implementation/model imports.
+//! Can be compiled with rustc --test before manifest/lock integration.
+#![cfg(target_os = "linux")]
+use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+#[path = "data/archive.rs"]
+mod archive;
+#[path = "data/policy.rs"]
+mod policy;
+#[allow(dead_code)]
+#[path = "../../mpf-vga-runtime/tests/data/sandbox.rs"]
+mod sandbox;
+use sandbox::{bounded, checked, write_new, Session};
+type Result<T> = std::result::Result<T, String>;
+const EVIDENCE: &str = "utildll-runtime-live-oracle";
+const PIN: &str = "9f8c4ae4d35c7ff4153267aba9618c026f5f5583";
+const EXPORTS: [&str; 36] = [
+    "AsyncDeviceEnumerate",
+    "CachedGetUserFromSid",
+    "CalculateDiffTime",
+    "CalculateElapsedTime",
+    "CompareElapsedTime",
+    "ConfigureModem",
+    "CtxGetAnyDCName",
+    "CurrentDateTimeString",
+    "DateTimeString",
+    "ElapsedTimeString",
+    "EnumerateMultiUserServers",
+    "FormDecoratedAsyncDeviceName",
+    "GetAssociatedPortName",
+    "GetSystemMessageA",
+    "GetSystemMessageW",
+    "GetUnknownString",
+    "GetUserFromSid",
+    "HaveAnonymousUsersChanged",
+    "InitializeAnonymousUserCompareList",
+    "InstallModem",
+    "IsPartOfDomain",
+    "NetBIOSDeviceEnumerate",
+    "NetworkDeviceEnumerate",
+    "ParseDecoratedAsyncDeviceName",
+    "QueryCurrentWinStation",
+    "RegGetNetworkDeviceName",
+    "RegGetNetworkServiceName",
+    "SetupAsyncCdConfig",
+    "StandardErrorMessage",
+    "StrAsyncConnectState",
+    "StrConnectState",
+    "StrProcessState",
+    "StrSdClass",
+    "StrSystemWaitReason",
+    "TestUserForAdmin",
+    "WinEnumerateDevices",
+];
+const SOURCES: [(&str, &str); 10] = [
+    (
+        "dlls/utildll/Makefile.in",
+        "0f0a46c76fe3e1f65ee7c5cb17fe143d6dd8ceaa598a8037545421e5e443455e",
+    ),
+    (
+        "dlls/utildll/utildll.spec",
+        "678067e1f049829f08764bd13e5862410f9228649048fd026e8aa51016871b2a",
+    ),
+    (
+        "libs/winecrt0/dll_main.c",
+        "19a371c2dad3b98b8fd3b1a570192be1a308d92b261794a3f52e948b09504ea9",
+    ),
+    (
+        "libs/winecrt0/stub.c",
+        "0fe6b8e30bb1a3108e65d0b9662f390e4a4f7c706b80c1c201a567451a6a68ac",
+    ),
+    (
+        "tools/winebuild/import.c",
+        "f9b6d64955238c98477ebd60036463deba3ed2c2c9b84c7fbc4c53f12b162195",
+    ),
+    (
+        "dlls/ntdll/loader.c",
+        "597bbf150609bfd8449b9ff662d4975fa2b76655d780c5832dfbca270a7f488f",
+    ),
+    (
+        "dlls/ntdll/unix/loadorder.c",
+        "6a588f9897fb598d6f9cd06606ab7bd8b0aa60bde5958fd1c8ba2a9b8147197d",
+    ),
+    (
+        "dlls/ntdll/unix/loader.c",
+        "59c0f22ef472f53ec194c5130d442892d9c1ba0c3969c50b4f77f3cc1401e38b",
+    ),
+    (
+        "dlls/ntdll/unix/virtual.c",
+        "a7abe518ae1c55d0a625f0df1a2360d1cc5a9f983b05e765b6df5016e5010cfe",
+    ),
+    (
+        "server/mapping.c",
+        "324c70f0710e813e8a783cb95aa5aefa595ca8aaeac270d542c59d9c0b13a074",
+    ),
+];
+const HANDLER_DEF: &str = "LIBRARY msvcrt.dll\nEXPORTS\n    _except_handler3\n";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    X64,
+    X86,
+}
+impl Target {
+    fn parse(v: Option<&OsStr>) -> Result<Self> {
+        match v.map(OsStr::to_str) {
+            None | Some(Some("x86_64-pc-windows-gnu")) => Ok(Self::X64),
+            Some(Some("i686-pc-windows-gnu")) => Ok(Self::X86),
+            _ => Err("expected x86_64-pc-windows-gnu or i686-pc-windows-gnu".into()),
+        }
+    }
+    fn options() -> Result<Self> {
+        Self::parse(env::var_os("MPF_UTILDLL_RUNTIME_TARGET").as_deref())
+    }
+    fn triple(self) -> &'static str {
+        if self == Self::X64 {
+            "x86_64-pc-windows-gnu"
+        } else {
+            "i686-pc-windows-gnu"
+        }
+    }
+    fn tool(self, suffix: &str) -> String {
+        format!(
+            "/usr/bin/{}-w64-mingw32-{suffix}",
+            if self == Self::X64 { "x86_64" } else { "i686" }
+        )
+    }
+    fn installed(self) -> &'static str {
+        if self == Self::X64 {
+            "/usr/lib/wine/x86_64-windows/utildll.dll"
+        } else {
+            "/usr/lib/wine/i386-windows/utildll.dll"
+        }
+    }
+    fn candidate(self) -> &'static str {
+        if self == Self::X64 {
+            "target/utildll-runtime/utildll.dll"
+        } else {
+            "target/utildll-runtime/i686/utildll.dll"
+        }
+    }
+}
+fn root() -> Result<PathBuf> {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .map_err(|e| e.to_string())
+}
+fn text(path: &Path) -> Result<String> {
+    fs::read_to_string(path)
+        .map(|s| s.replace("\r\n", "\n"))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+fn exact(expected: &str, actual: &str) -> Result<()> {
+    if expected == actual {
+        return Ok(());
+    }
+    let n = expected
+        .lines()
+        .zip(actual.lines())
+        .position(|(a, b)| a != b)
+        .unwrap_or(expected.lines().count().min(actual.lines().count()));
+    Err(format!(
+        "line {}: expected {:?}, got {:?}",
+        n + 1,
+        expected.lines().nth(n),
+        actual.lines().nth(n)
+    ))
+}
+fn windows_path(path: &Path) -> Result<String> {
+    let s = path.to_str().ok_or("non UTF-8 Windows path")?;
+    if !path.is_absolute()
+        || !s.is_ascii()
+        || s.contains(['\\', '"', '\0', '\r', '\n', '\t', ' '])
+        || s.len() + 2 >= 240
+    {
+        return Err(format!("unsafe Windows path {s:?}"));
+    }
+    Ok(format!("Z:{}", s.replace('/', "\\")))
+}
+fn word(b: &[u8], o: usize) -> Result<u16> {
+    b.get(o..o + 2)
+        .map(|s| u16::from_le_bytes(s.try_into().unwrap()))
+        .ok_or("short WORD".into())
+}
+fn dword(b: &[u8], o: usize) -> Result<u32> {
+    b.get(o..o + 4)
+        .map(|s| u32::from_le_bytes(s.try_into().unwrap()))
+        .ok_or("short DWORD".into())
+}
+fn pe(b: &[u8]) -> Result<usize> {
+    let p = dword(b, 60)? as usize;
+    if b.get(..2) != Some(b"MZ") || b.get(p..p + 4) != Some(b"PE\0\0") {
+        return Err("invalid PE signature".into());
+    }
+    Ok(p)
+}
+fn raw_offset(b: &[u8], rva: u32) -> Result<usize> {
+    let p = pe(b)?;
+    let table = p + 24 + word(b, p + 20)? as usize;
+    for i in 0..word(b, p + 6)? as usize {
+        let s = table + i * 40;
+        let start = dword(b, s + 12)?;
+        let n = dword(b, s + 16)?;
+        if rva >= start && rva - start < n {
+            let at = dword(b, s + 20)? as usize + (rva - start) as usize;
+            if at < b.len() {
+                return Ok(at);
+            }
+        }
+    }
+    Err("RVA outside file sections".into())
+}
+fn marker(b: &[u8], builtin: bool) -> Result<()> {
+    if b.windows(16).any(|s| s == b"Wine builtin DLL") == builtin {
+        Ok(())
+    } else {
+        Err(format!("builtin marker must be {builtin}"))
+    }
+}
+fn unmark(b: &[u8]) -> Result<Vec<u8>> {
+    let positions = b
+        .windows(16)
+        .enumerate()
+        .filter_map(|(i, s)| (s == b"Wine builtin DLL").then_some(i))
+        .collect::<Vec<_>>();
+    let [at] = positions[..] else {
+        return Err("expected one builtin marker".into());
+    };
+    let mut out = b.to_vec();
+    out[at..at + 16].fill(0);
+    Ok(out)
+}
+fn altered_entry(b: &[u8]) -> Result<Vec<u8>> {
+    let p = pe(b)?;
+    let at = raw_offset(b, dword(b, p + 24 + 16)?)?;
+    // Return nonzero BOOL=2, so ordinary load succeeds but real attach no longer
+    // disables thread callbacks. No original code instruction pattern is assumed.
+    let code: &[u8] = if word(b, p + 4)? == 0x8664 {
+        b"\xb8\x02\0\0\0\xc3"
+    } else {
+        b"\xb8\x02\0\0\0\xc2\x0c\0"
+    };
+    let mut out = b.to_vec();
+    out.get_mut(at..at + code.len())
+        .ok_or("short entry")?
+        .copy_from_slice(code);
+    Ok(out)
+}
+fn altered_export(b: &[u8]) -> Result<Vec<u8>> {
+    let opt = pe(b)? + 24;
+    let dirs = opt + if word(b, opt)? == 0x20b { 112 } else { 96 };
+    let table = raw_offset(b, dword(b, dirs)?)?;
+    let count = dword(b, table + 24)? as usize;
+    if dword(b, table + 16)? != 1 || count != EXPORTS.len() {
+        return Err("wrong export base or count".into());
+    }
+    let names = raw_offset(b, dword(b, table + 32)?)?;
+    let ordinals = raw_offset(b, dword(b, table + 36)?)?;
+    // Do not assume the alphabetical PE name table follows ordinal order.
+    let mut first = None;
+    for i in 0..count {
+        if word(b, ordinals + i * 2)? == 0
+            && first
+                .replace(raw_offset(b, dword(b, names + i * 4)?)?)
+                .is_some()
+        {
+            return Err("duplicate ordinal-one export".into());
+        }
+    }
+    let at = first.ok_or("missing ordinal-one export")?;
+    let expected = format!("{}\0", EXPORTS[0]);
+    if b.get(at..at + expected.len()) != Some(expected.as_bytes()) {
+        return Err("wrong first export".into());
+    }
+    let mut out = b.to_vec();
+    out[at] = b'X';
+    Ok(out)
+}
+fn altered_payload(b: &[u8]) -> Result<Vec<u8>> {
+    let p = pe(b)?;
+    let table = p + 24 + word(b, p + 20)? as usize;
+    for i in 0..word(b, p + 6)? as usize {
+        let s = table + i * 40;
+        if b.get(s..s + 8) != Some(b".rdata\0\0") {
+            continue;
+        }
+        let at = dword(b, s + 20)? as usize;
+        let n = dword(b, s + 16)? as usize;
+        let data = b.get(at..at + n).ok_or("short .rdata")?;
+        let payload = b"utildll.dll\0";
+        let matches = data
+            .windows(payload.len())
+            .enumerate()
+            .filter_map(|(i, w)| (w == payload).then_some(i))
+            .collect::<Vec<_>>();
+        let [offset] = matches[..] else {
+            return Err("expected one payload module string in .rdata".into());
+        };
+        let mut out = b.to_vec();
+        out[at + offset] = b'X';
+        return Ok(out);
+    }
+    Err("no .rdata payload".into())
+}
+fn altered_prefer(image: &[u8]) -> Result<Vec<u8>> {
+    policy::require_prefer(image, true)?;
+    let at = pe(image)? + 0x5e;
+    let flags = word(image, at)?;
+    let mut out = image.to_vec();
+    out[at..at + 2].copy_from_slice(&(flags & !0x10).to_le_bytes());
+    Ok(out)
+}
+// Constructed from utildll.spec, dll_main.c, stub.c and loader flags; never captured output.
+fn expected_trace(_target: Target) -> String {
+    let mut out=String::from("pe subsystem=console version=6.0 os=4.0 dll=1 entry=code resources=0 tls=0 prefer_native=1\nexports base=1 functions=36 names=36 code=36 forwarders=0 entry_exported=0\n");
+    for (i, name) in EXPORTS.iter().enumerate() {
+        out.push_str(&format!(
+            "export ordinal={} name={name} named=1 ordinal_present=1 same=1\n",
+            i + 1
+        ));
+    }
+    out.push_str("missing names=9 ordinals=3 absent=1\nimports dll=kernel32.dll functions=2 names=DisableThreadLibraryCalls,RaiseException resolved=1\n");
+    for (round, phase) in ["initial", "reload1", "reload2"].into_iter().enumerate() {
+        out.push_str(&format!("loader phase={phase} registered=1 entry_matches=1 image_dll=1 attached=1 no_thread_calls=1 resolved=1\n"));
+        for instance in [
+            "null",
+            "invalid",
+            "fullwidth",
+            "highbit",
+            "buffer",
+            "module",
+        ] {
+            for reserved in ["null", "invalid", "fullwidth", "highbit", "buffer"] {
+                for reason in [0u32, 1, 2, 3, 4, 0xffffffff, 0x10001, 0x80000001] {
+                    for backend in [0u32, 1, 0xffffffff, 0x80000000] {
+                        let (calls, error) = if reason == 1 {
+                            (1, 0x76543210u32)
+                        } else {
+                            (0, 0x12345678u32)
+                        };
+                        out.push_str(&format!("entry phase={phase} instance={instance} reserved={reserved} reason={reason:08x} backend={backend:08x} result=00000001 calls={calls} instance_exact=1 error={error:08x} writes=0 stack=1 guards=1\n"));
+                    }
+                }
+            }
+        }
+        out.push_str(&format!(
+            "entry complete phase={phase} cases=960 restored=1\n"
+        ));
+        if round == 0 {
+            out.push_str("unwind control=local phase=initial caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1\n");
+        }
+        for (i, name) in EXPORTS.iter().enumerate() {
+            let modes: &[&str] = match round {
+                0 => &["name", "ordinal"],
+                1 => &["name"],
+                _ => &["ordinal"],
+            };
+            for mode in modes {
+                for &retry in if round == 0 { &[0, 2][..] } else { &[0][..] } {
+                    let calls = if retry == 0 { 0 } else { 3 };
+                    out.push_str(&format!("unwind phase={phase} ordinal={} via={mode} retry={retry} hook_calls={calls} code=80000100 flags=00000001 parameters=2 module=utildll.dll function={name} caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1\n",i+1));
+                }
+            }
+        }
+        let (catches, stubs, retry, controls) = if round == 0 {
+            (145, 144, 72, 1)
+        } else {
+            (36, 36, 0, 0)
+        };
+        out.push_str(&format!("unwind complete phase={phase} catches={catches} stubs={stubs} retry={retry} controls={controls} persisted={catches} usable={catches}\n"));
+        out.push_str(&format!("lifecycle phase={phase} repeat=1 same=1 release=1 retained=1 attached=1\nlifecycle phase={phase} thread=1 joined=1 no_thread_calls=1 attached=1\nlifecycle phase={phase} unload=1 absent=1\n"));
+    }
+    out.push_str("complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=217 stubs=216 retry=72 controls=1\n");
+    out
+}
+fn compile(root: &Path, work: &Path, target: Target) -> Result<()> {
+    let source = root.join("crates/mpf-utildll-runtime/tests/data/utildll-runtime-oracle.c");
+    let flags = [
+        "-fms-extensions",
+        "-std=c11",
+        "-O1",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wshadow",
+        "-Wstrict-prototypes",
+        "-Wmissing-prototypes",
+    ];
+    if target == Target::X86 {
+        checked(
+            bounded(root, work, OsStr::new("/usr/bin/clang"), "30s")
+                .arg("--target=i686-w64-windows-gnu")
+                .args(flags)
+                .arg("-E")
+                .arg(&source)
+                .arg("-o")
+                .arg(work.join("probe.i")),
+            work,
+            "preprocess",
+        )?;
+        checked(
+            bounded(root, work, OsStr::new("/usr/bin/clang"), "30s")
+                .arg("--target=i686-pc-windows-msvc")
+                .args(flags)
+                .arg("-c")
+                .arg(work.join("probe.i"))
+                .arg("-o")
+                .arg(work.join("probe-msvc.o")),
+            work,
+            "compile",
+        )?;
+        checked(
+            bounded(root, work, OsStr::new(&target.tool("objcopy")), "30s")
+                .arg("--remove-section=.sxdata")
+                .arg(work.join("probe-msvc.o"))
+                .arg(work.join("probe.o")),
+            work,
+            "objcopy",
+        )?;
+        write_new(&work.join("handler.def"), HANDLER_DEF)?;
+        checked(
+            bounded(root, work, OsStr::new(&target.tool("dlltool")), "30s")
+                .arg("--temp-prefix")
+                .arg(work.join("handler-temp"))
+                .arg("-d")
+                .arg(work.join("handler.def"))
+                .arg("-l")
+                .arg(work.join("libhandler.a")),
+            work,
+            "dlltool",
+        )?;
+    } else {
+        checked(
+            bounded(root, work, OsStr::new("/usr/bin/clang"), "30s")
+                .arg("--target=x86_64-w64-windows-gnu")
+                .args(flags)
+                .arg("-c")
+                .arg(&source)
+                .arg("-o")
+                .arg(work.join("probe.o")),
+            work,
+            "compile",
+        )?;
+    }
+    let mut link = bounded(root, work, OsStr::new(&target.tool("gcc")), "30s");
+    link.arg("-Wl,--fatal-warnings").arg(work.join("probe.o"));
+    if target == Target::X86 {
+        link.arg(work.join("libhandler.a"));
+    }
+    checked(link.arg("-o").arg(work.join("probe.exe")), work, "link")?;
+    checked(
+        bounded(root, work, OsStr::new(&target.tool("objdump")), "10s")
+            .arg("-p")
+            .arg(work.join("probe.exe")),
+        work,
+        "probe-pe",
+    )?;
+    audit_probe_imports(&text(&work.join("probe-pe.stdout"))?)
+}
+// Only the probe's ordinary OS/CRT dependencies are allowed. In particular,
+// neither the module under test nor another backend may supply behavior.
+fn audit_probe_imports(report: &str) -> Result<()> {
+    const ALLOWED: [&str; 10] = [
+        "kernel32.dll",
+        "msvcrt.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+    ];
+    let mut imports = report
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("DLL Name: ")
+                .map(str::to_ascii_lowercase)
+        })
+        .collect::<Vec<_>>();
+    imports.sort();
+    if !imports.iter().any(|s| s == "kernel32.dll")
+        || !imports
+            .iter()
+            .any(|s| s == "msvcrt.dll" || s.starts_with("api-ms-win-crt-"))
+        || imports.iter().any(|s| !ALLOWED.contains(&s.as_str()))
+        || imports.windows(2).any(|w| w[0] == w[1])
+    {
+        return Err(format!("probe import audit failed: {imports:?}"));
+    }
+    Ok(())
+}
+fn setup(root: &Path, target: Target, label: &str) -> Result<PathBuf> {
+    let work = sandbox::fresh_in(root, EVIDENCE, label)?;
+    eprintln!("utildll {} artifacts: {}", target.triple(), work.display());
+    for (i, (name, hash)) in SOURCES.iter().enumerate() {
+        let path = root.join("target/wine").join(name);
+        checked(
+            bounded(root, &work, OsStr::new("/usr/bin/sha256sum"), "10s").arg(&path),
+            &work,
+            &format!("source-{i}"),
+        )?;
+        exact(
+            &format!("{hash}  {}\n", path.display()),
+            &text(&work.join(format!("source-{i}.stdout")))?,
+        )?;
+    }
+    exact(
+        "MODULE    = utildll.dll\n\nEXTRADLLFLAGS = -Wb,--prefer-native\n",
+        &text(&root.join("target/wine/dlls/utildll/Makefile.in"))?,
+    )?;
+    exact(
+        &EXPORTS
+            .iter()
+            .map(|n| format!("@ stub {n}\n"))
+            .collect::<String>(),
+        &text(&root.join("target/wine/dlls/utildll/utildll.spec"))?,
+    )?;
+    write_new(&work.join("wine-pin.txt"), format!("Wine 11.22 {PIN}\n"))?;
+    write_new(&work.join("expected.txt"), expected_trace(target))?;
+    let reference = fs::read(target.installed()).map_err(|e| e.to_string())?;
+    marker(&reference, true)?;
+    policy::require_prefer(&reference, true)?;
+    write_new(&work.join("installed-reference.dll"), reference)?;
+    compile(root, &work, target)?;
+    Ok(work)
+}
+fn wine(s: &Session<'_>, native: bool, duration: &str) -> Command {
+    let mut c = s.command("/usr/bin/wine", duration);
+    c.env(
+        "WINEDLLOVERRIDES",
+        if native { "utildll=n" } else { "utildll=b" },
+    );
+    c
+}
+fn run_probe(
+    s: &Session<'_>,
+    artifacts: &Path,
+    native: bool,
+    path: &str,
+    label: &str,
+) -> Result<(i32, String, String)> {
+    let status = sandbox::logged(
+        wine(s, native, "60s")
+            .arg(artifacts.join("probe.exe"))
+            .arg(path),
+        &s.work,
+        label,
+    )?;
+    Ok((
+        status.code().ok_or("probe killed by signal")?,
+        text(&s.work.join(format!("{label}.stdout")))?,
+        text(&s.work.join(format!("{label}.stderr")))?,
+    ))
+}
+fn diagnostic_names(target: Target) -> Vec<String> {
+    expected_trace(target)
+        .lines()
+        .filter_map(|line| {
+            if line.starts_with("unwind control=local ") {
+                Some("positive-control".to_owned())
+            } else if line.starts_with("unwind phase=") {
+                line.split_whitespace()
+                    .find_map(|s| s.strip_prefix("function=").map(str::to_owned))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+// Retain every dispatcher line, caller module+offset and export name. Only the
+// validated lane-specific path and absolute ASLR PC are replaced, never dropped.
+fn normalize_stderr(target: Target, path: &str, stderr: &str) -> Result<String> {
+    let rest = stderr
+        .strip_prefix(&format!("{path}\n"))
+        .ok_or("wrong loaded module path")?;
+    if !rest.ends_with('\n') {
+        return Err("unterminated dispatcher diagnostic".into());
+    }
+    let widths: &[usize] = if target == Target::X64 {
+        &[16]
+    } else {
+        &[16, 8]
+    };
+    let functions = diagnostic_names(target)
+        .into_iter()
+        .flat_map(|name| widths.iter().map(move |w| (name.clone(), *w)))
+        .collect::<Vec<_>>();
+    let lines = rest.lines().collect::<Vec<_>>();
+    if lines.len() != functions.len() {
+        return Err("wrong dispatcher diagnostic count".into());
+    }
+    let mut out = String::from("loaded module: <MODULE>\n");
+    let mut origin = None;
+    for (line, (name, width)) in lines.iter().zip(functions) {
+        let line = line
+            .strip_prefix("wine: Call from ")
+            .ok_or("unexpected stderr line")?;
+        let (pc, tail) = line.split_once(' ').ok_or("missing caller address")?;
+        if pc.len() != width || !pc.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid diagnostic PC".into());
+        }
+        let address = u64::from_str_radix(pc, 16).map_err(|e| e.to_string())?;
+        if address == 0 || (target == Target::X86 && address > u32::MAX.into()) {
+            return Err("diagnostic PC outside caller address space".into());
+        }
+        let (location, message) = tail
+            .split_once(" to ")
+            .ok_or("missing diagnostic message")?;
+        let offset = location
+            .strip_prefix("(kernelbase.dll+")
+            .and_then(|s| s.strip_suffix(')'))
+            .ok_or("unexpected diagnostic caller module")?;
+        if offset.len() != 8
+            || !offset.bytes().all(|b| b.is_ascii_hexdigit())
+            || origin.is_some_and(|prev| prev != (address, location))
+        {
+            return Err("inconsistent diagnostic caller".into());
+        }
+        origin = Some((address, location));
+        exact(
+            &format!("unimplemented function utildll.dll.{name}, aborting"),
+            message,
+        )?;
+        out.push_str(&format!("wine: Call from <PC> {location} to {message}\n"));
+    }
+    Ok(out)
+}
+#[derive(Debug, PartialEq, Eq)]
+struct Traces {
+    stdout: Vec<String>,
+    stderr: Vec<String>,
+}
+fn lane(root: &Path, artifacts: &Path, target: Target, candidate: Option<&[u8]>) -> Result<Traces> {
+    let work = artifacts.join(if candidate.is_some() {
+        "native"
+    } else {
+        "builtin"
+    });
+    fs::create_dir(&work).map_err(|e| e.to_string())?;
+    sandbox::prepare(&work)?;
+    let mut s = Session::named(root, work, "utildll");
+    let result = (|| -> Result<Traces> {
+        checked(
+            wine(&s, false, "10s").arg("--version"),
+            &s.work,
+            "wine-version",
+        )?;
+        exact("wine-11.22\n", &text(&s.work.join("wine-version.stdout"))?)?;
+        checked(
+            wine(&s, false, "100s").args(["wineboot.exe", "--init"]),
+            &s.work,
+            "prefix-init",
+        )?;
+        let path = if let Some(image) = candidate {
+            marker(image, false)?;
+            let p = s.work.join("utildll.dll");
+            write_new(&p, image)?;
+            windows_path(&p)?
+        } else {
+            windows_path(Path::new(target.installed()))?
+        };
+        let mut traces = Vec::new();
+        let mut diagnostics = Vec::new();
+        for i in 0..2 {
+            let (code, out, err) = run_probe(
+                &s,
+                artifacts,
+                candidate.is_some(),
+                &path,
+                &format!("main-{i}"),
+            )?;
+            if code != 0 {
+                return Err(format!("main-{i}: exit {code}, stderr={err:?}"));
+            }
+            let normalized = normalize_stderr(target, &path, &err)?;
+            write_new(
+                &s.work.join(format!("main-{i}-normalized.stderr")),
+                &normalized,
+            )?;
+            exact(&expected_trace(target), &out)?;
+            traces.push(out);
+            diagnostics.push(normalized);
+        }
+        let reference = match candidate {
+            Some(image) => image.to_vec(),
+            None => fs::read(target.installed()).map_err(|e| e.to_string())?,
+        };
+        for (name, image, reason) in [
+            (
+                "altered-prefer",
+                altered_prefer(&reference)?,
+                "missing prefer-native DllCharacteristics bit",
+            ),
+            (
+                "altered-entry",
+                altered_entry(&reference)?,
+                "module not registered as attached DLL with thread calls disabled",
+            ),
+            (
+                "altered-export",
+                altered_export(&reference)?,
+                "wrong export name or ordinal",
+            ),
+            (
+                "altered-payload",
+                altered_payload(&reference)?,
+                "incorrect exception code/flags/parameters/string pointers",
+            ),
+        ] {
+            let dir = s.work.join(name);
+            fs::create_dir(&dir).map_err(|e| e.to_string())?;
+            let p = dir.join("utildll.dll");
+            write_new(&p, image)?;
+            let control_path = if candidate.is_none() {
+                s.finish()?;
+                s.active = true;
+                s.overlays = vec![(p, PathBuf::from(target.installed()))];
+                windows_path(Path::new(target.installed()))?
+            } else {
+                windows_path(&p)?
+            };
+            let (code, _, err) =
+                run_probe(&s, artifacts, candidate.is_some(), &control_path, name)?;
+            if code != 91 || !err.contains(&format!("utildll failure: {reason} (last-error=")) {
+                return Err(format!(
+                    "{name}: expected rejection 91 / {reason:?}, got {code} {err:?}"
+                ));
+            }
+        }
+        if candidate.is_none() {
+            s.finish()?;
+            s.active = true;
+            s.overlays.clear();
+            let p = s.work.join("native-reference/utildll.dll");
+            fs::create_dir(p.parent().ok_or("reference parent")?).map_err(|e| e.to_string())?;
+            write_new(&p, unmark(&reference)?)?;
+            let path = windows_path(&p)?;
+            let (code, out, err) = run_probe(&s, artifacts, true, &path, "unmarked-reference")?;
+            if code != 0 {
+                return Err(format!("unmarked-reference: exit {code} {err:?}"));
+            }
+            exact(&expected_trace(target), &out)?;
+            exact(&diagnostics[0], &normalize_stderr(target, &path, &err)?)?;
+        }
+        let missing = windows_path(&s.work.join("missing/utildll.dll"))?;
+        let (code, out, err) = run_probe(&s, artifacts, true, &missing, "missing-native")?;
+        if code != 91
+            || !out.is_empty()
+            || !err.starts_with("utildll failure: ordinary LoadLibraryA (last-error=")
+            || err.lines().count() != 1
+        {
+            return Err(format!(
+                "missing-native: expected no fallback, got {code} {err:?}"
+            ));
+        }
+        if traces[0] != traces[1] || diagnostics[0] != diagnostics[1] {
+            return Err("repeated full traces or diagnostics differ".into());
+        }
+        write_new(&s.work.join("lane-summary.txt"),format!("PASS {}: 2x{} source-derived stdout lines and all dispatcher stderr; entry/SEH/retry/loader/lifecycle; altered-prefer/entry/export/payload, native-reference and missing controls; kill AND wait\n",target.triple(),traces[0].lines().count()))?;
+        Ok(Traces {
+            stdout: traces,
+            stderr: diagnostics,
+        })
+    })();
+    let cleanup = s.finish();
+    match (result, cleanup) {
+        (Ok(t), Ok(())) => Ok(t),
+        (a, b) => Err(format!(
+            "lane={:?}; cleanup={:?}; {}",
+            a.err(),
+            b.err(),
+            s.work.display()
+        )),
+    }
+}
+fn build(root: &Path, work: &Path, target: Target) -> Result<Vec<u8>> {
+    let cargo = PathBuf::from(
+        env::var_os("MPF_CARGO").ok_or("MPF_CARGO must name a direct installed cargo")?,
+    );
+    let real = cargo.canonicalize().map_err(|e| e.to_string())?;
+    if !cargo.is_absolute() || !real.is_file() || real.file_name() != Some(OsStr::new("cargo")) {
+        return Err("MPF_CARGO must name a direct installed cargo".into());
+    }
+    let bin = real.parent().ok_or("cargo parent")?;
+    let build_std =
+        env::var_os("MPF_UTILDLL_RUNTIME_BUILD_STD").as_deref() == Some(OsStr::new("1"));
+    if target == Target::X86 && !build_std {
+        return Err("i686 paired build requires MPF_UTILDLL_RUNTIME_BUILD_STD=1".into());
+    }
+    if target == Target::X64 && build_std {
+        return Err("BUILD_STD requires i686 target".into());
+    }
+    let output = archive::archive_previous(root, work, target)?;
+    let mut c = sandbox::bounded_build(root, work, real.as_os_str(), "600s");
+    c.env(
+        "PATH",
+        env::join_paths([bin, Path::new("/usr/bin"), Path::new("/bin")])
+            .map_err(|e| e.to_string())?,
+    )
+    .env("RUSTC", bin.join("rustc"))
+    .args([
+        "run",
+        "--locked",
+        "--offline",
+        "-p",
+        "xtask",
+        "--",
+        "utildll-dll",
+        "--target",
+        target.triple(),
+    ]);
+    if build_std {
+        c.arg("--build-std");
+    }
+    checked(&mut c, work, "build-candidate")?;
+    let meta = fs::symlink_metadata(&output).map_err(|e| e.to_string())?;
+    if !meta.file_type().is_file() || output.canonicalize().map_err(|e| e.to_string())? != output {
+        return Err("candidate must be a regular in-target file".into());
+    }
+    let image = fs::read(output).map_err(|e| e.to_string())?;
+    marker(&image, false)?;
+    policy::require_prefer(&image, true)?;
+    write_new(&work.join("fresh-candidate.dll"), &image)?;
+    Ok(image)
+}
+fn opt_in() -> Result<()> {
+    if env::var_os("MPF_UTILDLL_RUNTIME_LIVE").as_deref() == Some(OsStr::new("1")) {
+        Ok(())
+    } else {
+        Err("set MPF_UTILDLL_RUNTIME_LIVE=1".into())
+    }
+}
+#[test]
+#[ignore = "explicit opt-in; installed Wine 11.22 baseline; mandatory sandbox"]
+fn builtin_baseline() -> Result<()> {
+    opt_in()?;
+    let root = root()?;
+    let t = Target::options()?;
+    let work = setup(&root, t, "baseline")?;
+    lane(&root, &work, t, None)?;
+    policy::run(&root, &work, t, None)
+}
+#[test]
+#[ignore = "explicit opt-in; baseline/fresh native paired oracle; mandatory sandbox"]
+fn native_utildll_matches_wine() -> Result<()> {
+    opt_in()?;
+    let root = root()?;
+    let t = Target::options()?;
+    let work = setup(&root, t, "paired")?;
+    let builtin = lane(&root, &work, t, None)?;
+    policy::run(&root, &work, t, None)?;
+    let image = build(&root, &work, t)?;
+    let native = lane(&root, &work, t, Some(&image))?;
+    policy::run(&root, &work, t, Some(&image))?;
+    if builtin != native {
+        return Err("paired full stdout/normalized stderr differ".into());
+    }
+    write_new(&work.join("paired-summary.txt"),format!("PASS {}: 2x{} source-derived stdout lines and 2x{} retained normalized stderr lines per lane; all controls; kill AND wait\n",t.triple(),builtin.stdout[0].lines().count(),builtin.stderr[0].lines().count()))
+}
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+    const PATH: &str = r"Z:\fixture\utildll.dll";
+    fn diagnostics(target: Target) -> String {
+        let mut s = format!("{PATH}\n");
+        let widths: &[usize] = if target == Target::X64 {
+            &[16]
+        } else {
+            &[16, 8]
+        };
+        for name in diagnostic_names(target) {
+            for &width in widths {
+                s.push_str(&format!("wine: Call from {:0width$x} (kernelbase.dll+00018a2b) to unimplemented function utildll.dll.{name}, aborting\n",0x7b001234u64));
+            }
+        }
+        s
+    }
+    #[test]
+    fn independent_trace_has_the_complete_source_inventory() {
+        for target in [Target::X64, Target::X86] {
+            let trace = expected_trace(target);
+            assert_eq!(trace.lines().count(), 3156);
+            assert_eq!(
+                trace
+                    .lines()
+                    .filter(|s| s.starts_with("entry phase=") && s.contains("calls=1 "))
+                    .count(),
+                360
+            );
+            assert_eq!(
+                trace
+                    .lines()
+                    .filter(|s| s.starts_with("entry phase=") && s.contains("calls=0 "))
+                    .count(),
+                2520
+            );
+            assert_eq!(
+                trace
+                    .lines()
+                    .filter(|s| s.starts_with("entry phase="))
+                    .count(),
+                2880
+            );
+            assert_eq!(
+                trace
+                    .lines()
+                    .filter(|s| s.starts_with("unwind phase="))
+                    .count(),
+                216
+            );
+            assert_eq!(
+                trace.lines().filter(|s| s.contains("hook_calls=3")).count(),
+                72
+            );
+            let names = diagnostic_names(target);
+            assert_eq!(names.len(), 217);
+            for export in EXPORTS {
+                assert_eq!(names.iter().filter(|n| n.as_str() == export).count(), 6);
+            }
+            assert_eq!(Target::parse(Some(OsStr::new(target.triple()))), Ok(target));
+        }
+        assert!(Target::parse(Some(OsStr::new("aarch64-pc-windows-gnu"))).is_err());
+        assert!(windows_path(Path::new("/a b")).is_err());
+        assert_eq!(windows_path(Path::new("/a/b")).unwrap(), "Z:\\a\\b");
+        for f in [
+            altered_entry,
+            altered_export,
+            altered_payload,
+            altered_prefer,
+            unmark,
+        ] {
+            assert!(f(b"short").is_err());
+        }
+    }
+    #[test]
+    fn export_mutation_follows_ordinal_one_not_alphabetical_name_order() {
+        assert_eq!(EXPORTS[0], "AsyncDeviceEnumerate");
+        assert_eq!(EXPORTS[21], "NetBIOSDeviceEnumerate");
+        assert_eq!(EXPORTS[22], "NetworkDeviceEnumerate");
+        assert_eq!(EXPORTS[35], "WinEnumerateDevices");
+        let mut sorted = EXPORTS.iter().copied().enumerate().collect::<Vec<_>>();
+        // Make a valid alphabetical name table whose ordinal-one name is not
+        // first, independently of this module's particular spec ordering.
+        sorted[1].1 = "AardvarkControl";
+        sorted.sort_by_key(|(_, name)| *name);
+        assert_eq!(sorted[0].0, 1);
+        let first_index = sorted
+            .iter()
+            .position(|(ordinal, _)| *ordinal == 0)
+            .unwrap();
+        assert_ne!(first_index, 0);
+        for magic in [0x10bu16, 0x20b] {
+            let mut image = vec![0u8; 4096];
+            image[..2].copy_from_slice(b"MZ");
+            image[60..64].copy_from_slice(&128u32.to_le_bytes());
+            image[128..132].copy_from_slice(b"PE\0\0");
+            image[134..136].copy_from_slice(&1u16.to_le_bytes());
+            let optional_size = if magic == 0x10b { 224u16 } else { 240 };
+            image[148..150].copy_from_slice(&optional_size.to_le_bytes());
+            image[152..154].copy_from_slice(&magic.to_le_bytes());
+            let dirs = 152 + if magic == 0x10b { 96 } else { 112 };
+            image[dirs..dirs + 4].copy_from_slice(&0x1000u32.to_le_bytes());
+            let section = 152 + usize::from(optional_size);
+            image[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+            image[section + 16..section + 20].copy_from_slice(&3584u32.to_le_bytes());
+            image[section + 20..section + 24].copy_from_slice(&512u32.to_le_bytes());
+            image[528..532].copy_from_slice(&1u32.to_le_bytes());
+            image[536..540].copy_from_slice(&36u32.to_le_bytes());
+            image[544..548].copy_from_slice(&0x1040u32.to_le_bytes());
+            image[548..552].copy_from_slice(&0x10e0u32.to_le_bytes());
+            let mut next = 832;
+            let mut first = 0;
+            for (i, &(ordinal_index, name)) in sorted.iter().enumerate() {
+                let rva = 0x1000 + next as u32 - 512;
+                image[576 + i * 4..580 + i * 4].copy_from_slice(&rva.to_le_bytes());
+                image[736 + i * 2..738 + i * 2]
+                    .copy_from_slice(&(ordinal_index as u16).to_le_bytes());
+                image[next..next + name.len()].copy_from_slice(name.as_bytes());
+                if ordinal_index == 0 {
+                    first = next;
+                }
+                next += name.len() + 1;
+            }
+            let altered = altered_export(&image).unwrap();
+            let changes = image
+                .iter()
+                .zip(&altered)
+                .enumerate()
+                .filter(|(_, (a, b))| a != b)
+                .map(|(at, (a, b))| (at, *a, *b))
+                .collect::<Vec<_>>();
+            assert_eq!(changes, [(first, b'A', b'X')]);
+            assert!(altered_export(&altered).is_err());
+            let ordinal_slot = 736 + first_index * 2;
+            image[ordinal_slot..ordinal_slot + 2].copy_from_slice(&1u16.to_le_bytes());
+            assert!(altered_export(&image).is_err());
+        }
+    }
+    #[test]
+    fn positive_contract_requires_set_bit_and_negative_mutation_changes_only_it() {
+        for target in [Target::X64, Target::X86] {
+            assert_eq!(expected_trace(target).lines().next(), Some("pe subsystem=console version=6.0 os=4.0 dll=1 entry=code resources=0 tls=0 prefer_native=1"));
+        }
+        let mut image = vec![0u8; 512];
+        image[..2].copy_from_slice(b"MZ");
+        image[60..64].copy_from_slice(&128u32.to_le_bytes());
+        image[128..132].copy_from_slice(b"PE\0\0");
+        image[128 + 0x5e..128 + 0x60].copy_from_slice(&0x0170u16.to_le_bytes());
+        policy::require_prefer(&image, true).unwrap();
+        let altered = altered_prefer(&image).unwrap();
+        policy::require_prefer(&altered, false).unwrap();
+        assert!(policy::require_prefer(&altered, true).is_err());
+        assert!(altered_prefer(&altered).is_err());
+        let changes = image
+            .iter()
+            .zip(&altered)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(at, (a, b))| (at, *a ^ *b))
+            .collect::<Vec<_>>();
+        assert_eq!(changes, [(128 + 0x5e, 0x10)]);
+    }
+    #[test]
+    fn all_thirty_six_exports_are_invoked_as_unknown_signature_code_stubs() {
+        assert_eq!(EXPORTS.len(), 36);
+        for target in [Target::X64, Target::X86] {
+            let trace = expected_trace(target);
+            for (index, name) in EXPORTS.iter().enumerate() {
+                assert!(trace.contains(&format!(
+                    "export ordinal={} name={name} named=1 ordinal_present=1 same=1\n",
+                    index + 1
+                )));
+                let calls = trace
+                    .lines()
+                    .filter(|l| {
+                        l.starts_with("unwind phase=") && l.contains(&format!("function={name} "))
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(calls.len(), 6);
+                for mode in ["name", "ordinal"] {
+                    for retry in [0, 2] {
+                        assert!(calls.iter().any(|l| l.starts_with(&format!(
+                            "unwind phase=initial ordinal={} via={mode} retry={retry} ",
+                            index + 1
+                        ))));
+                    }
+                }
+                for call in calls {
+                    assert!(call
+                        .contains("code=80000100 flags=00000001 parameters=2 module=utildll.dll "));
+                    assert!(call.contains(
+                        "caught=1 finally=1 abnormal=1 continued=1 stack=1 persistent=1 usable=1"
+                    ));
+                }
+            }
+        }
+    }
+    #[test]
+    fn probe_import_audit_rejects_module_and_backend_dependencies() {
+        let valid = "  DLL Name: KERNEL32.dll\n  DLL Name: msvcrt.dll\n";
+        assert!(audit_probe_imports(valid).is_ok());
+        assert!(audit_probe_imports(
+            "DLL Name: kernel32.dll\nDLL Name: api-ms-win-crt-runtime-l1-1-0.dll\n"
+        )
+        .is_ok());
+        assert!(
+            audit_probe_imports(&valid.to_ascii_uppercase().replace("DLL NAME:", "DLL Name:"))
+                .is_ok()
+        );
+        for forbidden in [
+            "utildll.dll",
+            "UTILDLL.DLL",
+            "wtsapi32.dll",
+            "WINSTA.DLL",
+            "netapi32.dll",
+            "rasapi32.dll",
+            "setupapi.dll",
+            "unexpected.dll",
+            "kernel32.dll",
+        ] {
+            assert!(
+                audit_probe_imports(&format!("{valid}DLL Name: {forbidden}\n")).is_err(),
+                "{forbidden}"
+            );
+        }
+        assert!(audit_probe_imports("").is_err());
+        assert!(audit_probe_imports("DLL Name: kernel32.dll\n").is_err());
+        assert!(audit_probe_imports("DLL Name: msvcrt.dll\n").is_err());
+    }
+    #[test]
+    fn retains_every_dispatcher_line_and_only_masks_path_and_pc() {
+        for target in [Target::X64, Target::X86] {
+            let s = diagnostics(target);
+            let actual = normalize_stderr(target, PATH, &s).unwrap();
+            assert_eq!(
+                actual.lines().count(),
+                if target == Target::X64 { 218 } else { 435 }
+            );
+            assert!(actual.starts_with("loaded module: <MODULE>\n"));
+            assert!(actual.contains("(kernelbase.dll+00018a2b)"));
+            assert_eq!(
+                actual,
+                normalize_stderr(target, PATH, &s.replace("7b001234", "7c001234")).unwrap()
+            );
+            for bad in [
+                s.replace(PATH, r"Z:\other.dll"),
+                s.replace("utildll.dll.", "wrong.dll."),
+                s.replace("00018a2b", "00018a2g"),
+                s.replace("kernelbase.dll", "other.dll"),
+                format!("{s}extra\n"),
+                s.trim_end().to_owned(),
+                s.replacen("7b001234", "00000000", 1),
+                s.replacen("AsyncDeviceEnumerate", "WrongExport", 1),
+                format!("{s}\n"),
+                s.replacen("aborting", "continuing", 1),
+                s.replacen("00018a2b", "0x018a2b", 1),
+            ] {
+                assert!(normalize_stderr(target, PATH, &bad).is_err());
+            }
+            let first = s.lines().nth(1).unwrap();
+            let bad = s.replacen(&format!("{first}\n"), "", 1);
+            assert!(normalize_stderr(target, PATH, &bad).is_err());
+            let bad = s.replacen("00018a2b", "00018a2c", 1);
+            assert!(normalize_stderr(target, PATH, &bad).is_err());
+        }
+    }
+}

@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      684 partial + 63 marked `ported`; DLL-only: 683 partial + 61 marked `ported`.
+      683 partial + 64 marked `ported`; DLL-only: 682 partial + 62 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -312,6 +312,16 @@ architecture. An x86 paired attempt rejected an extra reference-side
 The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
 contract, not ASF media functionality. See
 [porting notes](crates/mpf-wmasf-runtime/PORTING.md).
+
+`utildll.dll` now has a source-owned x86/x64 native DLL with all 36 Wine-spec
+exception stubs, default BOOL entry and source-required prefer-native bit.
+Paired Wine 11.22 runs matched repeated 3,156-line API traces and complete
+218-line x64 / 435-line WoW64 diagnostics. Each probe covers 2,880 entry calls,
+216 stub catches, one positive caller-SEH control and 72 retry cases. All
+24-case system-directory policy matrices and mutation/no-fallback controls
+passed per architecture on the first attempt. The mapping moves from `partial`
+to `ported` for this stub/entry/loader-policy contract, not terminal-services
+functionality. See [porting notes](crates/mpf-utildll-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

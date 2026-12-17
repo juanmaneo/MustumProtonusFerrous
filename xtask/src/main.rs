@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   utildll-dll [--target TARGET] [--build-std]
+//!                                   build native Windows utildll.dll
 //!   wmasf-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wmasf.dll
 //!   dhcpcsvc6-dll [--target TARGET] [--build-std]
@@ -85,6 +87,7 @@ mod shdoclc_dll;
 mod stdole32_tlb;
 mod svrapi_dll;
 mod tzres_dll;
+mod utildll_dll;
 mod version_dll;
 mod vga_dll;
 mod wlanui_dll;
@@ -244,6 +247,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  utildll-dll [--target TARGET] [--build-std]
+                                  build native Windows utildll.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/utildll-runtime/utildll.dll
+                                  i686: target/utildll-runtime/i686/utildll.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   wmasf-dll [--target TARGET] [--build-std]
                                   build native Windows wmasf.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -354,6 +365,7 @@ enum Action {
     SvrapiDll(svrapi_dll::BuildOptions),
     Dhcpcsvc6Dll(dhcpcsvc6_dll::BuildOptions),
     WmasfDll(wmasf_dll::BuildOptions),
+    UtildllDll(utildll_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -459,6 +471,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["utildll-dll", options @ ..] => match utildll_dll::parse_options(options) {
+            Ok(options) => Action::UtildllDll(options),
             Err(_) => Action::Usage,
         },
         ["wmasf-dll", options @ ..] => match wmasf_dll::parse_options(options) {
@@ -589,6 +605,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::UtildllDll(options) => report_dll(utildll_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -894,6 +915,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn utildll_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["utildll-dll"])),
+            Action::UtildllDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "utildll-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::UtildllDll(utildll_dll::BuildOptions {
+                target: utildll_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["utildll-dll", "--build-std"],
+            vec!["utildll-dll", "--target", "bad"],
+            vec!["utildll-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "utildll-dll",
+            "target/utildll-runtime/utildll.dll",
+            "target/utildll-runtime/i686/utildll.dll",
         ] {
             assert!(USAGE.contains(text));
         }
