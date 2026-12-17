@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   winbio-dll [--target TARGET] [--build-std]
+//!                                   build native Windows winbio.dll
 //!   resutils-dll [--target TARGET] [--build-std]
 //!                                   build native Windows resutils.dll
 //!   regapi-dll [--target TARGET] [--build-std]
@@ -105,6 +107,7 @@ mod tzres_dll;
 mod utildll_dll;
 mod version_dll;
 mod vga_dll;
+mod winbio_dll;
 mod wlanui_dll;
 mod wmasf_dll;
 mod wmilib_sys;
@@ -259,6 +262,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/wlanui-runtime/wlanui.dll
                                   i686: target/wlanui-runtime/i686/wlanui.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
+  winbio-dll [--target TARGET] [--build-std]
+                                  build native Windows winbio.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/winbio-runtime/winbio.dll
+                                  i686: target/winbio-runtime/i686/winbio.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -426,6 +437,7 @@ enum Action {
     SamlibDll(samlib_dll::BuildOptions),
     RegapiDll(regapi_dll::BuildOptions),
     ResutilsDll(resutils_dll::BuildOptions),
+    WinbioDll(winbio_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -531,6 +543,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["winbio-dll", options @ ..] => match winbio_dll::parse_options(options) {
+            Ok(options) => Action::WinbioDll(options),
             Err(_) => Action::Usage,
         },
         ["resutils-dll", options @ ..] => match resutils_dll::parse_options(options) {
@@ -685,6 +701,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::WinbioDll(options) => report_dll(winbio_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1020,6 +1041,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn winbio_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["winbio-dll"])),
+            Action::WinbioDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "winbio-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::WinbioDll(winbio_dll::BuildOptions {
+                target: winbio_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["winbio-dll", "--build-std"],
+            vec!["winbio-dll", "--target", "bad"],
+            vec!["winbio-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "winbio-dll",
+            "target/winbio-runtime/winbio.dll",
+            "target/winbio-runtime/i686/winbio.dll",
         ] {
             assert!(USAGE.contains(text));
         }

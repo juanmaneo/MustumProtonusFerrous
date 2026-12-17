@@ -1,8 +1,24 @@
 //! Safe model of Wine's spec-only `winbio.dll` exports.
 //!
-//! The source consists of `winbio.spec` and `Makefile.in`: 72 auto-ordinal `@ stub`
-//! declarations and two explicitly numbered stubs. Each exported function raises
-//! `EXCEPTION_WINE_STUB` as a noncontinuable exception; it has no normal return behavior.
+//! Source pin: Wine 11.22, commit `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
+//! `dlls/winbio/{winbio.spec,Makefile.in}` declares 72 auto-ordinal `@ stub`
+//! exports and two explicitly numbered, still-named stubs: ordinal 1 is
+//! `WinBioNotifyPasswordChange`, ordinal 2 is `_BioLogonIdentifiedUser` (not NONAME).
+//! The single leading underscore is part of the exact export and payload name.
+//!
+//! Shared `libs/winecrt0/stub.c` supplies the native behavior: imported
+//! `RaiseException(0x80000100, 1, 2, args)` with module/function string pointers,
+//! retrying forever if it returns. This is not `RtlRaiseException` or a logger.
+//! The default `libs/winecrt0/dll_main.c` BOOL entry calls
+//! `DisableThreadLibraryCalls` only on process attach, ignores its result and
+//! the reserved pointer, and always returns TRUE. There is no biometric backend,
+//! module C implementation, resource or `--prefer-native` source flag.
+//!
+//! This portable model returns exception records instead of raising or executing
+//! a native entry point. Its constants and records do not prove native ABI, SEH
+//! or loader behavior; portable omissions are not native omissions. See the
+//! [native runtime and builder contract](../../mpf-winbio-runtime/PORTING.md)
+//! for image requirements, observed baselines and pending fresh-native pairing.
 
 /// The DLL module name embedded in Wine's stub exception record.
 pub const MODULE: &str = "winbio.dll";
@@ -41,7 +57,7 @@ pub enum Architecture {
     X86_64,
 }
 
-/// PE and export-table details verified for a Wine architecture build.
+/// Source-derived PE and export-table metadata represented by the portable model.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ArchitectureInfo {
     pub architecture: Architecture,
@@ -54,7 +70,8 @@ pub struct ArchitectureInfo {
     pub named_export_count: usize,
 }
 
-/// Verified x86 and x86-64 PE layouts. Both architectures use [`EXPORTS`] unchanged.
+/// Modeled x86 and x86-64 PE layouts, not native execution proof.
+/// Both architectures use [`EXPORTS`] unchanged.
 pub const ARCHITECTURES: [ArchitectureInfo; 2] = [
     ArchitectureInfo {
         architecture: Architecture::X86,

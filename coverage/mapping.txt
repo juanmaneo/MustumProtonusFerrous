@@ -717,7 +717,7 @@ dlls/wdscore            mpf-wdscore         partial
 dlls/win32s16.dll16    mpf-win32s16_dll16  partial
 dlls/win87em.dll16     mpf-win87em_dll16   partial
 dlls/winaspi.dll16     mpf-winaspi_dll16   partial
-dlls/winbio            mpf-winbio          partial
+dlls/winbio            mpf-winbio          ported
 dlls/windebug.dll16    mpf-windebug_dll16  partial
 dlls/windows.applicationmodel mpf-windows_applicationmodel partial
 dlls/windows.devices.bluetooth mpf-windows_devices_bluetooth partial

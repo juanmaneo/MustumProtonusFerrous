@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      678 partial + 69 marked `ported`; DLL-only: 677 partial + 67 marked `ported`.
+      677 partial + 70 marked `ported`; DLL-only: 676 partial + 68 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -383,6 +383,20 @@ matrices and strict mutation/no-fallback controls passed per architecture on
 the first attempt. The mapping moves from `partial` to `ported` for this
 stub/entry/loader-policy contract, not cluster-resource-service functionality.
 See [porting notes](crates/mpf-resutils-runtime/PORTING.md).
+
+`winbio.dll` now has a source-owned x86/x64 native DLL with all 74 named
+Wine-spec exception stubs, default BOOL entry and ordinary bit-clear DLL flags.
+Explicitly numbered `WinBioNotifyPasswordChange @1` and
+`_BioLogonIdentifiedUser @2` remain named exports, not NONAME slots. Paired
+Wine 11.22 runs matched repeated 3,422-line API traces and complete 446-line x64 /
+891-line WoW64 diagnostics. Each probe covers 2,880 entry calls, 444 stub catches,
+one caller-SEH control and 148 retry cases. Both 24-case policy matrices and
+strict mutation/no-fallback controls passed per architecture on the first
+attempt. A separate legacy export-inventory test still needs absent
+`target/oracle` fixtures; the installed-Wine native proof is independent.
+The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
+contract, not biometric authentication. See
+[porting notes](crates/mpf-winbio-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
