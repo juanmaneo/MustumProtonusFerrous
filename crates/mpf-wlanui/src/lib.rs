@@ -1,4 +1,17 @@
-//! Build-contract subset of Wine `dlls/wlanui`; runtime behavior is not reimplemented.
+//! Portable build/export/exception model of Wine 11.22 `dlls/wlanui`.
+//!
+//! `Makefile.in` and `wlanui.spec` supply the module/exports and `--prefer-native`
+//! flag; there are no module C sources, resources or logger. The common raising
+//! helper is `libs/winecrt0/stub.c`, not module-specific implementation code;
+//! `libs/winecrt0/dll_main.c` supplies the attach-only thread-disable/TRUE entry.
+//!
+//! The separate [native runtime](../../mpf-wlanui-runtime/PORTING.md) implements
+//! x86/x64 entry/stubs and the image flag; its
+//! [live oracle](../../mpf-wlanui-runtime/tests/README.md) supplies native ABI/SEH
+//! and real loader-policy evidence. This model's constants/exception records do
+//! not execute those paths or prove native behavior. In Wine's default policy,
+//! the builtin competitor's prefer bit matters, not the native candidate's bit.
+//! Neither implementation supplies actual Wi-Fi UI or a COM server.
 pub const MODULE: &str = "wlanui.dll";
 pub const EXPORT_DECLARATIONS: usize = 6;
 pub const STUB_DECLARATIONS: usize = 6;
@@ -31,6 +44,8 @@ pub struct StubException<'a> {
 
 /// Models the exception raised by a named `wlanui.dll` stub export.
 ///
+/// `libs/winecrt0/stub.c` loops on `RaiseException`; this returns a description
+/// instead of raising or executing the native calling convention/SEH.
 /// Returns `None` for names that are not in the spec export table.
 pub fn export_stub(name: &str) -> Option<StubException<'_>> {
     if EXPORTS.contains(&name) {

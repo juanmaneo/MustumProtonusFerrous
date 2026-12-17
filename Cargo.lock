@@ -3076,6 +3076,10 @@ name = "mpf-wlanui"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wlanui-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-wldap32"
 version = "0.1.0"
 

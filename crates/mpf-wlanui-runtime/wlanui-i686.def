@@ -1,0 +1,8 @@
+LIBRARY wlanui.dll
+EXPORTS
+    DllGetClassObject=mpf_DllGetClassObject @1
+    WLFreeProfile=mpf_WLFreeProfile @2
+    WLFreeProfileXml=mpf_WLFreeProfileXml @3
+    WLInvokeProfileUI=mpf_WLInvokeProfileUI @4
+    WLInvokeProfileUIFromXMLFile=mpf_WLInvokeProfileUIFromXMLFile @5
+    WlanUIEditProfile=mpf_WlanUIEditProfile @6

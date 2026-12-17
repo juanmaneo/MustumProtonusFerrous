@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      690 partial + 57 marked `ported`; DLL-only: 689 partial + 55 marked `ported`.
+      689 partial + 58 marked `ported`; DLL-only: 688 partial + 56 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -237,6 +237,18 @@ image-resource loads, altered-version/wrong-handle controls, real builtin
 mutation overlays and missing-native rejection passed. The mapping moves
 from `partial` to `ported` for this stub/resource contract, not kernel-streaming
 functionality. See [porting notes](crates/mpf-ksuser-runtime/PORTING.md).
+
+`wlanui.dll` now has a source-owned x86/x64 native DLL with six Wine-spec
+exception stubs, default BOOL entry and the source-required prefer-native
+characteristic. Paired Wine 11.22 runs matched repeated 2,946-line API traces
+and complete exception diagnostics. Each lane also passed 24 actual
+system-directory competition cases across both builtin/native preference bits
+and default/native/builtin/disabled load orders. Mapped markers and distinct
+fingerprints prove the selected bytes; the builtin's bit, not the native
+candidate's, controls default preference. Mutation and no-fallback controls
+passed. The mapping moves from `partial` to `ported` for this stub/header/
+loader-policy contract, not WLAN UI functionality. See
+[porting notes](crates/mpf-wlanui-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
