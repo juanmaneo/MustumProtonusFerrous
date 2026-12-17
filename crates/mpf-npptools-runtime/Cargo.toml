@@ -1,0 +1,10 @@
+[package]
+name = "mpf-npptools-runtime"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Native Windows ABI runtime for Wine npptools.dll stubs"
+
+[lib]
+name = "mpf_npptools_runtime"
+crate-type = ["staticlib"]

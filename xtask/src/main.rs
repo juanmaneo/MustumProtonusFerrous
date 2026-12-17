@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   npptools-dll [--target TARGET] [--build-std]
+//!                                   build native Windows npptools.dll
 //!   feclient-dll [--target TARGET] [--build-std]
 //!                                   build native Windows feclient.dll
 //!   utildll-dll [--target TARGET] [--build-std]
@@ -86,6 +88,7 @@ mod mferror_dll;
 mod msdelta_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
+mod npptools_dll;
 mod shdoclc_dll;
 mod stdole32_tlb;
 mod svrapi_dll;
@@ -250,6 +253,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  npptools-dll [--target TARGET] [--build-std]
+                                  build native Windows npptools.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/npptools-runtime/npptools.dll
+                                  i686: target/npptools-runtime/i686/npptools.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   feclient-dll [--target TARGET] [--build-std]
                                   build native Windows feclient.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -378,6 +389,7 @@ enum Action {
     WmasfDll(wmasf_dll::BuildOptions),
     UtildllDll(utildll_dll::BuildOptions),
     FeclientDll(feclient_dll::BuildOptions),
+    NpptoolsDll(npptools_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -483,6 +495,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["npptools-dll", options @ ..] => match npptools_dll::parse_options(options) {
+            Ok(options) => Action::NpptoolsDll(options),
             Err(_) => Action::Usage,
         },
         ["feclient-dll", options @ ..] => match feclient_dll::parse_options(options) {
@@ -621,6 +637,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::NpptoolsDll(options) => report_dll(npptools_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -936,6 +957,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn npptools_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["npptools-dll"])),
+            Action::NpptoolsDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "npptools-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::NpptoolsDll(npptools_dll::BuildOptions {
+                target: npptools_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["npptools-dll", "--build-std"],
+            vec!["npptools-dll", "--target", "bad"],
+            vec!["npptools-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "npptools-dll",
+            "target/npptools-runtime/npptools.dll",
+            "target/npptools-runtime/i686/npptools.dll",
         ] {
             assert!(USAGE.contains(text));
         }
