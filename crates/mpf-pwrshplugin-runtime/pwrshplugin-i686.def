@@ -1,0 +1,14 @@
+LIBRARY pwrshplugin.dll
+EXPORTS
+    GetCLRVersionForPSVersion=mpf_GetCLRVersionForPSVersion @1
+    PerformWSManPluginReportCompletion=mpf_PerformWSManPluginReportCompletion @2
+    WSManPluginCommand=mpf_WSManPluginCommand @3
+    WSManPluginConnect=mpf_WSManPluginConnect @4
+    WSManPluginReceive=mpf_WSManPluginReceive @5
+    WSManPluginReleaseCommandContext=mpf_WSManPluginReleaseCommandContext @6
+    WSManPluginReleaseShellContext=mpf_WSManPluginReleaseShellContext @7
+    WSManPluginSend=mpf_WSManPluginSend @8
+    WSManPluginShell=mpf_WSManPluginShell @9
+    WSManPluginShutdown=mpf_WSManPluginShutdown @10
+    WSManPluginSignal=mpf_WSManPluginSignal @11
+    WSManPluginStartup=mpf_WSManPluginStartup @12

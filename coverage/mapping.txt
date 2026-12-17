@@ -540,7 +540,7 @@ dlls/olethk32            mpf-olethk32             ported
 dlls/photometadatahandler mpf-photometadatahandler partial
 dlls/profapi             mpf-profapi              ported
 dlls/psapi               mpf-psapi                partial
-dlls/pwrshplugin         mpf-pwrshplugin          partial
+dlls/pwrshplugin         mpf-pwrshplugin          ported
 dlls/qmgrprxy            mpf-qmgrprxy             partial
 dlls/regapi              mpf-regapi               ported
 dlls/resutils            mpf-resutils             ported

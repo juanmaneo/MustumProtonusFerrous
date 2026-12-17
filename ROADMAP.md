@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      676 partial + 71 marked `ported`; DLL-only: 675 partial + 69 marked `ported`.
+      675 partial + 72 marked `ported`; DLL-only: 674 partial + 70 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -411,6 +411,21 @@ policy matrices passed. An initial x64 reference-policy run rejected an extra
 The mapping moves from `partial` to `ported` for this stub/resource/loader-policy
 contract, not media streaming. See
 [porting notes](crates/mpf-strmdll-runtime/PORTING.md).
+
+`pwrshplugin.dll` now has a source-owned x86/x64 native DLL with twelve Wine-spec
+exception stubs, default BOOL entry, ordinary bit-clear DLL policy and complete
+928-byte version resource. Source-derived version 6.3.9600.16384 bytes match Wine
+exactly; resource normalization accounts for WRC container alignment, including
+a length high-byte carry. Paired Wine 11.22 runs matched repeated 2,991-line API
+traces, complete 74-line x64 / 147-line WoW64 diagnostics and 31-line resource
+lifecycle traces. All resource/version queries, normal/datafile/image-resource
+loads, strict negative controls and both 24-case policy matrices passed per
+architecture. The first x86 native-policy attempt strictly rejected an extra
+`safe_close()` diagnostic; unchanged full confirmation passed without filtering.
+The failed attempt remains recorded separately. The mapping moves from `partial`
+to `ported` for this stub/resource/loader-policy contract, not functional
+PowerShell, CLR or WSMan services. See
+[porting notes](crates/mpf-pwrshplugin-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

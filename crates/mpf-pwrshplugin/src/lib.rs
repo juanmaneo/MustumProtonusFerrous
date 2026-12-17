@@ -1,21 +1,29 @@
-//! Port of the portable logic in Wine's `dlls/pwrshplugin/pwrshplugin.spec` and `dlls/pwrshplugin/Makefile.in`.
+//! Portable model of Wine 11.22's `dlls/pwrshplugin/{pwrshplugin.spec,Makefile.in}`,
+//! pinned at `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! The DLL has no `.c`, `.idl`, `.rc` or `.tlb` sources, so the port covers only what the spec and
-//! the Makefile define.
+//! There is no module C implementation, logger, CLR or PowerShell backend. Although there is
+//! no module `.rc`, the Makefile/common.ver generate a version resource. The default BOOL
+//! entry comes from `libs/winecrt0/dll_main.c`; the shared raising helper comes from
+//! `libs/winecrt0/stub.c`, which retries imported `RaiseException` if it returns.
+//! This model returns records rather than raising native exceptions; its constants/records
+//! are not native ABI, entry, resource, SEH or loader proof. See the
+//! [native runtime and builder contract](../../mpf-pwrshplugin-runtime/PORTING.md).
 //!
 //! Ported:
 //! - `pwrshplugin.spec` export table: [`EXPORTS`], [`export_stub`]
-//! - The twelve `@ stub` exports, one helper each (such as [`ws_man_plugin_command`]), and the
-//!   `__wine_spec_unimplemented_stub` record they raise: [`wine_spec_unimplemented_stub`],
+//! - The twelve `@ stub` exports, one helper each (such as [`ws_man_plugin_command`]), and a
+//!   model of the `__wine_spec_unimplemented_stub` payload: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`]
 //! - `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE`, and the `MODULE` name `pwrshplugin.dll`
 //!
-//! Skipped:
-//! - Any implementation of the WSMan plugin entry points: Wine's spec exports them only as stubs.
-//! - The `__cdecl` calling convention and the `ExceptionAddress` field. The address is a location
-//!   in the Wine binary, so the port does not reproduce it.
+//! Not implemented by the pinned source:
+//! - Functional WSMan/PowerShell services, including `GetCLRVersionForPSVersion`: all are stubs.
+//!
+//! Portable-model omissions (not native-runtime omissions):
+//! - Native ABI/SEH and the `ExceptionAddress` field, whose address belongs to the loaded binary.
+//! - The default DLL entry and generated version resource; see the native contract above.
 //! - The `ExceptionInformation` entries past the first two, which the C body never sets.
-//! - The `for (;;)` loop that re-raises forever: the port returns the record instead.
+//! - The `for (;;)` RaiseException retry loop: this model returns the record instead.
 
 mod exports;
 mod stub;

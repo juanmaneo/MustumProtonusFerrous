@@ -2135,6 +2135,10 @@ name = "mpf-pwrshplugin"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-pwrshplugin-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-qasf"
 version = "0.1.0"
 

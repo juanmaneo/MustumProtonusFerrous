@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   pwrshplugin-dll [--target TARGET] [--build-std]
+//!                                   build native Windows pwrshplugin.dll
 //!   strmdll-dll [--target TARGET] [--build-std]
 //!                                   build native Windows strmdll.dll
 //!   winbio-dll [--target TARGET] [--build-std]
@@ -99,6 +101,7 @@ mod msdelta_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod npptools_dll;
+mod pwrshplugin_dll;
 mod regapi_dll;
 mod resutils_dll;
 mod samlib_dll;
@@ -265,6 +268,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/wlanui-runtime/wlanui.dll
                                   i686: target/wlanui-runtime/i686/wlanui.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
+  pwrshplugin-dll [--target TARGET] [--build-std]
+                                  build native Windows pwrshplugin.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/pwrshplugin-runtime/pwrshplugin.dll
+                                  i686: target/pwrshplugin-runtime/i686/pwrshplugin.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -450,6 +461,7 @@ enum Action {
     ResutilsDll(resutils_dll::BuildOptions),
     WinbioDll(winbio_dll::BuildOptions),
     StrmdllDll(strmdll_dll::BuildOptions),
+    PwrshpluginDll(pwrshplugin_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -555,6 +567,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["pwrshplugin-dll", options @ ..] => match pwrshplugin_dll::parse_options(options) {
+            Ok(options) => Action::PwrshpluginDll(options),
             Err(_) => Action::Usage,
         },
         ["strmdll-dll", options @ ..] => match strmdll_dll::parse_options(options) {
@@ -717,6 +733,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::PwrshpluginDll(options) => report_dll(pwrshplugin_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1062,6 +1083,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn pwrshplugin_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["pwrshplugin-dll"])),
+            Action::PwrshpluginDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "pwrshplugin-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::PwrshpluginDll(pwrshplugin_dll::BuildOptions {
+                target: pwrshplugin_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["pwrshplugin-dll", "--build-std"],
+            vec!["pwrshplugin-dll", "--target", "bad"],
+            vec!["pwrshplugin-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "pwrshplugin-dll",
+            "target/pwrshplugin-runtime/pwrshplugin.dll",
+            "target/pwrshplugin-runtime/i686/pwrshplugin.dll",
         ] {
             assert!(USAGE.contains(text));
         }
