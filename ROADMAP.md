@@ -141,6 +141,15 @@ matching the source-derived traces:
 The existing `ported` label now also covers this x86/x64 contract. See
 [porting notes](crates/mpf-bcryptprimitives-runtime/PORTING.md).
 
+`mferror.dll` now has a source-owned x86/x64 no-entry resource DLL. Its
+`RT_MESSAGETABLE` holds 101 messages in 33 languages built from `mferror.mc`
+and the pinned `po/*.po` files exactly as `wmc` does. Paired builtin/native
+Wine 11.22 runs produced identical traces: every leaf, `FormatMessageW` output
+for all 3,333 messages, normal and datafile lifecycles, language fallbacks,
+and native-reference, altered-text and missing-file controls. The existing
+`ported` label now also covers this x86/x64 contract. See
+[porting notes](crates/mpf-mferror-runtime/PORTING.md).
+
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
 across clones, with rights-preserving/reducing duplicates, condition-variable

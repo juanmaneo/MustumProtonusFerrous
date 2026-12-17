@@ -1,0 +1,1957 @@
+# Wine 11.22 (9f8c4ae4d35c7ff4153267aba9618c026f5f5583) po/*.po translations of
+# dlls/mferror/mferror.mc: non-fuzzy, non-obsolete, context-free, non-empty msgstr.
+# Columns: po name, LANGID (hex), message id (hex), msgstr with \n \t \\ escapes.
+ar	0001	c00d36bc	الاسم غير سليم.\n
+ar	0001	c00d36bf	الفهرس غير سليم.\n
+ast	8026	000d36d8	Yá se fizo la solicitú de comienzu.\n
+ast	8026	c00d36bc	El nome ye inválidu.\n
+ast	8026	c00d36bf	L'índiz ye inválidu.\n
+ast	8026	c00d36d9	Yá se fizo la solicitú de comienzu.\n
+ca	0003	000d36d8	Ja s'ha fet la sol·licitud per començar.\n
+ca	0003	000d4a42	No s'ha finalitzat el receptor.\n
+ca	0003	000d9c44	El rellotge s'ha aturat\n
+ca	0003	c00d36b0	No s'ha inicialitzat la plataforma de Fundació de Mitjans.\n
+ca	0003	c00d36b1	La memòria intermèdia és massa petita.\n
+ca	0003	c00d36b2	La sol·licitud no és vàlida.\n
+ca	0003	c00d36b3	El número de flux no és vàlid.\n
+ca	0003	c00d36b4	El tipus de mitjans no és vàlid.\n
+ca	0003	c00d36b5	No s'accepten més entrades.\n
+ca	0003	c00d36b6	No s'ha inicialitzat l'objecte.\n
+ca	0003	c00d36b7	No s'admet la representació.\n
+ca	0003	c00d36b9	No hi ha més tipus en la llista de tipus de mitjans suggerits.\n
+ca	0003	c00d36ba	El servei és incompatible.\n
+ca	0003	c00d36bb	Hi ha hagut un error inesperat.\n
+ca	0003	c00d36bc	El nom no és vàlid.\n
+ca	0003	c00d36bd	El tipus no és vàlid.\n
+ca	0003	c00d36be	El format de fitxer no és vàlid.\n
+ca	0003	c00d36bf	L'índex no és vàlid.\n
+ca	0003	c00d36c0	La marca horària no és vàlida.\n
+ca	0003	c00d36c3	L'esquema és incompatible.\n
+ca	0003	c00d36c4	El flux de bytes és incompatible.\n
+ca	0003	c00d36c5	El format horari és incompatible.\n
+ca	0003	c00d36c8	La marca horària de la mostra no està establerta.\n
+ca	0003	c00d36c9	La mostra no té cap duració establerta.\n
+ca	0003	c00d36cb	Les dades de flux no són vàlides.\n
+ca	0003	c00d36cf	Suport per a temps real no està disponible.\n
+ca	0003	c00d36d0	La velocitat és incompatible.\n
+ca	0003	c00d36d1	L'aprimament és incompatible.\n
+ca	0003	c00d36d2	No s'admet marxa enrere.\n
+ca	0003	c00d36d3	La transició de velocitat no és compatible.\n
+ca	0003	c00d36d4	El canvi de velocitat ha estat cancel·lat per un altre.\n
+ca	0003	c00d36d5	No s'ha trobat l'objecte o el valor.\n
+ca	0003	c00d36d6	El valor no està disponible.\n
+ca	0003	c00d36d7	El rellotge no està disponible.\n
+ca	0003	c00d36d9	Ja s'ha fet la sol·licitud per començar.\n
+ca	0003	c00d36da	No s'accepten múltiples subscriptors.\n
+ca	0003	c00d36db	El temporitzador s'ha fet orfe.\n
+ca	0003	c00d36dc	Una transició d'estat està penjada.\n
+ca	0003	c00d36dd	La transició de velocitat no és compatible.\n
+ca	0003	c00d36de	Ha ocorregut un error no recuperable.\n
+ca	0003	c00d36df	La mostra té massa memòria intermèdia.\n
+ca	0003	c00d36e0	No es pot escriure a la mostra.\n
+ca	0003	c00d36e2	La clau no és vàlida.\n
+ca	0003	c00d36e3	La versió d'inici és dolenta.\n
+ca	0003	c00d36e4	El subtítol és incompatible.\n
+ca	0003	c00d36e5	La posició no és vàlida.\n
+ca	0003	c00d36e6	No s'ha trobat l'atribut.\n
+ca	0003	c00d36e7	El tipus de propietat no es permet.\n
+ca	0003	c00d36e8	El tipus de propietat no s'admet.\n
+ca	0003	c00d36e9	La propietat està buida.\n
+ca	0003	c00d36ea	La propietat no està buida.\n
+ca	0003	c00d36eb	No es permet una propietat vectora.\n
+ca	0003	c00d36ec	Cal una propietat vectora.\n
+ca	0003	c00d36ed	S'ha cancel·lat l'operació.\n
+ca	0003	c00d36ee	No es pot saltar en el flux de bytes.\n
+ca	0003	c00d36ef	La plataforma està inhabilitat en el mode segur.\n
+ca	0003	c00d36f0	No es pot analitzar el flux de bytes.\n
+ca	0003	c00d36f1	S'han passat opcions mutualment exclusives al resolutor font.\n
+ca	0003	c00d36fb	La llargada del flux de dades és desconeguda.\n
+ca	0003	c00d36ff	L'índex de cua de treball no és vàlida.\n
+ca	0003	c00d3e80	Cap esdeveniment està disponible.\n
+ca	0003	c00d3e82	La transició d'estat de font de mitjans no és vàlida.\n
+ca	0003	c00d3e84	S'ha arribat al final del flux de mitjans.\n
+ca	0003	c00d3e85	S'ha invocat Shutdown().\n
+ca	0003	c00d3e8a	El flux de mitjans no té cap duració establerta.\n
+ca	0003	c00d3e8c	El format de mitjans s'ha reconegut però no és vàlid.\n
+ca	0003	c00d3e8d	No s'ha trobat la propietat.\n
+ca	0003	c00d3e8e	Només es pot llegir la propietat.\n
+ca	0003	c00d3e8f	No es permet la propietat.\n
+ca	0003	c00d3e91	No s'ha començat la font de mitjans.\n
+ca	0003	c00d3e98	El format de mitjans és incompatible.\n
+ca	0003	c00d3e9b	La font de mitjans està en un estat incorrecte.\n
+ca	0003	c00d3e9c	No s'ha seleccionat cap flux de mitjans.\n
+ca	0003	c00d3e9e	Les característiques de font de mitjans són incompatibles.\n
+ca	0003	c00d4a38	S'ha eliminat el receptor de flux.\n
+ca	0003	c00d4a3a	Els receptors de flux no estan sincronitzats.\n
+ca	0003	c00d4a3b	El conjunt de receptors del flux de mitjans és fix.\n
+ca	0003	c00d4a3c	El receptor de flux ja existeix.\n
+ca	0003	c00d4a3d	S'ha cancel·lat l'assignació de mostra.\n
+ca	0003	c00d4a3e	L'assignador de mostra està buit.\n
+ca	0003	c00d4a3f	El receptor ja s'ha aturat.\n
+ca	0003	c00d4a40	No s'ha reconegut la velocitat de bits del receptor ASF.\n
+ca	0003	c00d4a41	No s'ha seleccionat cap flux per al receptor.\n
+ca	0003	c00d4a43	Les metadades han estat massa llargues.\n
+ca	0003	c00d4a44	El receptor no ha processat cap mostra.\n
+ca	0003	c00d4a45	No s'han proporcionat les capçaleres requerides al receptor.\n
+ca	0003	c00d520e	El node opcional no és vàlid.\n
+ca	0003	c00d5211	No es pot trobar el desxifrador.\n
+ca	0003	c00d5212	No s'ha trobat el còdec.\n
+ca	0003	c00d5213	No es poden connectar els nodes de la topologia.\n
+ca	0003	c00d5214	No s'admet la sol·licitud de topologia.\n
+ca	0003	c00d5215	Els atributs de topologia horària no són vàlids.\n
+ca	0003	c00d5216	S'han trobat bucles en la topologia.\n
+ca	0003	c00d5217	Manca el descriptor de presentació.\n
+ca	0003	c00d5218	Manca el descriptor de flux.\n
+ca	0003	c00d5219	El descriptor de flux no està seleccionat.\n
+ca	0003	c00d521a	Manca la font.\n
+ca	0003	c00d521b	El carregador de topologia no admet activacions de receptor.\n
+ca	0003	c00d9c41	El rellotge no té cap font d'hora establerta.\n
+ca	0003	c00d9c42	Ja s'ha establert l'estat de rellotge.\n
+ca	0003	c00d9c43	El rellotge no és simple\n
+cs	0005	c00d36bc	Neplatný název.\n
+cs	0005	c00d36bf	Neplatný index.\n
+da	0006	c00d36bc	Ugyldigt navn.\n
+da	0006	c00d36bf	Ugyldigt indeks.\n
+de	0007	000d36d8	Startanfrage wurde bereits gestellt.\n
+de	0007	000d4a42	Ausgang wurde nicht finalisiert.\n
+de	0007	000d9c44	Zeitgeber wurde gestoppt\n
+de	0007	c00d36b0	Media-Foundation-Plattform wurde nicht initialisiert.\n
+de	0007	c00d36b1	Puffer zu klein.\n
+de	0007	c00d36b2	Ungültige Anfrage.\n
+de	0007	c00d36b3	Ungültige Datenstromnummer.\n
+de	0007	c00d36b4	Ungültiger Medientyp.\n
+de	0007	c00d36b5	Keine weiteren Eingaben akzeptiert.\n
+de	0007	c00d36b6	Objekt nicht initialisiert.\n
+de	0007	c00d36b7	Repräsentierung nicht unterstützt.\n
+de	0007	c00d36b9	Keine weiteren Einträge in der Liste der vorgeschlagenen Medientypen.\n
+de	0007	c00d36ba	Nicht unterstützter Dienst.\n
+de	0007	c00d36bb	Unerwarteter Fehler.\n
+de	0007	c00d36bc	Ungültiger Name.\n
+de	0007	c00d36bd	Ungültiger Typ.\n
+de	0007	c00d36be	Ungültiges Dateiformat.\n
+de	0007	c00d36bf	Ungültiger Index.\n
+de	0007	c00d36c0	Ungültiger Zeitstempel.\n
+de	0007	c00d36c3	Nicht unterstütztes Schema.\n
+de	0007	c00d36c4	Nicht unterstützter Bytestrom-Typ.\n
+de	0007	c00d36c5	Nicht unterstütztes Zeitformat.\n
+de	0007	c00d36c8	Zeitstempel für diesen Abtastwert nicht gesetzt.\n
+de	0007	c00d36c9	Dauer für diesen Abtastwert nicht gesetzt.\n
+de	0007	c00d36cb	Ungültige Daten im Datenstrom.\n
+de	0007	c00d36cf	Echtzeitunterstützung nicht verfügbar.\n
+de	0007	c00d36d0	Nicht unterstützte Rate.\n
+de	0007	c00d36d1	Nicht unterstütztes Ausdünnen.\n
+de	0007	c00d36d2	Rückwärts abspielen wird nicht unterstützt.\n
+de	0007	c00d36d3	Nicht unterstützter Ratenübergang.\n
+de	0007	c00d36d4	Ratenänderung wurde blockiert.\n
+de	0007	c00d36d5	Objekt oder Wert nicht gefunden.\n
+de	0007	c00d36d6	Wert nicht verfügbar.\n
+de	0007	c00d36d7	Zeitgeber nicht verfügbar.\n
+de	0007	c00d36d9	Startanfrage wurde bereits gestellt.\n
+de	0007	c00d36da	Mehr als ein Teilnehmer wird nicht unterstützt.\n
+de	0007	c00d36db	Der Timer ist verwaist.\n
+de	0007	c00d36dc	Statusänderung steht aus.\n
+de	0007	c00d36dd	Nicht unterstützter Statusübergang.\n
+de	0007	c00d36de	Nicht ausgleichbarer Fehler aufgetreten.\n
+de	0007	c00d36df	Abtastwert hat zu viele Puffer.\n
+de	0007	c00d36e0	Abtastwert nicht schreibbar.\n
+de	0007	c00d36e2	Schlüssel ungültig.\n
+de	0007	c00d36e3	Unbekannte Versionsnummer beim Initialisieren.\n
+de	0007	c00d36e4	Nicht unterstützte Caption-URL.\n
+de	0007	c00d36e5	Ungültige Position.\n
+de	0007	c00d36e6	Attribut nicht gefunden.\n
+de	0007	c00d36e7	Merkmal von diesem Typ nicht erlaubt.\n
+de	0007	c00d36e8	Typ des Merkmals nicht unterstützt.\n
+de	0007	c00d36e9	Merkmal ist leer.\n
+de	0007	c00d36ea	Merkmal ist nicht leer.\n
+de	0007	c00d36eb	Vektor-Merkmal nicht erlaubt.\n
+de	0007	c00d36ec	Vektor-Merkmal erforderlich.\n
+de	0007	c00d36ed	Vorgang wurde abgebrochen.\n
+de	0007	c00d36ee	Bytestrom nicht spulbar.\n
+de	0007	c00d36ef	Plattform ist im abgesicherten Modus nicht verfügbar.\n
+de	0007	c00d36f0	Bytestrom kann nicht geparst werden.\n
+de	0007	c00d36f1	Widersprüchliche Flags an den Quellenauflöser übergeben.\n
+de	0007	c00d36fb	Unbekannte Bytestrom-Länge.\n
+de	0007	c00d36ff	Ungültiger Warteschleifenindex.\n
+de	0007	c00d3e80	Keine Events verfügbar.\n
+de	0007	c00d3e82	Ungültige Statusänderung der Medienquelle.\n
+de	0007	c00d3e84	Ende des Medienstroms wurde erreicht.\n
+de	0007	c00d3e85	Shutdown() wurde aufgerufen.\n
+de	0007	c00d3e8a	Für den Medienstrom wurde keine Dauer gesetzt.\n
+de	0007	c00d3e8c	Medienformat wurde erkannt, aber ist ungültig.\n
+de	0007	c00d3e8d	Merkmal nicht gefunden.\n
+de	0007	c00d3e8e	Merkmal ist schreibgeschützt.\n
+de	0007	c00d3e8f	Merkmal nicht erlaubt.\n
+de	0007	c00d3e91	Medienquelle ist nicht gestartet.\n
+de	0007	c00d3e98	Nicht unterstütztes Medienformat.\n
+de	0007	c00d3e9b	Medienquelle befindet sich in falschem Zustand.\n
+de	0007	c00d3e9c	Keine Medienströme ausgewählt.\n
+de	0007	c00d3e9e	Nicht unterstützte Medienquellen-Charakteristik.\n
+de	0007	c00d4a38	Datenstromausgang wurde entfernt.\n
+de	0007	c00d4a3a	Datenstromausgänge nicht mehr synchron.\n
+de	0007	c00d4a3b	Datenstrom-Ausgangssatz des Medienausgangs ist nicht änderbar.\n
+de	0007	c00d4a3c	Datenstromausgang existiert bereits.\n
+de	0007	c00d4a3d	Allokation des Abtastwerts wurde abgebrochen.\n
+de	0007	c00d4a3e	Abtastwert-Allokator ist leer.\n
+de	0007	c00d4a3f	Ausgang wurde bereits gestoppt.\n
+de	0007	c00d4a40	Unbekannte Bitrate für ASF-Dateiausgang.\n
+de	0007	c00d4a41	Keine Datenströme für den Ausgang gewählt.\n
+de	0007	c00d4a43	Metadaten waren zu lang.\n
+de	0007	c00d4a44	Es wurden keine Abtastwerte durch den Ausgang verarbeitet.\n
+de	0007	c00d4a45	Ausgang wurde nicht mit den nötigen Headern bereitgestellt.\n
+de	0007	c00d520e	Optionaler Knoten ist ungültig.\n
+de	0007	c00d5211	Entschlüsselungsmodul nicht gefunden.\n
+de	0007	c00d5212	Codec nicht gefunden.\n
+de	0007	c00d5213	Topologieknoten konnten nicht verbunden werden.\n
+de	0007	c00d5214	Topologieanfrage nicht unterstützt.\n
+de	0007	c00d5215	Ungültige Topologie-Zeitattribute.\n
+de	0007	c00d5216	Zirkuläre Abhängigkeiten in Topologie gefunden.\n
+de	0007	c00d5217	Präsentationsdeskriptor fehlt.\n
+de	0007	c00d5218	Datenstromdeskriptor fehlt.\n
+de	0007	c00d5219	Datenstromdeskriptor nicht ausgewählt.\n
+de	0007	c00d521a	Quelle fehlt.\n
+de	0007	c00d521b	Der Topologie-Lader unterstützt keine Ausgangsaktivierung.\n
+de	0007	c00d9c41	Zeitgeber hat keine zugewiesene Zeitquelle.\n
+de	0007	c00d9c42	Zeitgeberstatus wurde bereits gesetzt.\n
+de	0007	c00d9c43	Zeitgeber ist nicht einfach\n
+en	0009	000d36d8	Begin request has already been made.\n
+en	0009	000d4a42	Sink has not been finalized.\n
+en	0009	000d9c44	Clock was stopped\n
+en	0009	c00d36b0	Media Foundation platform is not initialised.\n
+en	0009	c00d36b1	Buffer is too small.\n
+en	0009	c00d36b2	Invalid request.\n
+en	0009	c00d36b3	Invalid stream number.\n
+en	0009	c00d36b4	Invalid media type.\n
+en	0009	c00d36b5	No more input is accepted.\n
+en	0009	c00d36b6	Object is not initialised.\n
+en	0009	c00d36b7	Representation is not supported.\n
+en	0009	c00d36b9	No more types in the list of suggested media types.\n
+en	0009	c00d36ba	Unsupported service.\n
+en	0009	c00d36bb	Unexpected error.\n
+en	0009	c00d36bc	Invalid name.\n
+en	0009	c00d36bd	Invalid type.\n
+en	0009	c00d36be	Invalid file format.\n
+en	0009	c00d36bf	Invalid index.\n
+en	0009	c00d36c0	Invalid timestamp.\n
+en	0009	c00d36c3	Unsupported scheme.\n
+en	0009	c00d36c4	Unsupported bytestream type.\n
+en	0009	c00d36c5	Unsupported time format.\n
+en	0009	c00d36c8	Timestamp is not set for the sample.\n
+en	0009	c00d36c9	No duration set for the sample.\n
+en	0009	c00d36cb	Invalid stream data.\n
+en	0009	c00d36cf	Realtime support is not available.\n
+en	0009	c00d36d0	Unsupported rate.\n
+en	0009	c00d36d1	Unsupported thinning.\n
+en	0009	c00d36d2	Reversing is not supported.\n
+en	0009	c00d36d3	Unsupported rate transition.\n
+en	0009	c00d36d4	Rate change was preempted.\n
+en	0009	c00d36d5	Object or value wasn't found.\n
+en	0009	c00d36d6	Value is not available.\n
+en	0009	c00d36d7	Clock is not available.\n
+en	0009	c00d36d9	Begin request has already been made.\n
+en	0009	c00d36da	Multiple subscribers are not supported.\n
+en	0009	c00d36db	The timer was orphaned.\n
+en	0009	c00d36dc	State transition is pending.\n
+en	0009	c00d36dd	Unsupported state transition.\n
+en	0009	c00d36de	Unrecoverable error occurred.\n
+en	0009	c00d36df	Sample has too many buffers.\n
+en	0009	c00d36e0	Sample is not writable.\n
+en	0009	c00d36e2	Key is invalid.\n
+en	0009	c00d36e3	Bad startup version.\n
+en	0009	c00d36e4	Unsupported caption.\n
+en	0009	c00d36e5	Invalid position.\n
+en	0009	c00d36e6	Attribute is not found.\n
+en	0009	c00d36e7	Property type is not allowed.\n
+en	0009	c00d36e8	Property type is not supported.\n
+en	0009	c00d36e9	Property is empty.\n
+en	0009	c00d36ea	Property is not empty.\n
+en	0009	c00d36eb	Vector property is not allowed.\n
+en	0009	c00d36ec	Vector property is required.\n
+en	0009	c00d36ed	Operation was cancelled.\n
+en	0009	c00d36ee	Bytestream is not seekable.\n
+en	0009	c00d36ef	Platform is disabled in safe mode.\n
+en	0009	c00d36f0	Cannot parse bytestream.\n
+en	0009	c00d36f1	Mutually exclusive flags passed to source resolver.\n
+en	0009	c00d36fb	Unknown bytestream length.\n
+en	0009	c00d36ff	Invalid work queue index.\n
+en	0009	c00d3e80	No events available.\n
+en	0009	c00d3e82	Invalid media source state transition.\n
+en	0009	c00d3e84	End of media stream has been reached.\n
+en	0009	c00d3e85	Shutdown() was called.\n
+en	0009	c00d3e8a	Media stream has no duration set.\n
+en	0009	c00d3e8c	Media format was recognised but is invalid.\n
+en	0009	c00d3e8d	Property wasn't found.\n
+en	0009	c00d3e8e	Property is read-only.\n
+en	0009	c00d3e8f	Property is not allowed.\n
+en	0009	c00d3e91	Media source is not started.\n
+en	0009	c00d3e98	Unsupported media format.\n
+en	0009	c00d3e9b	Media source is in wrong state.\n
+en	0009	c00d3e9c	No media streams were selected.\n
+en	0009	c00d3e9e	Unsupported media source characteristics.\n
+en	0009	c00d4a38	Stream sink was removed.\n
+en	0009	c00d4a3a	Stream sinks are out of sync.\n
+en	0009	c00d4a3b	Media sink stream sinks set is fixed.\n
+en	0009	c00d4a3c	Stream sink already exists.\n
+en	0009	c00d4a3d	Sample allocation was cancelled.\n
+en	0009	c00d4a3e	Sample allocator is empty.\n
+en	0009	c00d4a3f	Sink was already stopped.\n
+en	0009	c00d4a40	Bitrate was unknown for ASF file sink.\n
+en	0009	c00d4a41	No streams were selected for the sink.\n
+en	0009	c00d4a43	Metadata was too long.\n
+en	0009	c00d4a44	No samples were processed by the sink.\n
+en	0009	c00d4a45	Sink was not provided with required headers.\n
+en	0009	c00d520e	Optional node is invalid.\n
+en	0009	c00d5211	Cannot find decryptor.\n
+en	0009	c00d5212	Codec was not found.\n
+en	0009	c00d5213	Cannot connect topology nodes.\n
+en	0009	c00d5214	Topology request is not supported.\n
+en	0009	c00d5215	Invalid topology time attributes.\n
+en	0009	c00d5216	Found loops in topology.\n
+en	0009	c00d5217	Presentation descriptor is missing.\n
+en	0009	c00d5218	Stream descriptor is missing.\n
+en	0009	c00d5219	Stream descriptor is not selected.\n
+en	0009	c00d521a	Source is missing.\n
+en	0009	c00d521b	Topology loader does not support sink activates.\n
+en	0009	c00d9c41	Clock has no time source set.\n
+en	0009	c00d9c42	Clock state was already set.\n
+en	0009	c00d9c43	Clock is not simple\n
+en_US	0409	000d36d8	Begin request has already been made.\n
+en_US	0409	000d4a42	Sink has not been finalized.\n
+en_US	0409	000d9c44	Clock was stopped\n
+en_US	0409	c00d36b0	Media Foundation platform is not initialized.\n
+en_US	0409	c00d36b1	Buffer is too small.\n
+en_US	0409	c00d36b2	Invalid request.\n
+en_US	0409	c00d36b3	Invalid stream number.\n
+en_US	0409	c00d36b4	Invalid media type.\n
+en_US	0409	c00d36b5	No more input is accepted.\n
+en_US	0409	c00d36b6	Object is not initialized.\n
+en_US	0409	c00d36b7	Representation is not supported.\n
+en_US	0409	c00d36b9	No more types in the list of suggested media types.\n
+en_US	0409	c00d36ba	Unsupported service.\n
+en_US	0409	c00d36bb	Unexpected error.\n
+en_US	0409	c00d36bc	Invalid name.\n
+en_US	0409	c00d36bd	Invalid type.\n
+en_US	0409	c00d36be	Invalid file format.\n
+en_US	0409	c00d36bf	Invalid index.\n
+en_US	0409	c00d36c0	Invalid timestamp.\n
+en_US	0409	c00d36c3	Unsupported scheme.\n
+en_US	0409	c00d36c4	Unsupported bytestream type.\n
+en_US	0409	c00d36c5	Unsupported time format.\n
+en_US	0409	c00d36c8	Timestamp is not set for the sample.\n
+en_US	0409	c00d36c9	No duration set for the sample.\n
+en_US	0409	c00d36cb	Invalid stream data.\n
+en_US	0409	c00d36cf	Realtime support is not available.\n
+en_US	0409	c00d36d0	Unsupported rate.\n
+en_US	0409	c00d36d1	Unsupported thinning.\n
+en_US	0409	c00d36d2	Reversing is not supported.\n
+en_US	0409	c00d36d3	Unsupported rate transition.\n
+en_US	0409	c00d36d4	Rate change was preempted.\n
+en_US	0409	c00d36d5	Object or value wasn't found.\n
+en_US	0409	c00d36d6	Value is not available.\n
+en_US	0409	c00d36d7	Clock is not available.\n
+en_US	0409	c00d36d9	Begin request has already been made.\n
+en_US	0409	c00d36da	Multiple subscribers are not supported.\n
+en_US	0409	c00d36db	The timer was orphaned.\n
+en_US	0409	c00d36dc	State transition is pending.\n
+en_US	0409	c00d36dd	Unsupported state transition.\n
+en_US	0409	c00d36de	Unrecoverable error occurred.\n
+en_US	0409	c00d36df	Sample has too many buffers.\n
+en_US	0409	c00d36e0	Sample is not writable.\n
+en_US	0409	c00d36e2	Key is invalid.\n
+en_US	0409	c00d36e3	Bad startup version.\n
+en_US	0409	c00d36e4	Unsupported caption.\n
+en_US	0409	c00d36e5	Invalid position.\n
+en_US	0409	c00d36e6	Attribute is not found.\n
+en_US	0409	c00d36e7	Property type is not allowed.\n
+en_US	0409	c00d36e8	Property type is not supported.\n
+en_US	0409	c00d36e9	Property is empty.\n
+en_US	0409	c00d36ea	Property is not empty.\n
+en_US	0409	c00d36eb	Vector property is not allowed.\n
+en_US	0409	c00d36ec	Vector property is required.\n
+en_US	0409	c00d36ed	Operation was canceled.\n
+en_US	0409	c00d36ee	Bytestream is not seekable.\n
+en_US	0409	c00d36ef	Platform is disabled in safe mode.\n
+en_US	0409	c00d36f0	Cannot parse bytestream.\n
+en_US	0409	c00d36f1	Mutually exclusive flags passed to source resolver.\n
+en_US	0409	c00d36fb	Unknown bytestream length.\n
+en_US	0409	c00d36ff	Invalid work queue index.\n
+en_US	0409	c00d3e80	No events available.\n
+en_US	0409	c00d3e82	Invalid media source state transition.\n
+en_US	0409	c00d3e84	End of media stream has been reached.\n
+en_US	0409	c00d3e85	Shutdown() was called.\n
+en_US	0409	c00d3e8a	Media stream has no duration set.\n
+en_US	0409	c00d3e8c	Media format was recognized but is invalid.\n
+en_US	0409	c00d3e8d	Property wasn't found.\n
+en_US	0409	c00d3e8e	Property is read-only.\n
+en_US	0409	c00d3e8f	Property is not allowed.\n
+en_US	0409	c00d3e91	Media source is not started.\n
+en_US	0409	c00d3e98	Unsupported media format.\n
+en_US	0409	c00d3e9b	Media source is in wrong state.\n
+en_US	0409	c00d3e9c	No media streams were selected.\n
+en_US	0409	c00d3e9e	Unsupported media source characteristics.\n
+en_US	0409	c00d4a38	Stream sink was removed.\n
+en_US	0409	c00d4a3a	Stream sinks are out of sync.\n
+en_US	0409	c00d4a3b	Media sink stream sinks set is fixed.\n
+en_US	0409	c00d4a3c	Stream sink already exists.\n
+en_US	0409	c00d4a3d	Sample allocation was canceled.\n
+en_US	0409	c00d4a3e	Sample allocator is empty.\n
+en_US	0409	c00d4a3f	Sink was already stopped.\n
+en_US	0409	c00d4a40	Bitrate was unknown for ASF file sink.\n
+en_US	0409	c00d4a41	No streams were selected for the sink.\n
+en_US	0409	c00d4a43	Metadata was too long.\n
+en_US	0409	c00d4a44	No samples were processed by the sink.\n
+en_US	0409	c00d4a45	Sink was not provided with required headers.\n
+en_US	0409	c00d520e	Optional node is invalid.\n
+en_US	0409	c00d5211	Cannot find decryptor.\n
+en_US	0409	c00d5212	Codec was not found.\n
+en_US	0409	c00d5213	Cannot connect topology nodes.\n
+en_US	0409	c00d5214	Topology request is not supported.\n
+en_US	0409	c00d5215	Invalid topology time attributes.\n
+en_US	0409	c00d5216	Found loops in topology.\n
+en_US	0409	c00d5217	Presentation descriptor is missing.\n
+en_US	0409	c00d5218	Stream descriptor is missing.\n
+en_US	0409	c00d5219	Stream descriptor is not selected.\n
+en_US	0409	c00d521a	Source is missing.\n
+en_US	0409	c00d521b	Topology loader does not support sink activates.\n
+en_US	0409	c00d9c41	Clock has no time source set.\n
+en_US	0409	c00d9c42	Clock state was already set.\n
+en_US	0409	c00d9c43	Clock is not simple\n
+es	000a	000d36d8	La solicitud de inicio ya se ha realizado.\n
+es	000a	000d9c44	El reloj se detuvo.\n
+es	000a	c00d36b1	Búfer demasiado pequeño.\n
+es	000a	c00d36b2	Solicitación inválida.\n
+es	000a	c00d36b3	Número de stream inválido.\n
+es	000a	c00d36b4	Tipo de medio inválido.\n
+es	000a	c00d36b9	No hay más tipos en la lista de tipos de medios sugeridos.\n
+es	000a	c00d36ba	Servicio no soportado.\n
+es	000a	c00d36bb	Error inesperado.\n
+es	000a	c00d36bc	Nombre inválido.\n
+es	000a	c00d36bd	Tipo incorrecto.\n
+es	000a	c00d36be	Formato de archivo inválido.\n
+es	000a	c00d36bf	Índice inválido.\n
+es	000a	c00d36c3	Esquema no soportado.\n
+es	000a	c00d36c8	La marca de tiempo no está configurada para la muestra.\n
+es	000a	c00d36c9	No se ha establecido una duración para la muestra.\n
+es	000a	c00d36cb	Datos de stream inválidos.\n
+es	000a	c00d36cf	Soporte en tiempo real no disponible.\n
+es	000a	c00d36d0	Velocidad no soportada.\n
+es	000a	c00d36d4	Se adelantó el cambio de tarifa.\n
+es	000a	c00d36d6	Valor no disponible.\n
+es	000a	c00d36d7	Reloj no disponible.\n
+es	000a	c00d36d9	La solicitud de inicio ya se ha realizado.\n
+es	000a	c00d36db	El temporizador quedó huérfano.\n
+es	000a	c00d36de	Ha ocurrido un error irrecuperable.\n
+es	000a	c00d36df	La muestra tiene demasiados búferes.\n
+es	000a	c00d36e2	Clave inválida.\n
+es	000a	c00d36e5	Posición inválida.\n
+es	000a	c00d36e6	Atributo no encontrado.\n
+es	000a	c00d36e7	Tipo de propiedad no permitido.\n
+es	000a	c00d36e9	Propiedad esta vacía.\n
+es	000a	c00d36ea	Propiedad no esta vacía.\n\n
+es	000a	c00d36ec	Se requiere la propiedad de vector.\n
+es	000a	c00d36ed	Operación cancelada.\n
+es	000a	c00d36ef	La plataforma está deshabilitada en modo seguro.\n
+es	000a	c00d3e85	Se llamó shutdown().\n
+es	000a	c00d5211	No se encuentra el descriptor.\n
+es	000a	c00d5216	Bucles encontrados en topología.\n
+es	000a	c00d521b	El cargador de topología no admite la activación del receptor.\n
+es	000a	c00d9c41	El reloj no tiene configurada una fuente de hora.\n
+es	000a	c00d9c43	El reloj no es simples\n
+fi	000b	000d36d8	Aloituspyyntö on jo tehty.\n
+fi	000b	000d4a42	Ulostuloa ei ole viimeistelty.\n
+fi	000b	000d9c44	Kello oli pysäytetty\n
+fi	000b	c00d36b0	Media Foundation platform -kirjastoa ei ole alustettu.\n
+fi	000b	c00d36b1	Puskuri on liian pieni.\n
+fi	000b	c00d36b2	Pyyntö ei kelpaa.\n
+fi	000b	c00d36b3	Virran numero ei kelpaa.\n
+fi	000b	c00d36b4	Mediatyyppi ei kelpaa.\n
+fi	000b	c00d36b5	Enempää syötettä ei hyväksytä.\n
+fi	000b	c00d36b6	Objektia ei ole alustettu.\n
+fi	000b	c00d36b7	Esitystapaa ei tueta.\n
+fi	000b	c00d36b9	Ehdotettujen mediatyyppien listalla ei ole enempää tyyppejä.\n
+fi	000b	c00d36ba	Palvelua ei tueta.\n
+fi	000b	c00d36bb	Odottamaton virhe.\n
+fi	000b	c00d36bc	Nimi ei kelpaa.\n
+fi	000b	c00d36bd	Tyyppi ei kelpaa.\n
+fi	000b	c00d36be	Tiedostomuoto ei kelpaa.\n
+fi	000b	c00d36bf	Indeksi ei kelpaa.\n
+fi	000b	c00d36c0	Aikaleima ei kelpaa.\n
+fi	000b	c00d36c3	Skeemaa ei tueta.\n
+fi	000b	c00d36c4	Tavuvirran tyyppiä ei tueta.\n
+fi	000b	c00d36c5	Ajan muotoa ei tueta.\n
+fi	000b	c00d36c8	Näytteelle ei ole asetettu aikaleimaa.\n
+fi	000b	c00d36c9	Näytteelle ei ole asetettu kestoa.\n
+fi	000b	c00d36cb	Virran data ei kelpaa.\n
+fi	000b	c00d36cf	Reaaliaikaisuus ei ole käytettävissä.\n
+fi	000b	c00d36d0	Nopeutta ei tueta.\n
+fi	000b	c00d36d1	Ohennusta ei tueta.\n
+fi	000b	c00d36d2	Kääntämistä ei tueta.\n
+fi	000b	c00d36d3	Nopeuden vaihtoa ei tueta.\n
+fi	000b	c00d36d4	Nopeuden vaihto sivuutettiin.\n
+fi	000b	c00d36d5	Objektia tai arvoa ei löydy.\n
+fi	000b	c00d36d6	Arvo ei ole saatavilla.\n
+fi	000b	c00d36d7	Kello ei ole saatavilla.\n
+fi	000b	c00d36d9	Aloituspyyntö on jo tehty.\n
+fi	000b	c00d36da	Useaa listautujaa ei tueta.\n
+fi	000b	c00d36db	Ajastin jäi orvoksi.\n
+fi	000b	c00d36dc	Tilan muutos odottaa.\n
+fi	000b	c00d36dd	Tilan muutosta ei tueta.\n
+fi	000b	c00d36de	On tapahtunut peruuttamaton virhe.\n
+fi	000b	c00d36df	Näytteellä on liian monta puskuria.\n
+fi	000b	c00d36e0	Näyte ei ole kirjoitettava.\n
+fi	000b	c00d36e2	Avain on viallinen.\n
+fi	000b	c00d36e3	Käynnistysversio ei kelpaa.\n
+fi	000b	c00d36e4	Tekstiä ei tueta.\n
+fi	000b	c00d36e5	Paikka ei kelpaa.\n
+fi	000b	c00d36e6	Attribuuttia ei löydy.\n
+fi	000b	c00d36e7	Ominaisuuden tyyppi ei ole sallittu.\n
+fi	000b	c00d36e8	Ominaisuuden tyyppiä ei tueta.\n
+fi	000b	c00d36e9	Ominaisuus on tyhjä.\n
+fi	000b	c00d36ea	Ominaisuus ei ole tyhjä.\n
+fi	000b	c00d36eb	Vektoriominaisuus ei ole sallittu.\n
+fi	000b	c00d36ec	Vektoriominaisuus vaaditaan.\n
+fi	000b	c00d36ed	Toimenpide keskeytettiin.\n
+fi	000b	c00d36ee	Tavuvirta ei ole haettava.\n
+fi	000b	c00d36ef	Alusta ei ole käytettävissä turvatilassa.\n
+fi	000b	c00d36f0	Tavuvirtaa ei voida jäsentää.\n
+fi	000b	c00d36f1	Lähteen jäsentäjälle on annettu toisensa poissulkevia valitsimia.\n
+fi	000b	c00d36fb	Tavuvirran pituutta ei tiedetä.\n
+fi	000b	c00d36ff	Työjonon indeksi ei kelpaa.\n
+fi	000b	c00d3e80	Tapahtumia ei ole saatavilla.\n
+fi	000b	c00d3e82	Medialähteen tilan muutos ei kelpaa.\n
+fi	000b	c00d3e84	Mediavirta on lopussa.\n
+fi	000b	c00d3e85	Shutdown() kutsuttu.\n
+fi	000b	c00d3e8a	Mediavirralla ei ole kestoa.\n
+fi	000b	c00d3e8c	Median muoto tunnistettiin, mutta se ei kelpaa.\n
+fi	000b	c00d3e8d	Ominaisuutta ei löytynyt.\n
+fi	000b	c00d3e8e	Ominaisuus on vain luettava.\n
+fi	000b	c00d3e8f	Ominaisuutta ei sallita.\n
+fi	000b	c00d3e91	Medialähdettä ei ole käynnistetty.\n
+fi	000b	c00d3e98	Median muotoa ei tueta.\n
+fi	000b	c00d3e9b	Medialähde on väärässä tilassa.\n
+fi	000b	c00d3e9c	Mediavirtoja ei ole valittu.\n
+fi	000b	c00d3e9e	Medialähteen ominaisuuksia ei tueta.\n
+fi	000b	c00d4a38	Virtaulostulo poistettiin.\n
+fi	000b	c00d4a3a	Virtaulostulojen ajoitus ei täsmää.\n
+fi	000b	c00d4a3b	Mediaulostulon virtaulostuloja ei voi muuttaa.\n
+fi	000b	c00d4a3c	Virtaulostulo on jo olemassa.\n
+fi	000b	c00d4a3d	Näytteen varaaminen keskeytettiin.\n
+fi	000b	c00d4a3e	Näytteenvaraaja on tyhjä.\n
+fi	000b	c00d4a3f	Ulostulo oli jo pysäytetty.\n
+fi	000b	c00d4a40	ASF-tiedoston siirtonopeus (bitrate) oli tuntematon.\n
+fi	000b	c00d4a41	Ulostulolle ei ole valittu mediavirtoja.\n
+fi	000b	c00d4a43	Metatieto on liian pitkä.\n
+fi	000b	c00d4a44	Ulostulo ei käsitellyt näytteitä.\n
+fi	000b	c00d4a45	Ulostulolle ei annettu tarvittavia otsikoita.\n
+fi	000b	c00d520e	Valinnainen solmu ei kelpaa.\n
+fi	000b	c00d5211	Salaukselle ei löydy purkajaa.\n
+fi	000b	c00d5212	Koodekkia ei löydy.\n
+fi	000b	c00d5213	Topologian solmuja ei voida yhdistää.\n
+fi	000b	c00d5214	Topologiapyyntöä ei tueta.\n
+fi	000b	c00d5215	Topologian aika-attribuutit eivät kelpaa.\n
+fi	000b	c00d5216	Topologiassa on silmukoita.\n
+fi	000b	c00d5217	Esitystavan kuvaus puuttuu.\n
+fi	000b	c00d5218	Virran kuvaus puuttuu.\n
+fi	000b	c00d5219	Virran kuvausta ei ole valittu.\n
+fi	000b	c00d521a	Lähde puuttuu.\n
+fi	000b	c00d521b	Topologianlatain ei tue ulostulojen aktivointeja.\n
+fi	000b	c00d9c41	Kellolle ei ole asetettu ajan lähdettä.\n
+fi	000b	c00d9c42	Kellon tila oli jo asetettu.\n
+fi	000b	c00d9c43	Kello ei ole yksinkertainen\n
+fr	000c	000d4a42	Le récepteur n'a pas été finalisé.\n
+fr	000c	000d9c44	L'horloge a été arrêtée\n
+fr	000c	c00d36b0	Plate-forme Media Foundation n'a pas été initialisée.\n
+fr	000c	c00d36b1	La mémoire tampon est trop petite.\n
+fr	000c	c00d36b2	Requête invalide.\n
+fr	000c	c00d36b3	Numéro de flux non invalide.\n
+fr	000c	c00d36b4	Type de média invalide.\n
+fr	000c	c00d36b6	L'objet n'est pas été initialisé.\n
+fr	000c	c00d36b7	Représentation non prise en charge.\n
+fr	000c	c00d36b9	Il n'y a plus de types dans la liste de type de médias suggérés.\n
+fr	000c	c00d36ba	Service non pris en charge.\n
+fr	000c	c00d36bb	Erreur inattendue.\n
+fr	000c	c00d36bc	Nom non valide.\n
+fr	000c	c00d36bd	Type non valide.\n
+fr	000c	c00d36be	Format de fichier non valide.\n
+fr	000c	c00d36bf	Index invalide.\n
+fr	000c	c00d36c0	Horodatage non valide.\n
+fr	000c	c00d36c3	Schéma non pris en charge.\n
+fr	000c	c00d36c4	Type de flux d'octets non pris en charge.\n
+fr	000c	c00d36c5	Type de format non pris en charge.\n
+fr	000c	c00d36c8	Pas d'horodatage défini pour l'échantillon.\n
+fr	000c	c00d36c9	Pas de durée définie pour l'échantillon.\n
+fr	000c	c00d36cb	Données invalides dans le flux.\n
+fr	000c	c00d36cf	Les fonctions temps réel ne sont pas disponibles.\n
+fr	000c	c00d36d0	Le taux d'échantillonage n'est pas pris en charge.\n
+fr	000c	c00d36d2	Le sens à rebours n'est pas pris en charge.\n
+fr	000c	c00d36d5	L'objet ou la valeur n'a pas été trouvée.\n
+fr	000c	c00d36d6	La valeur n'est pas disponible.\n
+fr	000c	c00d36d7	L'horloge n'est pas disponible.\n
+fr	000c	c00d36da	Plusieurs souscripteurs ne sont pas pris en charge.\n
+fr	000c	c00d36de	Une erreur irrécupérable s'est produite.\n
+fr	000c	c00d36e0	Échantillon non accessible en écriture.\n
+fr	000c	c00d36e2	La clé n'est pas valide.\n
+fr	000c	c00d36e4	Légende non prise en charge.\n
+fr	000c	c00d36e5	Position non valide.\n
+fr	000c	c00d36e6	L'attribut n'a pas été trouvé.\n
+fr	000c	c00d36e7	Type de propriété non autorisé.\n
+fr	000c	c00d36e8	Type de propriété pas pris en charge.\n
+fr	000c	c00d36e9	Le propriété est vide.\n
+fr	000c	c00d36ea	La propriété n'est pas vide.\n
+fr	000c	c00d36eb	La propriété vecteur n'est pas autorisée.\n
+fr	000c	c00d36ec	La propriété vecteur est requise.\n
+fr	000c	c00d36ed	L'opération a été annulée.\n
+fr	000c	c00d36f0	Ne peut analyser le flux d'octets.\n
+fr	000c	c00d36fb	Longueur du flux d'octets inconnue.\n
+fr	000c	c00d3e80	Aucun événement disponible.\n
+fr	000c	c00d3e84	La fin du flux de média a été atteinte.\n
+fr	000c	c00d3e85	Shutdown() a été appélé.\n
+fr	000c	c00d3e8a	Le flux de média n'a pas d'information de durée.\n
+fr	000c	c00d3e8c	Le format de média a été reconnu mais n'est pas valide.\n
+fr	000c	c00d3e8d	La propriété est introuvable.\n
+fr	000c	c00d3e8e	La propriété est en lecture seule.\n
+fr	000c	c00d3e8f	La propriété n'est pas autorisée.\n
+fr	000c	c00d3e91	La source de média n'a pas démarré.\n
+fr	000c	c00d3e98	Le format de média n'est pas pris en charge.\n
+fr	000c	c00d3e9b	Ressource en cours d'utilisation.\n
+fr	000c	c00d3e9c	Aucun flux de données médis n'a été détecté.\n
+fr	000c	c00d3e9e	Caractéristiques du média source non prises en charge.\n
+fr	000c	c00d4a38	Le récepteur de flux a été enlevé.\n
+fr	000c	c00d4a3a	Les récepteurs de flux sont désynchronisés.\n
+fr	000c	c00d4a3c	Le récepteur de flux existe déjà.\n
+fr	000c	c00d4a3d	L'allocation d'échantillons a été annulée.\n
+fr	000c	c00d4a3e	L'allocateur d'échantillons est vide.\n
+fr	000c	c00d4a3f	Le récepteur a déjà été arrêté.\n
+fr	000c	c00d4a41	Aucun flux n'a été sélectionné pour le récepteur.\n
+fr	000c	c00d4a43	Métadonnées trop longues.\n
+fr	000c	c00d4a44	Aucun échantillon n'a été traité par le récepteur.\n
+fr	000c	c00d4a45	Le récepteur n'a pas reçu les en-têtes attendues.\n
+fr	000c	c00d520e	Le nœud optionnel n'est pas valide.\n
+fr	000c	c00d5211	Impossible de trouver le décrypteur.\n
+fr	000c	c00d5212	Le Codec n'a pas été trouvé.\n
+fr	000c	c00d5213	Impossible de connecter les nœuds de la topologie.\n
+fr	000c	c00d5214	Demande de topologie non prise en charge.\n
+fr	000c	c00d5216	Un ou plusieurs cycles ont été trouvés dans la topologie.\n
+fr	000c	c00d5218	Descripteur de flux manquant.\n
+fr	000c	c00d5219	Le descripteur de flux n'est pas sélectionné.\n
+fr	000c	c00d521a	La source est manquante.\n
+hr	001a	c00d36bc	Neispravno ime.\n
+hr	001a	c00d36bf	Neispravan indeks.\n
+hu	000e	c00d36bc	Érvénytelen név.\n
+hu	000e	c00d36bf	Érvénytelen index.\n
+it	0010	c00d36bc	Nome non valido.\n
+it	0010	c00d36bf	Indice non valido.\n
+ja	0011	000d36d8	開始リクエストはすでになされています。\n
+ja	0011	000d4a42	シンクは確定されていません。\n
+ja	0011	000d9c44	クロックは停止されていました\n
+ja	0011	c00d36b0	Media Foundation プラットフォームは初期化されていません。\n
+ja	0011	c00d36b1	バッファーが小さすぎます。\n
+ja	0011	c00d36b2	リクエストが正しくありません。\n
+ja	0011	c00d36b3	ストリーム番号は正しくありません。\n
+ja	0011	c00d36b4	メディア タイプが正しくありません。\n
+ja	0011	c00d36b5	これ以上の入力は受け入れられません。\n
+ja	0011	c00d36b6	オブジェクトが初期化されていません。\n
+ja	0011	c00d36b7	描写はサポートされていません。\n
+ja	0011	c00d36b9	提案するメディア タイプの一覧にはこれ以上のタイプがありません。\n
+ja	0011	c00d36ba	サポートされていないサービスです。\n
+ja	0011	c00d36bb	予期しないエラーです。\n
+ja	0011	c00d36bc	名前は正しくありません。\n
+ja	0011	c00d36bd	タイプが正しくありません。\n
+ja	0011	c00d36be	ファイル フォーマットが正しくありません。\n
+ja	0011	c00d36bf	インデックスが正しくありません。\n
+ja	0011	c00d36c0	タイムスタンプが正しくありません。\n
+ja	0011	c00d36c3	サポートされていないスキームです。\n
+ja	0011	c00d36c4	サポートされていないバイトストリームの種類です。\n
+ja	0011	c00d36c5	サポートされていないタイム フォーマットです。\n
+ja	0011	c00d36c8	サンプルにタイムスタンプが設定されていません。\n
+ja	0011	c00d36c9	サンプルに継続時間がありません。\n
+ja	0011	c00d36cb	ストリーム データは正しくありません。\n
+ja	0011	c00d36cf	リアルタイム サポートは使用できません。\n
+ja	0011	c00d36d0	サポートされていない再生速度です。\n
+ja	0011	c00d36d1	サポートされていない間引きです。\n
+ja	0011	c00d36d2	逆再生はサポートされていません。\n
+ja	0011	c00d36d3	サポートしていない再生速度の遷移です。\n
+ja	0011	c00d36d4	再生速度の変更は予約済みでした。\n
+ja	0011	c00d36d5	オブジェクトまたは値が見つかりませんでした。\n
+ja	0011	c00d36d6	値は使用可能ではありません。\n
+ja	0011	c00d36d7	クロックは使用可能ではありません。\n
+ja	0011	c00d36d9	開始リクエストはすでになされています。\n
+ja	0011	c00d36da	複数のサブスクライバーはサポートされていません。\n
+ja	0011	c00d36db	タイマーが孤立していました。\n
+ja	0011	c00d36dc	状態遷移が完了していません。\n
+ja	0011	c00d36dd	サポートしていない状態遷移です。\n
+ja	0011	c00d36de	回復不可能なエラーが発生しました。\n
+ja	0011	c00d36df	サンプルのバッファーが大きすぎます。\n
+ja	0011	c00d36e0	サンプルが書き込み可能ではありません。\n
+ja	0011	c00d36e2	キーが正しくありません。\n
+ja	0011	c00d36e3	開始バージョンが間違っています。\n
+ja	0011	c00d36e4	サポートされていないキャプションです。\n
+ja	0011	c00d36e5	位置が正しくありません。\n
+ja	0011	c00d36e6	属性が見つかりません。\n
+ja	0011	c00d36e7	プロパティの型は許可されていません。\n
+ja	0011	c00d36e8	プロパティの型はサポートされていません。\n
+ja	0011	c00d36e9	プロパティが空です。\n
+ja	0011	c00d36ea	プロパティは空ではありません。\n
+ja	0011	c00d36eb	配列プロパティは許可されていません。\n
+ja	0011	c00d36ec	配列プロパティが必要です。\n
+ja	0011	c00d36ed	操作は中断されました。\n
+ja	0011	c00d36ee	バイトストリームはシーク可能ではありません。\n
+ja	0011	c00d36ef	セーフモードではプラットフォームは無効です。\n
+ja	0011	c00d36f0	バイトストリームを解析できませんでした。\n
+ja	0011	c00d36f1	相互排他フラグがソース リゾルバーに渡されました。\n
+ja	0011	c00d36fb	バイトストリームの長さが不明です。\n
+ja	0011	c00d36ff	作業キューのインデックスが正しくありません。\n
+ja	0011	c00d3e80	使用可能なイベントがありません。\n
+ja	0011	c00d3e82	メディア ソースの状態遷移が正しくありません。\n
+ja	0011	c00d3e84	メディア ストリームの終端に達しました。\n
+ja	0011	c00d3e85	Shutdown() が呼ばれました。\n
+ja	0011	c00d3e8a	メディア ストリームに継続時間が設定されていません。\n
+ja	0011	c00d3e8c	メディア フォーマットは認識されましたが正しくありませんでした。\n
+ja	0011	c00d3e8d	プロパティが見つかりませんでした。\n
+ja	0011	c00d3e8e	プロパティは読み取り専用です。\n
+ja	0011	c00d3e8f	プロパティは許可されていません。\n
+ja	0011	c00d3e91	メディア ソースは開始されていません。\n
+ja	0011	c00d3e98	サポートされていないメディア フォーマットです。\n
+ja	0011	c00d3e9b	メディア ソースは誤った状態にあります。\n
+ja	0011	c00d3e9c	メディア ソースが選択されていませんでした。\n
+ja	0011	c00d3e9e	サポートされていないメディア ソースの特性です。\n
+ja	0011	c00d4a38	ストリーム シンクは取り除かれました。\n
+ja	0011	c00d4a3a	ストリーム シンクが同期していません。\n
+ja	0011	c00d4a3b	メディア シンク ストリームのシンク セットは固定されています。\n
+ja	0011	c00d4a3c	ストリーム シンクはすでに存在します。\n
+ja	0011	c00d4a3d	サンプルの割り当ては中断されました。\n
+ja	0011	c00d4a3e	サンプル アロケーターは空です。\n
+ja	0011	c00d4a3f	シンクはすでに停止していました。\n
+ja	0011	c00d4a40	ASF ファイル シンクに対するビットレートが不明でした。\n
+ja	0011	c00d4a41	シンクとなるストリームが選択されませんでした。\n
+ja	0011	c00d4a43	メタデータが長すぎました。\n
+ja	0011	c00d4a44	サンプルがシンクに処理されませんでした。\n
+ja	0011	c00d4a45	シンクにて必須ヘッダーが提供されませんでした。\n
+ja	0011	c00d520e	任意指定のノードは正しくありません。\n
+ja	0011	c00d5211	復号化ノードが見つかりません。\n
+ja	0011	c00d5212	コーデックが見つかりませんでした。\n
+ja	0011	c00d5213	トポロジのノードを接続できません。\n
+ja	0011	c00d5214	トポロジ要求はサポートされていません。\n
+ja	0011	c00d5215	トポロジの時刻属性が正しくありません。\n
+ja	0011	c00d5216	トポロジがループしています。\n
+ja	0011	c00d5217	プレゼンテーション記述子が見つかりません。\n
+ja	0011	c00d5218	ストリーム記述子が見つかりません。\n
+ja	0011	c00d5219	ストリーム記述子が選択されていません。\n
+ja	0011	c00d521a	ソースが見つかりません。\n
+ja	0011	c00d521b	トポロジ ローダーはシンクの活動をサポートしていません。\n
+ja	0011	c00d9c41	クロックにタイム ソースがセットされていません。\n
+ja	0011	c00d9c42	クロックの状態は設定済みでした。\n
+ja	0011	c00d9c43	クロックが単純ではありません\n
+ka	0037	000d36d8	დაწყების მოთხოვნა უკვე განხორციელებულია.\n
+ka	0037	000d4a42	გამოსავალი არ დასრულებულა.\n
+ka	0037	000d9c44	საათი გაჩერდა.\n
+ka	0037	c00d36b0	პლატფორმა Media Foundation ინიციალიზებული არაა.\n
+ka	0037	c00d36b1	ბუფერი მეტისმეტად პატარაა.\n
+ka	0037	c00d36b2	არასწორი მოთხოვნა.\n
+ka	0037	c00d36b3	არასწორი ნაკადის ნომერი.\n
+ka	0037	c00d36b4	არასწორი მედიის ტიპი.\n
+ka	0037	c00d36b5	მეტ შეტანას ვერ ვიზამ.\n
+ka	0037	c00d36b6	ობიექტი ინიციალიზებული არაა.\n
+ka	0037	c00d36b7	წარმოდგენა მხარდაჭერილი არაა.\n
+ka	0037	c00d36b9	ნარჩევი მედიის ტიპების სიაში მეტი ტიპი აღარაა.\n
+ka	0037	c00d36ba	მხარდაუჭერელი მოწყობილოვა.\n
+ka	0037	c00d36bb	მოულოდნელი შეცდომა.\n
+ka	0037	c00d36bc	არასწორი სახელი.\n
+ka	0037	c00d36bd	არასწორი ტიპი.\n
+ka	0037	c00d36be	არასწორი ფაილის ფორმატი.\n
+ka	0037	c00d36bf	არასწორი ინდექსი.\n
+ka	0037	c00d36c0	არასწორი დროის შტამპი.\n
+ka	0037	c00d36c3	მხარდაუჭერელი სქემა.\n
+ka	0037	c00d36c4	მხარდაუჭერელი ბაიტების ნაკადის ტიპი.\n
+ka	0037	c00d36c5	მხარდაუჭერელი დროის ფორმატი.\n
+ka	0037	c00d36c8	სემპლისთვის დროის შტამპი დაყენებული არაა.\n
+ka	0037	c00d36c9	სემპლისთვის ხანგრძლივობა დაყენებული არაა.\n
+ka	0037	c00d36cb	არასწორი ნაკადის მონაცემები.\n
+ka	0037	c00d36cf	რეალურ დროში მხარდაჭერა ხელმისაწვდომი არაა.\n
+ka	0037	c00d36d0	მხარდაუჭერელი სიხშირე.\n
+ka	0037	c00d36d1	მხარდაუჭერელი დათხელება.\n
+ka	0037	c00d36d2	შებრუნება მხარდაუჭერელია.\n
+ka	0037	c00d36d3	მხარდაუჭერელი სიხშირის გარდაქმნა.\n
+ka	0037	c00d36d4	სიხშირის ცვლილება წინასწარ გამოვიცანი.\n
+ka	0037	c00d36d5	ობიექტის მნიშვნელობა ვერ ვიპოვე.\n
+ka	0037	c00d36d6	მნიშვნელობა ხელმისაწვდომი არაა.\n
+ka	0037	c00d36d7	საათი ხელმისაწვდომი არაა.\n
+ka	0037	c00d36d9	დაწყების მოთხოვნა უკვე განხორციელებულია.\n
+ka	0037	c00d36da	ერთზე მეტი გამომწერი მხარდაჭერილი არაა.\n
+ka	0037	c00d36db	ტაიმერი მიტოვებულია.\n
+ka	0037	c00d36dc	მდგომარეობის გადასვლა რიგშია.\n
+ka	0037	c00d36dd	მხარდაუჭერელი მდგომარეობის გადასვლა.\n
+ka	0037	c00d36de	აღმოჩენილია აღუდგენელი შეცდომა.\n
+ka	0037	c00d36df	სემპლს მეტისმეტად ბევრი ბუფერი გააჩნია.\n
+ka	0037	c00d36e0	სემპლი ჩაწერადი არაა.\n
+ka	0037	c00d36e2	გასაღები არასწორია.\n
+ka	0037	c00d36e3	არასწორი გაშვების ვერსია.\n
+ka	0037	c00d36e4	მხარდაუჭერელი წარწერა.\n
+ka	0037	c00d36e5	არასწორი მდებარეობა.\n
+ka	0037	c00d36e6	ატრიბუტი ვერ ვიპოვე.\n
+ka	0037	c00d36e7	თვისების ტიპი დაშვებული არაა.\n
+ka	0037	c00d36e8	თვისების ტიპი მხარდაჭერილი არაა.\n
+ka	0037	c00d36e9	თვისება ცარიელია.\n
+ka	0037	c00d36ea	თვისება ცარიელი არაა.\n
+ka	0037	c00d36eb	ვექტორული თვისება დაშვებული არაა.\n
+ka	0037	c00d36ec	ვექტორული თვისების ქონა აუცილებელია.\n
+ka	0037	c00d36ed	ოპერაცია გაუქმდა.\n
+ka	0037	c00d36ee	მონაცემების ნაკადი გადახვევადი არაა.\n
+ka	0037	c00d36ef	დაცულ რეჟიმში პლატფორმა გამორთულია.\n
+ka	0037	c00d36f0	მონაცემების ნაკადის დამუშავების შეცდომა.\n
+ka	0037	c00d36f1	წყაროს ამომხსნელისთვის გადაცემული ალმები ურთიერთგამომრიცხავია.\n
+ka	0037	c00d36fb	უცნობი მონაცემების ნაკადის სიგრძე.\n
+ka	0037	c00d36ff	არასწორი სამუშაოს რიგის ინდექსი.\n
+ka	0037	c00d3e80	ხელმისაწვდომი მოვლენების გარეშე.\n
+ka	0037	c00d3e82	არასწორი მედიის წყაროს მდგომარეობის გადასვლა.\n
+ka	0037	c00d3e84	მიღწეულია მედიის ნაკადის ბოლო.\n
+ka	0037	c00d3e85	გამოძახებულია Shutdown().\n
+ka	0037	c00d3e8a	მედიის ნაკადს ხანგრძლივობა მითითებული არ აქვს.\n
+ka	0037	c00d3e8c	მედიის ფორმატი ამოცნობილი, მაგრამ არასწორია.\n
+ka	0037	c00d3e8d	თვისება ნაპოვნი არაა.\n
+ka	0037	c00d3e8e	თვისება მხოლოდ-კითხვადია.\n
+ka	0037	c00d3e8f	თვისება დაშვებული არაა.\n
+ka	0037	c00d3e91	მედიის წყარო გაშვებული არაა.\n
+ka	0037	c00d3e98	მხარდაუჭერელი მედიის ფორმატი.\n
+ka	0037	c00d3e9b	მედიის წყაროს მდგომარეობა არასწორია.\n
+ka	0037	c00d3e9c	მედიის ნაკადი არჩეული არაა.\n
+ka	0037	c00d3e9e	მხარდაუჭერელი მედიის წყაროს მახასიათებლები.\n
+ka	0037	c00d4a38	ნაკადის გამოსავალი წაიშალა.\n
+ka	0037	c00d4a3a	ნაკადის გამოსავლების სინქრონიზაცია დარღვეულია.\n
+ka	0037	c00d4a3b	მედიის გამოსავლის ნაკადის გამოსავლების ნაკრები ფიქსირებულია.\n
+ka	0037	c00d4a3c	ნაკადის გამოსავალი უკვე არსებობს.\n
+ka	0037	c00d4a3d	სემპლის გამოყოფა გაუქმდა.\n
+ka	0037	c00d4a3e	სემპლის გამომყოფი ცარიელია.\n
+ka	0037	c00d4a3f	გამოსავალი უკვე გაჩერებულია.\n
+ka	0037	c00d4a40	ბიტრეიტი უცნობია ASF ფაილის გამოსავლისთვის.\n
+ka	0037	c00d4a41	გამოსავლისთვის ნაკადები არჩეული არაა.\n
+ka	0037	c00d4a43	მეტამონაცემები მეტისმეტად გრძელია.\n
+ka	0037	c00d4a44	გამოსავლის მიერ სინჯები არ დამუშავებულა.\n
+ka	0037	c00d4a45	გამოსავალი აუცილებელი თავსართებით არ იყო მოწოდებული.\n
+ka	0037	c00d520e	არასავალდებულო კვანძი არასწორია.\n
+ka	0037	c00d5211	გამშიფრავი ვერ ვიპოვე.\n
+ka	0037	c00d5212	კოდეკი ვერ ვიპოვე.\n
+ka	0037	c00d5213	ტოპოლოგიის კვანძების მიერთების შეცდომა.\n
+ka	0037	c00d5214	ტოპოლოგის მოთხოვნა მხარდაჭერილი არაა.\n
+ka	0037	c00d5215	არასწორი ტოპოლოგიის დროის ატრიბუტები.\n
+ka	0037	c00d5216	ტოპოლოგიაში აღმოჩენილია მარყუჟები.\n
+ka	0037	c00d5217	პრეზენტაციის დესკრიპტორი აღმოჩენილი არაა.\n
+ka	0037	c00d5218	ნაკადის დესკრიპტორი არმოჩენილი არაა.\n
+ka	0037	c00d5219	ნაკადის დესკრიპტორი არჩეული არაა.\n
+ka	0037	c00d521a	წყარო ვერ ვიპოვე.\n
+ka	0037	c00d521b	ტოპოლოგიის ჩამტვირთავს გამოსავლის აქტივაციების მხარდაწერა არ აქვს.\n
+ka	0037	c00d9c41	დროის წყარო მითითებული არაა.\n
+ka	0037	c00d9c42	საათის მდგომარეობა უკვე დაყენებული იყო.\n
+ka	0037	c00d9c43	საათი მარტივი არაა.\n
+ko	0012	000d36d8	시작 요청이 이미 이루어졌습니다.\n
+ko	0012	000d4a42	싱크가 완료되지 않았습니다.\n
+ko	0012	000d9c44	시계가 중지되었습니다\n
+ko	0012	c00d36b0	미디어 기초 플랫폼이 초기화되지 않았습니다.\n
+ko	0012	c00d36b1	버퍼가 너무 작습니다.\n
+ko	0012	c00d36b2	유효하지 않은 요청.\n
+ko	0012	c00d36b3	유효하지 않은 스트림 번호.\n
+ko	0012	c00d36b4	유효하지 않은 미디어 형식.\n
+ko	0012	c00d36b5	더 이상 입력이 허용되지 않습니다.\n
+ko	0012	c00d36b6	객체가 초기화되지 않았습니다.\n
+ko	0012	c00d36b7	표현이 지원되지 않습니다.\n
+ko	0012	c00d36b9	제안된 미디어 형식 목록에 더 이상 형식이 없습니다.\n
+ko	0012	c00d36ba	지원되지 않는 서비스입니다.\n
+ko	0012	c00d36bb	예상치 못한 오류입니다.\n
+ko	0012	c00d36bc	유효하지 않은 이름.\n
+ko	0012	c00d36bd	유효하지 않은 형식.\n
+ko	0012	c00d36be	유효하지 않은 파일 형식.\n
+ko	0012	c00d36bf	유효하지 않은 인덱스.\n
+ko	0012	c00d36c0	유효하지 않은 타임스탬프.\n
+ko	0012	c00d36c3	지원되지 않는 스킴입니다.\n
+ko	0012	c00d36c4	지원되지 않는 바이트스트림 형식입니다.\n
+ko	0012	c00d36c5	지원되지 않는 시간 형식입니다.\n
+ko	0012	c00d36c8	이 샘플에 대한 타임스탬프가 설정되지 않았습니다.\n
+ko	0012	c00d36c9	샘플에 대한 재생 시간 설정이 없습니다.\n
+ko	0012	c00d36cb	유효하지 않은 스트림 데이터.\n
+ko	0012	c00d36cf	실시간 지원을 사용할 수 없습니다.\n
+ko	0012	c00d36d0	지원되지 않는 비율입니다.\n
+ko	0012	c00d36d1	지원되지 않는 THINING.\n
+ko	0012	c00d36d2	반전은 지원되지 않습니다.\n
+ko	0012	c00d36d3	지원되지 않는 비율 변환입니다.\n
+ko	0012	c00d36d4	비율 변경이 선점되었습니다.\n
+ko	0012	c00d36d5	객체 또는 값을 찾을 수 없습니다.\n
+ko	0012	c00d36d6	값을 사용할 수 없습니다.\n
+ko	0012	c00d36d7	시계를 사용할 수 없습니다.\n
+ko	0012	c00d36d9	시작 요청이 이미 이루어졌습니다.\n
+ko	0012	c00d36da	다중 가입자는 지원되지 않습니다.\n
+ko	0012	c00d36db	타이머가 분리되었습니다.\n
+ko	0012	c00d36dc	상태 전환이 보류 중입니다.\n
+ko	0012	c00d36dd	지원되지 않는 상태 전환입니다.\n
+ko	0012	c00d36de	복구할 수 없는 오류가 발생했습니다.\n
+ko	0012	c00d36df	샘플에 버퍼가 너무 많습니다.\n
+ko	0012	c00d36e0	샘플에 쓰기가 가능하지 않습니다.\n
+ko	0012	c00d36e2	유효하지 않은 키입니다.\n
+ko	0012	c00d36e3	시작 버전이 잘못되었습니다.\n
+ko	0012	c00d36e4	지원되지 않는 자막입니다.\n
+ko	0012	c00d36e5	유효하지 않은 위치.\n
+ko	0012	c00d36e6	특성을 찾을 수 없습니다.\n
+ko	0012	c00d36e7	속성 형식이 허용되지 않습니다.\n
+ko	0012	c00d36e8	속성 형식이 지원되지 않습니다.\n
+ko	0012	c00d36e9	속성이 비어 있습니다.\n
+ko	0012	c00d36ea	속성이 비어 있지 않습니다.\n
+ko	0012	c00d36eb	벡터 속성이 허용되지 않습니다.\n
+ko	0012	c00d36ec	벡터 속성이 필요합니다.\n
+ko	0012	c00d36ed	작업이 취소되었습니다.\n
+ko	0012	c00d36ee	바이트 스트림은 검색할 수 없습니다.\n
+ko	0012	c00d36ef	안전 모드에서 플랫폼을 사용할 수 없습니다.\n
+ko	0012	c00d36f0	바이트 스트림을 구문 분석할 수 없습니다.\n
+ko	0012	c00d36f1	상호 배타적이 플래그가 원본 확인자에 전달되었습니다.\n
+ko	0012	c00d36fb	알 수 없는 바이트 스트림 길이입니다.\n
+ko	0012	c00d36ff	유효하지 않은 작업 큐 인덱스.\n
+ko	0012	c00d3e80	사용할 수 있는 이벤트가 없습니다.\n
+ko	0012	c00d3e82	유효하지 않은 미디어 원본 상태 전환.\n
+ko	0012	c00d3e84	미디어 스트림의 끝에 도달했습니다.\n
+ko	0012	c00d3e85	Shutdown()이 호출되었습니다.\n
+ko	0012	c00d3e8a	미디어 스트림에 기간 설정이 없습니다.\n
+ko	0012	c00d3e8c	미디어 형식이 인식되었지만 유효하지 않습니다.\n
+ko	0012	c00d3e8d	속성을 찾을 수 없습니다.\n
+ko	0012	c00d3e8e	속성이 읽기 전용입니다.\n
+ko	0012	c00d3e8f	속성이 허용되지 않습니다.\n
+ko	0012	c00d3e91	미디어 원본이 시작되지 않았습니다.\n
+ko	0012	c00d3e98	지원되지 않는 미디어 형식입니다.\n
+ko	0012	c00d3e9b	미디어 원본이 잘못된 상태에 있습니다.\n
+ko	0012	c00d3e9c	미디어 스트림이 선택되지 않았습니다.\n
+ko	0012	c00d3e9e	지원되지 않는 미디어 원본 특성입니다.\n
+ko	0012	c00d4a38	스트림 싱크가 제거되었습니다.\n
+ko	0012	c00d4a3a	스트림 싱크가 동기화되지 않습니다.\n
+ko	0012	c00d4a3b	미디어 싱크 스트림 싱크 세트가 고정되어 있습니다.\n
+ko	0012	c00d4a3c	스트림 싱크가 이미 존재합니다.\n
+ko	0012	c00d4a3d	샘플 할당이 취소되었습니다.\n
+ko	0012	c00d4a3e	샘플 할당자가 비어 있습니다.\n
+ko	0012	c00d4a3f	싱크가 이미 중지되었습니다.\n
+ko	0012	c00d4a40	ASF 파일 싱크에 대한 비트레이트를 알 수 없습니다.\n
+ko	0012	c00d4a41	싱크에 대한 스트림이 선택되지 않았습니다.\n
+ko	0012	c00d4a43	메타데이터가 너무 깁니다.\n
+ko	0012	c00d4a44	싱크가 샘플을 처리하지 않았습니다.\n
+ko	0012	c00d4a45	싱크가 필요한 헤더를 제공하지 않았습니다.\n
+ko	0012	c00d520e	유효하지 않은 선택적 노드입니다.\n
+ko	0012	c00d5211	암호 해독기를 찾을 수 없습니다.\n
+ko	0012	c00d5212	코덱을 찾을 수 없습니다.\n
+ko	0012	c00d5213	토폴로지 노드를 연결할 수 없습니다.\n
+ko	0012	c00d5214	토폴로지 요청이 지원되지 않습니다.\n
+ko	0012	c00d5215	유효하지 않은 토폴로지 시간 특성.\n
+ko	0012	c00d5216	토폴로지에 루프가 있습니다.\n
+ko	0012	c00d5217	프리젠테이션 설명자가 없습니다.\n
+ko	0012	c00d5218	스트림 설명자가 없습니다.\n
+ko	0012	c00d5219	스트림 설명자가 선택되지 않았습니다.\n
+ko	0012	c00d521a	원본이 없습니다.\n
+ko	0012	c00d521b	토폴로지 로더가 싱크 활성화를 지원하지 않습니다.\n
+ko	0012	c00d9c41	시계가 시간 원본 집합을 가지고 있지 않습니다.\n
+ko	0012	c00d9c42	시계 상태가 이미 설정되었습니다.\n
+ko	0012	c00d9c43	시계가 단순하지 않습니다\n
+lt	0027	000d36d8	Pradžios užklausa jau padaryta.\n
+lt	0027	000d4a42	Rinktuvas nebuvo užbaigtas.\n
+lt	0027	000d9c44	Laikrodis buvo sustabdytas\n
+lt	0027	c00d36b0	Medijos pagrindo platforma neinicijuota.\n
+lt	0027	c00d36b1	Buferis per mažas.\n
+lt	0027	c00d36b2	Neteisinga užklausa.\n
+lt	0027	c00d36b3	Neteisingas srauto numeris.\n
+lt	0027	c00d36b4	Neteisingas medijos tipas.\n
+lt	0027	c00d36b5	Daugiau įvedimo nepriimama.\n
+lt	0027	c00d36b6	Objektas neinicijuotas.\n
+lt	0027	c00d36b7	Reprezentavimas nepalaikomas.\n
+lt	0027	c00d36b9	Daugiau nėra tipų siūlomų medijos tipų sąraše.\n
+lt	0027	c00d36ba	Nepalaikoma tarnyba.\n
+lt	0027	c00d36bb	Netikėta klaida.\n
+lt	0027	c00d36bc	Neteisingas vardas.\n
+lt	0027	c00d36bd	Neteisingas tipas.\n
+lt	0027	c00d36be	Neteisingas failo formatas.\n
+lt	0027	c00d36bf	Neteisingas indeksas.\n
+lt	0027	c00d36c0	Neteisinga laiko žyma.\n
+lt	0027	c00d36c3	Nepalaikoma schema.\n
+lt	0027	c00d36c4	Nepalaikomas baitų srauto tipas.\n
+lt	0027	c00d36c5	Nepalaikomas laiko formatas.\n
+lt	0027	c00d36c8	Laiko žyma nenustatyta elementui.\n
+lt	0027	c00d36c9	Trukmė nenustatyta elementui.\n
+lt	0027	c00d36cb	Neteisingi srauto duomenys.\n
+lt	0027	c00d36cf	Tikralaikis palaikymas neprieinamas.\n
+lt	0027	c00d36d0	Nepalaikomas dažnis.\n
+lt	0027	c00d36d1	Nepalaikomas retinimas.\n
+lt	0027	c00d36d2	Apgręžimas nepalaikomas.\n
+lt	0027	c00d36d3	Nepalaikoma dažnio moduliacija.\n
+lt	0027	c00d36d4	Dažnio pakeitimui užkirstas kelias.\n
+lt	0027	c00d36d5	Objektas ar reikšmė nerasta.\n
+lt	0027	c00d36d6	Reikšmė neprieinama.\n
+lt	0027	c00d36d7	Laikrodis neprieinamas.\n
+lt	0027	c00d36d9	Pradžios užklausa jau padaryta.\n
+lt	0027	c00d36da	Daugybiniai abonentai nepalaikomi.\n
+lt	0027	c00d36db	Laikmatis buvo apleistas.\n
+lt	0027	c00d36dc	Būsenos perėjimas laukiamas.\n
+lt	0027	c00d36dd	Nepalaikomas būsenos perėjimas.\n
+lt	0027	c00d36de	Įvyko nepataisoma klaida.\n
+lt	0027	c00d36df	Elementas turi per daug buferių.\n
+lt	0027	c00d36e0	Į elementą negalima rašyti.\n
+lt	0027	c00d36e2	Raktas neteisingas.\n
+lt	0027	c00d36e3	Bloga paleidimo versija.\n
+lt	0027	c00d36e4	Nepalaikoma antraštė.\n
+lt	0027	c00d36e5	Neteisinga pozicija.\n
+lt	0027	c00d36e6	Atributas nerastas.\n
+lt	0027	c00d36e7	Savybės tipas neleidžiamas.\n
+lt	0027	c00d36e8	Savybės tipas nepalaikomas.\n
+lt	0027	c00d36e9	Savybė tuščia.\n
+lt	0027	c00d36ea	Savybė netuščia.\n
+lt	0027	c00d36eb	Vektorinė savybė neleidžiama.\n
+lt	0027	c00d36ec	Vektorinė savybė būtina.\n
+lt	0027	c00d36ed	Operacija nutraukta.\n
+lt	0027	c00d36ee	Baitų srautas yra nuoseklus.\n
+lt	0027	c00d36ef	Platforma išjungta saugioje veiksenoje.\n
+lt	0027	c00d36f0	Nepavyko išnagrinėti baitų srauto.\n
+lt	0027	c00d36f1	Nesuderinami žymos bitai perduoti šaltinio nustatymui.\n
+lt	0027	c00d36fb	Nežinomas baitų srauto ilgis.\n
+lt	0027	c00d36ff	Neteisingas darbo eilės indeksas.\n
+lt	0027	c00d3e80	Nėra pasiekiamų įvykių.\n
+lt	0027	c00d3e82	Neteisingas medijos šaltinio būsenos perėjimas.\n
+lt	0027	c00d3e84	Pasiekta medijos srauto pabaiga.\n
+lt	0027	c00d3e85	Shutdown() buvo iškviesta.\n
+lt	0027	c00d3e8a	Medijos srautui nenustatyta trukmė.\n
+lt	0027	c00d3e8c	Medijos formatas atpažintas, bet neteisingas.\n
+lt	0027	c00d3e8d	Savybė nerasta.\n
+lt	0027	c00d3e8e	Savybė tik skaitymui.\n
+lt	0027	c00d3e8f	Savybė neleidžiama.\n
+lt	0027	c00d3e91	Medijos šaltinis nepradėtas.\n
+lt	0027	c00d3e98	Nepalaikomas medijos formatas.\n
+lt	0027	c00d3e9b	Medijos šaltinis neteisingoje būsenoje.\n
+lt	0027	c00d3e9c	Nepasirinktas nė vienas medijos srautas.\n
+lt	0027	c00d3e9e	Nepalaikomos medijos šaltinio charakteristikos.\n
+lt	0027	c00d4a38	Srauto rinktuvas buvo pašalintas.\n
+lt	0027	c00d4a3a	Srauto rinktuvai nesutampa.\n
+lt	0027	c00d4a3b	Medijos rinktuvo srauto rinktuvai fiksuoti.\n
+lt	0027	c00d4a3c	Srauto rinktuvas jau egzistuoja.\n
+lt	0027	c00d4a3d	Elemento paskyrimas nutrauktas.\n
+lt	0027	c00d4a3e	Elementų skirstytuvas tuščias.\n
+lt	0027	c00d4a3f	Rinktuvas jau sustabdytas.\n
+lt	0027	c00d4a40	Pralaidumas buvo nežinomas ASF failo rinktuvui.\n
+lt	0027	c00d4a41	Nepasirinktas nė vienas srautas rinktuvui.\n
+lt	0027	c00d4a43	Metaduomenys per ilgi.\n
+lt	0027	c00d4a44	Rinktuvas neapdorojo nė vieno elemento.\n
+lt	0027	c00d4a45	Rinktuvui nebuvo pateiktos reikalingos antraštės.\n
+lt	0027	c00d520e	Nebūtinas mazgas neteisingas.\n
+lt	0027	c00d5211	Nepavyko rasti dešifratoriaus.\n
+lt	0027	c00d5212	Kodekas nerastas.\n
+lt	0027	c00d5213	Nepavyko sujungti topologijos mazgų.\n
+lt	0027	c00d5214	Topologijos užklausa nepalaikoma.\n
+lt	0027	c00d5215	Neteisingi topologijos laiko atributai.\n
+lt	0027	c00d5216	Aptikti ciklai topologijoje.\n
+lt	0027	c00d5217	Trūksta pateikimo aprašo.\n
+lt	0027	c00d5218	Trūksta srauto aprašo.\n
+lt	0027	c00d5219	Srauto aprašas nepasirinktas.\n
+lt	0027	c00d521a	Trūksta šaltinio.\n
+lt	0027	c00d521b	Topologijos įkėlyklė nepalaiko rinktuvų aktyvatorių.\n
+lt	0027	c00d9c41	Laikrodis neturi nustatyto laiko šaltinio.\n
+lt	0027	c00d9c42	Laikrodžio būsena jau nustatyta.\n
+lt	0027	c00d9c43	Laikrodis nėra paprastas\n
+nb_NO	0414	c00d36b0	Media Foundation plattformen er ikke lastet.\n
+nb_NO	0414	c00d36b1	For lite hurtigminne.\n
+nb_NO	0414	c00d36b2	Ugyldig forespørsel.\n
+nb_NO	0414	c00d36b3	Ugyldig strømnummer.\n
+nb_NO	0414	c00d36b4	Ugyldig mediatype.\n
+nb_NO	0414	c00d36b5	Ingen flere inndata akseptert.\n
+nb_NO	0414	c00d36b6	Objekt er ikke lastet.\n
+nb_NO	0414	c00d36b7	Representasjonen støttes ikke.\n
+nb_NO	0414	c00d36b9	Ingen flere typer i listen av foreslåtte mediatyper.\n
+nb_NO	0414	c00d36ba	Tjenesten støttes ikke.\n
+nb_NO	0414	c00d36bb	Uventet feil.\n
+nb_NO	0414	c00d36bc	Ugyldig navn.\n
+nb_NO	0414	c00d36bd	Ugyldig type.\n
+nb_NO	0414	c00d36be	Ugyldig filformat.\n
+nb_NO	0414	c00d36bf	Ugyldig indeks.\n
+nb_NO	0414	c00d36c0	Ugyldig tidspunkt.\n
+nb_NO	0414	c00d36c3	Skjemaet støttes ikke.\n
+nb_NO	0414	c00d36c5	Tidsformatet støttes ikke.\n
+nb_NO	0414	c00d36cb	Ugyldig strømdata.\n
+nb_NO	0414	c00d36cf	Sanntidsstøtte er ikke tilgjengelig.\n
+nb_NO	0414	c00d36d5	Fant ikke objekt eller verdi.\n
+nb_NO	0414	c00d36d6	Verdi er ikke tilgjengelig.\n
+nb_NO	0414	c00d36d7	Klokken er ikke tilgjengelig.\n
+nb_NO	0414	c00d36de	En ugjenopprettelig feil har oppstått.\n
+nb_NO	0414	c00d36e2	Nøkkelen er ugyldig.\n
+nb_NO	0414	c00d36e5	Ugyldig posisjon.\n
+nb_NO	0414	c00d36e6	Fant ikke egenskapen.\n
+nb_NO	0414	c00d36ed	Operasjonen ble avbrutt.\n
+nb_NO	0414	c00d36ef	Plattformen er avslått i sikkermodus.\n
+nb_NO	0414	c00d3e8a	Mediastrømmen har ingen satt varighet.\n
+nb_NO	0414	c00d3e8c	Mediaformatet ble gjenkjent men er ugyldig.\n
+nb_NO	0414	c00d3e8d	Fant ikke egenskapen.\n
+nb_NO	0414	c00d3e8e	Egenskapen kan kun leses.\n
+nb_NO	0414	c00d3e8f	Egenskapen er ikke tillat.\n
+nb_NO	0414	c00d3e91	Mediakilden er ikke startet.\n
+nb_NO	0414	c00d3e98	Mediaformatet støttes ikke.\n
+nb_NO	0414	c00d3e9c	Ingen mediastrømmer ble valgt.\n
+nb_NO	0414	c00d5212	Fant ikke kodeks.\n
+nb_NO	0414	c00d521a	Kilde mangler.\n
+nl	0013	000d36d8	Startverzoek is al gedaan.\n
+nl	0013	000d4a42	De sink is niet voltooid.\n
+nl	0013	000d9c44	Klok is gestopt\n
+nl	0013	c00d36b0	Media Foundation platform is niet geïnitialiseerd.\n
+nl	0013	c00d36b1	Buffer is te klein.\n
+nl	0013	c00d36b2	Ongeldige aanvraag.\n
+nl	0013	c00d36b3	Ongeldig stream-nummer.\n
+nl	0013	c00d36b4	Ongeldig media-type.\n
+nl	0013	c00d36b5	Verdere invoer niet geaccepteerd.\n
+nl	0013	c00d36b6	Object is niet geïnitialiseerd.\n
+nl	0013	c00d36b7	Weergave niet ondersteund.\n
+nl	0013	c00d36b9	Geen verdere types in de lijst van voorgestelde media types.\n
+nl	0013	c00d36ba	Dienst wordt niet ondersteund.\n
+nl	0013	c00d36bb	Onverwachte fout.\n
+nl	0013	c00d36bc	Ongeldige naam.\n
+nl	0013	c00d36bd	Ongeldig type.\n
+nl	0013	c00d36be	Ongeldig bestandsformaat.\n
+nl	0013	c00d36bf	Ongeldige index.\n
+nl	0013	c00d36c0	Ongeldig tijdstempel.\n
+nl	0013	c00d36c3	Schema wordt niet ondersteund.\n
+nl	0013	c00d36c4	Bytestream-type wordt niet ondersteund.\n
+nl	0013	c00d36c5	Tijdformaat wordt niet ondersteund.\n
+nl	0013	c00d36c8	Tijdstempel is niet ingesteld voor het fragment.\n
+nl	0013	c00d36c9	Lengte niet ingesteld voor het fragment.\n
+nl	0013	c00d36cb	Ongeldige stream data.\n
+nl	0013	c00d36cf	Realtime hulp is niet beschikbaar.\n
+nl	0013	c00d36d0	Tempo wordt niet ondersteund.\n
+nl	0013	c00d36d1	Beeldreductie wordt niet ondersteund.\n
+nl	0013	c00d36d2	Achterwaarts afspelen wordt niet ondersteund.\n
+nl	0013	c00d36d3	Tempo verandering wordt niet ondersteund.\n
+nl	0013	c00d36d4	Tempo verandering is vervallen.\n
+nl	0013	c00d36d5	Object of waarde niet gevonden.\n
+nl	0013	c00d36d6	Waarde is niet beschikbaar.\n
+nl	0013	c00d36d7	Klok is niet beschikbaar.\n
+nl	0013	c00d36d9	Startverzoek is al gedaan.\n
+nl	0013	c00d36da	Meerdere abonnees worden niet ondersteund.\n
+nl	0013	c00d36db	De timer is achtergelaten.\n
+nl	0013	c00d36dc	Statusverandering is bezig.\n
+nl	0013	c00d36dd	Statusverandering wordt niet ondersteund.\n
+nl	0013	c00d36de	Onherstelbare fout opgetreden.\n
+nl	0013	c00d36df	Fragment heeft te veel buffers.\n
+nl	0013	c00d36e0	Fragment is niet beschrijfbaar.\n
+nl	0013	c00d36e2	Sleutel is ongeldig.\n
+nl	0013	c00d36e3	Slechte opstart versie.\n
+nl	0013	c00d36e4	Bijschrift wordt niet ondersteund.\n
+nl	0013	c00d36e5	Ongeldige positie.\n
+nl	0013	c00d36e6	Kenmerk is niet gevonden.\n
+nl	0013	c00d36e7	Eigenschapstype is niet toegestaan.\n
+nl	0013	c00d36e8	Eigenschapstype wordt niet ondersteund.\n
+nl	0013	c00d36e9	Eigenschap is leeg.\n
+nl	0013	c00d36ea	Eigenschap is niet leeg.\n
+nl	0013	c00d36eb	Vectoreigenschap is niet toegestaan.\n
+nl	0013	c00d36ec	Vectoreigenschap is verplicht.\n
+nl	0013	c00d36ed	Bewerking werd geannuleerd.\n
+nl	0013	c00d36ee	Bytestream is niet doorzoekbaar.\n
+nl	0013	c00d36ef	Platform is uitgeschakeld in veilige modus.\n
+nl	0013	c00d36f0	Kan bytestream niet parseren.\n
+nl	0013	c00d36f1	Conflicterende vlaggen doorgeven aan de bronoplossing.\n
+nl	0013	c00d36fb	Onbekende bytestream lengte.\n
+nl	0013	c00d36ff	Ongeldige werkwachtrij index.\n
+nl	0013	c00d3e80	Geen gebeurtenissen beschikbaar.\n
+nl	0013	c00d3e82	Ongeldige statusovergang van de mediabron.\n
+nl	0013	c00d3e84	Het einde van de mediastream is bereikt.\n
+nl	0013	c00d3e85	Shutdown() is aangeroepen.\n
+nl	0013	c00d3e8a	Er is geen duur ingesteld voor de mediastream.\n
+nl	0013	c00d3e8c	Mediaformaat werd herkend, maar is ongeldig.\n
+nl	0013	c00d3e8d	Eigenschap werd niet gevonden.\n
+nl	0013	c00d3e8e	Eigenschap is alleen-lezen.\n
+nl	0013	c00d3e8f	Eigenschap is niet toegestaan.\n
+nl	0013	c00d3e91	Mediabron is niet gestart.\n
+nl	0013	c00d3e98	Mediaformaat wordt niet ondersteund.\n
+nl	0013	c00d3e9b	Mediabron heeft een verkeerde status.\n
+nl	0013	c00d3e9c	Geen mediastreams geselecteerd.\n
+nl	0013	c00d3e9e	Mediabron kenmerken worden niet ondersteund.\n
+nl	0013	c00d4a38	Streamsink is verwijderd.\n
+nl	0013	c00d4a3a	Streamsinks lopen niet synchroon.\n
+nl	0013	c00d4a3b	Mediasink streamsinks staan vast.\n
+nl	0013	c00d4a3c	Streamsink bestaat al.\n
+nl	0013	c00d4a3d	Toegewezen fragment werd geannuleerd.\n
+nl	0013	c00d4a3e	De fragmentverdeler is leeg.\n
+nl	0013	c00d4a3f	De sink was al gestopt.\n
+nl	0013	c00d4a40	Onbekende bitsnelheid voor ASF-bestandssink.\n
+nl	0013	c00d4a41	Geen streams geselecteerd voor de sink.\n
+nl	0013	c00d4a43	Metagegevens waren te lang.\n
+nl	0013	c00d4a44	Geen fragmenten verwerkt door de sink.\n
+nl	0013	c00d4a45	Sink was niet met de benodigde kopteksten geleverd.\n
+nl	0013	c00d520e	Optioneel knooppunt is ongeldig.\n
+nl	0013	c00d5211	Ontsleutelingsmodule niet gevonden.\n
+nl	0013	c00d5212	Codec niet gevonden.\n
+nl	0013	c00d5213	Topologieknooppunten kunnen niet verbonden worden.\n
+nl	0013	c00d5214	Topologieverzoek wordt niet ondersteund.\n
+nl	0013	c00d5215	Ongeldig topologie tijdskenmerk.\n
+nl	0013	c00d5216	Lussen gevonden in topologie.\n
+nl	0013	c00d5217	Presentatiebeschrijving ontbreekt.\n
+nl	0013	c00d5218	Streambeschrijving ontbreekt.\n
+nl	0013	c00d5219	Streambeschrijving is niet geselecteerd.\n
+nl	0013	c00d521a	Bron ontbreekt.\n
+nl	0013	c00d521b	Topologie lader ondersteund geen sinkactiviteiten.\n
+nl	0013	c00d9c41	Klok heeft geen toegewezen tijdbron.\n
+nl	0013	c00d9c42	Klokstatus was al ingesteld.\n
+nl	0013	c00d9c43	Klok is niet eenvoudig\n
+pl	0015	000d36d8	Wysłano już żądanie rozpoczęcia.\n
+pl	0015	000d4a42	Odbiornik nie został zakończony.\n
+pl	0015	000d9c44	Zegar został zatrzymany\n
+pl	0015	c00d36b0	Nie przygotowano platformy Media Foundation.\n
+pl	0015	c00d36b1	Zbyt mały bufor.\n
+pl	0015	c00d36b2	Nieprawidłowe żądanie.\n
+pl	0015	c00d36b3	Nieprawidłowy numer strumienia.\n
+pl	0015	c00d36b4	Nieprawidłowy rodzaj treści.\n
+pl	0015	c00d36b5	Żadne dane wejściowe nie są już przyjmowane.\n
+pl	0015	c00d36b6	Nie rozpoczęto obiektu.\n
+pl	0015	c00d36b7	Przedstawienie nie jest obsługiwane.\n
+pl	0015	c00d36b9	Nie ma już więcej rodzajów w wykazie sugerowanych rodzajów treści.\n
+pl	0015	c00d36ba	Nieobsługiwana usługa.\n
+pl	0015	c00d36bb	Nieoczekiwany błąd.\n
+pl	0015	c00d36bc	Niepoprawna nazwa.\n
+pl	0015	c00d36bd	Nieprawidłowy rodzaj.\n
+pl	0015	c00d36be	Nieprawidłowy format pliku.\n
+pl	0015	c00d36bf	Niepoprawny indeks.\n
+pl	0015	c00d36c0	Nieprawidłowy znacznik czasu.\n
+pl	0015	c00d36c3	Nieobsługiwany układ.\n
+pl	0015	c00d36c4	Nieobsługiwany rodzaj strumienia bajtowego.\n
+pl	0015	c00d36c5	Nieobsługiwany zapis czasu.\n
+pl	0015	c00d36c8	Nie ustawiono znacznika czasu dla próbki.\n
+pl	0015	c00d36c9	Nie ustawiono czasu trwania dla próbki.\n
+pl	0015	c00d36cb	Nieprawidłowy strumień danych.\n
+pl	0015	c00d36cf	Obsługa w czasie rzeczywistym jest niedostępna.\n
+pl	0015	c00d36d0	Nieobsługiwana szybkość.\n
+pl	0015	c00d36d1	Nieobsługiwane pocienianie.\n
+pl	0015	c00d36d2	Odwracanie jest nieobsługiwane.\n
+pl	0015	c00d36d3	Nieobsługiwane przejście szybkości.\n
+pl	0015	c00d36d4	Zmiana szybkości została ustawiona z wyprzedzeniem.\n
+pl	0015	c00d36d5	Nie znaleziono obiektu lub wartości.\n
+pl	0015	c00d36d6	Wartość jest niedostępna.\n
+pl	0015	c00d36d7	Zegar nie jest dostępny.\n
+pl	0015	c00d36d9	Wysłano już żądanie rozpoczęcia.\n
+pl	0015	c00d36da	Brak obsługi wielu subskrybentów.\n
+pl	0015	c00d36db	Czasomierz został osierocony.\n
+pl	0015	c00d36dc	Oczekiwanie na przejście stanu.\n
+pl	0015	c00d36dd	Nieobsługiwane przejście stanu.\n
+pl	0015	c00d36de	Wystąpił błąd bez możliwości kontynuacji.\n
+pl	0015	c00d36df	Próbka ma zbyt dużo buforów.\n
+pl	0015	c00d36e0	Próbka jest nie do zapisu.\n
+pl	0015	c00d36e2	Nieprawidłowy klucz.\n
+pl	0015	c00d36e3	Zła wersja początkowa.\n
+pl	0015	c00d36e4	Nieobsługiwany podpis.\n
+pl	0015	c00d36e5	Nieprawidłowe położenie.\n
+pl	0015	c00d36e6	Nie znaleziono atrybutu.\n
+pl	0015	c00d36e7	Rodzaj własności jest niedozwolony.\n
+pl	0015	c00d36e8	Rodzaj własności jest nieobsługiwany.\n
+pl	0015	c00d36e9	Własność jest pusta.\n
+pl	0015	c00d36ea	Własność nie jest pusta.\n
+pl	0015	c00d36eb	Własność wektorowa jest niedozwolona.\n
+pl	0015	c00d36ec	Wymagana jest własność wektora.\n
+pl	0015	c00d36ed	Zaniechano działania.\n
+pl	0015	c00d36ee	Strumień bajtów nie zezwala na przewijanie.\n
+pl	0015	c00d36ef	Platforma jest wyłączona w trybie bezpiecznym.\n
+pl	0015	c00d36f0	Nie można przetworzyć strumienia bajtów.\n
+pl	0015	c00d36f1	Przekazano wzajemnie wykluczające się flagi do rozwiązywacza źródła.\n
+pl	0015	c00d36fb	Nieznana długość strumienia bajtów.\n
+pl	0015	c00d36ff	Nieprawidłowy indeks kolejki pracy.\n
+pl	0015	c00d3e80	Brak zdarzeń.\n
+pl	0015	c00d3e82	Nieprawidłowe przejście stanu źródła treści.\n
+pl	0015	c00d3e84	Osiągnięto koniec strumienia treści.\n
+pl	0015	c00d3e85	Zaniechano Shutdown().\n
+pl	0015	c00d3e8a	Strumień treści nie ma ustawionego czasu trwania.\n
+pl	0015	c00d3e8c	Rozpoznano format treści, lecz jest nieprawidłowy.\n
+pl	0015	c00d3e8d	Nie znaleziono własności.\n
+pl	0015	c00d3e8e	Własność jest tylko do odczytu.\n
+pl	0015	c00d3e8f	Własność jest niedozwolona.\n
+pl	0015	c00d3e91	Nie rozpoczęto źródła treści.\n
+pl	0015	c00d3e98	Nieobsługiwany format treści.\n
+pl	0015	c00d3e9b	Źródło treści znajduje się w złym stanie.\n
+pl	0015	c00d3e9c	Nie zaznaczono żadnych strumieni treści.\n
+pl	0015	c00d3e9e	Nieobsługiwane charakterystyki źródła treści.\n
+pl	0015	c00d4a38	Usunięto odbiornik strumienia.\n
+pl	0015	c00d4a3a	Odbiorniki strumieni rozjechały się.\n
+pl	0015	c00d4a3b	Odbiorniki strumieni odbiorników treści są sztywne.\n
+pl	0015	c00d4a3c	Odbiornik strumienia już istnieje.\n
+pl	0015	c00d4a3d	Zaniechano przydzielenia próbki.\n
+pl	0015	c00d4a3e	Przydzielacz próbek jest pusty.\n
+pl	0015	c00d4a3f	Odbiornik jest już zatrzymany.\n
+pl	0015	c00d4a40	Szybkość bitowa była nieznana dla odbiornika pliku ASF.\n
+pl	0015	c00d4a41	Nie wybrano żadnych strumieni dla odbiornika.\n
+pl	0015	c00d4a43	Metadane są za długie.\n
+pl	0015	c00d4a44	Odbiornik nie przetworzył żadnych próbek.\n
+pl	0015	c00d4a45	Nie dostarczono wymaganych nagłówków dla odbiornika.\n
+pl	0015	c00d520e	Niewymagany węzeł jest nieprawidłowy.\n
+pl	0015	c00d5211	Nie można znaleźć programu odszyfrowującego.\n
+pl	0015	c00d5212	Nie znaleziono kodeka.\n
+pl	0015	c00d5213	Nie można połączyć węzłów topologii.\n
+pl	0015	c00d5214	Żądanie topologii jest nieobsługiwane.\n
+pl	0015	c00d5215	Nieprawidłowe atrybuty topologii czasu.\n
+pl	0015	c00d5216	Znaleziono pętle w topologi.\n
+pl	0015	c00d5217	Brak opisu prezentacji.\n
+pl	0015	c00d5218	Brak opisu strumienia.\n
+pl	0015	c00d5219	Nie został wybrany opis strumienia.\n
+pl	0015	c00d521a	Brakuje źródła.\n
+pl	0015	c00d521b	Program wczytujący topologię nie obsługuje włączeń odbiornika.\n
+pl	0015	c00d9c41	Zegar nie ma ustawionego źródła czasu.\n
+pl	0015	c00d9c42	Stan zegara był już ustawiony.\n
+pl	0015	c00d9c43	Zegar nie jest prosty\n
+pt_BR	0416	000d36d8	Requisição inicial já foi feita.\n
+pt_BR	0416	000d4a42	Coletor não foi finalizado.\n
+pt_BR	0416	000d9c44	Coletor parado\n
+pt_BR	0416	c00d36b0	Plataforma de Mídias não inicializada.\n
+pt_BR	0416	c00d36b1	Buffer muito pequeno.\n
+pt_BR	0416	c00d36b2	Requisição inválida.\n
+pt_BR	0416	c00d36b3	Número de segmento inválido.\n
+pt_BR	0416	c00d36b4	Tipo de mídia inválido.\n
+pt_BR	0416	c00d36b5	Entradas não são mais aceitas.\n
+pt_BR	0416	c00d36b6	Objeto não inicializado.\n
+pt_BR	0416	c00d36b7	Representação não suportada.\n
+pt_BR	0416	c00d36b9	Nenhum tipo restante na lista de tipos de mídia.\n
+pt_BR	0416	c00d36ba	Serviço não suportado.\n
+pt_BR	0416	c00d36bb	Erro inesperado.\n
+pt_BR	0416	c00d36bc	Nome inválido.\n
+pt_BR	0416	c00d36bd	Tipo inválido.\n
+pt_BR	0416	c00d36be	Formato de arquivo inválido.\n
+pt_BR	0416	c00d36bf	Índice inválido.\n
+pt_BR	0416	c00d36c0	Tempo inválido.\n
+pt_BR	0416	c00d36c3	Esquema não suportado.\n
+pt_BR	0416	c00d36c4	Tipo não suportado.\n
+pt_BR	0416	c00d36c5	Formato de tempo não suportado.\n
+pt_BR	0416	c00d36c8	Registro de tempo não setado para o exemplo.\n
+pt_BR	0416	c00d36c9	Sem duração setada para o exemplo.\n
+pt_BR	0416	c00d36cb	Dados inválidos.\n
+pt_BR	0416	c00d36cf	Suporte em tempo real não disponível.\n
+pt_BR	0416	c00d36d0	Taxa não suportado.\n
+pt_BR	0416	c00d36d1	Tipo não suportado.\n
+pt_BR	0416	c00d36d2	Reversão não suportado.\n
+pt_BR	0416	c00d36d3	Taxa de transmissão não suportada.\n
+pt_BR	0416	c00d36d4	Mudança de taxa foi preterida.\n
+pt_BR	0416	c00d36d5	Objeto ou valor não encontrado.\n
+pt_BR	0416	c00d36d6	Valor não disponível.\n
+pt_BR	0416	c00d36d7	Relógio não disponível.\n
+pt_BR	0416	c00d36d9	Requisição inicial já foi feita.\n
+pt_BR	0416	c00d36da	Múltiplos assistentes não suportados.\n
+pt_BR	0416	c00d36db	O timer está órfão.\n
+pt_BR	0416	c00d36dc	Transição de estado pendente.\n
+pt_BR	0416	c00d36dd	Troca de estado não suportado.\n
+pt_BR	0416	c00d36de	Ocorreu um erro irrecuperável.\n
+pt_BR	0416	c00d36df	O Sample tem muitos buffers.\n
+pt_BR	0416	c00d36e0	Exemplo não é gravável.\n
+pt_BR	0416	c00d36e2	Chave inválida.\n
+pt_BR	0416	c00d36e3	Versão de inicio errada.\n
+pt_BR	0416	c00d36e4	Tipo não suportado.\n
+pt_BR	0416	c00d36e5	Posição inválida.\n
+pt_BR	0416	c00d36e6	Atributo não encontrado.\n
+pt_BR	0416	c00d36e7	Tipo de propriedade não permitido.\n
+pt_BR	0416	c00d36e8	Tipo de propriedade não suportada.\n
+pt_BR	0416	c00d36e9	Propriedade está vazia.\n
+pt_BR	0416	c00d36ea	Propriedade não está vazia.\n
+pt_BR	0416	c00d36eb	Vetor de Propriedade não permitido.\n
+pt_BR	0416	c00d36ec	Propriedade do vetor necessária.\n
+pt_BR	0416	c00d36ed	Operação cancelada.\n
+pt_BR	0416	c00d36ee	Bytestream não é pesquisável.\n
+pt_BR	0416	c00d36ef	Plataforma é desabilitada em modo de segurança.\n
+pt_BR	0416	c00d36f0	Bytestream não pode ser interpretada.\n
+pt_BR	0416	c00d36f1	Parâmetros mutuamente excludentes passados para o resolvedor de origem.\n
+pt_BR	0416	c00d36fb	Tamanho do bytestream desconhecido.\n
+pt_BR	0416	c00d36ff	Índice da fila de trabalho inválido.\n
+pt_BR	0416	c00d3e80	Nenhum evento disponível.\n
+pt_BR	0416	c00d3e82	Transição de estado de mídia inválido.\n
+pt_BR	0416	c00d3e84	Fim da mídia.\n
+pt_BR	0416	c00d3e85	Desligar() foi chamado.\n
+pt_BR	0416	c00d3e8a	Stream de mídia não tem duração definida.\n
+pt_BR	0416	c00d3e8c	Tipo da mídia foi reconhecido mas é inválido.\n
+pt_BR	0416	c00d3e8d	Propriedade não encontrada.\n
+pt_BR	0416	c00d3e8e	Propriedade apenas de leitura.\n
+pt_BR	0416	c00d3e8f	Propriedade não permitida.\n
+pt_BR	0416	c00d3e91	Entrada de mídia não iniciado.\n
+pt_BR	0416	c00d3e98	Tipo de mídia não suportado.\n
+pt_BR	0416	c00d3e9b	Entrada de mídia está em estado errado.\n
+pt_BR	0416	c00d3e9c	Nenhum stream de mídia selecionado.\n
+pt_BR	0416	c00d3e9e	Característica de media não suportado.\n
+pt_BR	0416	c00d4a38	Coletor de fluxo foi removido.\n
+pt_BR	0416	c00d4a3a	Coletor de fluxo fora de sincronismo.\n
+pt_BR	0416	c00d4a3b	O conjunto de coletores de fluxo de coletor de mídia é fixo.\n
+pt_BR	0416	c00d4a3c	Coletor de stream já existe.\n
+pt_BR	0416	c00d4a3d	A alocação de amostra foi cancelada.\n
+pt_BR	0416	c00d4a3e	Alocador de amostra está vazio.\n
+pt_BR	0416	c00d4a3f	Coletor já esta parado.\n
+pt_BR	0416	c00d4a40	Taxa de bits é desconhecida para o coletor de arquivos ASF.\n
+pt_BR	0416	c00d4a41	Nenhum stream foi selecionado para o coletor.\n
+pt_BR	0416	c00d4a43	Metadado é muito longo.\n
+pt_BR	0416	c00d4a44	Nenhum sample foi processado pelo coletor.\n
+pt_BR	0416	c00d4a45	Coletor não recebeu o cabeçalho necessário.\n
+pt_BR	0416	c00d520e	Ponto opcional inválido.\n
+pt_BR	0416	c00d5211	Descritor não encontrado.\n
+pt_BR	0416	c00d5212	Encoder não encontrado.\n
+pt_BR	0416	c00d5213	Não é possível conectar aos nós da topologia.\n
+pt_BR	0416	c00d5214	Pedido de topologia não suportado.\n
+pt_BR	0416	c00d5215	Atributo de topologia de tempo inválido.\n
+pt_BR	0416	c00d5216	Encontrado loops na topologia.\n
+pt_BR	0416	c00d5217	A descrição da apresentação está faltando.\n
+pt_BR	0416	c00d5218	O descritor de stream está faltando.\n
+pt_BR	0416	c00d5219	O descritor de stream não está selecionado.\n
+pt_BR	0416	c00d521a	Origem está faltando.\n
+pt_BR	0416	c00d521b	Carregador de topologia não suporta ativação do coletor.\n
+pt_BR	0416	c00d9c41	Relógio não tem origem de tempo configurada.\n
+pt_BR	0416	c00d9c42	Estado do relógio já foi configurado.\n
+pt_BR	0416	c00d9c43	Relógio não simples\n
+pt_PT	0816	c00d36bc	Nome inválido.\n
+pt_PT	0816	c00d36bf	Índice inválido.\n
+ro	0018	c00d36bc	Nume nevalid.\n
+ro	0018	c00d36bf	Index nevalid.\n
+ru	0019	000d36d8	Запрос уже был инициирован.\n
+ru	0019	000d4a42	Приёмник данных не был завершён.\n
+ru	0019	000d9c44	Часы были остановлены\n
+ru	0019	c00d36b0	Платформа Media Foundation не инициализирована.\n
+ru	0019	c00d36b1	Недостаточный размер буфера.\n
+ru	0019	c00d36b2	Некорректный запрос.\n
+ru	0019	c00d36b3	Неверный номер потока.\n
+ru	0019	c00d36b4	Неверный тип данных.\n
+ru	0019	c00d36b5	Входные данные более не принимаются.\n
+ru	0019	c00d36b6	Объект не инициализирован.\n
+ru	0019	c00d36b7	Представление не поддерживается.\n
+ru	0019	c00d36b9	Больше элементов в списке поддерживаемых типов нет.\n
+ru	0019	c00d36ba	Сервис не поддерживается.\n
+ru	0019	c00d36bb	Неожиданная ошибка.\n
+ru	0019	c00d36bc	Неверное имя.\n
+ru	0019	c00d36bd	Неверный тип.\n
+ru	0019	c00d36be	Неверный формат файла.\n
+ru	0019	c00d36bf	Неверный индекс.\n
+ru	0019	c00d36c0	Неверная отметка времени.\n
+ru	0019	c00d36c3	Данная схема URI не поддерживается.\n
+ru	0019	c00d36c4	Данный тип потока данных не поддерживается.\n
+ru	0019	c00d36c5	Данный формат времени не поддерживается.\n
+ru	0019	c00d36c8	Не указана отметка времени для сэмпла.\n
+ru	0019	c00d36c9	Не указана длительность сэмпла.\n
+ru	0019	c00d36cb	Неверные данные потока.\n
+ru	0019	c00d36cf	Режим реального времени недоступен.\n
+ru	0019	c00d36d0	Данная скорость воспроизведения не поддерживается.\n
+ru	0019	c00d36d1	Прореживание потоков не поддерживается.\n
+ru	0019	c00d36d2	Воспроизведение в обратную сторону не поддерживается.\n
+ru	0019	c00d36d3	Смена скорости воспроизведения не поддерживается.\n
+ru	0019	c00d36d5	Объект или значение не найдено.\n
+ru	0019	c00d36d6	Значение недоступно.\n
+ru	0019	c00d36d7	Часы недоступны.\n
+ru	0019	c00d36d9	Запрос уже был инициирован.\n
+ru	0019	c00d36da	Не поддерживается более одного подписчика.\n
+ru	0019	c00d36dc	Ожидается смена состояния.\n
+ru	0019	c00d36dd	Данный смена состояний не поддерживается.\n
+ru	0019	c00d36de	Произошла критическая ошибка.\n
+ru	0019	c00d36df	Слишком много буферов задано для сэмпла.\n
+ru	0019	c00d36e0	Невозможно записать сэмпл.\n
+ru	0019	c00d36e2	Неверный ключ.\n
+ru	0019	c00d36e3	При запуске указана неверная версия.\n
+ru	0019	c00d36e5	Неверная позиция.\n
+ru	0019	c00d36e6	Атрибут не найден.\n
+ru	0019	c00d36e7	Некорректный тип свойства.\n
+ru	0019	c00d36e8	Данный тип свойства не поддерживается.\n
+ru	0019	c00d36e9	Пустое свойство\n
+ru	0019	c00d36ea	Непустое свойство.\n
+ru	0019	c00d36eb	Векторное свойство недопустимо.\n
+ru	0019	c00d36ec	Требуется свойство векторного типа.\n
+ru	0019	c00d36ed	Операция была отменена.\n
+ru	0019	c00d36ee	Поток не поддерживает произвольный доступ.\n
+ru	0019	c00d36ef	Платформа неактивна в безопасном режиме.\n
+ru	0019	c00d36f0	Не удалось распознать поток данных.\n
+ru	0019	c00d36f1	Source Resolver вызван с взаимоисключающими флагами.\n
+ru	0019	c00d36fb	Неизвестная длина потока.\n
+ru	0019	c00d36ff	Неверный индекс очереди.\n
+ru	0019	c00d3e80	Нет доступных событий.\n
+ru	0019	c00d3e82	Некорректная смена состояний источника данных.\n
+ru	0019	c00d3e84	Достигнут конец потока данных.\n
+ru	0019	c00d3e85	Был вызван метод Shutdown().\n
+ru	0019	c00d3e8a	Длительность медиапотока не задана.\n
+ru	0019	c00d3e8d	Свойство не найдено.\n
+ru	0019	c00d3e8e	Свойство доступно только для чтения.\n
+ru	0019	c00d3e8f	Недопустимое свойство.\n
+ru	0019	c00d3e91	Источник данных остановлен.\n
+ru	0019	c00d3e98	Данный формат не поддерживается.\n
+ru	0019	c00d3e9b	Некорректное состояние источника данных.\n
+ru	0019	c00d3e9c	Не выбрано ни одного потока.\n
+ru	0019	c00d3e9e	Характеристики данного источника данных не поддерживаются.\n
+ru	0019	c00d4a38	Приёмник данных был удалён.\n
+ru	0019	c00d4a3b	Набор потоков данного приёмника данных фиксирован.\n
+ru	0019	c00d4a3c	Поток приёмника данных уже существует.\n
+ru	0019	c00d4a3d	Создание сэмпла было отменено.\n
+ru	0019	c00d4a3e	Аллокатор сэмплов пуст.\n
+ru	0019	c00d4a3f	Приёмник данных уже был остановлен.\n
+ru	0019	c00d4a41	Потоки приёмника не выбраны.\n
+ru	0019	c00d4a43	Превышена длина метаданных.\n
+ru	0019	c00d520e	Некорректный опциональный элемент.\n
+ru	0019	c00d5211	Не удалось найти модуль расшифровки.\n
+ru	0019	c00d5212	Кодек не найден.\n
+ru	0019	c00d5213	Не удалось подключить элементы графа.\n
+ru	0019	c00d5215	Заданы неверные временные атрибуты для графа.\n
+ru	0019	c00d5216	Граф содержит петли.\n
+ru	0019	c00d5217	Не задан дескриптор воспроизведения.\n
+ru	0019	c00d5218	Отсутствует дескриптор потока.\n
+ru	0019	c00d5219	Дескриптор потока не выбран.\n
+ru	0019	c00d521a	Отсутствует источник.\n
+ru	0019	c00d9c41	Не задан источник времени для часов.\n
+ru	0019	c00d9c42	Состояние часов уже установлено.\n
+ru	0019	c00d9c43	Сложный тип системных часов.\n
+si	005b	c00d36b0	මාධ්‍ය පදනම වේදිකාවය ආරම්භනය කරල නැහැ.\n
+si	005b	c00d36b1	බෆරය පොඩි වැඩි.\n
+si	005b	c00d36b2	අවලංගු ඉල්ලීම.\n
+si	005b	c00d36b3	අවලංගු ඛණ්ඩය නොම්බරය.\n
+si	005b	c00d36b4	අවලංගු මාධ්‍ය වර්ගය.\n
+si	005b	c00d36b6	වස්තුව ආරම්භනය කරල නැහැ.\n
+si	005b	c00d36b7	ඉදිරිපත්කිරීම සහාය නොදක්වයි.\n
+si	005b	c00d36ba	සේවාව සහාය නොදක්වයි.\n
+si	005b	c00d36bb	අපේක්ෂා කර නැති දෝෂයක්.\n
+si	005b	c00d36bc	අවලංගු නමක්.\n
+si	005b	c00d36bd	අවලංගු වර්ගය.\n
+si	005b	c00d36be	අවලංගු ගොනු හැඩතලය.\n
+si	005b	c00d36bf	අවලංගු සූචිය.\n
+si	005b	c00d36c0	අවලංගු කාල මුද්‍රාව.\n
+si	005b	c00d36c3	පටිපාටිය සහාය නොදක්වයි.\n
+si	005b	c00d36c4	Bytestream වර්ගය සහාය නොදක්වයි.\n
+si	005b	c00d36c5	වෙලාව ආකෘතිය සහාය නොදක්වයි.\n
+si	005b	c00d36cb	අවලංගු දහරාව දත්ත.\n
+si	005b	c00d36cf	යථා කාල සහාය ලද හැකි නැහැ.\n
+si	005b	c00d36d0	ශීඝ්‍රතාව සහාය නොදක්වයි.\n
+si	005b	c00d36d1	Thinning සහාය නොදක්වයි.\n
+si	005b	c00d36d2	ප්‍රතිවර්තනය කිරීම සහාය නොදක්වයි.\n
+si	005b	c00d36d3	ශීඝ්‍රතාව සංක්‍රාන්තිය සහාය නොදක්වයි.\n
+si	005b	c00d36d5	වස්තුව හෝ අගය හම්බු උනේ නැහැ.\n
+si	005b	c00d36d6	අගය ලද හැකි නැහැ.\n
+si	005b	c00d36d7	ඔරලෝසුව ලද හැකි නැහැ.\n
+si	005b	c00d36dc	තත්වය සංක්‍රාන්තිය වෙන්න යනවා.\n
+si	005b	c00d36dd	තත්වය සංක්‍රාන්තිය සහාය නොදක්වයි.\n
+si	005b	c00d36de	ප්‍රතිසාධනය කළ නොහැකි දෝෂයක් සිදු විය.\n
+si	005b	c00d36e2	යතුර වලංගු නැහැ.\n
+si	005b	c00d36e3	හොඳ නැති ආරම්භය අනුවාදය.\n
+si	005b	c00d36e4	කැප්ෂනය සහාය නොදක්වයි.\n
+si	005b	c00d36e5	අවලංගු ස්ථානය.\n
+si	005b	c00d36e6	උපලක්ෂණය හම්බු උනේ නැහැ.\n
+si	005b	c00d36e7	ගුණාංග වර්ගය අවසර නැහැ.\n
+si	005b	c00d36e8	ගුණාංග වර්ගය සහාය නොදක්වයි.\n
+si	005b	c00d36e9	ගුණාංගය හිස්.\n
+si	005b	c00d36ea	ගුණාංගය හිස් නැහැ.\n
+si	005b	c00d36ed	මෙහෙයුම අවලංගු කරා.\n
+si	005b	c00d36fb	දන්නේ නැති bytestream දිගක්.\n
+si	005b	c00d36ff	අවලංගු වැඩ පෝලිම සූචිය.\n
+si	005b	c00d3e80	සිද්ධීන් ලද හැකි නැහැ.\n
+si	005b	c00d3e82	අවලංගු මාධ්‍ය මූලයේ තත්වය සංක්‍රාන්තිය.\n
+si	005b	c00d3e85	Shutdown() කෝල් කරා.\n
+si	005b	c00d3e8c	මාධ්‍ය ආකෘතිය හදුනාගන්නවා හැබැයි වලංගු නැහැ.\n
+si	005b	c00d3e8d	ගුණාංගය හම්බු උනේ නැහැ.\n
+si	005b	c00d3e8e	ගුණාංගය කියවීම් පමණි.\n
+si	005b	c00d3e8f	ගුණාංගය අවසර නැහැ.\n
+si	005b	c00d3e91	මාධ්‍ය මූලය ධාවන කරලා නැහැ.\n
+si	005b	c00d3e98	මාධ්‍ය ආකෘතිය සහාය නොදක්වයි.\n
+si	005b	c00d3e9b	මාධ්‍ය මූලය වැරදි තත්වයක ඉන්නේ.\n
+si	005b	c00d3e9e	මාධ්‍ය මූලයේ ගුණාංග සහාය නොදක්වයි.\n
+si	005b	c00d4a38	දහර නැවතුම ඉවත් කරා.\n
+si	005b	c00d4a3c	දහර නැවතුම දැනටමත් පවතිනවා.\n
+si	005b	c00d4a43	මෙටාදත්ත දිග වැඩියට තිබුනේ.\n
+si	005b	c00d520e	විකල්පයකි නෝඩය වලංගු නැහැ.\n
+si	005b	c00d5211	විසංයුක්ත කරන්නා සොයාගන්න බැහැ.\n
+si	005b	c00d5212	කොඩෙක් එක හම්බු උනේ නැහැ.\n
+si	005b	c00d5215	අවලංගු ස්ථලකය වෙලාව උපලක්‍ෂණ.\n
+si	005b	c00d5216	ස්ථලකය ඇතුලේ ලූප හම්බු උනා.\n
+si	005b	c00d5217	දේශනාධාරකය සූචකය නැහැ.\n
+si	005b	c00d5218	ධාරාව සූචකය නැහැ.\n
+si	005b	c00d5219	ධාරාව සූචකය තෝරලා නැහැ.\n
+si	005b	c00d521a	මූලය නැහැ.\n
+si	005b	c00d9c41	ඔරලෝසුවට කාල මූලයක් නැහැ.\n
+si	005b	c00d9c42	ඔරලෝසුවේ තත්වය සකස් කරල තිබුනේ.\n
+sk	001b	c00d36bc	Nesprávny názov.\n
+sl	0024	c00d36bc	Neveljavno ime.\n
+sl	0024	c00d36bf	Neveljavno kazalo.\n
+sv	001d	c00d36bc	Ogiltigt namn.\n
+sv	001d	c00d36bf	Ogiltigt index.\n
+tr	001f	000d36d8	Başlama isteği zaten yapıldı.\n
+tr	001f	000d4a42	Ses çıkışı bitirilmedi.\n
+tr	001f	000d9c44	Saat durduruldu\n
+tr	001f	c00d36b0	Media Foundation platformu başlatılmadı.\n
+tr	001f	c00d36b1	Arabellek çok küçük.\n
+tr	001f	c00d36b2	Geçersiz istek.\n
+tr	001f	c00d36b3	Geçersiz akış numarası.\n
+tr	001f	c00d36b4	Geçersiz ortam türü.\n
+tr	001f	c00d36b5	Başka giriş kabul edilmiyor.\n
+tr	001f	c00d36b6	Nesne başlatılmadı.\n
+tr	001f	c00d36b7	Temsil desteklenmiyor.\n
+tr	001f	c00d36b9	Önerilen ortam türlerinde daha fazla tür yok.\n
+tr	001f	c00d36ba	Desteklenmeyen hizmet.\n
+tr	001f	c00d36bb	Beklenmeyen hata.\n
+tr	001f	c00d36bc	Geçersiz ad.\n
+tr	001f	c00d36bd	Geçersiz tür.\n
+tr	001f	c00d36be	Geçersiz dosya biçimi.\n
+tr	001f	c00d36bf	Geçersiz dizin.\n
+tr	001f	c00d36c0	Geçeriz zaman damgası.\n
+tr	001f	c00d36c3	Desteklenmeyen şema.\n
+tr	001f	c00d36c4	Desteklenmeyen bit akış şeması.\n
+tr	001f	c00d36c5	Desteklenmeyen zaman biçimi.\n
+tr	001f	c00d36c8	Örnek için zaman damgası ayarlanmamış.\n
+tr	001f	c00d36c9	Örnek için süre ayarlanmamış.\n
+tr	001f	c00d36cb	Geçersiz akış verisi.\n
+tr	001f	c00d36cf	Gerçek zamanlı destek kullanılamıyor.\n
+tr	001f	c00d36d0	Desteklenmeyen oran.\n
+tr	001f	c00d36d1	Desteklenmeyen sıkıştırma.\n
+tr	001f	c00d36d2	Geri sarma desteklenmiyor.\n
+tr	001f	c00d36d3	Desteklenmeyen oran çevrimi.\n
+tr	001f	c00d36d4	Oran değişimi öne alındı.\n
+tr	001f	c00d36d5	Nesne veya değer bulunamadı.\n
+tr	001f	c00d36d6	Değer kullanılamıyor.\n
+tr	001f	c00d36d7	Saat kullanılamıyor.\n
+tr	001f	c00d36d9	Başlama isteği zaten yapıldı.\n
+tr	001f	c00d36da	Çoklu imzalayanlar desteklenmiyor.\n
+tr	001f	c00d36db	Zamanlayıcı tek kaldı.\n
+tr	001f	c00d36dc	Durum değişimi bekliyor.\n
+tr	001f	c00d36dd	Desteklenmeyen hal değişimi.\n
+tr	001f	c00d36de	Kurtarılamaz hata oluştu.\n
+tr	001f	c00d36df	Örnekte çok fazla arabellek var.\n
+tr	001f	c00d36e0	Örneğe yazılamıyor.\n
+tr	001f	c00d36e2	Anahtar geçersiz.\n
+tr	001f	c00d36e3	Hatalı başlangıç sürümü.\n
+tr	001f	c00d36e4	Desteklenmeyen başlık.\n
+tr	001f	c00d36e5	Geçersiz konum.\n
+tr	001f	c00d36e6	Özellik bulunamadı.\n
+tr	001f	c00d36e7	Özellik türüne izin verilmiyor.\n
+tr	001f	c00d36e8	Özellik türü desteklenmiyor.\n
+tr	001f	c00d36e9	Özellik boş.\n
+tr	001f	c00d36ea	Özellik boş değil.\n
+tr	001f	c00d36eb	Vektör özelliğine izin verilmiyor.\n
+tr	001f	c00d36ec	Vektör özelliği gerekli.\n
+tr	001f	c00d36ed	İşlem iptal edildi.\n
+tr	001f	c00d36ee	Bit akışında arama yapılamıyor.\n
+tr	001f	c00d36ef	Güvenli modda platform devre dışıdır.\n
+tr	001f	c00d36f0	Bit akışı ayrılamıyor.\n
+tr	001f	c00d36f1	Karşılıklı dışlama bayrakları, kaynak çözücüsüne geçirildi.\n
+tr	001f	c00d36fb	Bilinmeyen bit akış uzunluğu.\n
+tr	001f	c00d36ff	Geçersiz iş kuyruğu dizini.\n
+tr	001f	c00d3e80	Olay yok.\n
+tr	001f	c00d3e82	Desteklenmeyen ortam kaynağı durum çevrimi.\n
+tr	001f	c00d3e84	Ortam akışının sonuna ulaşıldı.\n
+tr	001f	c00d3e85	Shutdown() işlevi çağırıldı.\n
+tr	001f	c00d3e8a	Ortam akışına süre ayarlanmamış.\n
+tr	001f	c00d3e8c	Ortam biçimi tanındı ancak geçersiz.\n
+tr	001f	c00d3e8d	Özellik bulunamadı.\n
+tr	001f	c00d3e8e	Özellik salt okunur.\n
+tr	001f	c00d3e8f	Özelliğe izin verilmiyor.\n
+tr	001f	c00d3e91	Ortam kaynağı başlatılmadı.\n
+tr	001f	c00d3e98	Desteklenmeyen ortam türü.\n
+tr	001f	c00d3e9b	Ortam kaynağı yanlış durumda.\n
+tr	001f	c00d3e9c	Bir ortam akışı seçilmedi.\n
+tr	001f	c00d3e9e	Desteklenmeyen ortam akış karakteristiği.\n
+tr	001f	c00d4a38	Akış çıkışı kaldırıldı.\n
+tr	001f	c00d4a3a	Akış çıkışı eşlenmedi.\n
+tr	001f	c00d4a3b	Ortam çıkışının akış çıkışları düzeltildi.\n
+tr	001f	c00d4a3c	Akış çıkışı zaten mevcut.\n
+tr	001f	c00d4a3d	Örnek konumlandırması iptal edildi.\n
+tr	001f	c00d4a3e	Örnek konumlandırıcısı boş.\n
+tr	001f	c00d4a3f	Çıkış zaten durduruldu.\n
+tr	001f	c00d4a40	ASF dosya çıkışı için bit oranı bilinmiyor.\n
+tr	001f	c00d4a41	Çıkış için bir akış seçilmedi.\n
+tr	001f	c00d4a43	Üst veri çok uzun.\n
+tr	001f	c00d4a44	Çıkış tarafından bir örnek işlenmedi.\n
+tr	001f	c00d4a45	Çıkış için gerekli üstbilgi sağlanmamış.\n
+tr	001f	c00d520e	Ek düğüm geçersiz.\n
+tr	001f	c00d5211	Çözücü bulunamıyor.\n
+tr	001f	c00d5212	Codec bulunamadı.\n
+tr	001f	c00d5213	Topoloji düğümlerine bağlanılamıyor.\n
+tr	001f	c00d5214	Topoloji isteği desteklenmiyor.\n
+tr	001f	c00d5215	Geçersiz topoloji zaman özellikleri.\n
+tr	001f	c00d5216	Topolojide döngü bulundu.\n
+tr	001f	c00d5217	Sunum tanımlayıcısı yok.\n
+tr	001f	c00d5218	Akış tanımlayıcısı yok.\n
+tr	001f	c00d5219	Akış tanımlayıcısı seçilmedi.\n
+tr	001f	c00d521a	Kaynak yok.\n
+tr	001f	c00d521b	Topoloji yükleyicisi çıkış etkinleşmesini desteklemiyor.\n
+tr	001f	c00d9c41	Saatin zaman kaynağı ayarlanmamış.\n
+tr	001f	c00d9c42	Saat durumu zaten ayarlı.\n
+tr	001f	c00d9c43	Saat basit değil.\n
+uk	0022	000d36d8	Запит вже зроблено.\n
+uk	0022	000d4a42	Вихід не було завершено.\n
+uk	0022	000d9c44	Годинник зупинино\n
+uk	0022	c00d36b0	Платформа Media Foundation не ініціалізована.\n
+uk	0022	c00d36b1	Розмір буфера занадто малий.\n
+uk	0022	c00d36b2	Невірний запит.\n
+uk	0022	c00d36b3	Невірний номер потоку.\n
+uk	0022	c00d36b4	Невірний тип даних.\n
+uk	0022	c00d36b5	Введення даних більше не приймається.\n
+uk	0022	c00d36b6	Об'єкт не ініціалізований.\n
+uk	0022	c00d36b7	Представлення не підтримується.\n
+uk	0022	c00d36b9	Більше типів даних у запропонованому списку немає.\n
+uk	0022	c00d36ba	Непідтримувана служба.\n
+uk	0022	c00d36bb	Неочікувана помилка.\n
+uk	0022	c00d36bc	Невірне ім'я.\n
+uk	0022	c00d36bd	Невірний тип.\n
+uk	0022	c00d36be	Невірний формат файлу.\n
+uk	0022	c00d36bf	Невірний індекс.\n
+uk	0022	c00d36c0	Невірна мітка часу.\n
+uk	0022	c00d36c3	Непідтримувана схема.\n
+uk	0022	c00d36c4	Непідтримуваний тип потоку даних.\n
+uk	0022	c00d36c5	Непідтримуваний формат часу.\n
+uk	0022	c00d36c8	Часова позначка для зразка не встановлена.\n
+uk	0022	c00d36c9	Тривалість для вибірки не встановлена.\n
+uk	0022	c00d36cb	Невірні дані потоку.\n
+uk	0022	c00d36cf	Підтримка в режимі реального часу недоступна.\n
+uk	0022	c00d36d0	Непідтримуваний темп.\n
+uk	0022	c00d36d1	Непідтримуване проріджування.\n
+uk	0022	c00d36d2	Реверс не підтримується.\n
+uk	0022	c00d36d3	Зміна швидкості не підтримується.\n
+uk	0022	c00d36d4	Перешкоджання зміни швидкості.\n
+uk	0022	c00d36d5	Об'єкт або значення не знайдено.\n
+uk	0022	c00d36d6	Значення недоступне.\n
+uk	0022	c00d36d7	Годинник недоступний.\n
+uk	0022	c00d36d9	Запит вже зроблено.\n
+uk	0022	c00d36da	Підтримка декількох користувачів не надається.\n
+uk	0022	c00d36dc	Очікується зміна стану.\n
+uk	0022	c00d36dd	Непідтримувана зміна стану.\n
+uk	0022	c00d36de	Виникла критична помилка.\n
+uk	0022	c00d36df	Зразок має занадто багато буферів.\n
+uk	0022	c00d36e0	Неможливо записати зразок.\n
+uk	0022	c00d36e2	Невірний ключ.\n
+uk	0022	c00d36e3	Некоректна версія під час запуску.\n
+uk	0022	c00d36e4	Непідтримуваний підпис.\n
+uk	0022	c00d36e5	Невірна позиція.\n
+uk	0022	c00d36e6	Атрибут не знайдено.\n
+uk	0022	c00d36e7	Недозволений тип властивості.\n
+uk	0022	c00d36e8	Тип властивості не підтримується.\n
+uk	0022	c00d36e9	Властивість порожня.\n
+uk	0022	c00d36ea	Властивість не порожня.\n
+uk	0022	c00d36eb	Недозволена векторна властивість.\n
+uk	0022	c00d36ec	Потребується векторна властивість.\n
+uk	0022	c00d36ed	Операція була скасована.\n
+uk	0022	c00d36ee	Потік не є послідовним.\n
+uk	0022	c00d36ef	Платформа відключена в безпечному режимі.\n
+uk	0022	c00d36f0	Неможливо розібрати потік даних.\n
+uk	0022	c00d36f1	Конфліктні прапори передані до вихідної резолюції.\n
+uk	0022	c00d36fb	Невідома довжина потоку.\n
+uk	0022	c00d36ff	Невірний індекс черги завдань.\n
+uk	0022	c00d3e80	Подій немає.\n
+uk	0022	c00d3e82	Невірна зміна стану джерела медіа.\n
+uk	0022	c00d3e84	Досягнуто кінця медіапотоку.\n
+uk	0022	c00d3e85	Було викликано Shutdown().\n
+uk	0022	c00d3e8a	Тривалості для медіапотоку не встановлено.\n
+uk	0022	c00d3e8c	Формат медіа був розпізнаний, але він невірний.\n
+uk	0022	c00d3e8d	Властивість не знайдено.\n
+uk	0022	c00d3e8e	Властивість лише для читання.\n
+uk	0022	c00d3e8f	Недозволена властивість.\n
+uk	0022	c00d3e91	Джерело медіа не запускається.\n
+uk	0022	c00d3e98	Непідтримуваний формат медіа.\n
+uk	0022	c00d3e9b	Невірний стан джерела медіа.\n
+uk	0022	c00d3e9c	Не вибрано потоків медіа.\n
+uk	0022	c00d3e9e	Непідтримувані характеристики джерела медіа.\n
+uk	0022	c00d4a38	Вихід потоку даних видалено.\n
+uk	0022	c00d4a3a	Потік даних не синхронізується.\n
+uk	0022	c00d4a3b	Запис виходу потоку даних медіавиходу неможливо змінити.\n
+uk	0022	c00d4a3c	Вихід потоку даних вже існує.\n
+uk	0022	c00d4a3d	Виділення зразка було перервано.\n
+uk	0022	c00d4a3e	Розподільник зразків порожній.\n
+uk	0022	c00d4a3f	Вихід вже було припинино.\n
+uk	0022	c00d4a40	Невідомий бітрейт для виводу файлу ASF.\n
+uk	0022	c00d4a41	Для виводу не вибрано потоків даних.\n
+uk	0022	c00d4a43	Метадані були занадто довгими.\n
+uk	0022	c00d4a44	Жодні зразки не оброблялися результатами.\n
+uk	0022	c00d4a45	Вихідні дані не були забезпечені необхідними заголовками.\n
+uk	0022	c00d520e	Необов’язковий вузол невірний.\n
+uk	0022	c00d5211	Модуль розшифровки не знайдено.\n
+uk	0022	c00d5212	Кодек не було знайдено.\n
+uk	0022	c00d5213	Не вдалося підключити топологічні вузли.\n
+uk	0022	c00d5214	Запит на топологію не підтримується.\n
+uk	0022	c00d5215	Невірні атрибути часу топології.\n
+uk	0022	c00d5216	Знайдені петлі в топології.\n
+uk	0022	c00d5217	Дескриптор презентації відсутній.\n
+uk	0022	c00d5218	Дескриптор потоку відсутній.\n
+uk	0022	c00d5219	Дескриптор потоку не вибраний.\n
+uk	0022	c00d521a	Джерело відсутнє.\n
+uk	0022	c00d521b	Завантажувач топології не підтримує вихідний сигнал.\n
+uk	0022	c00d9c41	У годинника немає призначеного джерела часу.\n
+uk	0022	c00d9c42	Статус годинника вже встановлено.\n
+uk	0022	c00d9c43	Годинник не простий\n
+zh_CN	0804	000d36d8	已创建起始请求。\n
+zh_CN	0804	000d4a42	池尚未完成。\n
+zh_CN	0804	000d9c44	时钟已停止\n
+zh_CN	0804	c00d36b0	Media Foundation 平台尚未初始化。\n
+zh_CN	0804	c00d36b1	缓冲区太小。\n
+zh_CN	0804	c00d36b2	请求无效。\n
+zh_CN	0804	c00d36b3	流数量无效。\n
+zh_CN	0804	c00d36b4	媒体类型无效。\n
+zh_CN	0804	c00d36b5	不接受更多输入。\n
+zh_CN	0804	c00d36b6	对象未初始化。\n
+zh_CN	0804	c00d36b7	不支持重展示。\n
+zh_CN	0804	c00d36b9	建议媒体类型列表中没有其他类型。\n
+zh_CN	0804	c00d36ba	不支持的服务。\n
+zh_CN	0804	c00d36bb	未知错误。\n
+zh_CN	0804	c00d36bc	无效名字。\n
+zh_CN	0804	c00d36bd	类型无效。\n
+zh_CN	0804	c00d36be	文件格式无效。\n
+zh_CN	0804	c00d36bf	无效索引。\n
+zh_CN	0804	c00d36c0	时间戳无效。\n
+zh_CN	0804	c00d36c3	不支持的方案。\n
+zh_CN	0804	c00d36c4	不支持的字节流类型。\n
+zh_CN	0804	c00d36c5	不支持的时间格式。\n
+zh_CN	0804	c00d36c8	未设置样本时间戳。\n
+zh_CN	0804	c00d36c9	未设置样本长度。\n
+zh_CN	0804	c00d36cb	流数据无效。\n
+zh_CN	0804	c00d36cf	实时支持不可用。\n
+zh_CN	0804	c00d36d0	不支持的频率。\n
+zh_CN	0804	c00d36d1	不支持的消减类型。\n
+zh_CN	0804	c00d36d2	不支持反相。\n
+zh_CN	0804	c00d36d3	不支持的频率过渡。\n
+zh_CN	0804	c00d36d4	预先判断到频率变化。\n
+zh_CN	0804	c00d36d5	未找到对象或值。\n
+zh_CN	0804	c00d36d6	值不可用。\n
+zh_CN	0804	c00d36d7	时钟不可用。\n
+zh_CN	0804	c00d36d9	已创建起始请求。\n
+zh_CN	0804	c00d36da	不支持多订阅者。\n
+zh_CN	0804	c00d36db	计时器被弃用。\n
+zh_CN	0804	c00d36dc	正在等待状态过渡。\n
+zh_CN	0804	c00d36dd	不支持的状态过渡。\n
+zh_CN	0804	c00d36de	发生致命错误。\n
+zh_CN	0804	c00d36df	样本包含过多缓冲区。\n
+zh_CN	0804	c00d36e0	样本不可写。\n
+zh_CN	0804	c00d36e2	键值无效。\n
+zh_CN	0804	c00d36e3	启动版本无效。\n
+zh_CN	0804	c00d36e4	不支持的标注。\n
+zh_CN	0804	c00d36e5	位置无效。\n
+zh_CN	0804	c00d36e6	未找到属性。\n
+zh_CN	0804	c00d36e7	不允许填入属性类型。\n
+zh_CN	0804	c00d36e8	不支持属性类型。\n
+zh_CN	0804	c00d36e9	属性为空。\n
+zh_CN	0804	c00d36ea	属性非空。\n
+zh_CN	0804	c00d36eb	不允许填入矢量属性。\n
+zh_CN	0804	c00d36ec	要求矢量属性。\n
+zh_CN	0804	c00d36ed	操作被取消。\n
+zh_CN	0804	c00d36ee	字节流不可寻道。\n
+zh_CN	0804	c00d36ef	安全模式下平台被禁用。\n
+zh_CN	0804	c00d36f0	无法解析字节流。\n
+zh_CN	0804	c00d36f1	互斥参数被传递至来源解析器。\n
+zh_CN	0804	c00d36fb	未知字节流长度。\n
+zh_CN	0804	c00d36ff	工作队列索引无效。\n
+zh_CN	0804	c00d3e80	无可用事件。\n
+zh_CN	0804	c00d3e82	媒体源状态过渡无效。\n
+zh_CN	0804	c00d3e84	到达媒体流结尾。\n
+zh_CN	0804	c00d3e85	Shutdown() 函数被调用。\n
+zh_CN	0804	c00d3e8a	未设置媒体流长度。\n
+zh_CN	0804	c00d3e8c	媒体格式已知但无效。\n
+zh_CN	0804	c00d3e8d	未找到属性。\n
+zh_CN	0804	c00d3e8e	属性为只读。\n
+zh_CN	0804	c00d3e8f	不允许填入属性。\n
+zh_CN	0804	c00d3e91	媒体源未启动。\n
+zh_CN	0804	c00d3e98	不支持的媒体格式。\n
+zh_CN	0804	c00d3e9b	媒体流状态不正确。\n
+zh_CN	0804	c00d3e9c	未选中媒体流。\n
+zh_CN	0804	c00d3e9e	不支持的媒体流特性。\n
+zh_CN	0804	c00d4a38	媒体池被移除。\n
+zh_CN	0804	c00d4a3a	媒体池不同步。\n
+zh_CN	0804	c00d4a3b	媒体池的串流池组不可变。\n
+zh_CN	0804	c00d4a3c	串流池已存在。\n
+zh_CN	0804	c00d4a3d	样本分配已取消。\n
+zh_CN	0804	c00d4a3e	样本分配器为空。\n
+zh_CN	0804	c00d4a3f	池已被停止。\n
+zh_CN	0804	c00d4a40	ASF 文件池的比特率未知。\n
+zh_CN	0804	c00d4a41	未为此池选中任何流。\n
+zh_CN	0804	c00d4a43	元数据过长。\n
+zh_CN	0804	c00d4a44	池未处理任何样本。\n
+zh_CN	0804	c00d4a45	池未包含必要的报头。\n
+zh_CN	0804	c00d520e	可选节点无效。\n
+zh_CN	0804	c00d5211	找不到解密器。\n
+zh_CN	0804	c00d5212	未找到编解码器。\n
+zh_CN	0804	c00d5213	无法连接拓扑节点。\n
+zh_CN	0804	c00d5214	不支持拓扑请求。\n
+zh_CN	0804	c00d5215	拓扑的时间属性无效。\n
+zh_CN	0804	c00d5216	拓扑结构中发现循环。\n
+zh_CN	0804	c00d5217	展示描述符缺失。\n
+zh_CN	0804	c00d5218	串流描述符缺失。\n
+zh_CN	0804	c00d5219	未选中串流描述符。\n
+zh_CN	0804	c00d521a	缺少源。\n
+zh_CN	0804	c00d521b	拓扑加载器不支持输出槽。\n
+zh_CN	0804	c00d9c41	时钟未设置时间源。\n
+zh_CN	0804	c00d9c42	已设置时钟状态。\n
+zh_CN	0804	c00d9c43	非简单时钟\n
+zh_TW	0404	000d36d8	已建立開始要求。\n
+zh_TW	0404	000d4a42	接收器尚未結束。\n
+zh_TW	0404	000d9c44	時鐘已停止\n
+zh_TW	0404	c00d36b0	Media Foundation 平臺尚未初始化。\n
+zh_TW	0404	c00d36b1	緩衝區太小。\n
+zh_TW	0404	c00d36b2	無效的要求。\n
+zh_TW	0404	c00d36b3	無效的資料流號碼。\n
+zh_TW	0404	c00d36b4	無效的媒體類型。\n
+zh_TW	0404	c00d36b5	不接受更多輸入。\n
+zh_TW	0404	c00d36b6	物件未初始化。\n
+zh_TW	0404	c00d36b7	不支援重展示。\n
+zh_TW	0404	c00d36b9	建議媒體類型清單中沒有其他類型。\n
+zh_TW	0404	c00d36ba	不支援的服務。\n
+zh_TW	0404	c00d36bb	未預期的錯誤。\n
+zh_TW	0404	c00d36bc	無效的名稱。\n
+zh_TW	0404	c00d36bd	無效的類型。\n
+zh_TW	0404	c00d36be	無效的檔案格式。\n
+zh_TW	0404	c00d36bf	無效的索引。\n
+zh_TW	0404	c00d36c0	無效的時間戳記。\n
+zh_TW	0404	c00d36c3	不支援的配置。\n
+zh_TW	0404	c00d36c4	不支援的位元組流類型。\n
+zh_TW	0404	c00d36c5	不支援的時間格式。\n
+zh_TW	0404	c00d36c8	樣本尚未設定時間戳記。\n
+zh_TW	0404	c00d36c9	樣本尚未設定持續時間。\n
+zh_TW	0404	c00d36cb	無效的資料流資料。\n
+zh_TW	0404	c00d36cf	無法使用即時支援。\n
+zh_TW	0404	c00d36d0	不支援的速率。\n
+zh_TW	0404	c00d36d1	不支援的薄切。\n
+zh_TW	0404	c00d36d2	不支援反向。\n
+zh_TW	0404	c00d36d3	不支援的速率轉換。\n
+zh_TW	0404	c00d36d4	速率變更被佔用。\n
+zh_TW	0404	c00d36d5	找不到物件或值。\n
+zh_TW	0404	c00d36d6	值不可用。\n
+zh_TW	0404	c00d36d7	時鐘不可用。\n
+zh_TW	0404	c00d36d9	已建立開始要求。\n
+zh_TW	0404	c00d36da	不支援多訂閱者。\n
+zh_TW	0404	c00d36db	計時器被孤立。\n
+zh_TW	0404	c00d36dc	狀態轉換擱置中。\n
+zh_TW	0404	c00d36dd	不支援的狀態轉換。\n
+zh_TW	0404	c00d36de	發生無法復原的錯誤。\n
+zh_TW	0404	c00d36df	樣本包含太多緩衝區。\n
+zh_TW	0404	c00d36e0	無法寫入樣本。\n
+zh_TW	0404	c00d36e2	無效的鍵值。\n
+zh_TW	0404	c00d36e3	錯誤的啟動版本。\n
+zh_TW	0404	c00d36e4	不支援的標題。\n
+zh_TW	0404	c00d36e5	無效的位置。\n
+zh_TW	0404	c00d36e6	找不到屬性。\n
+zh_TW	0404	c00d36e7	不允許使用屬性類型。\n
+zh_TW	0404	c00d36e8	不支援屬性類型。\n
+zh_TW	0404	c00d36e9	屬性為空。\n
+zh_TW	0404	c00d36ea	屬性非空。\n
+zh_TW	0404	c00d36eb	不允許使用向量屬性。\n
+zh_TW	0404	c00d36ec	需要使用向量屬性。\n
+zh_TW	0404	c00d36ed	操作已取消。\n
+zh_TW	0404	c00d36ee	找不到位元組流。\n
+zh_TW	0404	c00d36ef	平臺已在安全模式下停用。\n
+zh_TW	0404	c00d36f0	無法解析位元組流。\n
+zh_TW	0404	c00d36f1	互斥的旗標被傳送到來源解析器。\n
+zh_TW	0404	c00d36fb	不明位元組流長度。\n
+zh_TW	0404	c00d36ff	無效的工作佇列索引。\n
+zh_TW	0404	c00d3e80	沒有可用的事件。\n
+zh_TW	0404	c00d3e82	無效的媒體來源狀態轉換。\n
+zh_TW	0404	c00d3e84	到達了媒體流的結尾。\n
+zh_TW	0404	c00d3e85	Shutdown() 函式已被呼叫。\n
+zh_TW	0404	c00d3e8a	沒有設定媒體流持續時間。\n
+zh_TW	0404	c00d3e8c	媒體格式已被識別，但格式無效。\n
+zh_TW	0404	c00d3e8d	找不到屬性。\n
+zh_TW	0404	c00d3e8e	屬性為唯讀。\n
+zh_TW	0404	c00d3e8f	不允許使用屬性。\n
+zh_TW	0404	c00d3e91	媒體來源尚未啟動。\n
+zh_TW	0404	c00d3e98	不支援的媒體格式。\n
+zh_TW	0404	c00d3e9b	媒體來源狀態錯誤。\n
+zh_TW	0404	c00d3e9c	未選取媒體流。\n
+zh_TW	0404	c00d3e9e	不支援的媒體來源特性。\n
+zh_TW	0404	c00d4a38	資料流接收器已被移除。\n
+zh_TW	0404	c00d4a3a	資料流接收器不同步。\n
+zh_TW	0404	c00d4a3b	媒體接收器的資料流集已固定。\n
+zh_TW	0404	c00d4a3c	資料流接收器已存在。\n
+zh_TW	0404	c00d4a3d	樣本分配已取消。\n
+zh_TW	0404	c00d4a3e	樣本分配器為空。\n
+zh_TW	0404	c00d4a3f	接收器已經停止。\n
+zh_TW	0404	c00d4a40	ASF 檔案接收器所接收的位元速率不明。\n
+zh_TW	0404	c00d4a41	沒有為接收器選取任何資料流。\n
+zh_TW	0404	c00d4a43	元資料過長。\n
+zh_TW	0404	c00d4a44	接收器未處理任何樣本。\n
+zh_TW	0404	c00d4a45	沒有提供必要的標頭給接收器。\n
+zh_TW	0404	c00d520e	無效的選用節點。\n
+zh_TW	0404	c00d5211	無法找到解碼器。\n
+zh_TW	0404	c00d5212	無法找到編解碼器。\n
+zh_TW	0404	c00d5213	無法連線至拓撲節點。\n
+zh_TW	0404	c00d5214	不支援拓撲要求。\n
+zh_TW	0404	c00d5215	無效的拓撲時間屬性。\n
+zh_TW	0404	c00d5216	在拓撲中找到迴圈。\n
+zh_TW	0404	c00d5217	找不到呈現方式描述項。\n
+zh_TW	0404	c00d5218	找不到資料流描述項。\n
+zh_TW	0404	c00d5219	未選取串流描述項。\n
+zh_TW	0404	c00d521a	找不到來源。\n
+zh_TW	0404	c00d521b	拓撲載入程式不支援接收啟用。\n
+zh_TW	0404	c00d9c41	時鐘尚未設定時間來源。\n
+zh_TW	0404	c00d9c42	已經設定時鐘狀態。\n
+zh_TW	0404	c00d9c43	時鐘並不簡單\n

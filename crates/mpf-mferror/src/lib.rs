@@ -19,7 +19,9 @@
 //!   never sets it.
 //! - `wmc`'s binary resource serialization and PE resource generation. The Rust crate models the
 //!   complete message table but does not build a Windows DLL or implement the OS `FormatMessageW`
-//!   API; the live test uses that API only to inspect Wine's compiled resource.
+//!   API; the live test uses that API only to inspect Wine's compiled resource. The native x86/x64
+//!   DLL, with all 33 translated tables, is built by `mpf-mferror-runtime`; see its
+//!   [porting notes](../../mpf-mferror-runtime/PORTING.md).
 
 mod message_id;
 mod messages;

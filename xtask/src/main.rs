@@ -33,6 +33,7 @@
 //!                                   build native Windows msvcp140_codecvt_ids.dll
 //!   bcryptprimitives-dll [--target TARGET] [--build-std]
 //!                                   build native Windows bcryptprimitives.dll
+//!   mferror-dll [--target TARGET]   build message-table-only Windows mferror.dll
 
 mod acledit_dll;
 mod bcryptprimitives_dll;
@@ -45,6 +46,7 @@ mod dsrole_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
+mod mferror_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod version_dll;
@@ -135,6 +137,11 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   x64: target/msimsg-runtime/msimsg.dll
                                   i686: target/msimsg-runtime/i686/msimsg.dll
                                   no Rust DLL code; --build-std is not applicable
+  mferror-dll [--target TARGET]    build message-table-only Windows mferror.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/mferror-runtime/mferror.dll
+                                  i686: target/mferror-runtime/i686/mferror.dll
+                                  no Rust DLL code; --build-std is not applicable
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -191,6 +198,7 @@ enum Action {
     MsimsgDll(msimsg_dll::BuildOptions),
     Msvcp140CodecvtIdsDll(msvcp140_codecvt_ids_dll::BuildOptions),
     BcryptprimitivesDll(bcryptprimitives_dll::BuildOptions),
+    MferrorDll(mferror_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -258,6 +266,10 @@ fn parse(args: &[String]) -> Action {
                 Err(_) => Action::Usage,
             }
         }
+        ["mferror-dll", options @ ..] => match mferror_dll::parse_options(options) {
+            Ok(options) => Action::MferrorDll(options),
+            Err(_) => Action::Usage,
+        },
         ["-h" | "--help"] | [] => Action::Help,
         _ => Action::Usage,
     }
@@ -329,6 +341,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         Action::BcryptprimitivesDll(options) => report_dll(
             bcryptprimitives_dll::build_with_options(&project_root(), cargo, options),
         ),
+        Action::MferrorDll(options) => {
+            report_dll(mferror_dll::build_with_options(&project_root(), options))
+        }
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -530,6 +545,32 @@ mod tests {
             Action::Usage
         );
         assert!(USAGE.contains("gameinput-dll"));
+    }
+
+    #[test]
+    fn mferror_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let command = "mferror-dll";
+        assert_eq!(
+            parse(&args(&[command])),
+            Action::MferrorDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[command, "--target", "i686-pc-windows-gnu"])),
+            Action::MferrorDll(mferror_dll::BuildOptions {
+                target: mferror_dll::Target::I686,
+                build_std: false
+            })
+        );
+        assert_eq!(parse(&args(&[command, "--build-std"])), Action::Usage);
+        assert_eq!(parse(&args(&[command, "--target", "bad"])), Action::Usage);
+        for text in [
+            command,
+            "target/mferror-runtime/mferror.dll",
+            "target/mferror-runtime/i686/mferror.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
     }
 
     #[test]

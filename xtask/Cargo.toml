@@ -7,3 +7,4 @@ description = "Developer automation for MPF (cargo xtask <command>)"
 publish = false
 
 [dependencies]
+mpf-mferror-runtime = { path = "../crates/mpf-mferror-runtime" }
