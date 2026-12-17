@@ -119,6 +119,27 @@ loading. The x86 caller-SEH probe uses dlltool's absolute target-local
 read-only working directory. Reusable observation storage is static/reset per
 phase; real nested SEH frames, automatic guards and SP checks remain intact.
 
+## Strict negative-control backport
+
+Historical altered-control stderr was retained, but only exit 91 plus a failure
+substring was enforced; negative stdout was not fully validated. Missing-path
+checks required empty stdout and one prefix-matching failure line, not exact
+error 126. Positive API/policy diagnostics were already checked strictly.
+
+The [hardened contract](tests/README.md#strict-negative-control-backport) checks
+entire expected negative stdout and stderr, canonical decimal `u32` last-error
+(value unspecified for altered controls), and exact missing-path failure 126.
+Retrospective [replay](../../target/negative-control-backport/dhcpcsvc6/replay-fixed.log)
+passed **45 negatives**: altered **20/16**, missing **5/4** (x64/x86), with
+**25 positives (14/11) unchanged**. Current [helpers](../../target/negative-control-backport/dhcpcsvc6/helpers.log):
+**18 passed, 2 live ignored**; historical host/live counts below remain unchanged.
+
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; see the [audit report](../../target/negative-control-backport/validation-report.md)
+and [counts](../../target/negative-control-backport/validation-summary.json).
+This is host replay of retained captures, **not new Wine/native pairing** or a
+combined host-stage result. Historical failed runs remain failed.
+
 ## Observed evidence and limits
 
 Inspected logs beneath `target/phase5-runner/`:
@@ -147,8 +168,8 @@ lines per probe**, including the verified module path. Per probe: **2880 entry
 cases, 132 stub catches + one positive SEH control, 44 retry cases**. Genuine
 nested caller SEH checks unwinding/continuation; retry hooks return twice, then
 really raise on call three, without resuming a raised noncontinuable exception.
-All stderr is checked before normalization: only the verified path and absolute
-ASLR PCs change (plus CRLF to LF). Caller offsets/messages/order remain exact;
+All positive API-probe stderr is checked before normalization: only the verified
+path and absolute ASLR PCs change (plus CRLF to LF). Caller offsets/messages/order remain exact;
 WoW64 retains both dispatcher lines, 16-hex then 8-hex PC per exception.
 Cleared prefer bit/altered entry/export/payload and missing-native controls
 returned 91 in both lanes; the builtin lane's unchanged unmarked reference

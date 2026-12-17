@@ -527,6 +527,19 @@ fn diagnostic_names(target: Target) -> Vec<String> {
 // Retain every dispatcher line, caller module+offset and export name. Only the
 // validated lane-specific path and absolute ASLR PC are replaced, never dropped.
 fn normalize_stderr(target: Target, path: &str, stderr: &str) -> Result<String> {
+    let names = diagnostic_names(target);
+    let functions = names
+        .iter()
+        .map(|name| ("xpssvcs.dll", name.as_str()))
+        .collect::<Vec<_>>();
+    normalize_dispatcher(target, path, stderr, &functions)
+}
+fn normalize_dispatcher(
+    target: Target,
+    path: &str,
+    stderr: &str,
+    functions: &[(&str, &str)],
+) -> Result<String> {
     let rest = stderr
         .strip_prefix(&format!("{path}\n"))
         .ok_or("wrong loaded module path")?;
@@ -538,9 +551,9 @@ fn normalize_stderr(target: Target, path: &str, stderr: &str) -> Result<String> 
     } else {
         &[16, 8]
     };
-    let functions = diagnostic_names(target)
-        .into_iter()
-        .flat_map(|name| widths.iter().map(move |w| (name.clone(), *w)))
+    let functions = functions
+        .iter()
+        .flat_map(|&(module, name)| widths.iter().map(move |w| (module, name, *w)))
         .collect::<Vec<_>>();
     let lines = rest.lines().collect::<Vec<_>>();
     if lines.len() != functions.len() {
@@ -548,7 +561,7 @@ fn normalize_stderr(target: Target, path: &str, stderr: &str) -> Result<String> 
     }
     let mut out = String::from("loaded module: <MODULE>\n");
     let mut origin = None;
-    for (line, (name, width)) in lines.iter().zip(functions) {
+    for (line, (module, name, width)) in lines.iter().zip(functions) {
         let line = line
             .strip_prefix("wine: Call from ")
             .ok_or("unexpected stderr line")?;
@@ -575,12 +588,74 @@ fn normalize_stderr(target: Target, path: &str, stderr: &str) -> Result<String> 
         }
         origin = Some((address, location));
         exact(
-            &format!("unimplemented function xpssvcs.dll.{name}, aborting"),
+            &format!("unimplemented function {module}.{name}, aborting"),
             message,
         )?;
         out.push_str(&format!("wine: Call from <PC> {location} to {message}\n"));
     }
     Ok(out)
+}
+// Rejection controls must not accept unrelated stderr just because the expected
+// failure appears somewhere. Last-error is diagnostically retained, not compared:
+// LoadLibrary does not promise its success-path value before these assertions.
+fn validate_rejection(
+    target: Target,
+    path: &str,
+    control: &str,
+    reason: &str,
+    stdout: &str,
+    stderr: &str,
+) -> Result<()> {
+    let trace = expected_trace(target);
+    let expected_stdout = match control {
+        "altered-export" => trace.split_once("exports base=").ok_or("export trace")?.0,
+        "altered-entry" => {
+            trace
+                .split_once("loader phase=initial ")
+                .ok_or("loader trace")?
+                .0
+        }
+        "altered-payload" => {
+            trace
+                .split_once("unwind phase=initial ")
+                .ok_or("unwind trace")?
+                .0
+        }
+        _ => return Err("unknown rejection control".into()),
+    };
+    exact(expected_stdout, stdout)?;
+    let body = stderr
+        .strip_suffix('\n')
+        .ok_or("unterminated rejection stderr")?;
+    let (preceding, failure) = body
+        .rsplit_once('\n')
+        .ok_or("missing rejection diagnostic")?;
+    let error = failure
+        .strip_prefix(&format!("xpssvcs failure: {reason} (last-error="))
+        .and_then(|s| s.strip_suffix(')'))
+        .ok_or("unexpected rejection failure line")?;
+    let value = error.parse::<u32>().map_err(|e| e.to_string())?;
+    if value.to_string() != error {
+        return Err("invalid rejection last-error".into());
+    }
+    if control == "altered-payload" {
+        let diagnostic = format!("\nunwind payload: phase=filter expected={} code=80000100 flags=00000001 parameters=2 module=0 function=1", EXPORTS[0]);
+        let dispatcher = preceding
+            .strip_suffix(&diagnostic)
+            .ok_or("unexpected payload rejection")?;
+        normalize_dispatcher(
+            target,
+            path,
+            &format!("{dispatcher}\n"),
+            &[
+                ("xpssvcs.dll", "positive-control"),
+                ("Xpssvcs.dll", EXPORTS[0]),
+            ],
+        )?;
+    } else {
+        exact(path, preceding)?;
+    }
+    Ok(())
 }
 #[derive(Debug, PartialEq, Eq)]
 struct Traces {
@@ -671,13 +746,15 @@ fn lane(root: &Path, artifacts: &Path, target: Target, candidate: Option<&[u8]>)
             } else {
                 windows_path(&p)?
             };
-            let (code, _, err) =
+            let (code, out, err) =
                 run_probe(&s, artifacts, candidate.is_some(), &control_path, name)?;
-            if code != 91 || !err.contains(&format!("xpssvcs failure: {reason} (last-error=")) {
+            if code != 91 {
                 return Err(format!(
                     "{name}: expected rejection 91 / {reason:?}, got {code} {err:?}"
                 ));
             }
+            validate_rejection(target, &control_path, name, reason, &out, &err)
+                .map_err(|e| format!("{name}: {e}; stderr={err:?}"))?;
         }
         if candidate.is_none() {
             s.finish()?;
@@ -698,8 +775,7 @@ fn lane(root: &Path, artifacts: &Path, target: Target, candidate: Option<&[u8]>)
         let (code, out, err) = run_probe(&s, artifacts, true, &missing, "missing-native")?;
         if code != 91
             || !out.is_empty()
-            || !err.starts_with("xpssvcs failure: ordinary LoadLibraryA (last-error=")
-            || err.lines().count() != 1
+            || err != "xpssvcs failure: ordinary LoadLibraryA (last-error=126)\n"
         {
             return Err(format!(
                 "missing-native: expected no fallback, got {code} {err:?}"
@@ -945,6 +1021,78 @@ mod helper_tests {
         assert!(audit_probe_imports("").is_err());
         assert!(audit_probe_imports("DLL Name: kernel32.dll\n").is_err());
         assert!(audit_probe_imports("DLL Name: msvcrt.dll\n").is_err());
+    }
+    #[test]
+    fn rejection_controls_validate_entire_stdout_and_stderr_without_hiding_extra_lines() {
+        for target in [Target::X64, Target::X86] {
+            let trace = expected_trace(target);
+            for (control, reason, end) in [
+                (
+                    "altered-export",
+                    "wrong export name or ordinal",
+                    "exports base=",
+                ),
+                (
+                    "altered-entry",
+                    "module not registered as attached DLL with thread calls disabled",
+                    "loader phase=initial ",
+                ),
+                (
+                    "altered-payload",
+                    "incorrect exception code/flags/parameters/string pointers",
+                    "unwind phase=initial ",
+                ),
+            ] {
+                let stdout = trace.split_once(end).unwrap().0;
+                let mut stderr = format!("{PATH}\n");
+                if control == "altered-payload" {
+                    for (module, name) in [
+                        ("xpssvcs.dll", "positive-control"),
+                        ("Xpssvcs.dll", EXPORTS[0]),
+                    ] {
+                        for &width in if target == Target::X64 {
+                            &[16][..]
+                        } else {
+                            &[16, 8][..]
+                        } {
+                            stderr.push_str(&format!("wine: Call from {:0width$x} (kernelbase.dll+00018a2b) to unimplemented function {module}.{name}, aborting\n", 0x7b001234u64));
+                        }
+                    }
+                    stderr.push_str(&format!("unwind payload: phase=filter expected={} code=80000100 flags=00000001 parameters=2 module=0 function=1\n", EXPORTS[0]));
+                }
+                stderr.push_str(&format!("xpssvcs failure: {reason} (last-error=127)\n"));
+                validate_rejection(target, PATH, control, reason, stdout, &stderr).unwrap();
+                for bad in [
+                    format!("{stderr}Assertion: safe_close(). Aborting.\n"),
+                    format!("unrelated\n{stderr}"),
+                    stderr.replacen("xpssvcs failure:", "unexpected\nxpssvcs failure:", 1),
+                    stderr.replace("last-error=127", "last-error=0127"),
+                    stderr.replace("last-error=127", "last-error=-1"),
+                    stderr.replace("last-error=127", "last-error=4294967296"),
+                    stderr.replace("last-error=127", "last-error=unknown"),
+                    stderr.replace(reason, "wrong failure"),
+                    stderr.replace(PATH, r"Z:\wrong.dll"),
+                    stderr.trim_end().to_owned(),
+                ] {
+                    assert!(
+                        validate_rejection(target, PATH, control, reason, stdout, &bad).is_err(),
+                        "{control}: {bad:?}"
+                    );
+                }
+                assert!(validate_rejection(
+                    target,
+                    PATH,
+                    control,
+                    reason,
+                    &format!("{stdout}extra\n"),
+                    &stderr
+                )
+                .is_err());
+                assert!(
+                    validate_rejection(target, PATH, "unknown", reason, stdout, &stderr).is_err()
+                );
+            }
+        }
     }
     #[test]
     fn retains_every_dispatcher_line_and_only_masks_path_and_pc() {

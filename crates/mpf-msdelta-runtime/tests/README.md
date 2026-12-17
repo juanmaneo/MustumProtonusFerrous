@@ -65,19 +65,19 @@ or host installs. Run live suites serially because they archive/rebuild shared
 per-architecture outputs. Never run Wine outside confinement.
 
 ```sh
-# Host helpers: 15 passed, two live tests ignored.
+# Current host helpers: 16 expected, two live tests ignored.
 python3 -B target/phase5-runner/run.py 90 msdelta-doc-helpers -- \
   /home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo \
   test --locked --offline -p mpf-msdelta-runtime --test live_runtime_oracle
 
-# Full x64 aggregate: all 17 tests passed in the recorded integrated run.
+# Current x64 aggregate: 18 tests expected; recorded pre-backport run passed 17.
 python3 -B target/phase5-runner/run.py 900 msdelta-doc-live-x64 \
   MPF_MSDELTA_RUNTIME_LIVE=1 -- \
   /home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo \
   test --locked --offline -p mpf-msdelta-runtime --test live_runtime_oracle \
   -- --include-ignored --test-threads=1 --nocapture
 
-# Full x86 aggregate: both recorded attempts FAILED; see retained history below.
+# Current x86 aggregate: 18 tests expected; both recorded 17-test attempts FAILED.
 python3 -B target/phase5-runner/run.py 900 msdelta-doc-live-x86 \
   MPF_MSDELTA_RUNTIME_LIVE=1 MPF_MSDELTA_RUNTIME_TARGET=i686-pc-windows-gnu \
   MPF_MSDELTA_RUNTIME_BUILD_STD=1 -- \
@@ -85,7 +85,7 @@ python3 -B target/phase5-runner/run.py 900 msdelta-doc-live-x86 \
   test --locked --offline -p mpf-msdelta-runtime --test live_runtime_oracle \
   -- --include-ignored --test-threads=1 --nocapture
 
-# Focused unchanged x86 paired confirmation: 1 passed, 16 other tests filtered.
+# Reproduce focused x86 pairing; the recorded unchanged confirmation passed 1/1.
 # This test itself runs complete builtin AND fresh-native API/policy lanes.
 python3 -B target/phase5-runner/run.py 900 msdelta-doc-paired-confirm-x86 \
   MPF_MSDELTA_RUNTIME_LIVE=1 MPF_MSDELTA_RUNTIME_TARGET=i686-pc-windows-gnu \
@@ -159,7 +159,7 @@ adds 15 catches/stubs. Final row:
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=91 stubs=90 retry=30 controls=1
 ```
 
-**All stderr is retained:** 92 x64 lines (path + 91 dispatcher lines), or 183
+**Positive full API probes retain all stderr:** 92 x64 lines (path + 91 dispatcher lines), or 183
 WoW64 lines (path + 182). Check names/order/count, nonzero PC, address widths/
 space, consistent caller, and exact `(kernelbase.dll+OFFSET)`. WoW64 retains
 both the 16-digit transition and 8-digit caller line per exception. Only the
@@ -168,13 +168,42 @@ become `<PC>`; offsets, full messages and order remain. CRLF-to-LF is the only
 other normalization. No diagnostic is suppressed or dropped.
 
 Altered entry (BOOL 2/no thread-disable), first export and exception-module
-payload must each fail with exit 91 and the corresponding reason. Missing
+payload must now each fail with exit 91 and fully validated output. Missing
 explicit native path must fail with exit 91, empty stdout and exactly one
 load-failure stderr line, proving no fallback. Builtin mutations read-only
 overlay the **actual installed file**, only after wineserver kill **and** wait:
 a copied marked builtin alone can redirect to installed bytes. An unchanged
 unmarked reference must reproduce the complete API trace under native-only
 loading. Native mutations use the candidate's parsed RVAs, not Wine code offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xsdelta.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`msdelta failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/msdelta/replay-fixed.log)
+passed **48 negatives**: altered **12/24**, missing **4/8** (x64/x86);
+**33 positives (11/22)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/msdelta/helpers.log)
+records **16 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## Real prefer-native competition
 

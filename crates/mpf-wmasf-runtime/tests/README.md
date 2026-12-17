@@ -137,14 +137,15 @@ Initial totals: catches=141/stubs=140/retry=70/controls=1. Each reload adds
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=211 stubs=210 retry=70 controls=1
 ```
 
-Every stderr line remains: **212 x64** (path + 211 dispatcher lines), **423
+Positive full API probes retain every stderr line: **212 x64** (path + 211 dispatcher lines), **423
 x86** (path + 422). x86 retains both transition/caller messages. Validate exact
 names/order/count, widths/nonzero PCs, caller and `kernelbase.dll+OFFSET`.
 Only the checked module path becomes `loaded module: <MODULE>` and absolute
 ASLR PCs become `<PC>`; offsets/messages/order remain exact. CRLF-to-LF is the
 only other normalization. Unexpected `safe_close()` or other messages fail.
 
-Negative controls require exit 91 for cleared preference bit, altered entry,
+Current negative controls require exit 91 and fully validated output for cleared
+preference bit, altered entry,
 altered ordinal-one export and corrupted exception-module payload. The missing
 explicit native path requires empty stdout and exactly one ordinary-load
 failure stderr line, proving no fallback. An unchanged unmarked installed
@@ -152,6 +153,35 @@ reference must reproduce the entire API trace under native-only loading.
 Builtin mutations bind controlled target files read-only over the **actual
 installed Wine DLL** after kill **and** wait; a marked copy alone could redirect
 to installed bytes. Fresh-native mutations use parsed RVAs, not Wine code offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xmasf.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`wmasf failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/wmasf/replay-fixed.log)
+passed **40 negatives**: altered **12/20**, missing **3/5** (x64/x86);
+**22 positives (8/14)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/wmasf/helpers.log)
+records **19 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## Full real preference-policy competition
 
@@ -231,7 +261,7 @@ three-second kill grace.
 From `/home/neo/dev/mustum`, use the existing bounded offline runner. It keeps
 HOME/XDG/temp/cache/build state beneath `target/`, uses direct installed tools
 and seeded offline Cargo state, and disables network/automatic installation.
-Host-only helpers (18 passed, two live ignored):
+Current host-only helpers (19 expected, two live ignored):
 
 ```sh
 python3 -B target/phase5-runner/run.py 120 wmasf-doc-helpers -- \
@@ -264,8 +294,8 @@ python3 -B target/phase5-runner/run.py 900 wmasf-doc-paired-x86 \
 ```
 
 Each selected paired test runs both complete API lanes, controls and both policy
-matrices. Its 19 filtered tests are test-name selection, **not diagnostic
-filtering**; this is not a 20-test aggregate pass.
+matrices. The recorded runs' 19 filtered tests are test-name selection, **not
+diagnostic filtering**; those were not 20-test aggregate passes.
 
 The test runs the complete builtin API/policy baseline, safely archives output,
 and invokes `cargo run --locked --offline -p xtask -- wmasf-dll --target TRIPLE`.

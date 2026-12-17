@@ -45,19 +45,19 @@ installed Cargo/`MPF_CARGO` and seeded offline state, and disables automatic
 toolchain installation. Only `target/` is writable; no network or host installs.
 
 ```sh
-# Host helpers only: 15 passed, two live tests ignored.
+# Current host helpers: 16 expected, two live tests ignored.
 python3 -B target/phase5-runner/run.py 90 xpssvcs-doc-helpers -- \
   /home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo \
   test --locked --offline -p mpf-xpssvcs-runtime --test live_runtime_oracle
 
-# Full x64 suite: installed baseline + paired fresh native + helpers (17 tests).
+# Current full x64 suite: baseline + paired + helpers (18 tests expected).
 python3 -B target/phase5-runner/run.py 900 xpssvcs-doc-live-x64 \
   MPF_XPSSVCS_RUNTIME_LIVE=1 -- \
   /home/neo/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo \
   test --locked --offline -p mpf-xpssvcs-runtime --test live_runtime_oracle \
   -- --include-ignored --test-threads=1 --nocapture
 
-# Full x86/WoW64 suite: same 17 tests, offline core rebuild required.
+# Current full x86/WoW64 suite: 18 tests expected; offline core rebuild required.
 python3 -B target/phase5-runner/run.py 900 xpssvcs-doc-live-x86 \
   MPF_XPSSVCS_RUNTIME_LIVE=1 MPF_XPSSVCS_RUNTIME_TARGET=i686-pc-windows-gnu \
   MPF_XPSSVCS_RUNTIME_BUILD_STD=1 -- \
@@ -128,7 +128,7 @@ Final row:
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=55 stubs=54 retry=18 controls=1
 ```
 
-**Every stderr line is retained:** 56 x64 lines (path + 55 dispatcher lines),
+**Positive full API probes retain every stderr line:** 56 x64 (path + 55 dispatcher lines),
 or 111 WoW64 lines (path + 110). Check names/order/count, nonzero PC, address
 width/space, consistent caller, and exact `(kernelbase.dll+OFFSET)`. WoW64 keeps
 both the 16-digit transition and 8-digit caller line per exception. Only the
@@ -136,13 +136,42 @@ checked path becomes `loaded module: <MODULE>` and absolute ASLR PCs become
 `<PC>`; offsets/messages/order remain. CRLF-to-LF is the only other normalization.
 
 Altered entry (BOOL 2/no thread-disable), first export, exception module string,
-and missing explicit native path are rejection controls (exit 91). Missing
+and missing explicit native path are current rejection controls (exit 91). Missing
 native stdout must be empty and stderr exactly one load-failure line, proving
 no fallback. Builtin mutations overlay the **actual installed file** read-only,
 only after wineserver kill **and** wait. A copied marked builtin alone could
 redirect to installed bytes. An unchanged unmarked reference must reproduce
 the full trace using native-only loading. Fresh-native mutations use its own
 parsed RVAs, not reference instruction offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xpssvcs.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`xpssvcs failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/xpssvcs/replay-fixed.log)
+passed **48 negatives**: altered **21/15**, missing **7/5** (x64/x86);
+**33 positives (19/14)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/xpssvcs/helpers.log)
+records **16 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## Real prefer-native competition
 

@@ -106,6 +106,27 @@ copies read-only over the actual installed builtin files; no host DLL edits.
 The oracle includes native-only missing-path/no-fallback and unmarked-reference
 controls. Do not substitute unsandboxed Wine or copied marked-file path checks.
 
+## Strict negative-control backport
+
+Historical altered-control stderr was retained, but only exit 91 plus a failure
+substring was enforced; negative stdout was not fully validated. Missing-path
+checks required empty stdout and one prefix-matching failure line, not exact
+error 126. Positive API/policy diagnostics were already checked strictly.
+
+The [hardened contract](tests/README.md#strict-negative-control-backport) checks
+entire expected negative stdout and stderr, canonical decimal `u32` last-error
+(value unspecified for altered controls), and exact missing-path failure 126.
+Retrospective [replay](../../target/negative-control-backport/xpssvcs/replay-fixed.log)
+passed **48 negatives**: altered **21/15**, missing **7/5** (x64/x86), with
+**33 positives (19/14) unchanged**. Current [helpers](../../target/negative-control-backport/xpssvcs/helpers.log):
+**16 passed, 2 live ignored**; historical host/live counts below remain unchanged.
+
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; see the [audit report](../../target/negative-control-backport/validation-report.md)
+and [counts](../../target/negative-control-backport/validation-summary.json).
+This is host replay of retained captures, **not new Wine/native pairing** or a
+combined host-stage result. Historical failed runs remain failed.
+
 ## Evidence and limits
 
 **Integrated x64 and x86 baseline + fresh-native paired suites passed.**

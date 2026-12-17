@@ -136,14 +136,15 @@ catches/stubs. Final stdout row:
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=217 stubs=216 retry=72 controls=1
 ```
 
-Every stderr line remains: **218 x64** (checked path + 217 dispatcher lines),
+Positive full API probes retain every stderr line: **218 x64** (path + 217 dispatcher lines),
 **435 x86** (path + 434). x86 retains both transition/caller messages. Validate
 exact names/order/count, widths/nonzero PCs, caller and `kernelbase.dll+OFFSET`.
 Only the checked module path becomes `loaded module: <MODULE>` and absolute
 ASLR PCs become `<PC>`; offsets/messages/order remain exact. CRLF-to-LF is the
 only other normalization. Unexpected `safe_close()` or other messages fail.
 
-All four mutation controls require exit 91: cleared preference bit, altered
+All four current mutation controls require exit 91 and fully validated output:
+cleared preference bit, altered
 entry, altered ordinal-one export, and corrupted exception-module payload.
 Missing explicit native path requires empty stdout and exactly one ordinary
 load-failure stderr line, proving no fallback. An unchanged unmarked installed
@@ -151,6 +152,35 @@ reference must reproduce the full API trace under native-only loading. Builtin
 mutations bind controlled target files read-only over the **actual installed
 Wine DLL**, after kill **and** wait; marked copies alone could redirect to
 installed bytes. Fresh-native mutations use parsed RVAs, not Wine code offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xtildll.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`utildll failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/utildll/replay-fixed.log)
+passed **30 negatives**: altered **12/12**, missing **3/3** (x64/x86);
+**16 positives (8/8)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/utildll/helpers.log)
+records **19 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## All 24 real preference-policy cases
 
@@ -236,7 +266,7 @@ python3 -B target/phase5-runner/run.py 90 utildll-doc-helpers -- \
   test --locked --offline -p mpf-utildll-runtime --test live_runtime_oracle
 ```
 
-This runs **18 helpers**, with two live tests ignored. Exactly
+This currently runs **19 helpers**, with two live tests ignored. Exactly
 `MPF_UTILDLL_RUNTIME_LIVE=1` enables the ignored tests. Target defaults to
 `x86_64-pc-windows-gnu`; the only alternative, selected by
 `MPF_UTILDLL_RUNTIME_TARGET`, is `i686-pc-windows-gnu`. Both use private

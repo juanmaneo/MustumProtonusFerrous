@@ -77,7 +77,7 @@ No implementation headers, source or import library are compiled into the probe.
 Run from `/home/neo/dev/mustum` using the existing bounded offline runner. It
 keeps HOME/XDG/temp/build artifacts under `target/`, uses direct installed tools
 and seeded Cargo state, and disables network/automatic toolchain installation.
-Host-only helpers (17 passed, two live tests ignored):
+Current host-only helpers (18 expected, two live tests ignored):
 
 ```sh
 python3 -B target/phase5-runner/run.py 120 svrapi-doc-helpers -- \
@@ -85,7 +85,7 @@ python3 -B target/phase5-runner/run.py 120 svrapi-doc-helpers -- \
   test --locked --offline -p mpf-svrapi-runtime --test live_runtime_oracle
 ```
 
-Full suites include 17 helpers, standalone baseline and complete native pairing:
+Current full suites contain 18 helpers plus baseline and pairing (20 tests expected):
 
 ```sh
 python3 -B target/phase5-runner/run.py 900 svrapi-doc-live-x64 \
@@ -134,7 +134,7 @@ leave it unset for x64. Fresh outputs must be unmarked, bit-clear images at:
 The test compares two fresh-native API probes against source expectations and
 builtin traces, then runs all 24 policy cases with the fresh candidate. The
 focused command still runs **both entire API lanes and both policy matrices**;
-its 18 filtered tests are test-name filtering, not diagnostic suppression.
+the recorded run's 18 filtered tests are test-name filtering, not diagnostic suppression.
 Passing integrated x86 and focused x64 artifacts contain `paired-summary.txt`.
 
 Build requirements and standalone commands are in [PORTING.md](../PORTING.md#offline-build-and-confinement).
@@ -180,14 +180,14 @@ Initial unwind totals: catches=81/stubs=80/retry=40/controls=1; each reload adds
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=121 stubs=120 retry=40 controls=1
 ```
 
-Every stderr line is retained: **122 x64** (path + 121 dispatcher lines) or
+Positive full API probes retain every stderr line: **122 x64** (path + 121 dispatcher lines) or
 **243 WoW64** (path + 242). Validate exact names/order/count, nonzero PC,
 address widths/space, consistent caller and `(kernelbase.dll+OFFSET)`. WoW64
 keeps both transition and caller lines per exception. Only the checked module
 path becomes `loaded module: <MODULE>` and absolute ASLR PCs become `<PC>`;
 offsets/messages/order remain. CRLF-to-LF is the only other normalization.
 
-Negative controls require exit 91 and corresponding reasons for altered
+Current negative controls require exit 91 and fully validated output for altered
 prefer-native bit, entry (BOOL 2/no thread-disable), first export, and exception
 module payload. Missing explicit native path requires empty stdout and exactly
 one ordinary-load failure stderr line, proving no fallback. Builtin mutations
@@ -195,6 +195,35 @@ read-only overlay the **actual installed Wine file**, after kill **and** wait;
 merely copying a marked builtin could redirect to installed bytes. An unchanged
 unmarked reference must reproduce the full API trace under native-only loading.
 Fresh-native mutations use its parsed RVAs, not Wine instruction offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xvrapi.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`svrapi failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/svrapi/replay-fixed.log)
+passed **55 negatives**: altered **28/16**, missing **7/4** (x64/x86);
+**31 positives (20/11)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/svrapi/helpers.log)
+records **18 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## Complete real policy competition
 

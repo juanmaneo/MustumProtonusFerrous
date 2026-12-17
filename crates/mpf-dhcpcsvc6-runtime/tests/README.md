@@ -86,7 +86,7 @@ Run from `/home/neo/dev/mustum`. The existing bounded offline runner keeps
 HOME/XDG/temp/cache/build state under repository `target/`, uses direct
 installed tools and seeded Cargo state, and disables network/automatic
 toolchain installation. Use distinct log labels to preserve recorded evidence.
-Host-only helpers (17 passed, two live tests ignored):
+Current host-only helpers (18 expected, two live tests ignored):
 
 ```sh
 python3 -B target/phase5-runner/run.py 120 dhcpcsvc6-doc-helpers -- \
@@ -94,7 +94,7 @@ python3 -B target/phase5-runner/run.py 120 dhcpcsvc6-doc-helpers -- \
   test --locked --offline -p mpf-dhcpcsvc6-runtime --test live_runtime_oracle
 ```
 
-Full suites include 17 helpers, standalone baseline and complete native pairing:
+Current full suites contain 18 helpers plus baseline and pairing (20 tests expected):
 
 ```sh
 python3 -B target/phase5-runner/run.py 900 dhcpcsvc6-doc-live-x64 \
@@ -145,8 +145,8 @@ leave it unset for x64. The outputs must be regular, unmarked, bit-set images:
 - `target/dhcpcsvc6-runtime/i686/dhcpcsvc6.dll`
 
 The focused command still runs **both complete API lanes, controls and both
-24-case policy matrices**, not just a smoke test. Its 18 filtered tests are
-test-name selection, not diagnostic suppression. Fresh API traces must equal
+24-case policy matrices**, not just a smoke test. The recorded run's 18 filtered
+tests are test-name selection, not diagnostic suppression. Fresh API traces must equal
 the source-derived expectations and builtin traces. Each policy lane is
 independently expected from its controlled images; different images' raw
 fingerprints need not equal. Both passing paired runs retain `paired-summary.txt`.
@@ -196,14 +196,15 @@ catches/stubs. The final stdout row is:
 complete loads=6 unloads=6 reloads=2 entry_cases=2880 catches=133 stubs=132 retry=44 controls=1
 ```
 
-Every stderr line is retained: **134 x64** (module path + 133 dispatcher lines)
+Positive full API probes retain every stderr line: **134 x64** (path + 133 dispatcher lines)
 or **267 x86** (module path + 266). x86 preserves both transition/caller
 messages. Validate names, order, count, address widths/nonzero PCs, caller and
 `kernelbase.dll+OFFSET`. Only the checked module path becomes
 `loaded module: <MODULE>` and absolute ASLR PCs become `<PC>`; caller offsets,
 messages and order remain exact. CRLF-to-LF is the only other normalization.
 
-Negative controls require exit 91 for cleared preference bit, altered entry,
+Current negative controls require exit 91 and fully validated output for cleared
+preference bit, altered entry,
 altered first export and corrupted exception-module payload. The missing
 explicit native path requires empty stdout and exactly one ordinary-load
 failure stderr line (no fallback). An unchanged unmarked installed reference
@@ -211,6 +212,35 @@ must reproduce the entire API trace under native-only loading. Builtin
 mutations read-only overlay the **actual installed Wine file** after kill
 **and** wait: a marked copy alone can redirect to installed bytes. Fresh-native
 mutations use its parsed RVAs, not Wine instruction offsets.
+
+## Strict negative-control backport
+
+Historically, altered-control stderr was retained but only exit 91 plus a
+failure substring was enforced; stdout was not fully validated. Missing-path
+checks enforced exit 91, empty stdout and one prefix-matching failure line,
+not exact error 126. Positive API/policy checks were already strict.
+
+Current `validate_rejection` matches the **entire source-derived stdout prefix
+and complete stderr**: checked module path, exact final reason/newline and
+canonical decimal `u32` last-error (raw value retained, not specified for altered
+controls). Payload rejection also checks the positive-control and mutated
+`Xhcpcsvc6.dll` dispatcher identities (two x64 / four WoW64 lines), plus the exact
+corrupted-payload record. Only the verified path and absolute ASLR PCs are
+normalized, plus CRLF to LF; both WoW64 dispatcher lines remain. Missing native
+requires exit 91, empty stdout and exactly
+`dhcpcsvc6 failure: ordinary LoadLibraryA (last-error=126)\n`—no fallback or extra text.
+
+Retrospective [replay](../../../target/negative-control-backport/dhcpcsvc6/replay-fixed.log)
+passed **45 negatives**: altered **20/16**, missing **5/4** (x64/x86);
+**25 positives (14/11)** kept identical stdout and old/new normalization.
+The [helper log](../../../target/negative-control-backport/dhcpcsvc6/helpers.log)
+records **18 passed, 2 live ignored**, including the new adversarial validator test.
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; [audit report](../../../target/negative-control-backport/validation-report.md),
+[machine-readable counts](../../../target/negative-control-backport/validation-summary.json).
+This was host replay of retained captures, **not Wine or new native pairing**;
+it does not establish a combined host-stage result or reclassify failed runs.
+Historical host/live counts below remain unchanged.
 
 ## Complete real preference-policy competition
 

@@ -120,6 +120,27 @@ unsandboxed Wine. The x86 caller-SEH probe uses dlltool's absolute target-local
 `--temp-prefix`: TMPDIR alone does not move its intermediates out of a read-only
 working directory.
 
+## Strict negative-control backport
+
+Historical altered-control stderr was retained, but only exit 91 plus a failure
+substring was enforced; negative stdout was not fully validated. Missing-path
+checks required empty stdout and one prefix-matching failure line, not exact
+error 126. Positive API/policy diagnostics were already checked strictly.
+
+The [hardened contract](tests/README.md#strict-negative-control-backport) checks
+entire expected negative stdout and stderr, canonical decimal `u32` last-error
+(value unspecified for altered controls), and exact missing-path failure 126.
+Retrospective [replay](../../target/negative-control-backport/msdelta/replay-fixed.log)
+passed **48 negatives**: altered **12/24**, missing **4/8** (x64/x86), with
+**33 positives (11/22) unchanged**. Current [helpers](../../target/negative-control-backport/msdelta/helpers.log):
+**16 passed, 2 live ignored**; historical host/live counts below remain unchanged.
+
+Across seven modules, **240 altered + 66 missing = 306 negatives** passed and
+**181 positives** were unchanged; see the [audit report](../../target/negative-control-backport/validation-report.md)
+and [counts](../../target/negative-control-backport/validation-summary.json).
+This is host replay of retained captures, **not new Wine/native pairing** or a
+combined host-stage result. Historical failed runs remain failed.
+
 ## Evidence and limits
 
 **Fresh-native pairing has passed on x64 and x86; no all-green x86 aggregate
@@ -158,8 +179,8 @@ stdout traces per builtin/native lane**, **92 x64 / 183 WoW64 stderr lines** per
 probe including path, 2880 entry cases, 90 stub catches plus one positive SEH
 control, and 30 retry cases. Genuine nested caller SEH checks unwinding/
 continuation; retry hooks return twice, then genuinely raise on call three,
-without resuming a raised noncontinuable exception. All stderr is checked before
-normalization: only the verified path and absolute ASLR PCs change (plus CRLF
+without resuming a raised noncontinuable exception. All positive API-probe stderr
+is checked before normalization: only the verified path and absolute ASLR PCs change (plus CRLF
 to LF); caller offsets/messages/order and both WoW64 dispatcher lines (16-hex
 then 8-hex PC per exception) remain. Entry/export/payload/missing-native controls
 returned 91; unchanged unmarked reference returned 0. Both reference/native
