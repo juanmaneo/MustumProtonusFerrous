@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   strmdll-dll [--target TARGET] [--build-std]
+//!                                   build native Windows strmdll.dll
 //!   winbio-dll [--target TARGET] [--build-std]
 //!                                   build native Windows winbio.dll
 //!   resutils-dll [--target TARGET] [--build-std]
@@ -102,6 +104,7 @@ mod resutils_dll;
 mod samlib_dll;
 mod shdoclc_dll;
 mod stdole32_tlb;
+mod strmdll_dll;
 mod svrapi_dll;
 mod tzres_dll;
 mod utildll_dll;
@@ -262,6 +265,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/wlanui-runtime/wlanui.dll
                                   i686: target/wlanui-runtime/i686/wlanui.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
+  strmdll-dll [--target TARGET] [--build-std]
+                                  build native Windows strmdll.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/strmdll-runtime/strmdll.dll
+                                  i686: target/strmdll-runtime/i686/strmdll.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -438,6 +449,7 @@ enum Action {
     RegapiDll(regapi_dll::BuildOptions),
     ResutilsDll(resutils_dll::BuildOptions),
     WinbioDll(winbio_dll::BuildOptions),
+    StrmdllDll(strmdll_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -543,6 +555,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["strmdll-dll", options @ ..] => match strmdll_dll::parse_options(options) {
+            Ok(options) => Action::StrmdllDll(options),
             Err(_) => Action::Usage,
         },
         ["winbio-dll", options @ ..] => match winbio_dll::parse_options(options) {
@@ -701,6 +717,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::StrmdllDll(options) => report_dll(strmdll_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1041,6 +1062,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn strmdll_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["strmdll-dll"])),
+            Action::StrmdllDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "strmdll-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::StrmdllDll(strmdll_dll::BuildOptions {
+                target: strmdll_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["strmdll-dll", "--build-std"],
+            vec!["strmdll-dll", "--target", "bad"],
+            vec!["strmdll-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "strmdll-dll",
+            "target/strmdll-runtime/strmdll.dll",
+            "target/strmdll-runtime/i686/strmdll.dll",
         ] {
             assert!(USAGE.contains(text));
         }

@@ -1,0 +1,7 @@
+LIBRARY strmdll.dll
+EXPORTS
+    CreateAsfFormatSet=mpf_CreateAsfFormatSet @1
+    NSSecurityLibraryInit=mpf_NSSecurityLibraryInit @2
+    SelectCrabis=mpf_SelectCrabis @3
+    SelectHelper=mpf_SelectHelper @4
+    SelectMediaStream=mpf_SelectMediaStream @5
