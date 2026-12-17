@@ -1,22 +1,26 @@
-//! Port of the portable logic in Wine's `dlls/regapi/regapi.spec` and `dlls/regapi/Makefile.in`.
+//! Portable model of Wine 11.22 `dlls/regapi/{regapi.spec,Makefile.in}`, pinned at
+//! `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! `dlls/regapi` has no C sources, IDL, resource or type library. Its logic is the 69 `@ stub`
-//! exports of `regapi.spec`, so this is a partial port: it models the export table, the
-//! `__wine_spec_unimplemented_stub` record each export raises, and the `MODULE` name in that record.
+//! `dlls/regapi` has no C sources, IDL, resource or type library. Its 69 `@ stub` exports
+//! use the shared `libs/winecrt0/stub.c` helper: imported `RaiseException` in an endless
+//! retry loop, with the module and export name as its two payloads. This model returns
+//! records instead of raising. Constants and modeled payloads are not native ABI/SEH proof;
+//! see the [native runtime and generator contract](../../mpf-regapi-runtime/PORTING.md).
 //!
 //! Ported:
 //! - `regapi.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
-//! - One helper per `@ stub` export, named in snake_case, that raises the record for that export,
+//! - One helper per `@ stub` export, named in snake_case, that returns the modeled record,
 //!   from [`reg_build_number_query`] to [`wait_for_ts_connections_policy_changes`]
 //!
-//! Skipped:
-//! - The behaviour of the 69 exports. Each one is a `@ stub`, so the C body never returns a value.
-//!   It only raises the stub record, which the helpers model.
-//! - Ordinals: every export has a name, so winebuild's ordinal fallback for the function name
-//!   is not modelled.
-//! - `EXTRADLLFLAGS = -Wb,--prefer-native` in `Makefile.in`, a build flag with no runtime effect.
+//! Portable-only omissions (not native runtime omissions):
+//! - Native calling conventions, default winecrt0 BOOL entry, exception dispatch/unwind and
+//!   retry behavior. Upstream exports are raising stubs, not registry/terminal-services APIs.
+//! - Native ordinal lookup and winebuild's ordinal fallback for unnamed payloads. All exports
+//!   here are named; native ordinals 1–69 follow the pinned (lexically sorted) source order.
+//! - `EXTRADLLFLAGS = -Wb,--prefer-native`: an image bit with real Wine loader-policy effects,
+//!   preserved by the native builder but not represented by this model.
 
 mod exports;
 mod stub;

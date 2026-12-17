@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   regapi-dll [--target TARGET] [--build-std]
+//!                                   build native Windows regapi.dll
 //!   samlib-dll [--target TARGET] [--build-std]
 //!                                   build native Windows samlib.dll
 //!   npptools-dll [--target TARGET] [--build-std]
@@ -91,6 +93,7 @@ mod msdelta_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod npptools_dll;
+mod regapi_dll;
 mod samlib_dll;
 mod shdoclc_dll;
 mod stdole32_tlb;
@@ -256,6 +259,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  regapi-dll [--target TARGET] [--build-std]
+                                  build native Windows regapi.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/regapi-runtime/regapi.dll
+                                  i686: target/regapi-runtime/i686/regapi.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   samlib-dll [--target TARGET] [--build-std]
                                   build native Windows samlib.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -402,6 +413,7 @@ enum Action {
     FeclientDll(feclient_dll::BuildOptions),
     NpptoolsDll(npptools_dll::BuildOptions),
     SamlibDll(samlib_dll::BuildOptions),
+    RegapiDll(regapi_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -507,6 +519,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["regapi-dll", options @ ..] => match regapi_dll::parse_options(options) {
+            Ok(options) => Action::RegapiDll(options),
             Err(_) => Action::Usage,
         },
         ["samlib-dll", options @ ..] => match samlib_dll::parse_options(options) {
@@ -653,6 +669,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::RegapiDll(options) => report_dll(regapi_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -978,6 +999,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn regapi_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["regapi-dll"])),
+            Action::RegapiDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "regapi-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::RegapiDll(regapi_dll::BuildOptions {
+                target: regapi_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["regapi-dll", "--build-std"],
+            vec!["regapi-dll", "--target", "bad"],
+            vec!["regapi-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "regapi-dll",
+            "target/regapi-runtime/regapi.dll",
+            "target/regapi-runtime/i686/regapi.dll",
         ] {
             assert!(USAGE.contains(text));
         }
