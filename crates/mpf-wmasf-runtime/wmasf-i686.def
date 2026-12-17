@@ -1,0 +1,37 @@
+LIBRARY wmasf.dll
+EXPORTS
+    ASFCreateLibrary=mpf_ASFCreateLibrary @1
+    ASFGetHeaderObject=mpf_ASFGetHeaderObject @2
+    ASFGetRootObject=mpf_ASFGetRootObject @3
+    ASFGetStreamPropertiesObject=mpf_ASFGetStreamPropertiesObject @4
+    ASFFindHeaderObject=mpf_ASFFindHeaderObject @5
+    ASFFindRootObject=mpf_ASFFindRootObject @6
+    ASFFindStreamPropertiesObject=mpf_ASFFindStreamPropertiesObject @7
+    CreateAsfCellPoolAllocator=mpf_CreateAsfCellPoolAllocator @8
+    ASFCreateIndexMaker=mpf_ASFCreateIndexMaker @9
+    ASFCreateIndexMakerFileSink=mpf_ASFCreateIndexMakerFileSink @10
+    ASFAddPresDelta=mpf_ASFAddPresDelta @11
+    ASFAddSendDelta=mpf_ASFAddSendDelta @12
+    ASFGUIDFromCodecID=mpf_ASFGUIDFromCodecID @13
+    ASFGUIDToCodecID=mpf_ASFGUIDToCodecID @14
+    ASFReadHeaderFromFile=mpf_ASFReadHeaderFromFile @15
+    ASFCalculatePresDelta=mpf_ASFCalculatePresDelta @16
+    ASFCreateBitrateTracker=mpf_ASFCreateBitrateTracker @17
+    ASFWriteHeaderToFile=mpf_ASFWriteHeaderToFile @18
+    ASFCreateIOMonitor=mpf_ASFCreateIOMonitor @19
+    ASFGetDataUnitInfo=mpf_ASFGetDataUnitInfo @20
+    ASFCreateMediaObjectIndexMaker=mpf_ASFCreateMediaObjectIndexMaker @21
+    ASFCreateStreamSelector=mpf_ASFCreateStreamSelector @22
+    ASFGetTimeBase=mpf_ASFGetTimeBase @23
+    ASFPresDeltaTimeToTime=mpf_ASFPresDeltaTimeToTime @24
+    ASFPresDeltaToFull=mpf_ASFPresDeltaToFull @25
+    ASFPresFullToDelta=mpf_ASFPresFullToDelta @26
+    ASFPresTimeToSendTime=mpf_ASFPresTimeToSendTime @27
+    ASFPresTimeToTime=mpf_ASFPresTimeToTime @28
+    ASFReadHeaderFromFileHandle=mpf_ASFReadHeaderFromFileHandle @29
+    ASFSendTimeToPresTime=mpf_ASFSendTimeToPresTime @30
+    ASFSendTimeToTime=mpf_ASFSendTimeToTime @31
+    ASFSetDataUnitInfo=mpf_ASFSetDataUnitInfo @32
+    ASFTimeToPresDeltaTime=mpf_ASFTimeToPresDeltaTime @33
+    ASFTimeToPresTime=mpf_ASFTimeToPresTime @34
+    ASFTimeToSendTime=mpf_ASFTimeToSendTime @35

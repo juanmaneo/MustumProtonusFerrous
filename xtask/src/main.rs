@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   wmasf-dll [--target TARGET] [--build-std]
+//!                                   build native Windows wmasf.dll
 //!   dhcpcsvc6-dll [--target TARGET] [--build-std]
 //!                                   build native Windows dhcpcsvc6.dll
 //!   svrapi-dll [--target TARGET] [--build-std]
@@ -86,6 +88,7 @@ mod tzres_dll;
 mod version_dll;
 mod vga_dll;
 mod wlanui_dll;
+mod wmasf_dll;
 mod wmilib_sys;
 mod xpssvcs_dll;
 
@@ -241,6 +244,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  wmasf-dll [--target TARGET] [--build-std]
+                                  build native Windows wmasf.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/wmasf-runtime/wmasf.dll
+                                  i686: target/wmasf-runtime/i686/wmasf.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   dhcpcsvc6-dll [--target TARGET] [--build-std]
                                   build native Windows dhcpcsvc6.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -342,6 +353,7 @@ enum Action {
     MsdeltaDll(msdelta_dll::BuildOptions),
     SvrapiDll(svrapi_dll::BuildOptions),
     Dhcpcsvc6Dll(dhcpcsvc6_dll::BuildOptions),
+    WmasfDll(wmasf_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -447,6 +459,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["wmasf-dll", options @ ..] => match wmasf_dll::parse_options(options) {
+            Ok(options) => Action::WmasfDll(options),
             Err(_) => Action::Usage,
         },
         ["dhcpcsvc6-dll", options @ ..] => match dhcpcsvc6_dll::parse_options(options) {
@@ -573,6 +589,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::WmasfDll(options) => report_dll(wmasf_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -873,6 +894,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn wmasf_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["wmasf-dll"])),
+            Action::WmasfDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "wmasf-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::WmasfDll(wmasf_dll::BuildOptions {
+                target: wmasf_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["wmasf-dll", "--build-std"],
+            vec!["wmasf-dll", "--target", "bad"],
+            vec!["wmasf-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "wmasf-dll",
+            "target/wmasf-runtime/wmasf.dll",
+            "target/wmasf-runtime/i686/wmasf.dll",
         ] {
             assert!(USAGE.contains(text));
         }

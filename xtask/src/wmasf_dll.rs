@@ -1,0 +1,1763 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+
+use crate::version_dll::{
+    check_i686_toolchain, installed_sysroot, parse_runtime_options, run_step, Runtime,
+};
+pub use crate::version_dll::{BuildOptions, Target};
+use crate::vga_dll::{
+    check_file, ensure_directory, pe_checksum, u16_at, u32_at, write_new, BuildDir,
+};
+
+type Result<T> = std::result::Result<T, String>;
+const RUNTIME: Runtime = Runtime { name: "wmasf" };
+// Ordinals follow the pinned spec, deliberately not alphabetical name order.
+const EXPORTS: [&str; 35] = [
+    "ASFCreateLibrary",
+    "ASFGetHeaderObject",
+    "ASFGetRootObject",
+    "ASFGetStreamPropertiesObject",
+    "ASFFindHeaderObject",
+    "ASFFindRootObject",
+    "ASFFindStreamPropertiesObject",
+    "CreateAsfCellPoolAllocator",
+    "ASFCreateIndexMaker",
+    "ASFCreateIndexMakerFileSink",
+    "ASFAddPresDelta",
+    "ASFAddSendDelta",
+    "ASFGUIDFromCodecID",
+    "ASFGUIDToCodecID",
+    "ASFReadHeaderFromFile",
+    "ASFCalculatePresDelta",
+    "ASFCreateBitrateTracker",
+    "ASFWriteHeaderToFile",
+    "ASFCreateIOMonitor",
+    "ASFGetDataUnitInfo",
+    "ASFCreateMediaObjectIndexMaker",
+    "ASFCreateStreamSelector",
+    "ASFGetTimeBase",
+    "ASFPresDeltaTimeToTime",
+    "ASFPresDeltaToFull",
+    "ASFPresFullToDelta",
+    "ASFPresTimeToSendTime",
+    "ASFPresTimeToTime",
+    "ASFReadHeaderFromFileHandle",
+    "ASFSendTimeToPresTime",
+    "ASFSendTimeToTime",
+    "ASFSetDataUnitInfo",
+    "ASFTimeToPresDeltaTime",
+    "ASFTimeToPresTime",
+    "ASFTimeToSendTime",
+];
+const IMPORTS: [&str; 2] = ["DisableThreadLibraryCalls", "RaiseException"];
+// Wine tools/winebuild/{build.h,main.c,spec32.c} at the runtime's pinned revision.
+const PREFER_NATIVE: u16 = 0x0010;
+
+pub fn parse_options(args: &[&str]) -> Result<BuildOptions> {
+    parse_runtime_options(args, "wmasf-dll")
+}
+
+fn definition(target: Target) -> &'static str {
+    match target {
+        Target::X86_64 => "wmasf.def",
+        Target::I686 => "wmasf-i686.def",
+    }
+}
+
+/// Builds an ordinary, page-aligned native DLL, not a native-subsystem driver.
+/// A fresh linked image is validated before installation. Path checks reject
+/// pre-existing aliases, not hostile concurrent path changes.
+pub fn build_with_options(root: &Path, cargo: &str, options: BuildOptions) -> Result<PathBuf> {
+    options.validate()?;
+    let root = if root.is_absolute() {
+        root.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| format!("cannot get working directory: {error}"))?
+            .join(root)
+    };
+    check_directories(&root)?;
+    let root = root
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve {}: {error}", root.display()))?;
+    let runtime = root.join("crates/mpf-wmasf-runtime");
+    for name in ["Cargo.toml", "src/lib.rs", "wmasf.def", "wmasf-i686.def"] {
+        check_input(&runtime.join(name))?;
+    }
+    let artifacts = prepare_lane(&root, options.target)?;
+    let destination = artifacts.join("wmasf.dll");
+    check_file(&destination, true)?;
+    let stage = BuildDir::new_named(&artifacts, "wmasf")?;
+    ensure_directory(&stage.path)?;
+
+    let mut query = RUNTIME.bounded(&root, options.target, Path::new("rustc"), "10s");
+    query
+        .env("CARGO_HOME", artifacts.join("cargo-home"))
+        .env("RUSTUP_NO_UPDATE_CHECK", "1")
+        .stdin(Stdio::null())
+        .args(["--print", "sysroot"]);
+    let sysroot = installed_sysroot(query)?;
+    if options.target == Target::I686 {
+        check_i686_toolchain(&sysroot, options.build_std)?;
+    }
+    let manifest = artifacts.join("package/Cargo.toml");
+    check_file(&manifest, true)?;
+    let contents = RUNTIME.manifest(options.target);
+    if fs::read_to_string(&manifest).ok().as_deref() != Some(contents.as_str()) {
+        fs::write(&manifest, contents)
+            .map_err(|error| format!("cannot write {}: {error}", manifest.display()))?;
+    }
+    let [(rust_name, mut rust), (link_name, mut link)] =
+        build_steps(&root, cargo, &sysroot, options, &stage.path)?;
+    println!("== {rust_name}");
+    run_step(rust_name, &mut rust)?;
+    let triple = match options.target {
+        Target::X86_64 => "x86_64-pc-windows-gnu",
+        Target::I686 => "i686-pc-windows-gnu",
+    };
+    // Cargo's public staticlib is normally hard-linked to its deps archive.
+    // Only read it; link from a new, private inode in the staging directory.
+    copy_regular_output(
+        &artifacts.join(format!("build/{triple}/release/libmpf_wmasf_runtime.a")),
+        &stage.path.join("libmpf_wmasf_runtime.a"),
+    )?;
+    check_file(&stage.path.join("linked.dll"), true)?;
+    println!("== {link_name}");
+    run_step(link_name, &mut link)?;
+    install_image(&stage.path.join("linked.dll"), &destination, options.target)?;
+    Ok(destination)
+}
+
+fn check_directories(path: &Path) -> Result<()> {
+    for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if directory.as_os_str().is_empty() {
+            continue;
+        }
+        let metadata = fs::symlink_metadata(directory)
+            .map_err(|error| format!("cannot inspect {}: {error}", directory.display()))?;
+        if !metadata.file_type().is_dir() {
+            return Err(format!(
+                "not a real directory (symlinks are forbidden): {}",
+                directory.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_input(path: &Path) -> Result<()> {
+    check_directories(path.parent().ok_or("input has no parent")?)?;
+    check_file(path, false)
+}
+
+fn ensure_output_directory(path: &Path) -> Result<()> {
+    for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if !directory.as_os_str().is_empty() {
+            ensure_directory(directory)?;
+        }
+    }
+    Ok(())
+}
+
+// Cargo-owned outputs may be hard-linked; source inputs and final destinations
+// may not. Create copies exclusively, without modifying the source inode.
+fn copy_regular_output(source: &Path, destination: &Path) -> Result<()> {
+    check_directories(source.parent().ok_or("output has no parent")?)?;
+    let metadata = fs::symlink_metadata(source)
+        .map_err(|error| format!("cannot inspect {}: {error}", source.display()))?;
+    if !metadata.file_type().is_file() {
+        return Err(format!(
+            "not a regular file (symlinks are forbidden): {}",
+            source.display()
+        ));
+    }
+    let mut input = fs::File::open(source)
+        .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
+    let opened = input
+        .metadata()
+        .map_err(|error| format!("cannot inspect {}: {error}", source.display()))?;
+    #[cfg(unix)]
+    if opened.dev() != metadata.dev() || opened.ino() != metadata.ino() {
+        return Err(format!(
+            "output changed while opening: {}",
+            source.display()
+        ));
+    }
+    ensure_output_directory(destination.parent().ok_or("copy has no parent")?)?;
+    let mut output = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|error| format!("cannot create {}: {error}", destination.display()))?;
+    io::copy(&mut input, &mut output)
+        .map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
+    output
+        .set_permissions(opened.permissions())
+        .map_err(|error| {
+            format!(
+                "cannot set permissions on {}: {error}",
+                destination.display()
+            )
+        })?;
+    let modified = opened
+        .modified()
+        .map_err(|error| format!("cannot read timestamp of {}: {error}", source.display()))?;
+    // Preserve Cargo freshness, but only on the newly created inode.
+    output
+        .set_times(fs::FileTimes::new().set_modified(modified))
+        .map_err(|error| format!("cannot set timestamp on {}: {error}", destination.display()))?;
+    check_file(destination, false)
+}
+
+fn prepare_output_file(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        let metadata = fs::symlink_metadata(path)
+            .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?;
+        if metadata.file_type().is_file() && metadata.nlink() > 1 {
+            let parent = path.parent().ok_or("output has no parent")?;
+            ensure_output_directory(parent)?;
+            let replacement = BuildDir::new_named(parent, "wmasf-detach")?;
+            ensure_directory(&replacement.path)?;
+            let copy = replacement.path.join("detached");
+            copy_regular_output(path, &copy)?;
+            // Rename only the directory entry. Even an external hardlink's
+            // contents, permissions and modification time are left untouched.
+            fs::rename(&copy, path)
+                .map_err(|error| format!("cannot detach {}: {error}", path.display()))?;
+        }
+    }
+    check_file(path, false)
+}
+
+fn check_output_tree(path: &Path) -> Result<()> {
+    ensure_directory(path)?;
+    for entry in
+        fs::read_dir(path).map_err(|error| format!("cannot list {}: {error}", path.display()))?
+    {
+        let entry = entry.map_err(|error| format!("cannot inspect output: {error}"))?;
+        let path = entry.path();
+        if entry
+            .file_type()
+            .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?
+            .is_dir()
+        {
+            check_output_tree(&path)?;
+        } else {
+            prepare_output_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
+fn prepare_lane(root: &Path, target: Target) -> Result<PathBuf> {
+    let artifacts = RUNTIME.artifacts(root, target);
+    ensure_output_directory(&artifacts)?;
+    for directory in ["tmp", "cargo-home", "package", "build", "home", "xdg"] {
+        let path = artifacts.join(directory);
+        ensure_output_directory(&path)?;
+        check_output_tree(&path)?;
+    }
+    Ok(artifacts)
+}
+
+fn build_steps(
+    root: &Path,
+    cargo: &str,
+    sysroot: &Path,
+    options: BuildOptions,
+    stage: &Path,
+) -> Result<[(&'static str, Command); 2]> {
+    let artifacts = RUNTIME.artifacts(root, options.target);
+    let (compiler, entry) = match options.target {
+        Target::X86_64 => ("x86_64-w64-mingw32-gcc", "mpf_wmasf_entry"),
+        Target::I686 => ("i686-w64-mingw32-gcc", "_mpf_wmasf_entry@12"),
+    };
+    let mut rust = RUNTIME.rust_command(root, cargo, sysroot, options)?;
+    // Ordinary winegcc DLL defaults, unlike wmilib's deliberate driver packaging.
+    let mut flags = format!(
+        "-Wl,--entry,{entry},--exclude-all-symbols,--no-insert-timestamp,\
+         --section-alignment,4096,--file-alignment,512,--subsystem,console:6.0,\
+         --major-os-version,4,--minor-os-version,0"
+    );
+    if options.target == Target::I686 {
+        flags.push_str(",--disable-stdcall-fixup");
+    }
+    let mut link = RUNTIME.bounded(root, options.target, Path::new(compiler), "60s");
+    link.args(["-shared", "-nostdlib", &flags, "-o"])
+        .arg(stage.join("linked.dll"))
+        .arg(
+            root.join("crates/mpf-wmasf-runtime")
+                .join(definition(options.target)),
+        )
+        .arg(stage.join("libmpf_wmasf_runtime.a"))
+        .arg("-lkernel32");
+    for command in [&mut rust, &mut link] {
+        command
+            .stdin(Stdio::null())
+            .env("HOME", artifacts.join("home"))
+            .env("CARGO_HOME", artifacts.join("cargo-home"))
+            .env("RUSTUP_NO_UPDATE_CHECK", "1");
+        for name in [
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_RUNTIME_DIR",
+        ] {
+            command.env(name, artifacts.join("xdg"));
+        }
+    }
+    Ok([("build Rust wmasf runtime", rust), ("link wmasf.dll", link)])
+}
+
+fn install_image(pending: &Path, destination: &Path, target: Target) -> Result<()> {
+    check_input(pending)?;
+    if fs::metadata(pending)
+        .map_err(|error| format!("cannot stat {}: {error}", pending.display()))?
+        .len()
+        > 16 * 1024 * 1024
+    {
+        return Err("unexpectedly large wmasf image".into());
+    }
+    let mut bytes =
+        fs::read(pending).map_err(|error| format!("cannot read {}: {error}", pending.display()))?;
+    normalize_image(&mut bytes, target)?;
+    ensure_output_directory(destination.parent().ok_or("destination has no parent")?)?;
+    check_file(destination, true)?;
+    let normalized = pending.with_file_name("normalized.dll");
+    write_new(&normalized, &bytes)?;
+    check_file(&normalized, false)?;
+    check_file(destination, true)?;
+    fs::rename(&normalized, destination)
+        .map_err(|error| format!("cannot install {}: {error}", destination.display()))
+}
+
+fn invalid_image() -> String {
+    "unexpected wmasf PE contract".into()
+}
+
+struct Section {
+    rva: usize,
+    raw: usize,
+    raw_size: usize,
+    virtual_size: usize,
+    flags: u32,
+}
+
+struct Image<'a> {
+    bytes: &'a [u8],
+    sections: Vec<Section>,
+}
+
+impl<'a> Image<'a> {
+    fn data(&self, rva: u32, length: usize) -> Result<&'a [u8]> {
+        for section in &self.sections {
+            if let Some(delta) = (rva as usize).checked_sub(section.rva) {
+                if delta
+                    .checked_add(length)
+                    .is_some_and(|end| end <= section.raw_size)
+                {
+                    let start = section.raw + delta;
+                    return self
+                        .bytes
+                        .get(start..start + length)
+                        .ok_or_else(invalid_image);
+                }
+            }
+        }
+        Err(invalid_image())
+    }
+
+    fn string(&self, rva: u32) -> Result<&'a str> {
+        for length in 1..=64 {
+            let bytes = self.data(rva, length)?;
+            if bytes[length - 1] == 0 {
+                return std::str::from_utf8(&bytes[..length - 1]).map_err(|_| invalid_image());
+            }
+        }
+        Err(invalid_image())
+    }
+
+    fn executable(&self, rva: u32) -> bool {
+        rva != 0
+            && self.sections.iter().any(|section| {
+                (rva as usize)
+                    .checked_sub(section.rva)
+                    .is_some_and(|delta| {
+                        delta < section.raw_size
+                            && delta < section.virtual_size
+                            && section.flags & 0x2000_0000 != 0
+                    })
+            })
+    }
+
+    // These are thirty-five source-owned fixed stubs, not a general instruction decoder.
+    // Check the exact retry code, payload pointers and imported IAT slot on both ABIs.
+    fn stub_code(&self, target: Target, functions: &[u8], raise_iat: u32) -> Result<()> {
+        let mut module = None;
+        for (function, expected) in functions.as_chunks::<4>().0.iter().zip(EXPORTS) {
+            let begin = u32_at(function, 0).ok_or_else(invalid_image)?;
+            let (module_rva, function_rva, iat_rva, length) = if target == Target::X86_64 {
+                let code = self.data(begin, 57)?;
+                if code[..7] != [0x48, 0x83, 0xec, 56, 0x48, 0x8d, 0x05]
+                    || code[11..19] != [0x48, 0x89, 0x44, 0x24, 32, 0x48, 0x8d, 0x05]
+                    || code[23..51]
+                        != [
+                            0x48, 0x89, 0x44, 0x24, 40, 0x4c, 0x8d, 0x4c, 0x24, 32, 0x41, 0xb8, 2,
+                            0, 0, 0, 0xba, 1, 0, 0, 0, 0xb9, 0, 1, 0, 0x80, 0xff, 0x15,
+                        ]
+                    || code[55..] != [0xeb, 0xe3]
+                {
+                    return Err(invalid_image());
+                }
+                (
+                    begin
+                        .wrapping_add(11)
+                        .wrapping_add(u32_at(code, 7).ok_or_else(invalid_image)?),
+                    begin
+                        .wrapping_add(23)
+                        .wrapping_add(u32_at(code, 19).ok_or_else(invalid_image)?),
+                    begin
+                        .wrapping_add(55)
+                        .wrapping_add(u32_at(code, 51).ok_or_else(invalid_image)?),
+                    57,
+                )
+            } else {
+                let code = self.data(begin, 69)?;
+                if code[..11] != [0x83, 0xe4, 0xf0, 0x83, 0xec, 16, 0xe8, 12, 0, 0, 0]
+                    || code[23..]
+                        != [
+                            0x59, 0x8b, 0x01, 0x01, 0xc8, 0x89, 0x04, 0x24, 0x8b, 0x41, 4, 0x01,
+                            0xc8, 0x89, 0x44, 0x24, 4, 0x8b, 0x41, 8, 0x01, 0xc8, 0x89, 0x44, 0x24,
+                            8, 0x8b, 0x54, 0x24, 8, 0x89, 0xe0, 0x50, 0x6a, 2, 0x6a, 1, 0x68, 0, 1,
+                            0, 0x80, 0xff, 0x12, 0xeb, 0xec,
+                        ]
+                {
+                    return Err(invalid_image());
+                }
+                let anchor = begin.checked_add(11).ok_or_else(invalid_image)?;
+                (
+                    anchor.wrapping_add(u32_at(code, 11).ok_or_else(invalid_image)?),
+                    anchor.wrapping_add(u32_at(code, 15).ok_or_else(invalid_image)?),
+                    anchor.wrapping_add(u32_at(code, 19).ok_or_else(invalid_image)?),
+                    69,
+                )
+            };
+            if !self.executable(begin.checked_add(length - 1).ok_or_else(invalid_image)?)
+                || self.string(module_rva)? != "wmasf.dll"
+                || module.is_some_and(|previous| previous != module_rva)
+                || self.string(function_rva)? != expected
+                || iat_rva != raise_iat
+            {
+                return Err(invalid_image());
+            }
+            module = Some(module_rva);
+        }
+        Ok(())
+    }
+
+    fn unwind(&self, rva: u32, size: u32, entry: u32, functions: &[u8]) -> Result<()> {
+        // Thirty-five complete naked stubs and the non-leaf default DllMain. No CRT code.
+        if !rva.is_multiple_of(4) || size != (EXPORTS.len() as u32 + 1) * 12 {
+            return Err(invalid_image());
+        }
+        let starts = [
+            u32_at(functions, 0).ok_or_else(invalid_image)?,
+            u32_at(functions, 4).ok_or_else(invalid_image)?,
+            u32_at(functions, 8).ok_or_else(invalid_image)?,
+            u32_at(functions, 12).ok_or_else(invalid_image)?,
+            u32_at(functions, 16).ok_or_else(invalid_image)?,
+            u32_at(functions, 20).ok_or_else(invalid_image)?,
+            u32_at(functions, 24).ok_or_else(invalid_image)?,
+            u32_at(functions, 28).ok_or_else(invalid_image)?,
+            u32_at(functions, 32).ok_or_else(invalid_image)?,
+            u32_at(functions, 36).ok_or_else(invalid_image)?,
+            u32_at(functions, 40).ok_or_else(invalid_image)?,
+            u32_at(functions, 44).ok_or_else(invalid_image)?,
+            u32_at(functions, 48).ok_or_else(invalid_image)?,
+            u32_at(functions, 52).ok_or_else(invalid_image)?,
+            u32_at(functions, 56).ok_or_else(invalid_image)?,
+            u32_at(functions, 60).ok_or_else(invalid_image)?,
+            u32_at(functions, 64).ok_or_else(invalid_image)?,
+            u32_at(functions, 68).ok_or_else(invalid_image)?,
+            u32_at(functions, 72).ok_or_else(invalid_image)?,
+            u32_at(functions, 76).ok_or_else(invalid_image)?,
+            u32_at(functions, 80).ok_or_else(invalid_image)?,
+            u32_at(functions, 84).ok_or_else(invalid_image)?,
+            u32_at(functions, 88).ok_or_else(invalid_image)?,
+            u32_at(functions, 92).ok_or_else(invalid_image)?,
+            u32_at(functions, 96).ok_or_else(invalid_image)?,
+            u32_at(functions, 100).ok_or_else(invalid_image)?,
+            u32_at(functions, 104).ok_or_else(invalid_image)?,
+            u32_at(functions, 108).ok_or_else(invalid_image)?,
+            u32_at(functions, 112).ok_or_else(invalid_image)?,
+            u32_at(functions, 116).ok_or_else(invalid_image)?,
+            u32_at(functions, 120).ok_or_else(invalid_image)?,
+            u32_at(functions, 124).ok_or_else(invalid_image)?,
+            u32_at(functions, 128).ok_or_else(invalid_image)?,
+            u32_at(functions, 132).ok_or_else(invalid_image)?,
+            u32_at(functions, 136).ok_or_else(invalid_image)?,
+            entry,
+        ];
+        let mut seen = [false; EXPORTS.len() + 1];
+        let mut previous_end = 0;
+        for record in self.data(rva, size as usize)?.as_chunks::<12>().0 {
+            let begin = u32_at(record, 0).ok_or_else(invalid_image)?;
+            let end = u32_at(record, 4).ok_or_else(invalid_image)?;
+            let unwind = u32_at(record, 8).ok_or_else(invalid_image)?;
+            let index = starts
+                .iter()
+                .position(|rva| *rva == begin)
+                .ok_or_else(invalid_image)?;
+            if seen[index]
+                || begin < previous_end
+                || end <= begin
+                || !self.executable(begin)
+                || !self.executable(end - 1)
+                || !unwind.is_multiple_of(4)
+            {
+                return Err(invalid_image());
+            }
+            self.data(begin, (end - begin) as usize)?;
+            let allocation = if index == EXPORTS.len() {
+                // Rust's ordinary non-leaf loader entry: 32-byte shadow space
+                // plus alignment, with no saved nonvolatile registers/handlers.
+                if self.data(begin, 4)? != [0x48, 0x83, 0xec, 40]
+                    || !(9..=128).contains(&(end - begin))
+                    || self.data(end - 5, 5)? != [0x48, 0x83, 0xc4, 40, 0xc3]
+                {
+                    return Err(invalid_image());
+                }
+                0x42
+            } else {
+                if begin.checked_add(57) != Some(end) {
+                    return Err(invalid_image());
+                }
+                0x62
+            };
+            if self.data(unwind, 8)? != [1, 4, 1, 0, 4, allocation, 0, 0] {
+                return Err(invalid_image());
+            }
+            seen[index] = true;
+            previous_end = end;
+        }
+        if seen != [true; EXPORTS.len() + 1] {
+            return Err(invalid_image());
+        }
+        Ok(())
+    }
+}
+
+fn validate_image(bytes: &[u8], target: Target) -> Result<()> {
+    validate_contract(bytes, target, true).map(|_| ())
+}
+
+// Validate the entire fresh link before changing anything. This preserves Wine's
+// --prefer-native extension, not its independent builtin signature stamping.
+fn normalize_image(bytes: &mut [u8], target: Target) -> Result<()> {
+    let opt = validate_contract(bytes, target, false)?;
+    let flags = u16_at(bytes, opt + 70).ok_or_else(invalid_image)? | PREFER_NATIVE;
+    let checksum = u32_at(bytes, opt + 64).ok_or_else(invalid_image)?;
+    // OptionalHeader.DllCharacteristics is e_lfanew + 0x5e on both architectures.
+    bytes[opt + 70..opt + 72].copy_from_slice(&flags.to_le_bytes());
+    if checksum != 0 {
+        let updated = pe_checksum(bytes, opt + 64);
+        bytes[opt + 64..opt + 68].copy_from_slice(&updated.to_le_bytes());
+    }
+    validate_image(bytes, target)
+}
+
+fn validate_contract(bytes: &[u8], target: Target, prefer_native: bool) -> Result<usize> {
+    if bytes.get(..2) != Some(b"MZ")
+        || [
+            b"Wine builtin DLL".as_slice(),
+            b"Wine placeholder DLL".as_slice(),
+        ]
+        .iter()
+        .any(|marker| bytes.windows(marker.len()).any(|window| window == *marker))
+    {
+        return Err(invalid_image());
+    }
+    let pe = u32_at(bytes, 0x3c).ok_or_else(invalid_image)? as usize;
+    if pe < 64 || pe > bytes.len().saturating_sub(24) {
+        return Err(invalid_image());
+    }
+    let opt = pe + 24;
+    let (machine, magic, optional_size, directory_offset) = match target {
+        Target::X86_64 => (0x8664, 0x20b, 240, 112),
+        Target::I686 => (0x14c, 0x10b, 224, 96),
+    };
+    if bytes.get(pe..pe + 4) != Some(b"PE\0\0")
+        || u16_at(bytes, pe + 4) != Some(machine)
+        || u32_at(bytes, pe + 8) != Some(0)
+        || u16_at(bytes, pe + 20) != Some(optional_size)
+        || u16_at(bytes, pe + 22).is_none_or(|flags| flags & 0x2002 != 0x2002)
+        || u16_at(bytes, opt) != Some(magic)
+        || u32_at(bytes, opt + 32) != Some(4096)
+        || u32_at(bytes, opt + 36) != Some(512)
+        || u16_at(bytes, opt + 40) != Some(4)
+        || u16_at(bytes, opt + 42) != Some(0)
+        || u16_at(bytes, opt + 48) != Some(6)
+        || u16_at(bytes, opt + 50) != Some(0)
+        || u16_at(bytes, opt + 68) != Some(3)
+        || u16_at(bytes, opt + 70).is_none_or(|flags| {
+            flags & PREFER_NATIVE != if prefer_native { PREFER_NATIVE } else { 0 }
+        })
+        || u32_at(bytes, opt + directory_offset - 4) != Some(16)
+    {
+        return Err(invalid_image());
+    }
+    let checksum = u32_at(bytes, opt + 64).ok_or_else(invalid_image)?;
+    if checksum != 0 && checksum != pe_checksum(bytes, opt + 64) {
+        return Err(invalid_image());
+    }
+    let table = opt + optional_size as usize;
+    let count = u16_at(bytes, pe + 6).ok_or_else(invalid_image)? as usize;
+    let image_size = u32_at(bytes, opt + 56).ok_or_else(invalid_image)? as usize;
+    let headers_size = u32_at(bytes, opt + 60).ok_or_else(invalid_image)? as usize;
+    if !(1..=96).contains(&count)
+        || !image_size.is_multiple_of(4096)
+        || !headers_size.is_multiple_of(512)
+        || headers_size < table + count * 40
+        || headers_size > bytes.len()
+        || headers_size > image_size
+    {
+        return Err(invalid_image());
+    }
+    let mut image = Image {
+        bytes,
+        sections: Vec::new(),
+    };
+    for index in 0..count {
+        let offset = table + index * 40;
+        let section = Section {
+            virtual_size: u32_at(bytes, offset + 8).ok_or_else(invalid_image)? as usize,
+            rva: u32_at(bytes, offset + 12).ok_or_else(invalid_image)? as usize,
+            raw_size: u32_at(bytes, offset + 16).ok_or_else(invalid_image)? as usize,
+            raw: u32_at(bytes, offset + 20).ok_or_else(invalid_image)? as usize,
+            flags: u32_at(bytes, offset + 36).ok_or_else(invalid_image)?,
+        };
+        let raw_end = section
+            .raw
+            .checked_add(section.raw_size)
+            .ok_or_else(invalid_image)?;
+        let virtual_end = section
+            .rva
+            .checked_add(section.virtual_size.max(section.raw_size))
+            .ok_or_else(invalid_image)?;
+        if raw_end > bytes.len()
+            || virtual_end > image_size
+            || section.rva < headers_size
+            || !section.rva.is_multiple_of(4096)
+            || !section.raw.is_multiple_of(512)
+            || !section.raw_size.is_multiple_of(512)
+            || (section.raw_size != 0 && section.raw < headers_size)
+            || image.sections.iter().any(|other| {
+                (section.rva < other.rva + other.virtual_size.max(other.raw_size)
+                    && other.rva < virtual_end)
+                    || (section.raw_size != 0
+                        && other.raw_size != 0
+                        && section.raw < other.raw + other.raw_size
+                        && other.raw < raw_end)
+            })
+        {
+            return Err(invalid_image());
+        }
+        image.sections.push(section);
+    }
+    let entry = u32_at(bytes, opt + 16).ok_or_else(invalid_image)?;
+    if !image.executable(entry) {
+        return Err(invalid_image());
+    }
+    let directory = |index: usize| -> Result<(u32, u32)> {
+        let offset = opt + directory_offset + index * 8;
+        Ok((
+            u32_at(bytes, offset).ok_or_else(invalid_image)?,
+            u32_at(bytes, offset + 4).ok_or_else(invalid_image)?,
+        ))
+    };
+    for index in 0..16 {
+        let (rva, size) = directory(index)?;
+        if (rva, size) == (0, 0) {
+            continue;
+        }
+        if rva == 0 || size == 0 {
+            return Err(invalid_image());
+        }
+        if index == 4 {
+            // Certificates alone use file offsets instead of RVAs.
+            let end = (rva as usize)
+                .checked_add(size as usize)
+                .ok_or_else(invalid_image)?;
+            bytes.get(rva as usize..end).ok_or_else(invalid_image)?;
+        } else {
+            image.data(rva, size as usize)?;
+        }
+    }
+    for index in 0..16 {
+        // Only exports, imports, x64 unwind, base relocations and IAT are expected.
+        if !matches!(index, 0 | 1 | 3 | 5 | 12) && directory(index)? != (0, 0) {
+            return Err(invalid_image());
+        }
+    }
+    let (exports_rva, exports_size) = directory(0)?;
+    if exports_size < 40 {
+        return Err(invalid_image());
+    }
+    let exports = image.data(exports_rva, exports_size as usize)?;
+    if image.string(u32_at(exports, 12).ok_or_else(invalid_image)?)? != "wmasf.dll"
+        || u32_at(exports, 16) != Some(1)
+        || u32_at(exports, 20) != Some(EXPORTS.len() as u32)
+        || u32_at(exports, 24) != Some(EXPORTS.len() as u32)
+    {
+        return Err(invalid_image());
+    }
+    let functions = image.data(
+        u32_at(exports, 28).ok_or_else(invalid_image)?,
+        EXPORTS.len() * 4,
+    )?;
+    let names = image.data(
+        u32_at(exports, 32).ok_or_else(invalid_image)?,
+        EXPORTS.len() * 4,
+    )?;
+    let ordinals = image.data(
+        u32_at(exports, 36).ok_or_else(invalid_image)?,
+        EXPORTS.len() * 2,
+    )?;
+    // PE name pointers must be sorted; their ordinals still select spec-order EAT slots.
+    let mut named_ordinals: Vec<_> = (0..EXPORTS.len()).collect();
+    named_ordinals.sort_unstable_by_key(|index| EXPORTS[*index]);
+    for (name_index, ordinal) in named_ordinals.into_iter().enumerate() {
+        let rva = u32_at(functions, ordinal * 4).ok_or_else(invalid_image)?;
+        if image.string(u32_at(names, name_index * 4).ok_or_else(invalid_image)?)?
+            != EXPORTS[ordinal]
+            || u16_at(ordinals, name_index * 2) != Some(ordinal as u16)
+            || !image.executable(rva)
+            || (rva >= exports_rva
+                && u64::from(rva) < u64::from(exports_rva) + u64::from(exports_size))
+        {
+            return Err(invalid_image());
+        }
+    }
+    let (unwind_rva, unwind_size) = directory(3)?;
+    if target == Target::X86_64 {
+        image.unwind(unwind_rva, unwind_size, entry, functions)?;
+    } else if (unwind_rva, unwind_size) != (0, 0) {
+        return Err(invalid_image());
+    }
+    let (imports_rva, imports_size) = directory(1)?;
+    if imports_size < 40 {
+        return Err(invalid_image());
+    }
+    let imports = image.data(imports_rva, 40)?;
+    if imports[20..].iter().any(|byte| *byte != 0)
+        || !image
+            .string(u32_at(imports, 12).ok_or_else(invalid_image)?)?
+            .eq_ignore_ascii_case("kernel32.dll")
+    {
+        return Err(invalid_image());
+    }
+    let lookup = u32_at(imports, 0).ok_or_else(invalid_image)?;
+    let iat_rva = u32_at(imports, 16).ok_or_else(invalid_image)?;
+    let width = if target == Target::X86_64 { 8 } else { 4 };
+    let lookup = image.data(if lookup != 0 { lookup } else { iat_rva }, width * 3)?;
+    let iat = image.data(iat_rva, width * 3)?;
+    if lookup != iat || lookup[width * 2..].iter().any(|byte| *byte != 0) {
+        return Err(invalid_image());
+    }
+    for (thunk, expected) in lookup[..width * 2].chunks_exact(width).zip(IMPORTS) {
+        if width == 8 && thunk[4..].iter().any(|byte| *byte != 0) {
+            return Err(invalid_image());
+        }
+        let hint_name = u32_at(thunk, 0).ok_or_else(invalid_image)?;
+        if image.string(hint_name.checked_add(2).ok_or_else(invalid_image)?)? != expected {
+            return Err(invalid_image());
+        }
+    }
+    image.stub_code(
+        target,
+        functions,
+        iat_rva
+            .checked_add(width as u32)
+            .ok_or_else(invalid_image)?,
+    )?;
+    Ok(opt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(command: &Command) -> String {
+        command
+            .get_args()
+            .map(|s| s.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn options_commands_and_artifact_lanes_are_ordinary_dlls() {
+        assert_eq!(parse_options(&[]).unwrap(), BuildOptions::default());
+        for bad in [
+            vec!["--build-std"],
+            vec!["--help"],
+            vec!["--target", "aarch64-pc-windows-gnu"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--target",
+                "i686-pc-windows-gnu",
+            ],
+        ] {
+            assert!(parse_options(&bad).is_err());
+        }
+        let root = Path::new("/repo with spaces");
+        let stage = root.join("target/stage");
+        for target in [Target::X86_64, Target::I686] {
+            let options = BuildOptions {
+                target,
+                build_std: target == Target::I686,
+            };
+            let steps =
+                build_steps(root, "cargo", Path::new("/toolchain"), options, &stage).unwrap();
+            let rust = args(&steps[0].1);
+            assert!(rust.contains("/toolchain/bin/cargo"));
+            assert!(rust.contains("--offline"));
+            assert_eq!(rust.contains("build-std=core"), target == Target::I686);
+            let link = args(&steps[1].1);
+            for flag in [
+                "-shared",
+                "-nostdlib",
+                "--exclude-all-symbols",
+                "--no-insert-timestamp",
+                "--section-alignment,4096,--file-alignment,512",
+                "--subsystem,console:6.0",
+                "--major-os-version,4,--minor-os-version,0",
+                "target/stage/linked.dll",
+                "target/stage/libmpf_wmasf_runtime.a",
+                definition(target),
+            ] {
+                assert!(link.contains(flag), "{flag}: {link}");
+            }
+            assert_eq!(link.contains("_mpf_wmasf_entry@12"), target == Target::I686);
+            assert_eq!(
+                link.contains("--disable-stdcall-fixup"),
+                target == Target::I686
+            );
+            assert!(link.ends_with("-lkernel32"));
+            for forbidden in [
+                "native:",
+                "-lucrtbase",
+                "-lntdll",
+                "-lntoskrnl",
+                "wine-builtin",
+                "DllMain",
+                "windres",
+                "release/libmpf_wmasf_runtime.a",
+            ] {
+                assert!(!link.contains(forbidden));
+            }
+            let lane = RUNTIME.artifacts(root, target);
+            assert_eq!(
+                lane,
+                root.join(if target == Target::I686 {
+                    "target/wmasf-runtime/i686"
+                } else {
+                    "target/wmasf-runtime"
+                })
+            );
+            for (_, command) in &steps {
+                assert_eq!(command.get_program(), "/usr/bin/timeout");
+                assert_eq!(command.get_current_dir(), Some(root));
+                for key in ["HOME", "CARGO_HOME", "TMPDIR", "XDG_CACHE_HOME"] {
+                    let value = command
+                        .get_envs()
+                        .find(|(k, _)| *k == key)
+                        .unwrap()
+                        .1
+                        .unwrap();
+                    assert!(Path::new(value).starts_with(&lane));
+                }
+            }
+        }
+        assert!(build_with_options(
+            root,
+            "cargo",
+            BuildOptions {
+                target: Target::X86_64,
+                build_std: true,
+            }
+        )
+        .is_err());
+    }
+
+    fn put16(b: &mut [u8], off: usize, value: u16) {
+        b[off..off + 2].copy_from_slice(&value.to_le_bytes());
+    }
+    fn put32(b: &mut [u8], off: usize, value: u32) {
+        b[off..off + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    fn string(b: &mut [u8], off: usize, value: &str) {
+        b[off..off + value.len()].copy_from_slice(value.as_bytes());
+        b[off + value.len()] = 0;
+    }
+    fn dd(target: Target) -> usize {
+        0x98 + if target == Target::X86_64 { 112 } else { 96 }
+    }
+
+    // Independent, narrow PE fixtures with page-spaced RVAs != file offsets.
+    fn fixture(target: Target) -> Vec<u8> {
+        let mut b = vec![0; 0x2200];
+        b[..2].copy_from_slice(b"MZ");
+        put32(&mut b, 0x3c, 0x80);
+        b[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let (machine, magic, size) = if target == Target::X86_64 {
+            (0x8664, 0x20b, 240)
+        } else {
+            (0x14c, 0x10b, 224)
+        };
+        put16(&mut b, 0x84, machine);
+        put16(&mut b, 0x86, 2);
+        put16(&mut b, 0x94, size);
+        put16(&mut b, 0x96, 0x2002);
+        let o = 0x98;
+        put16(&mut b, o, magic);
+        for (offset, value) in [
+            (16, 0x1c00),
+            (32, 4096),
+            (36, 512),
+            (56, 0x3000),
+            (60, 0x400),
+        ] {
+            put32(&mut b, o + offset, value);
+        }
+        put16(&mut b, o + 40, 4);
+        put16(&mut b, o + 48, 6);
+        put16(&mut b, o + 68, 3);
+        put16(&mut b, o + 70, PREFER_NATIVE);
+        let d = dd(target);
+        put32(&mut b, d - 4, 16);
+        for (offset, value) in [(0, 0x2000), (4, 0x600), (8, 0x2600), (12, 40)] {
+            put32(&mut b, d + offset, value);
+        }
+        for (i, rva, raw, size, flags) in [
+            (0, 0x1000, 0x400, 0x1000, 0x6000_0020),
+            (1, 0x2000, 0x1400, 0xe00, 0x4000_0040),
+        ] {
+            let q = o + size_of_optional(target) + i * 40;
+            for (offset, value) in [(8, size), (12, rva), (16, size), (20, raw), (36, flags)] {
+                put32(&mut b, q + offset, value);
+            }
+        }
+        for (offset, value) in [
+            (12, 0x21a0),
+            (16, 1),
+            (20, EXPORTS.len() as u32),
+            (24, EXPORTS.len() as u32),
+            (28, 0x2028),
+            (32, 0x20b4),
+            (36, 0x2140),
+        ] {
+            put32(&mut b, 0x1400 + offset, value);
+        }
+        string(&mut b, 0x15a0, "wmasf.dll");
+        let mut named_ordinals: Vec<_> = (0..EXPORTS.len()).collect();
+        named_ordinals.sort_unstable_by_key(|index| EXPORTS[*index]);
+        let mut cursor = 0x15c0;
+        for (i, name) in EXPORTS.iter().enumerate() {
+            let stub = 0x400 + i * if target == Target::X86_64 { 0x40 } else { 0x50 };
+            let begin = stub as u32 + 0xc00;
+            let function = cursor as u32 + 0xc00;
+            let name_index = named_ordinals
+                .iter()
+                .position(|ordinal| *ordinal == i)
+                .unwrap();
+            put32(&mut b, 0x1428 + i * 4, begin);
+            put32(&mut b, 0x14b4 + name_index * 4, function);
+            put16(&mut b, 0x1540 + name_index * 2, i as u16);
+            string(&mut b, cursor, name);
+            cursor += name.len() + 1;
+            if target == Target::X86_64 {
+                b[stub..stub + 7].copy_from_slice(&[0x48, 0x83, 0xec, 56, 0x48, 0x8d, 0x05]);
+                put32(&mut b, stub + 7, 0x21a0u32.wrapping_sub(begin + 11));
+                b[stub + 11..stub + 19]
+                    .copy_from_slice(&[0x48, 0x89, 0x44, 0x24, 32, 0x48, 0x8d, 0x05]);
+                put32(&mut b, stub + 19, function.wrapping_sub(begin + 23));
+                b[stub + 23..stub + 51].copy_from_slice(&[
+                    0x48, 0x89, 0x44, 0x24, 40, 0x4c, 0x8d, 0x4c, 0x24, 32, 0x41, 0xb8, 2, 0, 0, 0,
+                    0xba, 1, 0, 0, 0, 0xb9, 0, 1, 0, 0x80, 0xff, 0x15,
+                ]);
+                put32(&mut b, stub + 51, 0x2668u32.wrapping_sub(begin + 55));
+                b[stub + 55..stub + 57].copy_from_slice(&[0xeb, 0xe3]);
+                put32(&mut b, 0x1c00 + i * 12, begin);
+                put32(&mut b, 0x1c04 + i * 12, begin + 57);
+                put32(&mut b, 0x1c08 + i * 12, 0x29c0 + i as u32 * 8);
+                b[0x1dc0 + i * 8..0x1dc8 + i * 8].copy_from_slice(&[1, 4, 1, 0, 4, 0x62, 0, 0]);
+            } else {
+                b[stub..stub + 11]
+                    .copy_from_slice(&[0x83, 0xe4, 0xf0, 0x83, 0xec, 16, 0xe8, 12, 0, 0, 0]);
+                for (offset, rva) in [(11, 0x21a0u32), (15, function), (19, 0x2664)] {
+                    put32(&mut b, stub + offset, rva.wrapping_sub(begin + 11));
+                }
+                b[stub + 23..stub + 69].copy_from_slice(&[
+                    0x59, 0x8b, 0x01, 0x01, 0xc8, 0x89, 0x04, 0x24, 0x8b, 0x41, 4, 0x01, 0xc8,
+                    0x89, 0x44, 0x24, 4, 0x8b, 0x41, 8, 0x01, 0xc8, 0x89, 0x44, 0x24, 8, 0x8b,
+                    0x54, 0x24, 8, 0x89, 0xe0, 0x50, 0x6a, 2, 0x6a, 1, 0x68, 0, 1, 0, 0x80, 0xff,
+                    0x12, 0xeb, 0xec,
+                ]);
+            }
+        }
+        assert!(cursor <= 0x1a00, "export strings overlap imports");
+        if target == Target::X86_64 {
+            put32(&mut b, d + 3 * 8, 0x2800);
+            put32(&mut b, d + 3 * 8 + 4, (EXPORTS.len() as u32 + 1) * 12);
+            for (offset, value) in [(0x1da4, 0x1c00), (0x1da8, 0x1c09), (0x1dac, 0x2ad8)] {
+                put32(&mut b, offset, value);
+            }
+            b[0x1ed8..0x1ee0].copy_from_slice(&[1, 4, 1, 0, 4, 0x42, 0, 0]);
+            b[0x1000..0x1009].copy_from_slice(&[0x48, 0x83, 0xec, 40, 0x48, 0x83, 0xc4, 40, 0xc3]);
+        }
+        for (offset, value) in [
+            (0x1a00, 0x2640),
+            (0x1a0c, 0x2680),
+            (0x1a10, 0x2660),
+            (0x1a40, 0x26a0),
+            (0x1a60, 0x26a0),
+        ] {
+            put32(&mut b, offset, value);
+        }
+        let width = if target == Target::X86_64 { 8 } else { 4 };
+        put32(&mut b, 0x1a40 + width, 0x26d0);
+        put32(&mut b, 0x1a60 + width, 0x26d0);
+        string(&mut b, 0x1a80, "kernel32.dll");
+        string(&mut b, 0x1aa2, "DisableThreadLibraryCalls");
+        string(&mut b, 0x1ad2, "RaiseException");
+        b
+    }
+
+    fn linked_fixture(target: Target) -> Vec<u8> {
+        let mut bytes = fixture(target);
+        put16(&mut bytes, 0x98 + 70, 0);
+        bytes
+    }
+
+    fn size_of_optional(target: Target) -> usize {
+        if target == Target::X86_64 {
+            240
+        } else {
+            224
+        }
+    }
+
+    #[test]
+    fn validates_exact_headers_exports_imports_and_no_builtin_marker() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            validate_image(&good, target).unwrap();
+            let other = if target == Target::X86_64 {
+                Target::I686
+            } else {
+                Target::X86_64
+            };
+            assert!(validate_image(&good, other).is_err());
+            let d = dd(target);
+            for (offset, value) in [
+                (0x3c, u32::MAX),
+                (0x88, 1),
+                (0x98 + 16, 0),
+                (0x98 + 32, 512),
+                (0x98 + 36, 4096),
+                (0x98 + 40, 1),
+                (0x98 + 48, 4),
+                (0x98 + 68, 1),
+                (d - 4, 15),
+                (0x1410, 2),
+                (0x1414, 3),
+                (0x1418, 1),
+                (0x1428, 0),
+                (0x1428, 0x21a0),
+                (0x14b4, u32::MAX),
+                (0x1540, 1),
+                (0x1a14, 1),
+                (0x1a40, 0x8000_0001),
+                (0x1a60, 0),
+            ] {
+                let mut bad = good.clone();
+                put32(&mut bad, offset, value);
+                assert!(
+                    validate_image(&bad, target).is_err(),
+                    "{target:?}: {offset:x}={value:x}"
+                );
+            }
+            for index in (0..16).filter(|index| !matches!(index, 0 | 1 | 3 | 5 | 12)) {
+                let mut bad = good.clone();
+                put32(&mut bad, d + index * 8, 0x2000);
+                put32(&mut bad, d + index * 8 + 4, 8);
+                assert!(validate_image(&bad, target).is_err());
+            }
+            for (offset, name) in [
+                (0x15a0, "other.dll"),
+                (0x15c0, "aSFCreateLibrary"),
+                (0x1a80, "ntdll.dll"),
+                (0x1aa2, "OtherThreadLibraryCalls"),
+                (0x1ad2, "OtherException"),
+            ] {
+                let mut bad = good.clone();
+                string(&mut bad, offset, name);
+                assert!(validate_image(&bad, target).is_err());
+            }
+            let width = if target == Target::X86_64 { 8 } else { 4 };
+            for offset in [0x1a40 + 2 * width, 0x1a60 + 2 * width] {
+                let mut extra = good.clone();
+                put32(&mut extra, offset, 0x26d0);
+                assert!(validate_image(&extra, target).is_err());
+            }
+            if width == 8 {
+                let mut ordinal = good.clone();
+                put32(&mut ordinal, 0x1a44, 0x8000_0000);
+                put32(&mut ordinal, 0x1a64, 0x8000_0000);
+                assert!(validate_image(&ordinal, target).is_err());
+            }
+            for marker in ["Wine builtin DLL", "Wine placeholder DLL"] {
+                let mut marked = good.clone();
+                string(&mut marked, 0x40, marker);
+                assert!(validate_image(&marked, target).is_err());
+            }
+            for end in [0, 1, 63, 0x80, 0x98, 0x400, good.len() - 1] {
+                assert!(validate_image(&good[..end], target).is_err());
+            }
+            // The loader may use the IAT as lookup when OriginalFirstThunk is zero.
+            let mut no_lookup = good.clone();
+            put32(&mut no_lookup, 0x1a00, 0);
+            validate_image(&no_lookup, target).unwrap();
+        }
+    }
+
+    #[test]
+    fn prefer_native_normalization_changes_only_its_bit_and_a_present_checksum() {
+        assert_eq!(PREFER_NATIVE, 0x10);
+        // spec32.c's e_lfanew + 0x5e is the same field in PE32 and PE32+.
+        assert_eq!(0x80 + 0x5e, 0x98 + 70);
+        for target in [Target::X86_64, Target::I686] {
+            for other_flags in [0, 0x40, 0x100, 0x140, 0x160, 0x8140, 0xffef] {
+                for with_checksum in [false, true] {
+                    let mut original = linked_fixture(target);
+                    put16(&mut original, 0x98 + 70, other_flags);
+                    if with_checksum {
+                        let checksum = pe_checksum(&original, 0x98 + 64);
+                        put32(&mut original, 0x98 + 64, checksum);
+                    }
+                    assert!(validate_image(&original, target).is_err());
+                    validate_contract(&original, target, false).unwrap();
+                    let mut bytes = original.clone();
+                    normalize_image(&mut bytes, target).unwrap();
+                    validate_image(&bytes, target).unwrap();
+                    assert_eq!(u16_at(&bytes, 0x98 + 70), Some(other_flags | 0x10));
+                    assert_eq!(u16_at(&bytes, 0x98 + 68), Some(3));
+                    let checksum = u32_at(&bytes, 0x98 + 64).unwrap();
+                    assert_eq!(
+                        checksum,
+                        if with_checksum {
+                            pe_checksum(&bytes, 0x98 + 64)
+                        } else {
+                            0
+                        }
+                    );
+                    for (offset, (before, after)) in original.iter().zip(&bytes).enumerate() {
+                        if offset == 0x98 + 70 {
+                            assert_eq!(*after, *before | 0x10);
+                        } else if !with_checksum || !(0x98 + 64..0x98 + 68).contains(&offset) {
+                            assert_eq!(before, after, "unexpected mutation at {offset:x}");
+                        }
+                    }
+                    assert!(!bytes
+                        .windows(b"Wine builtin DLL".len())
+                        .any(|s| s == b"Wine builtin DLL"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn normalization_rejects_bad_headers_stubs_imports_and_unwind_before_mutation() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = linked_fixture(target);
+            let mut cases = Vec::new();
+            for (offset, value) in [
+                (0x3c, u32::MAX),
+                (0x84, 0),
+                (0x98 + 16, 0),
+                (0x98 + 32, 512),
+                (0x98 + 64, 1),
+                (0x98 + 70, 0x10),
+                (0x1414, 5),
+                (0x14b4, u32::MAX),
+                (0x1a00, u32::MAX),
+                (0x1a60, 0),
+                (dd(target) + 16, 0x2000),
+            ] {
+                let mut bad = good.clone();
+                put32(&mut bad, offset, value);
+                cases.push(bad);
+            }
+            for index in 0..EXPORTS.len() {
+                let mut bad = good.clone();
+                bad[0x400 + index * if target == Target::X86_64 { 0x40 } else { 0x50 }] = 0xc3;
+                cases.push(bad);
+            }
+            if target == Target::X86_64 {
+                for index in 0..EXPORTS.len() + 1 {
+                    let mut bad = good.clone();
+                    bad[0x1c04 + index * 12] ^= 1;
+                    cases.push(bad);
+                }
+            }
+            for marker in ["Wine builtin DLL", "Wine placeholder DLL"] {
+                let mut bad = good.clone();
+                string(&mut bad, 0x40, marker);
+                cases.push(bad);
+            }
+            for mut bad in cases {
+                let before = bad.clone();
+                assert!(normalize_image(&mut bad, target).is_err());
+                assert_eq!(bad, before);
+            }
+            let other = if target == Target::X86_64 {
+                Target::I686
+            } else {
+                Target::X86_64
+            };
+            let mut bad = good.clone();
+            assert!(normalize_image(&mut bad, other).is_err());
+            assert_eq!(bad, good);
+            for end in [0, 1, 63, 0x80, 0x98, 0x400, good.len() - 1] {
+                let mut bad = good[..end].to_vec();
+                let before = bad.clone();
+                assert!(normalize_image(&mut bad, target).is_err());
+                assert_eq!(bad, before);
+            }
+        }
+    }
+
+    #[test]
+    fn all_thirty_five_exports_are_public_callable_unknown_signature_stubs() {
+        assert_eq!(
+            EXPORTS,
+            [
+                "ASFCreateLibrary",
+                "ASFGetHeaderObject",
+                "ASFGetRootObject",
+                "ASFGetStreamPropertiesObject",
+                "ASFFindHeaderObject",
+                "ASFFindRootObject",
+                "ASFFindStreamPropertiesObject",
+                "CreateAsfCellPoolAllocator",
+                "ASFCreateIndexMaker",
+                "ASFCreateIndexMakerFileSink",
+                "ASFAddPresDelta",
+                "ASFAddSendDelta",
+                "ASFGUIDFromCodecID",
+                "ASFGUIDToCodecID",
+                "ASFReadHeaderFromFile",
+                "ASFCalculatePresDelta",
+                "ASFCreateBitrateTracker",
+                "ASFWriteHeaderToFile",
+                "ASFCreateIOMonitor",
+                "ASFGetDataUnitInfo",
+                "ASFCreateMediaObjectIndexMaker",
+                "ASFCreateStreamSelector",
+                "ASFGetTimeBase",
+                "ASFPresDeltaTimeToTime",
+                "ASFPresDeltaToFull",
+                "ASFPresFullToDelta",
+                "ASFPresTimeToSendTime",
+                "ASFPresTimeToTime",
+                "ASFReadHeaderFromFileHandle",
+                "ASFSendTimeToPresTime",
+                "ASFSendTimeToTime",
+                "ASFSetDataUnitInfo",
+                "ASFTimeToPresDeltaTime",
+                "ASFTimeToPresTime",
+                "ASFTimeToSendTime",
+            ]
+        );
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            validate_image(&good, target).unwrap();
+            for index in 0..EXPORTS.len() {
+                let mut data = good.clone();
+                put32(&mut data, 0x1f00, 1);
+                put32(&mut data, 0x1428 + index * 4, 0x2b00);
+                assert!(validate_image(&data, target).is_err());
+                let stub = 0x400 + index * if target == Target::X86_64 { 0x40 } else { 0x50 };
+                let mut returning = good.clone();
+                returning[stub] = 0xc3;
+                assert!(validate_image(&returning, target).is_err());
+                let mut wrong_ordinal = good.clone();
+                put16(
+                    &mut wrong_ordinal,
+                    0x1540 + index * 2,
+                    ((u16_at(&good, 0x1540 + index * 2).unwrap() as usize + 1) % EXPORTS.len())
+                        as u16,
+                );
+                assert!(validate_image(&wrong_ordinal, target).is_err());
+                let mut wrong_name = good.clone();
+                wrong_name[0x15c0
+                    + EXPORTS[..index]
+                        .iter()
+                        .map(|name| name.len() + 1)
+                        .sum::<usize>()] ^= 0x20;
+                assert!(validate_image(&wrong_name, target).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn sorted_name_table_preserves_spec_ordinals_and_rejects_alphabetical_renumbering() {
+        let mut named_ordinals: Vec<_> = (0..EXPORTS.len()).collect();
+        named_ordinals.sort_unstable_by_key(|index| EXPORTS[*index]);
+        assert_ne!(named_ordinals, (0..EXPORTS.len()).collect::<Vec<_>>());
+        assert_eq!(EXPORTS[0], "ASFCreateLibrary");
+        assert_eq!(EXPORTS[10], "ASFAddPresDelta");
+        assert_eq!(EXPORTS[34], "ASFTimeToSendTime");
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            validate_image(&good, target).unwrap();
+            let mut alphabetical = good.clone();
+            let mut unsorted = good.clone();
+            for (name_index, ordinal) in named_ordinals.iter().copied().enumerate() {
+                assert_eq!(u16_at(&good, 0x1540 + name_index * 2), Some(ordinal as u16));
+                // A fully consistent name/EAT reorder is still the wrong ordinal ABI.
+                put32(
+                    &mut alphabetical,
+                    0x1428 + name_index * 4,
+                    u32_at(&good, 0x1428 + ordinal * 4).unwrap(),
+                );
+                put16(
+                    &mut alphabetical,
+                    0x1540 + name_index * 2,
+                    name_index as u16,
+                );
+                // Keeping the correct mapping in unsorted name-table order is invalid too.
+                put32(
+                    &mut unsorted,
+                    0x14b4 + ordinal * 4,
+                    u32_at(&good, 0x14b4 + name_index * 4).unwrap(),
+                );
+                put16(&mut unsorted, 0x1540 + ordinal * 2, ordinal as u16);
+            }
+            assert!(validate_image(&alphabetical, target).is_err());
+            assert!(validate_image(&unsorted, target).is_err());
+        }
+    }
+
+    #[test]
+    fn page_geometry_rejects_overlapping_or_unbacked_mappings() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            let table = 0x98 + size_of_optional(target);
+            for (offset, value) in [
+                (0x98 + 56, 0),
+                (0x98 + 56, 0x2000),
+                (0x98 + 56, 0x3001),
+                (0x98 + 60, 0),
+                (0x98 + 60, 0x100),
+                (0x98 + 60, 0x401),
+                (0x98 + 60, 0x1000),
+                (table + 8, 0x1001),
+                (table + 48, u32::MAX),
+                (table + 12, 0xffff_f000),
+                (table + 16, 0x1200),
+                (table + 20, 0x200),
+                (table + 40 + 12, 0x1000),
+                (table + 40 + 16, 0x1000),
+                (table + 40 + 20, 0x400),
+                (dd(target) + 8 + 4, 0x1000),
+            ] {
+                let mut bad = good.clone();
+                put32(&mut bad, offset, value);
+                assert!(
+                    validate_image(&bad, target).is_err(),
+                    "{target:?}: {offset:x}={value:x}"
+                );
+            }
+            // The two-section header table fits in 512 bytes; a gap before
+            // the first raw section is valid for an ordinary page-aligned DLL.
+            let mut compact_headers = good.clone();
+            put32(&mut compact_headers, 0x98 + 60, 0x200);
+            validate_image(&compact_headers, target).unwrap();
+            let mut tail = good.clone();
+            put32(&mut tail, table + 8, 0xc10);
+            put32(&mut tail, table + 48, 0xe01);
+            validate_image(&tail, target).unwrap();
+            put32(&mut tail, dd(target) + 10 * 8, 0x2e00);
+            put32(&mut tail, dd(target) + 10 * 8 + 4, 1);
+            assert!(validate_image(&tail, target).is_err());
+        }
+    }
+
+    #[test]
+    fn stub_code_requires_exact_payload_stable_retry_and_volatile_registers() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            for index in 0..EXPORTS.len() {
+                let stub = 0x400 + index * if target == Target::X86_64 { 0x40 } else { 0x50 };
+                let offsets: &[usize] = if target == Target::X86_64 {
+                    &[0, 3, 4, 7, 15, 19, 27, 32, 35, 40, 45, 49, 51, 55, 56]
+                } else {
+                    &[0, 6, 7, 11, 15, 19, 23, 25, 50, 57, 59, 61, 65, 66, 67, 68]
+                };
+                for offset in offsets {
+                    let mut bad = good.clone();
+                    bad[stub + offset] ^= 1;
+                    assert!(
+                        validate_image(&bad, target).is_err(),
+                        "{target:?} stub {index} byte {offset}"
+                    );
+                }
+            }
+            // Equal string contents at different addresses do not satisfy the
+            // shared module-pointer contract across the exported stubs.
+            let mut duplicate = good.clone();
+            string(&mut duplicate, 0x1f00, "wmasf.dll");
+            if target == Target::X86_64 {
+                put32(&mut duplicate, 0x407, 0x2b00 - 0x100b);
+            } else {
+                put32(&mut duplicate, 0x40b, 0x2b00 - 0x100b);
+            }
+            assert!(validate_image(&duplicate, target).is_err());
+        }
+    }
+
+    #[test]
+    fn x64_unwind_covers_whole_stubs_and_the_nonleaf_entry_exactly_once() {
+        let good = fixture(Target::X86_64);
+        let d = dd(Target::X86_64) + 3 * 8;
+        for (offset, value) in [
+            (d, 0),
+            (d, 0x2801),
+            (d + 4, 24),
+            (d + 4, 35),
+            (d + 4, 48),
+            (0x1c00, 0x1001),
+            (0x1c04, 0x1004),
+            (0x1c04, 0x1038),
+            (0x1c04, 0x103a),
+            (0x1c08, 0x29c1),
+            (0x1c08, 0x2dfc),
+            (0x1c0c, 0x1000),
+            (0x1c10, 0x1044), // complete stub coverage, not just the prologue
+            (0x1c10, 0x1078), // include the whole retry jump
+            (0x1da4, 0x1040),
+            (0x1da8, 0x1c01),
+            (0x1da8, 0x1c10), // coverage must stop after the actual entry epilogue
+            (0x1dac, 0),
+        ] {
+            let mut bad = good.clone();
+            put32(&mut bad, offset, value);
+            assert!(
+                validate_image(&bad, Target::X86_64).is_err(),
+                "{offset:x}={value:x}"
+            );
+        }
+        for offset in [
+            0x1dc0, 0x1dc1, 0x1dc2, 0x1dc3, 0x1dc4, 0x1dc5, 0x1dc8, 0x1dcd, 0x1ed8, 0x1edd, 0x1003,
+            0x1007, 0x1008, // entry stack allocation, restoration, return
+        ] {
+            let mut bad = good.clone();
+            bad[offset] ^= 1;
+            assert!(
+                validate_image(&bad, Target::X86_64).is_err(),
+                "unwind byte {offset:x}"
+            );
+        }
+        for index in 0..EXPORTS.len() {
+            for offset in [
+                0x1c00 + index * 12,
+                0x1c04 + index * 12,
+                0x1c08 + index * 12,
+                0x1dc0 + index * 8,
+                0x1dc5 + index * 8,
+            ] {
+                let mut bad = good.clone();
+                bad[offset] ^= 1;
+                assert!(
+                    validate_image(&bad, Target::X86_64).is_err(),
+                    "unwind byte {offset:x}"
+                );
+            }
+        }
+        let mut x86 = fixture(Target::I686);
+        put32(&mut x86, dd(Target::I686) + 3 * 8, 0x2800);
+        put32(&mut x86, dd(Target::I686) + 3 * 8 + 4, 36);
+        assert!(validate_image(&x86, Target::I686).is_err());
+    }
+
+    struct TestRoot(BuildDir);
+    impl TestRoot {
+        fn new() -> Self {
+            let target = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("target");
+            ensure_output_directory(&target).unwrap();
+            let root = Self(BuildDir::new_named(&target, "wmasf-test").unwrap());
+            let runtime = root.path().join("crates/mpf-wmasf-runtime");
+            ensure_output_directory(&runtime.join("src")).unwrap();
+            for name in ["Cargo.toml", "src/lib.rs", "wmasf.def", "wmasf-i686.def"] {
+                fs::write(runtime.join(name), "fixture").unwrap();
+            }
+            root
+        }
+        fn path(&self) -> &Path {
+            &self.0.path
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_inputs_and_every_output_ancestor_before_spawning() {
+        use std::os::unix::fs::symlink;
+        for component in [
+            "crates",
+            "crates/mpf-wmasf-runtime",
+            "crates/mpf-wmasf-runtime/src",
+            "crates/mpf-wmasf-runtime/src/lib.rs",
+            "crates/mpf-wmasf-runtime/Cargo.toml",
+            "crates/mpf-wmasf-runtime/wmasf.def",
+            "crates/mpf-wmasf-runtime/wmasf-i686.def",
+            "target",
+            "target/wmasf-runtime",
+            "target/wmasf-runtime/i686",
+            "target/wmasf-runtime/i686/package",
+            "target/wmasf-runtime/i686/build",
+            "target/wmasf-runtime/i686/cargo-home",
+            "target/wmasf-runtime/i686/tmp",
+            "target/wmasf-runtime/i686/home",
+            "target/wmasf-runtime/i686/xdg",
+        ] {
+            let root = TestRoot::new();
+            let outside = root.path().join("outside");
+            ensure_directory(&outside).unwrap();
+            let link = root.path().join(component);
+            if link.is_dir() {
+                fs::remove_dir_all(&link).unwrap();
+            } else if link.exists() {
+                fs::remove_file(&link).unwrap();
+            }
+            ensure_output_directory(link.parent().unwrap()).unwrap();
+            symlink(&outside, &link).unwrap();
+            let error = build_with_options(
+                root.path(),
+                "cargo",
+                BuildOptions {
+                    target: Target::I686,
+                    build_std: false,
+                },
+            )
+            .unwrap_err();
+            assert!(
+                error.contains("symlinks are forbidden"),
+                "{component}: {error}"
+            );
+            assert!(fs::read_dir(&outside).unwrap().next().is_none());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_nested_symlinks_hardlinked_inputs_and_unsafe_install_destinations() {
+        use std::os::unix::fs::symlink;
+        for directory in ["build/nested", "cargo-home/registry", "package"] {
+            let root = TestRoot::new();
+            let parent = root.path().join("target/wmasf-runtime").join(directory);
+            ensure_output_directory(&parent).unwrap();
+            let victim = root.path().join("victim");
+            fs::write(&victim, b"unchanged").unwrap();
+            symlink(&victim, parent.join("alias")).unwrap();
+            assert!(
+                build_with_options(root.path(), "cargo", BuildOptions::default())
+                    .unwrap_err()
+                    .contains("symlinks are forbidden")
+            );
+            assert_eq!(fs::read(victim).unwrap(), b"unchanged");
+        }
+        for name in ["Cargo.toml", "src/lib.rs", "wmasf.def", "wmasf-i686.def"] {
+            let input_root = TestRoot::new();
+            let source = input_root
+                .path()
+                .join("crates/mpf-wmasf-runtime")
+                .join(name);
+            fs::hard_link(&source, input_root.path().join("input-alias")).unwrap();
+            assert!(
+                build_with_options(input_root.path(), "cargo", BuildOptions::default())
+                    .unwrap_err()
+                    .contains("hard-linked"),
+                "{name}"
+            );
+        }
+        for hard_link in [false, true] {
+            let root = TestRoot::new();
+            let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+            let victim = root.path().join("victim");
+            fs::write(&victim, b"unchanged").unwrap();
+            let destination = lane.join("wmasf.dll");
+            if hard_link {
+                fs::hard_link(&victim, &destination).unwrap();
+            } else {
+                symlink(&victim, &destination).unwrap();
+            }
+            assert!(build_with_options(root.path(), "cargo", BuildOptions::default()).is_err());
+            let pending = lane.join("pending.dll");
+            fs::write(&pending, linked_fixture(Target::X86_64)).unwrap();
+            assert!(install_image(&pending, &destination, Target::X86_64).is_err());
+            assert_eq!(fs::read(victim).unwrap(), b"unchanged");
+            assert!(pending.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cargo_paired_archives_stage_and_detach_on_repeated_builds() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let release = lane.join("build/x86_64-pc-windows-gnu/release");
+        ensure_output_directory(&release.join("deps")).unwrap();
+        let archive = release.join("libmpf_wmasf_runtime.a");
+        let deps = release.join("deps/libmpf_wmasf_runtime-fixture.a");
+        let contents = b"!<arch>\nfixture";
+        fs::write(&deps, contents).unwrap();
+        let modified = fs::metadata(&deps).unwrap().modified().unwrap();
+        for _ in 0..2 {
+            if archive.exists() {
+                fs::remove_file(&archive).unwrap();
+            }
+            fs::hard_link(&deps, &archive).unwrap();
+            assert!(check_input(&archive).is_err());
+            let stage = BuildDir::new_named(&lane, "wmasf-test-stage").unwrap();
+            let copy = stage.path.join("archive.a");
+            copy_regular_output(&archive, &copy).unwrap();
+            check_input(&copy).unwrap();
+            assert_eq!(fs::read(&copy).unwrap(), contents);
+            assert_ne!(
+                fs::metadata(&copy).unwrap().ino(),
+                fs::metadata(&archive).unwrap().ino()
+            );
+            prepare_lane(root.path(), Target::X86_64).unwrap();
+            for path in [&archive, &deps, &copy] {
+                check_input(path).unwrap();
+                assert_eq!(fs::read(path).unwrap(), contents);
+                assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), modified);
+            }
+            assert_ne!(
+                fs::metadata(&archive).unwrap().ino(),
+                fs::metadata(&deps).unwrap().ino()
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_detachment_never_writes_external_hardlink_inodes() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let sentinel = root.path().join("external-sentinel");
+        fs::write(&sentinel, b"untouched sentinel").unwrap();
+        let original = fs::metadata(&sentinel).unwrap();
+        for directory in [
+            "build/nested",
+            "cargo-home/registry",
+            "package",
+            "tmp",
+            "home",
+            "xdg",
+        ] {
+            let parent = lane.join(directory);
+            ensure_output_directory(&parent).unwrap();
+            let alias = parent.join("external-alias");
+            fs::hard_link(&sentinel, &alias).unwrap();
+            prepare_lane(root.path(), Target::X86_64).unwrap();
+            check_input(&alias).unwrap();
+            assert_ne!(fs::metadata(&alias).unwrap().ino(), original.ino());
+            fs::write(&alias, b"Cargo may overwrite its output").unwrap();
+            assert_eq!(fs::read(&sentinel).unwrap(), b"untouched sentinel");
+            let current = fs::metadata(&sentinel).unwrap();
+            assert_eq!(
+                (current.dev(), current.ino()),
+                (original.dev(), original.ino())
+            );
+            assert_eq!(current.modified().unwrap(), original.modified().unwrap());
+            assert_eq!(current.mode(), original.mode());
+        }
+        let stage = BuildDir::new_named(&lane, "wmasf-test-stage").unwrap();
+        let copy = stage.path.join("archive.a");
+        let symlink = stage.path.join("symlink.a");
+        std::os::unix::fs::symlink(&sentinel, &symlink).unwrap();
+        assert!(copy_regular_output(&symlink, &copy).is_err());
+        assert!(!copy.exists());
+        fs::hard_link(&sentinel, &copy).unwrap();
+        assert!(copy_regular_output(&sentinel, &copy).is_err());
+        assert_eq!(fs::read(sentinel).unwrap(), b"untouched sentinel");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn normalized_staging_is_exclusive_and_never_follows_existing_aliases() {
+        use std::os::unix::fs::symlink;
+        for target in [Target::X86_64, Target::I686] {
+            for hard_link in [false, true] {
+                let root = TestRoot::new();
+                let lane = prepare_lane(root.path(), target).unwrap();
+                let sentinel = root.path().join("sentinel");
+                fs::write(&sentinel, b"unchanged").unwrap();
+                let original = fs::metadata(&sentinel).unwrap();
+                let normalized = lane.join("normalized.dll");
+                if hard_link {
+                    fs::hard_link(&sentinel, &normalized).unwrap();
+                } else {
+                    symlink(&sentinel, &normalized).unwrap();
+                }
+                let pending = lane.join("linked.dll");
+                let image = linked_fixture(target);
+                fs::write(&pending, &image).unwrap();
+                let destination = lane.join("wmasf.dll");
+                fs::write(&destination, b"old image").unwrap();
+                assert!(install_image(&pending, &destination, target).is_err());
+                assert_eq!(fs::read(&destination).unwrap(), b"old image");
+                assert_eq!(fs::read(&pending).unwrap(), image);
+                assert_eq!(fs::read(&sentinel).unwrap(), b"unchanged");
+                let current = fs::metadata(&sentinel).unwrap();
+                assert_eq!(
+                    (current.dev(), current.ino(), current.mode()),
+                    (original.dev(), original.ino(), original.mode())
+                );
+                assert_eq!(current.modified().unwrap(), original.modified().unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn validates_before_atomic_install_preserving_old_image_on_failure() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let pending = lane.join("pending.dll");
+        let destination = lane.join("wmasf.dll");
+        fs::write(&destination, b"old image").unwrap();
+        fs::write(&pending, b"not PE").unwrap();
+        assert!(install_image(&pending, &destination, Target::X86_64).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"old image");
+        let image = fixture(Target::X86_64);
+        fs::write(&pending, linked_fixture(Target::X86_64)).unwrap();
+        install_image(&pending, &destination, Target::X86_64).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), image);
+        assert_eq!(fs::read(&pending).unwrap(), linked_fixture(Target::X86_64));
+        assert!(!lane.join("normalized.dll").exists());
+    }
+}

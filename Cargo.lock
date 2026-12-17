@@ -3108,6 +3108,10 @@ name = "mpf-wmasf"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wmasf-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-wmi"
 version = "0.1.0"
 

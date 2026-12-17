@@ -1,6 +1,12 @@
-//! Build-contract subset and `@ stub` record model for Wine `dlls/wmasf`.
+//! Portable build-contract and `@ stub` payload model for Wine 11.22 `dlls/wmasf`,
+//! pinned at `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! Runtime export behavior is not reimplemented.
+//! The spec's 35 names have nonalphabetical declaration-order ordinals. Shared
+//! `libs/winecrt0/{dll_main.c,stub.c}` supplies Wine's default entry and raising stubs.
+//! This portable crate returns records, not native ABI/SEH or loader proof; its omitted
+//! runtime behavior is implemented separately in the [native runtime port](../../mpf-wmasf-runtime/PORTING.md).
+//! See that document for source attribution, builds, baseline evidence and pending native pairing.
+//! Neither model nor runtime implements actual ASF/media processing.
 pub const MODULE: &str = "wmasf.dll";
 pub const EXPORT_DECLARATIONS: usize = 35;
 pub const STUB_DECLARATIONS: usize = 35;
@@ -60,7 +66,10 @@ pub struct StubException<'a> {
     pub function: &'a str,
 }
 
-/// Models the exception record raised by Wine's generic unimplemented-export stub.
+/// Models the payload of `__wine_spec_unimplemented_stub` in pinned `libs/winecrt0/stub.c`.
+/// The shared helper loops on imported `RaiseException(0x80000100, 1, 2, args)` with
+/// module/function string pointers, retrying if it returns; there is no `FIXME` logger.
+/// Returning this record is a portable-model abstraction, not native ABI/SEH behavior.
 #[must_use]
 pub fn wine_spec_unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubException<'a> {
     StubException {
