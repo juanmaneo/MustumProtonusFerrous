@@ -1,0 +1,528 @@
+//! Builds Wine 11.22's data-only `shdoclc.dll` from the source-owned rc,
+//! headers, HTML and translations in `crates/mpf-shdoclc-runtime`. The `.res`
+//! file is produced in Rust (mirroring `tools/wrc`) and linked by lld-link;
+//! there is no code.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use mpf_shdoclc_runtime::{ResName, Resource};
+
+use crate::version_dll::{parse_runtime_options, run_step, Runtime};
+pub use crate::version_dll::{BuildOptions, Target};
+use crate::vga_dll::{
+    bounded, check_file, ensure_directory, option_path, pe_checksum, prepare_stage, u16_at, u32_at,
+    write_new, BuildDir,
+};
+
+type Result<T> = std::result::Result<T, String>;
+const RUNTIME: Runtime = Runtime { name: "shdoclc" };
+const CRATE: &str = "crates/mpf-shdoclc-runtime";
+/// IMAGE_FILE_LINE_NUMS_STRIPPED | IMAGE_FILE_LOCAL_SYMS_STRIPPED: set by
+/// Wine's binutils link of a `--data-only` module, never by lld.
+const STRIPPED: u16 = 0x000c;
+
+pub fn parse_options(args: &[&str]) -> Result<BuildOptions> {
+    let options = parse_runtime_options(args, "shdoclc-dll")?;
+    validate_options(options)?;
+    Ok(options)
+}
+
+fn validate_options(options: BuildOptions) -> Result<()> {
+    if options.build_std {
+        return Err("shdoclc-dll has no Rust DLL code; --build-std is not applicable".into());
+    }
+    Ok(())
+}
+
+pub fn build_with_options(root: &Path, options: BuildOptions) -> Result<PathBuf> {
+    validate_options(options)?;
+    let root = root
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve {}: {error}", root.display()))?;
+    for directory in [root.join("crates"), root.join(CRATE)] {
+        if !fs::symlink_metadata(&directory)
+            .map_err(|error| format!("cannot inspect {}: {error}", directory.display()))?
+            .file_type()
+            .is_dir()
+        {
+            return Err(format!(
+                "not a real input directory: {}",
+                directory.display()
+            ));
+        }
+    }
+    for file in [
+        "shdoclc.rc",
+        "shdoclc.h",
+        "mshtmcid.h",
+        "ERROR.HTM",
+        "translations.tsv",
+    ] {
+        check_file(&root.join(CRATE).join(file), false)?;
+    }
+    let expected = mpf_shdoclc_runtime::resources()?;
+    let res = mpf_shdoclc_runtime::res_file()?;
+    ensure_directory(&root.join("target"))?;
+    ensure_directory(&root.join("target/shdoclc-runtime"))?;
+    let artifacts = RUNTIME.artifacts(&root, options.target);
+    if options.target == Target::I686 {
+        ensure_directory(&artifacts)?;
+    }
+    let dll = artifacts.join("shdoclc.dll");
+    check_file(&dll, true)?;
+    let stage = BuildDir::new_named(&artifacts, "shdoclc")?;
+    prepare_stage(&stage.path)?;
+    write_new(&stage.path.join("shdoclc.res"), &res)?;
+    let mut link = link_command(&root, options.target, &stage.path);
+    println!("== link shdoclc data-only resource DLL");
+    run_step("link shdoclc data-only resource DLL", &mut link)?;
+    let linked = stage.path.join("linked.dll");
+    check_file(&linked, false)?;
+    let mut image =
+        fs::read(&linked).map_err(|error| format!("cannot read {}: {error}", linked.display()))?;
+    normalize_image(&mut image, options.target, &expected)?;
+    let pending = stage.path.join("shdoclc.dll");
+    write_new(&pending, &image)?;
+    check_file(&dll, true)?;
+    fs::rename(&pending, &dll)
+        .map_err(|error| format!("cannot install {}: {error}", dll.display()))?;
+    Ok(dll)
+}
+
+fn link_command(root: &Path, target: Target, stage: &Path) -> Command {
+    let mut link = bounded(root, stage, "lld-link");
+    link.args([
+        "/dll",
+        "/noentry",
+        "/nodefaultlib",
+        "/lldignoreenv",
+        "/timestamp:0",
+        "/manifest:no",
+        "/subsystem:console,6.0",
+        "/osversion:1.0",
+    ]);
+    match target {
+        Target::X86_64 => {
+            link.arg("/machine:x64");
+        }
+        Target::I686 => {
+            link.args(["/machine:x86", "/safeseh:no"]);
+        }
+    }
+    link.arg(option_path("/out:", &stage.join("linked.dll")))
+        .arg(option_path("/implib:", &stage.join("shdoclc.lib")))
+        .arg(stage.join("shdoclc.res"));
+    link
+}
+
+fn image_error(what: &str) -> String {
+    format!("unexpected shdoclc image: {what}")
+}
+
+struct Layout {
+    opt: usize,
+    sections: Vec<(u32, u32, u32, u32)>, // rva, virtual size, raw offset, characteristics
+}
+
+fn layout(bytes: &[u8], target: Target) -> Result<Layout> {
+    let pe = u32_at(bytes, 60).ok_or_else(|| image_error("e_lfanew"))? as usize;
+    let (machine, magic, opt_size) = match target {
+        Target::X86_64 => (0x8664, 0x20b, 240),
+        Target::I686 => (0x14c, 0x10b, 224),
+    };
+    if bytes.get(..2) != Some(b"MZ")
+        || bytes.get(pe..pe + 4) != Some(b"PE\0\0")
+        || u16_at(bytes, pe + 4) != Some(machine)
+        || u16_at(bytes, pe + 20) != Some(opt_size)
+        || u16_at(bytes, pe + 24) != Some(magic)
+    {
+        return Err(image_error("PE header"));
+    }
+    let opt = pe + 24;
+    let count = u16_at(bytes, pe + 6).ok_or_else(|| image_error("sections"))? as usize;
+    let table = opt + opt_size as usize;
+    let mut sections = Vec::new();
+    for i in 0..count {
+        let s = table + 40 * i;
+        let field = |o| u32_at(bytes, s + o).ok_or_else(|| image_error("section header"));
+        sections.push((field(12)?, field(8)?, field(20)?, field(36)?));
+    }
+    Ok(Layout { opt, sections })
+}
+
+fn rva_slice<'a>(bytes: &'a [u8], l: &Layout, rva: u32, size: u32) -> Result<&'a [u8]> {
+    for &(start, vsize, raw, _) in &l.sections {
+        if rva >= start && rva - start < vsize && size <= vsize - (rva - start) {
+            let at = (raw + rva - start) as usize;
+            return bytes
+                .get(at..at + size as usize)
+                .ok_or_else(|| image_error("truncated section"));
+        }
+    }
+    Err(image_error("RVA outside sections"))
+}
+
+/// Entries of one resource directory, in stored order, as (name, offset).
+fn directory(rsrc: &[u8], offset: u32) -> Result<Vec<(ResName, u32)>> {
+    let o = offset as usize;
+    let named = u16_at(rsrc, o + 12).ok_or_else(|| image_error("resource directory"))? as usize;
+    let ids = u16_at(rsrc, o + 14).ok_or_else(|| image_error("resource directory"))? as usize;
+    (0..named + ids)
+        .map(|i| {
+            let e = o + 16 + 8 * i;
+            let id = u32_at(rsrc, e).ok_or_else(|| image_error("resource entry"))?;
+            let target = u32_at(rsrc, e + 4).ok_or_else(|| image_error("resource entry"))?;
+            let name = if i < named {
+                if id & 0x8000_0000 == 0 {
+                    return Err(image_error("named entry without string"));
+                }
+                let at = (id & 0x7fff_ffff) as usize;
+                let len = u16_at(rsrc, at).ok_or_else(|| image_error("entry name"))? as usize;
+                let units = (0..len)
+                    .map(|k| u16_at(rsrc, at + 2 + 2 * k).ok_or_else(|| image_error("entry name")))
+                    .collect::<Result<Vec<u16>>>()?;
+                ResName::Name(String::from_utf16(&units).map_err(|_| image_error("entry name"))?)
+            } else {
+                ResName::Id(u16::try_from(id).map_err(|_| image_error("entry id"))?)
+            };
+            Ok((name, target))
+        })
+        .collect()
+}
+
+/// Every leaf of the three-level tree in stored order. Subdirectory flags must
+/// be set on the first two levels and clear on leaves.
+fn tree(bytes: &[u8], l: &Layout, rsrc: &[u8]) -> Result<Vec<Resource>> {
+    let mut out = Vec::new();
+    for (kind, names) in directory(rsrc, 0)? {
+        let ResName::Id(kind) = kind else {
+            return Err(image_error("named resource type"));
+        };
+        if names & 0x8000_0000 == 0 {
+            return Err(image_error("type subdirectory flag"));
+        }
+        for (name, languages) in directory(rsrc, names & 0x7fff_ffff)? {
+            if languages & 0x8000_0000 == 0 {
+                return Err(image_error("name subdirectory flag"));
+            }
+            for (language, leaf) in directory(rsrc, languages & 0x7fff_ffff)? {
+                let ResName::Id(language) = language else {
+                    return Err(image_error("named language"));
+                };
+                if leaf & 0x8000_0000 != 0 {
+                    return Err(image_error("leaf subdirectory flag"));
+                }
+                let at = leaf as usize;
+                let rva = u32_at(rsrc, at).ok_or_else(|| image_error("leaf"))?;
+                let size = u32_at(rsrc, at + 4).ok_or_else(|| image_error("leaf"))?;
+                out.push(Resource {
+                    kind,
+                    name: name.clone(),
+                    language,
+                    data: rva_slice(bytes, l, rva, size)?.to_vec(),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Header contract (Wine's installed images) plus the complete resource tree:
+/// exactly the expected leaves, in PE order, with the expected bytes.
+fn validate_image(
+    bytes: &[u8],
+    target: Target,
+    expected: &[Resource],
+    linked: bool,
+) -> Result<usize> {
+    let l = layout(bytes, target)?;
+    let opt = l.opt;
+    let (flags, dll_flags, dirs) = match target {
+        Target::X86_64 => (0x202e, 0x0160, opt + 112),
+        Target::I686 => (0x210e, 0x0140, opt + 96),
+    };
+    let flags = if linked { flags & !STRIPPED } else { flags };
+    if u16_at(bytes, opt - 2) != Some(flags)
+        || u32_at(bytes, opt + 16) != Some(0)
+        || u16_at(bytes, opt + 40) != Some(1)
+        || u16_at(bytes, opt + 42) != Some(0)
+        || u16_at(bytes, opt + 44) != Some(0)
+        || u16_at(bytes, opt + 46) != Some(0)
+        || u16_at(bytes, opt + 48) != Some(6)
+        || u16_at(bytes, opt + 50) != Some(0)
+        || u16_at(bytes, opt + 68) != Some(3)
+        || u16_at(bytes, opt + 70) != Some(dll_flags)
+        || u32_at(bytes, dirs - 4) != Some(16)
+    {
+        return Err(image_error("optional header"));
+    }
+    for &(_, _, _, characteristics) in &l.sections {
+        if characteristics & 0xa000_0000 != 0 {
+            return Err(image_error("executable or writable section"));
+        }
+    }
+    let dir = |i: usize| -> Result<(u32, u32)> {
+        Ok((
+            u32_at(bytes, dirs + 8 * i).ok_or_else(|| image_error("directory"))?,
+            u32_at(bytes, dirs + 8 * i + 4).ok_or_else(|| image_error("directory"))?,
+        ))
+    };
+    for i in [0, 1, 3, 5, 9, 10, 12, 13, 14] {
+        if dir(i)? != (0, 0) {
+            return Err(image_error("unexpected data directory"));
+        }
+    }
+    let (rva, size) = dir(2)?;
+    let rsrc = rva_slice(bytes, &l, rva, size)?;
+    let leaves = tree(bytes, &l, rsrc)?;
+    if leaves.len() != expected.len() {
+        return Err(image_error("leaf count"));
+    }
+    for (got, want) in leaves.iter().zip(expected) {
+        if (got.kind, &got.name, got.language) != (want.kind, &want.name, want.language) {
+            return Err(image_error("leaf order"));
+        }
+        if got.data != want.data {
+            return Err(image_error("resource bytes"));
+        }
+    }
+    let checksum = if linked {
+        0
+    } else {
+        pe_checksum(bytes, opt + 64)
+    };
+    if u32_at(bytes, opt + 64) != Some(checksum) {
+        return Err(image_error("checksum"));
+    }
+    Ok(opt)
+}
+
+fn normalize_image(bytes: &mut [u8], target: Target, expected: &[Resource]) -> Result<()> {
+    let opt = validate_image(bytes, target, expected, true)?;
+    let flags = u16_at(bytes, opt - 2).ok_or_else(|| image_error("flags"))? | STRIPPED;
+    bytes[opt - 2..opt].copy_from_slice(&flags.to_le_bytes());
+    let checksum = pe_checksum(bytes, opt + 64);
+    bytes[opt + 64..opt + 68].copy_from_slice(&checksum.to_le_bytes());
+    validate_image(bytes, target, expected, false)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_accept_two_targets_and_reject_build_std() {
+        assert_eq!(parse_options(&[]).unwrap().target, Target::X86_64);
+        assert_eq!(
+            parse_options(&["--target", "i686-pc-windows-gnu"])
+                .unwrap()
+                .target,
+            Target::I686
+        );
+        assert!(parse_options(&["--build-std"]).is_err());
+        assert!(parse_options(&["--target", "aarch64-pc-windows-gnu"]).is_err());
+    }
+
+    #[test]
+    fn link_is_no_entry_console_6_os_1_without_image_version() {
+        let root = Path::new("/r");
+        for (target, extra) in [
+            (Target::X86_64, vec!["/machine:x64"]),
+            (Target::I686, vec!["/machine:x86", "/safeseh:no"]),
+        ] {
+            let c = link_command(root, target, Path::new("/r/target/s"));
+            let args: Vec<String> = c
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            for want in [
+                "lld-link",
+                "/noentry",
+                "/subsystem:console,6.0",
+                "/osversion:1.0",
+            ]
+            .into_iter()
+            .chain(extra)
+            {
+                assert!(args.iter().any(|a| a == want), "{want}");
+            }
+            assert!(!args.iter().any(|a| a.starts_with("/version")));
+            assert!(args.iter().any(|a| a == "/out:/r/target/s/linked.dll"));
+            assert!(args.last().unwrap().ends_with("shdoclc.res"));
+            assert!(!args.iter().any(|a| a.contains("kernel32")));
+        }
+    }
+
+    /// A minimal image with a generic tree, built independently of lld.
+    fn image(target: Target, leaves: &[Resource], linked: bool) -> Vec<u8> {
+        let (machine, magic, opt_size, dirs, flags, dll) = match target {
+            Target::X86_64 => (0x8664u16, 0x20bu16, 240usize, 112usize, 0x202eu16, 0x160u16),
+            Target::I686 => (0x14c, 0x10b, 224, 96, 0x210e, 0x140),
+        };
+        let mut b = vec![0u8; 0x200];
+        let w16 = |b: &mut Vec<u8>, o: usize, v: u16| b[o..o + 2].copy_from_slice(&v.to_le_bytes());
+        let w32 = |b: &mut Vec<u8>, o: usize, v: u32| b[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        b[..2].copy_from_slice(b"MZ");
+        w32(&mut b, 60, 0x40);
+        b[0x40..0x44].copy_from_slice(b"PE\0\0");
+        w16(&mut b, 0x44, machine);
+        w16(&mut b, 0x46, 1);
+        w16(&mut b, 0x54, opt_size as u16);
+        w16(&mut b, 0x56, if linked { flags & !STRIPPED } else { flags });
+        let opt = 0x58;
+        w16(&mut b, opt, magic);
+        w16(&mut b, opt + 40, 1);
+        w16(&mut b, opt + 48, 6);
+        w16(&mut b, opt + 68, 3);
+        w16(&mut b, opt + 70, dll);
+        w32(&mut b, opt + dirs - 4, 16);
+        // Group leaves (already in PE order) by type, then name.
+        type Names<'a> = Vec<(ResName, Vec<&'a Resource>)>;
+        let mut groups: Vec<(u16, Names)> = Vec::new();
+        for r in leaves {
+            if groups.last().is_none_or(|g| g.0 != r.kind) {
+                groups.push((r.kind, Vec::new()));
+            }
+            let names = &mut groups.last_mut().unwrap().1;
+            if names.last().is_none_or(|n| n.0 != r.name) {
+                names.push((r.name.clone(), Vec::new()));
+            }
+            names.last_mut().unwrap().1.push(r);
+        }
+        let mut r: Vec<u8> = Vec::new();
+        let rw32 =
+            |r: &mut Vec<u8>, o: usize, v: u32| r[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        let dir = |r: &mut Vec<u8>, named: usize, ids: usize| -> usize {
+            let at = r.len();
+            r.resize(at + 16 + 8 * (named + ids), 0);
+            r[at + 12..at + 14].copy_from_slice(&(named as u16).to_le_bytes());
+            r[at + 14..at + 16].copy_from_slice(&(ids as u16).to_le_bytes());
+            at
+        };
+        let root = dir(&mut r, 0, groups.len());
+        let mut fixups = Vec::new(); // (leaf entry offset, data)
+        let mut strings = Vec::new(); // (entry offset, name)
+        for (t, (kind, names)) in groups.iter().enumerate() {
+            let named = names
+                .iter()
+                .filter(|n| matches!(n.0, ResName::Name(_)))
+                .count();
+            let at = dir(&mut r, named, names.len() - named);
+            rw32(&mut r, root + 16 + 8 * t, u32::from(*kind));
+            rw32(&mut r, root + 20 + 8 * t, 0x8000_0000 | at as u32);
+            for (n, (name, langs)) in names.iter().enumerate() {
+                let lat = dir(&mut r, 0, langs.len());
+                match name {
+                    ResName::Id(id) => rw32(&mut r, at + 16 + 8 * n, u32::from(*id)),
+                    ResName::Name(s) => strings.push((at + 16 + 8 * n, s.clone())),
+                }
+                rw32(&mut r, at + 20 + 8 * n, 0x8000_0000 | lat as u32);
+                for (k, leaf) in langs.iter().enumerate() {
+                    rw32(&mut r, lat + 16 + 8 * k, u32::from(leaf.language));
+                    fixups.push((lat + 20 + 8 * k, leaf.data.clone()));
+                }
+            }
+        }
+        for (entry, s) in strings {
+            let at = r.len();
+            let units: Vec<u16> = s.encode_utf16().collect();
+            r.extend((units.len() as u16).to_le_bytes());
+            units.iter().for_each(|u| r.extend(u.to_le_bytes()));
+            r.resize(r.len().next_multiple_of(4), 0);
+            rw32(&mut r, entry, 0x8000_0000 | at as u32);
+        }
+        let mut entries = Vec::new();
+        for (entry, data) in &fixups {
+            let at = r.len();
+            r.resize(at + 16, 0);
+            rw32(&mut r, *entry, at as u32);
+            entries.push((at, data));
+        }
+        for (at, data) in entries {
+            let d = r.len();
+            rw32(&mut r, at, 0x1000 + d as u32);
+            rw32(&mut r, at + 4, data.len() as u32);
+            r.extend_from_slice(data);
+            r.resize(r.len().next_multiple_of(4), 0);
+        }
+        let size = r.len() as u32;
+        w32(&mut b, opt + dirs + 16, 0x1000);
+        w32(&mut b, opt + dirs + 20, size);
+        let s = opt + opt_size;
+        b[s..s + 6].copy_from_slice(b".rsrc\0");
+        w32(&mut b, s + 8, size);
+        w32(&mut b, s + 12, 0x1000);
+        w32(&mut b, s + 16, size);
+        w32(&mut b, s + 20, 0x200);
+        w32(&mut b, s + 36, 0x4000_0040);
+        b.extend_from_slice(&r);
+        b
+    }
+
+    #[test]
+    fn normalization_sets_wine_flags_and_checksum_and_validates_every_leaf() {
+        let leaves = mpf_shdoclc_runtime::resources().unwrap();
+        assert_eq!(leaves.len(), 118);
+        for target in [Target::X86_64, Target::I686] {
+            let mut b = image(target, &leaves, true);
+            normalize_image(&mut b, target, &leaves).unwrap();
+            let opt = 0x58;
+            assert_eq!(u16_at(&b, opt - 2).unwrap() & STRIPPED, STRIPPED);
+            assert_ne!(u32_at(&b, opt + 64), Some(0));
+            assert!(
+                normalize_image(&mut b, target, &leaves).is_err(),
+                "only linked images"
+            );
+            let other = match target {
+                Target::X86_64 => Target::I686,
+                Target::I686 => Target::X86_64,
+            };
+            let mut wrong = image(target, &leaves, true);
+            assert!(normalize_image(&mut wrong, other, &leaves).is_err());
+        }
+    }
+
+    #[test]
+    fn corrupt_headers_trees_names_and_bytes_fail_closed() {
+        let leaves = mpf_shdoclc_runtime::resources().unwrap();
+        let target = Target::X86_64;
+        let good = image(target, &leaves, true);
+        assert!(validate_image(&good, target, &leaves, true).is_ok());
+        let opt = 0x58;
+        for (offset, value) in [
+            (opt + 16, 0x1000u32),
+            (opt + 40, 4),
+            (opt + 44, 1),
+            (opt + 68, 2),
+            (opt + 112, 0x2000),
+            (opt + 112 + 8, 0x2000),
+            (opt + 240 + 36, 0x6000_0020),
+        ] {
+            let mut bad = good.clone();
+            bad[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+            assert!(
+                validate_image(&bad, target, &leaves, true).is_err(),
+                "{offset:x}"
+            );
+        }
+        let mut bad = good.clone();
+        let last = bad.len() - 8;
+        bad[last] ^= 1;
+        assert!(validate_image(&bad, target, &leaves, true).is_err());
+        let fewer = &leaves[1..];
+        assert!(validate_image(&image(target, fewer, true), target, &leaves, true).is_err());
+        let mut renamed = leaves.clone();
+        let html = renamed.iter_mut().find(|r| r.kind == 23).unwrap();
+        html.name = ResName::Name("ERROR.HTX".into());
+        assert!(validate_image(&image(target, &renamed, true), target, &leaves, true).is_err());
+        let mut relang = leaves.clone();
+        relang[0].language = 0x0002;
+        assert!(validate_image(&image(target, &relang, true), target, &leaves, true).is_err());
+        for cut in [0x30, 0x100, good.len() - 4] {
+            assert!(validate_image(&good[..cut], target, &leaves, true).is_err());
+        }
+    }
+}

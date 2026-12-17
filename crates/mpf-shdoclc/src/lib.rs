@@ -22,6 +22,9 @@
 //! - The #msgctxt#do not translate# copy of the footer string. wrc writes it at Version 0, and
 //!   winebuild keeps the Version 1 copy, so only that text is ported.
 //! - The copyright header, and the @makedep comment for ERROR.HTM, which only feeds the build.
+//!
+//! The native x86/x64 data-only DLL, with all 118 translated leaves, is built by
+//! `mpf-shdoclc-runtime`; see its [porting notes](../../mpf-shdoclc-runtime/PORTING.md).
 
 mod build_metadata;
 mod html;

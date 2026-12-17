@@ -2292,6 +2292,10 @@ name = "mpf-shdoclc"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-shdoclc-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-shdocvw"
 version = "0.1.0"
 
@@ -3416,4 +3420,5 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "mpf-mferror-runtime",
+ "mpf-shdoclc-runtime",
 ]

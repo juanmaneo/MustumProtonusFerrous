@@ -1,0 +1,2785 @@
+# Wine 11.22 (9f8c4ae4d35c7ff4153267aba9618c026f5f5583) po/*.po translations of
+# dlls/shdoclc/shdoclc.rc strings: non-fuzzy, non-obsolete, non-empty msgstr.
+# Columns: po name, LANGID (hex), msgctxt (empty: none), msgid, msgstr; \n \t \\ escapes.
+ar	0001		&Back	ال&خلف
+ar	0001		&Browse View	مظهر است&عراضي
+ar	0001		&Cell	خلي&ة
+ar	0001		&Cell Properties	خص&ائص الخلية
+ar	0001		&Column	عمو&د
+ar	0001		&Copy	ن&سخ
+ar	0001		&Copy Background	انس&خ الخلفية
+ar	0001		&Delete	اح&ذف
+ar	0001		&E-mail Picture...	أرسل الصورة بالبر&يد...
+ar	0001		&Edit View	م&ظهر تحريري
+ar	0001		&Encoding	الترم&يز
+ar	0001		&Go to My Pictures	اذهب &إلى مجلد الصور
+ar	0001		&Open	ا&فتح
+ar	0001		&Open Link	افتح وص&لة
+ar	0001		&Paste	الص&ق
+ar	0001		&Print	اط&بع
+ar	0001		&Print Target	هد&ف الطباعة
+ar	0001		&Properties	الخصا&ئص
+ar	0001		&Refresh	ت&حديث
+ar	0001		&Row	&صف
+ar	0001		&Save Background As...	اح&فظ الخلفية كـ...
+ar	0001		&Save Picture As...	احفظ الصورة &كـ...
+ar	0001		&Save Video As...	احفظ العنصر المر&ئي كـ...
+ar	0001		&Select	اخ&تر
+ar	0001		&Table	جد&ول
+ar	0001		&Table Properties	خصائص الجدو&ل
+ar	0001		&Undo	تراج&ع
+ar	0001		&View Source	اع&رض المصدر
+ar	0001		&w&bPage &p	&w&bصفحة &p
+ar	0001		Add to &Favorites...	أض&ف للمفضلة...
+ar	0001		Bottom	أسفل
+ar	0001		Copy Shor&tcut	نسخ الاختص&ار
+ar	0001		Create Shor&tcut	أنش&ئ اختصار
+ar	0001		Cu&t	ق&ص
+ar	0001		Cut	قص
+ar	0001		Debug Break	توقف الإصلاح
+ar	0001		Debug View	عرض الإصلاح
+ar	0001		Dump DisplayTree	شجرة عرض النفايات
+ar	0001		Dump FormatCaches	مخبئيات النفايات
+ar	0001		Dump LayoutRects	أنماط النفايات
+ar	0001		Dump Lines	سطور النفايات
+ar	0001		Dump Tracking Info	معلومات متتبع النفايات
+ar	0001		Dump Tree	شجرة النفايات
+ar	0001		F&orward	ال&أمام
+ar	0001		Left Edge	حافة يسرى
+ar	0001		Memory Monitor	شاشة الذاكرة
+ar	0001		Open Link in &New Window	افتح وصل&ة في نافذة جديدة
+ar	0001		Open in &New Window	اف&تح في نافذة جديدة
+ar	0001		P&roperties	خصا&ئص
+ar	0001		Page Down	صفحة لأسفل
+ar	0001		Page Left	صفحة لليسار
+ar	0001		Page Right	صفحة لليمين
+ar	0001		Page Up	صفحة لأعلى
+ar	0001		Paste	الصق
+ar	0001		Performance Meters	مقاييس الأداء
+ar	0001		Play	شغل
+ar	0001		Pr&int	اط&بع
+ar	0001		Pr&int Picture...	اطب&ع الصورة...
+ar	0001		Resource Failures	مواضع فشل المصدر
+ar	0001		Rewind	أعد
+ar	0001		Right Edge	حافة يمنى
+ar	0001		S&how Picture	أظ&هر الصورة
+ar	0001		Save HTML	احفظ كـ HTML
+ar	0001		Save Target &As...	احف&ظ الهدف كـ...
+ar	0001		Scroll Down	مرر لأسفل
+ar	0001		Scroll Here	مرر هنا
+ar	0001		Scroll Left	تمرير لليسار
+ar	0001		Scroll Right	تمرير لليمين
+ar	0001		Scroll Up	مرر لأعلى
+ar	0001		Select &All	اخت&ر الكل
+ar	0001		Set As Back&ground	اضبط كخلف&ية
+ar	0001		Set as &Desktop Item	اض&بط كعنصر سطح مكتب
+ar	0001		Set as &Desktop Item...	اضبط كعنصر س&طح مكتب...
+ar	0001		Set as Back&ground	اضب&ط كحلفية
+ar	0001		Stop	إيقاف
+ar	0001		Top	أعلى
+ar	0001		Trace Tags	الأثر
+ar	0001		Wine Internet Explorer	مستعرض الشابكة من واين
+ast	8026		&Back	&Atrás
+ast	8026		&Browse View	Vista de &restolar
+ast	8026		&Cell	&Caxella
+ast	8026		&Cell Properties	Propiedaes de la &caxella
+ast	8026		&Column	&Columna
+ast	8026		&Copy	&Copiar
+ast	8026		&Copy Background	&Copiar el fondu
+ast	8026		&Delete	&Desaniciar
+ast	8026		&E-mail Picture...	Unviar la semeya per &corréu…
+ast	8026		&Edit View	Vista d'&edición
+ast	8026		&Encoding	&Codificación
+ast	8026		&Go to My Pictures	&Dir a Semeyes de mio
+ast	8026		&Open	&Abrir
+ast	8026		&Open Link	&Abrir l'enllaz
+ast	8026		&Paste	A&pegar
+ast	8026		&Print	&Imprentar
+ast	8026		&Print Target	I&mprentar el destín
+ast	8026		&Properties	&Propiedaes
+ast	8026		&Refresh	&Anovar
+ast	8026		&Row	&Filera
+ast	8026		&Save Background As...	&Guardar el fondu como…
+ast	8026		&Save Picture As...	&Guardar la semeya como…
+ast	8026		&Save Video As...	&Guardar el videu como…
+ast	8026		&Select	&Seleicionar
+ast	8026		&Table	&Tabla
+ast	8026		&Table Properties	Propiedaes de la &tabla
+ast	8026		&Undo	&Desfacer
+ast	8026		&View Source	&Ver la fonte
+ast	8026		&w&bPage &p	&w&bPáxina &p de &P
+ast	8026		Add to &Favorites...	Amestar a &Favoritos…
+ast	8026		Bottom	Abaxo
+ast	8026		Copy Shor&tcut	Copiar l'ata&yu
+ast	8026		Create Shor&tcut	Crear un a&tayu
+ast	8026		Cu&t	Cor&tar
+ast	8026		Cut	Cortar
+ast	8026		Debug Break	Depurar la posa
+ast	8026		Debug View	Depurar la vista
+ast	8026		Dump DisplayTree	Volquiar el DisplayTree
+ast	8026		Dump FormatCaches	Volquiar los FormatCaches
+ast	8026		Dump LayoutRects	Volquiar les LayoutRects
+ast	8026		Dump Lines	Volquiar les llinies
+ast	8026		Dump Tracking Info	Volquiar la información de rastrexu
+ast	8026		Dump Tree	Depurar l'árbole
+ast	8026		F&orward	A&lantre
+ast	8026		Left Edge	Berbesu esquierdu
+ast	8026		Memory Monitor	Supervisor de la memoria
+ast	8026		Open Link in &New Window	Abrir l'enllaz nuna ventana &nueva
+ast	8026		Open in &New Window	Abrir nuna ventana &nueva
+ast	8026		P&roperties	P&ropiedaes
+ast	8026		Page Down	Retroceder páxina
+ast	8026		Page Left	Páxina a la esquierda
+ast	8026		Page Right	Páxina a la derecha
+ast	8026		Page Up	Avanzar páxina
+ast	8026		Paste	Apegar
+ast	8026		Performance Meters	Mididores de rindimientu
+ast	8026		Play	Reproducir
+ast	8026		Pr&int	&Imprentar
+ast	8026		Pr&int Picture...	Impre&ntar la semeya…
+ast	8026		Resource Failures	Fallos de recursos
+ast	8026		Rewind	Rebobinar
+ast	8026		Right Edge	Berbesu derechu
+ast	8026		S&how Picture	A&amosar la semeya
+ast	8026		Save HTML	Guardar el HTML
+ast	8026		Save Target &As...	Guardar el destín &como…
+ast	8026		Scroll Down	Desplazase p'abaxo
+ast	8026		Scroll Here	Desplazase equí
+ast	8026		Scroll Left	Desplazase a la esquierda
+ast	8026		Scroll Right	Desplazase a la derecha
+ast	8026		Scroll Up	Desplazase p'arriba
+ast	8026		Select &All	Seleicionar &too
+ast	8026		Set As Back&ground	Afitar como fondu de pantalla
+ast	8026		Set as &Desktop Item	Afitar como elementu del &escritoriu
+ast	8026		Set as &Desktop Item...	Afitar como elementu del &escritoriu…
+ast	8026		Set as Back&ground	Afitar como fondu de &pantalla
+ast	8026		Stop	Parar
+ast	8026		Top	Arriba
+ast	8026		Trace Tags	Etiquetes de rastrexu
+ast	8026		Wine Internet Explorer	Esplorador d'internet de Wine
+bg	0002		&Cell	&Клетка
+bg	0002		&Cell Properties	&Свойства на клетката
+bg	0002		&Column	&Колона
+bg	0002		&Copy	&Копирай
+bg	0002		&Copy Background	&Копирай фона
+bg	0002		&Delete	Из&трий
+bg	0002		&E-mail Picture...	Изпрати изображението по по&щата...
+bg	0002		&Encoding	Ко&дировка
+bg	0002		&Go to My Pictures	И&ди в Моите Снимки
+bg	0002		&Open	&Отвори
+bg	0002		&Open Link	&Отвори връзката
+bg	0002		&Paste	&Вмъкни
+bg	0002		&Print	&Печат
+bg	0002		&Print Target	Раз&печатай целта
+bg	0002		&Properties	Сво&йства
+bg	0002		&Refresh	Опр&есни
+bg	0002		&Row	&Ред
+bg	0002		&Save Background As...	&Съхрани фона като...
+bg	0002		&Save Picture As...	&Съхрани изображението като...
+bg	0002		&Save Video As...	&Съхрани видео изображението като...
+bg	0002		&Select	&Избери
+bg	0002		&Table	&Таблица
+bg	0002		&Table Properties	&Свойства на таблицата
+bg	0002		&Undo	&Отмени
+bg	0002		&View Source	Пре&гледай изходния код
+bg	0002		Add to &Favorites...	Добави към от&метките...
+bg	0002		Bottom	Най-долу
+bg	0002		Copy Shor&tcut	Копирай препра&тката
+bg	0002		Create Shor&tcut	Създай препра&тка
+bg	0002		Cu&t	&Изрежи
+bg	0002		Cut	&Изрежи
+bg	0002		F&orward	На&пред
+bg	0002		Left Edge	Най-вляво
+bg	0002		Open Link in &New Window	Отвори връзката в &нов прозорец
+bg	0002		Open in &New Window	Отвори в &нов прозорец
+bg	0002		P&roperties	Сво&йства
+bg	0002		Page Down	Страница надолу
+bg	0002		Page Left	Страница наляво
+bg	0002		Page Right	Страница надясно
+bg	0002		Page Up	Страница нагоре
+bg	0002		Play	Възпроизведи
+bg	0002		Pr&int	Пе&чат
+bg	0002		Pr&int Picture...	&Разпечатай изображението...
+bg	0002		Rewind	Върни се в началото
+bg	0002		Right Edge	Най-вдясно
+bg	0002		S&how Picture	По&кажи изображението
+bg	0002		Save Target &As...	Запи&ши целта като...
+bg	0002		Scroll Down	Превърти надолу
+bg	0002		Scroll Here	Превърти тук
+bg	0002		Scroll Left	Превърти наляво
+bg	0002		Scroll Right	Превърти надясно
+bg	0002		Scroll Up	Превърти нагоре
+bg	0002		Set As Back&ground	Постави като &фон на работния плот
+bg	0002		Set as &Desktop Item	Постави като елемент на &работния плот
+bg	0002		Set as &Desktop Item...	Постави като елемент на &работния плот...
+bg	0002		Set as Back&ground	Постави като &фон
+bg	0002		Stop	Спри
+bg	0002		Top	Най-горе
+ca	0003		&Back	Enda&rrere
+ca	0003		&Browse View	Vista de &navegació
+ca	0003		&Cell	&Cèl·lula
+ca	0003		&Cell Properties	Propietats de &cèl·lula
+ca	0003		&Column	&Columna
+ca	0003		&Copy	&Copia
+ca	0003		&Copy Background	C&opia el fons
+ca	0003		&Delete	&Suprimeix
+ca	0003		&E-mail Picture...	Envia la imatge per corre&u electrònic...
+ca	0003		&Edit View	Vista d'&edició
+ca	0003		&Encoding	&Codificació
+ca	0003		&Go to My Pictures	&Vés a les meves imatges
+ca	0003		&Open	&Obre
+ca	0003		&Open Link	&Obre l'enllaç
+ca	0003		&Paste	Engan&xa
+ca	0003		&Print	Im&primeix
+ca	0003		&Print Target	Imprimei&x la destinació
+ca	0003		&Properties	&Propietats
+ca	0003		&Refresh	&Actualitza
+ca	0003		&Row	&Fila
+ca	0003		&Save Background As...	Anomena i desa el &fons...
+ca	0003		&Save Picture As...	A&nomena i desa la imatge...
+ca	0003		&Save Video As...	Anomena i &desa el vídeo...
+ca	0003		&Select	&Selecciona
+ca	0003		&Table	&Taula
+ca	0003		&Table Properties	Propietats de &taula
+ca	0003		&Undo	&Desfés
+ca	0003		&View Source	Visuali&tza el codi font
+ca	0003		&w&bPage &p	&w&bPàgina &p
+ca	0003		Add to &Favorites...	Afe&geix als preferits...
+ca	0003		Bottom	Part inferior
+ca	0003		Copy Shor&tcut	Copi&a drecera
+ca	0003		Create Shor&tcut	Crea &una drecera
+ca	0003		Cu&t	&Retalla
+ca	0003		Cut	&Retalla
+ca	0003		Debug Break	Aturada de depuració
+ca	0003		Debug View	Vista de depuració
+ca	0003		Dump DisplayTree	Bolca la DisplayTree
+ca	0003		Dump FormatCaches	Bolca els FormatCaches
+ca	0003		Dump LayoutRects	Bolca els LayoutRects
+ca	0003		Dump Lines	Bolca les línies
+ca	0003		Dump Tracking Info	Bolca la informació de rastreig
+ca	0003		Dump Tree	Bolca l'arbre
+ca	0003		F&orward	E&ndavant
+ca	0003		Left Edge	Vora esquerra
+ca	0003		Memory Monitor	Monitor de memòria
+ca	0003		Open Link in &New Window	Obre l'enllaç en una &finestra nova
+ca	0003		Open in &New Window	Obre en una finestra &nova
+ca	0003		P&roperties	&Propietats
+ca	0003		Page Down	Pàgina avall
+ca	0003		Page Left	Pàgina a l'esquerra
+ca	0003		Page Right	Pàgina a la dreta
+ca	0003		Page Up	Pàgina amunt
+ca	0003		Paste	&Enganxa
+ca	0003		Performance Meters	Mesuradors de rendiment
+ca	0003		Play	Reprodueix
+ca	0003		Pr&int	&Imprimeix
+ca	0003		Pr&int Picture...	Imprimeix la ima&tge...
+ca	0003		Resource Failures	Errors de recursos
+ca	0003		Rewind	Rebobina
+ca	0003		Right Edge	Vora dreta
+ca	0003		S&how Picture	&Mostra la imatge
+ca	0003		Save HTML	Desa HTML
+ca	0003		Save Target &As...	&Anomena i desa la destinació...
+ca	0003		Scroll Down	Desplaça't avall
+ca	0003		Scroll Here	Desplaça't fins aquí
+ca	0003		Scroll Left	Desplaça't a l'esquerra
+ca	0003		Scroll Right	Desplaça't a la dreta
+ca	0003		Scroll Up	Desplaça't amunt
+ca	0003		Select &All	&Selecciona-ho tot
+ca	0003		Set As Back&ground	Defineix-&ho com a fons
+ca	0003		Set as &Desktop Item	Defineix-ho com a &element d'escriptori
+ca	0003		Set as &Desktop Item...	Defineix-ho com a &element d'escriptori...
+ca	0003		Set as Back&ground	Defineix-ho com a &fons
+ca	0003		Stop	Atura
+ca	0003		Top	Part superior
+ca	0003		Trace Tags	Etiquetes de rastreig
+ca	0003		Wine Internet Explorer	Wine Internet Explorer
+cs	0005		&Back	&Zpět
+cs	0005		&Cell	&Buňka
+cs	0005		&Cell Properties	&Vlastnosti buňky
+cs	0005		&Column	&Sloupec
+cs	0005		&Copy	&Kopírovat
+cs	0005		&Copy Background	&Kopírovat pozadí
+cs	0005		&Delete	O&dstranit
+cs	0005		&E-mail Picture...	&Poslat obrázek e-mailem...
+cs	0005		&Edit View	Upravit pohl&ed
+cs	0005		&Encoding	Kódování
+cs	0005		&Go to My Pictures	Přejít do „Moje Obrázky“
+cs	0005		&Open	&Otevřít
+cs	0005		&Open Link	&Otevřít odkaz
+cs	0005		&Paste	Vl&ožit
+cs	0005		&Print	&Tisk
+cs	0005		&Print Target	Vytisknout cíl
+cs	0005		&Properties	&Vlastnosti
+cs	0005		&Refresh	&Obnovit
+cs	0005		&Row	&Řádek
+cs	0005		&Save Background As...	&Uložit pozadí jako...
+cs	0005		&Save Picture As...	&Uložit obrázek jako...
+cs	0005		&Save Video As...	&Uložit videozáznam jako...
+cs	0005		&Select	&Vybrat
+cs	0005		&Table	&Tabulka
+cs	0005		&Table Properties	&Vlastnosti tabulky
+cs	0005		&Undo	&Zpět
+cs	0005		&View Source	&Zobrazit zdroj
+cs	0005		Add to &Favorites...	Přidat do oblíbených...
+cs	0005		Bottom	Dolů
+cs	0005		Copy Shor&tcut	Kopírovat zás&tupce
+cs	0005		Create Shor&tcut	Vytvořit zástupce
+cs	0005		Cu&t	Vyjmout
+cs	0005		Cut	Vyjmout
+cs	0005		Debug View	Ladící pohled
+cs	0005		F&orward	Vpřed
+cs	0005		Left Edge	Levý okraj
+cs	0005		Memory Monitor	Sledování paměti
+cs	0005		Open Link in &New Window	Otevřít odkaz v &novém okně
+cs	0005		Open in &New Window	Otevřít v novém okně
+cs	0005		P&roperties	&Vlastnosti
+cs	0005		Page Down	Následující stránka
+cs	0005		Page Left	O stránku vlevo
+cs	0005		Page Right	O stránku vpravo
+cs	0005		Page Up	Předchozí stránka
+cs	0005		Paste	V&ložit
+cs	0005		Performance Meters	Výkonové ukazatele
+cs	0005		Play	Přehrát
+cs	0005		Pr&int	Tisk
+cs	0005		Pr&int Picture...	Vyt&isknout obrázek...
+cs	0005		Resource Failures	Selhání zdrojů
+cs	0005		Rewind	Přetočit
+cs	0005		Right Edge	Pravý okraj
+cs	0005		S&how Picture	Zobrazit obrázek
+cs	0005		Save HTML	Uložit HTML
+cs	0005		Save Target &As...	Uložit cíl j&ako...
+cs	0005		Scroll Down	Posunout dolů
+cs	0005		Scroll Here	Posunout sem
+cs	0005		Scroll Left	Posunout doleva
+cs	0005		Scroll Right	Posunout doprava
+cs	0005		Scroll Up	Posunout nahoru
+cs	0005		Select &All	Vybrat vše
+cs	0005		Set As Back&ground	Nastavit jako pozadí
+cs	0005		Set as &Desktop Item	Nastavit jako položku Plochy
+cs	0005		Set as &Desktop Item...	Nastavit jako položku Plochy...
+cs	0005		Set as Back&ground	Nastavit jako pozadí Plochy
+cs	0005		Stop	Zastavit
+cs	0005		Top	Nahoru
+cs	0005		Trace Tags	Sledovací značky
+cs	0005		Wine Internet Explorer	Reimplementace Internet Exploreru v rámci Wine
+da	0006		&Back	Til&bage
+da	0006		&Browse View	&Gennemse visning
+da	0006		&Cell	&Celle
+da	0006		&Cell Properties	Egenskaber for &celle
+da	0006		&Column	&Kolonne
+da	0006		&Copy	&Kopier
+da	0006		&Copy Background	&Kopier baggrund
+da	0006		&Delete	&Slet
+da	0006		&E-mail Picture...	Send billedet...
+da	0006		&Edit View	R&edigerings visning
+da	0006		&Encoding	K&odning
+da	0006		&Go to My Pictures	&Gå til mine billeder
+da	0006		&Open	&Åbn
+da	0006		&Open Link	Åbn &link
+da	0006		&Paste	&Indsæt
+da	0006		&Print	&Udskriv
+da	0006		&Print Target	Udskriv &destination
+da	0006		&Properties	&Egenskaber
+da	0006		&Refresh	Opdate&r
+da	0006		&Row	&Række
+da	0006		&Save Background As...	Gem baggrund &som...
+da	0006		&Save Picture As...	Gem billede &som...
+da	0006		&Save Video As...	Gem video &som...
+da	0006		&Select	&Vælg
+da	0006		&Table	&Tabel
+da	0006		&Table Properties	Egenskaber for &tabel
+da	0006		&Undo	&Fortryd
+da	0006		&View Source	&Vis kildekode
+da	0006		&w&bPage &p	&w&bSide &p
+da	0006		Add to &Favorites...	Tilføj til &favoritter...
+da	0006		Bottom	Bund
+da	0006		Copy Shor&tcut	Kopier gen&vej
+da	0006		Create Shor&tcut	Lav g&envej
+da	0006		Cu&t	&Klip
+da	0006		Cut	&Klip
+da	0006		Debug Break	Fejlsøgningspause
+da	0006		Debug View	Fejlsøgningsvisning
+da	0006		Dump DisplayTree	Dump «FremvisningTræ»
+da	0006		Dump FormatCaches	Dump «FormatCache»
+da	0006		Dump LayoutRects	Dump «LayoutRects»
+da	0006		Dump Lines	Dump «Linjer»
+da	0006		Dump Tracking Info	Dump sporingsinformation
+da	0006		Dump Tree	Dump «Træ»
+da	0006		F&orward	&Frem
+da	0006		Left Edge	Venstre kant
+da	0006		Memory Monitor	Hukommelsesovervåger
+da	0006		Open Link in &New Window	Åbn link i &nyt vindue
+da	0006		Open in &New Window	Åbn i &nyt vindue
+da	0006		P&roperties	Egenskabe&r
+da	0006		Page Down	Side ned
+da	0006		Page Left	Side venstre
+da	0006		Page Right	Side højre
+da	0006		Page Up	Side op
+da	0006		Paste	Indsæt
+da	0006		Performance Meters	Ydelsesmålere
+da	0006		Play	Afspil
+da	0006		Pr&int	Udskr&iv
+da	0006		Pr&int Picture...	Udskr&iv billede...
+da	0006		Resource Failures	Ressourcefejl
+da	0006		Rewind	Spol tilbage
+da	0006		Right Edge	Højre kant
+da	0006		S&how Picture	&Vis billede
+da	0006		Save HTML	Gem HTML
+da	0006		Save Target &As...	G&em destination som...
+da	0006		Scroll Down	Rul ned
+da	0006		Scroll Here	Rul her
+da	0006		Scroll Left	Rul til venstre
+da	0006		Scroll Right	Rul til højre
+da	0006		Scroll Up	Rul op
+da	0006		Select &All	Markér &alt
+da	0006		Set As Back&ground	Brug som bag&grund
+da	0006		Set as &Desktop Item	Brug som skrivebor&dsobjekt
+da	0006		Set as &Desktop Item...	Brug som skrivebor&dsobjekt...
+da	0006		Set as Back&ground	Brug som bag&grund
+da	0006		Stop	Stop
+da	0006		Top	Top
+da	0006		Trace Tags	Sporingsmærker
+da	0006		Wine Internet Explorer	Wine Internet Explorer
+de	0007		&Back	&Zurück
+de	0007		&Browse View	Ansicht &browsen
+de	0007		&Cell	&Zelle
+de	0007		&Cell Properties	&Zelleigenschaften
+de	0007		&Column	&Spalte
+de	0007		&Copy	&Kopieren
+de	0007		&Copy Background	Hintergrund &kopieren
+de	0007		&Delete	&Löschen
+de	0007		&E-mail Picture...	Bild per E-Mail &versenden...
+de	0007		&Edit View	Ansicht &Editieren
+de	0007		&Encoding	&Textkodierung
+de	0007		&Go to My Pictures	&Gehe zu Eigene Bilder
+de	0007		&Open	&Öffnen
+de	0007		&Open Link	Link &Öffnen
+de	0007		&Paste	E&infügen
+de	0007		&Print	&Drucken
+de	0007		&Print Target	Ziel &drucken
+de	0007		&Properties	&Eigenschaften
+de	0007		&Refresh	A&ktualisieren
+de	0007		&Row	Zei&le
+de	0007		&Save Background As...	Hintergrund &speichern als...
+de	0007		&Save Picture As...	&Bild speichern als...
+de	0007		&Save Video As...	&Video speichern als...
+de	0007		&Select	Aus&wählen
+de	0007		&Table	&Tabelle
+de	0007		&Table Properties	&Tabelleneigenschaften
+de	0007		&Undo	&Rückgängig
+de	0007		&View Source	&Quelltextansicht
+de	0007		&w&bPage &p	&w&bSeite &p
+de	0007		Add to &Favorites...	Zu &Favoriten hinzufügen...
+de	0007		Bottom	Unten
+de	0007		Copy Shor&tcut	Verk&nüpfung kopieren
+de	0007		Create Shor&tcut	&Verknüpfung anlegen
+de	0007		Cu&t	&Ausschneiden
+de	0007		Cut	Ausschneiden
+de	0007		Debug Break	Haltepunkt debuggen
+de	0007		Debug View	Ansicht debuggen
+de	0007		Dump DisplayTree	Anzeigenbaum ausgeben
+de	0007		Dump FormatCaches	Formatierungspuffer ausgeben
+de	0007		Dump LayoutRects	LayoutRects ausgeben
+de	0007		Dump Lines	Zeilen ausgeben
+de	0007		Dump Tracking Info	Tracking-Informationen ausgeben
+de	0007		Dump Tree	Baum ausgeben
+de	0007		F&orward	V&orwärts
+de	0007		Left Edge	Linker Rand
+de	0007		Memory Monitor	Speichermonitor
+de	0007		Open Link in &New Window	Link in &neuem Fenster öffnen
+de	0007		Open in &New Window	In &neuem Fenster öffnen
+de	0007		P&roperties	&Eigenschaften
+de	0007		Page Down	Seite runter
+de	0007		Page Left	Seite links
+de	0007		Page Right	Seite rechts
+de	0007		Page Up	Seite hoch
+de	0007		Paste	Einfügen
+de	0007		Performance Meters	Leistungsanzeigen
+de	0007		Play	Abspielen
+de	0007		Pr&int	&Drucken
+de	0007		Pr&int Picture...	Bild d&rucken...
+de	0007		Resource Failures	Ressourcenfehler
+de	0007		Rewind	Zurückspulen
+de	0007		Right Edge	Rechter Rand
+de	0007		S&how Picture	Grafik anzeigen
+de	0007		Save HTML	HTML speichern
+de	0007		Save Target &As...	&Ziel speichern als...
+de	0007		Scroll Down	Runterscrollen
+de	0007		Scroll Here	Hier scrollen
+de	0007		Scroll Left	Nach links scrollen
+de	0007		Scroll Right	Nach rechts scrollen
+de	0007		Scroll Up	Hochscrollen
+de	0007		Select &All	Alles &markieren
+de	0007		Set As Back&ground	Als Hinter&grund
+de	0007		Set as &Desktop Item	Als &Desktopelement einrichten
+de	0007		Set as &Desktop Item...	Als &Desktopelement einrichten...
+de	0007		Set as Back&ground	Als Hinter&grund einrichten
+de	0007		Stop	Stopp
+de	0007		Top	Oben
+de	0007		Trace Tags	Tags nachgehen
+de	0007		Wine Internet Explorer	Wine-Internet-Explorer
+el	0008		&Open	&Άνοιγμα
+el	0008		&Properties	&Ιδιότητες
+el	0008		Stop	Τερματισμός
+en	0009		&Back	&Back
+en	0009		&Browse View	&Browse View
+en	0009		&Cell	&Cell
+en	0009		&Cell Properties	&Cell Properties
+en	0009		&Column	&Column
+en	0009		&Copy	&Copy
+en	0009		&Copy Background	&Copy Background
+en	0009		&Delete	&Delete
+en	0009		&E-mail Picture...	&E-mail Picture...
+en	0009		&Edit View	&Edit View
+en	0009		&Encoding	&Encoding
+en	0009		&Go to My Pictures	&Go to My Pictures
+en	0009		&Open	&Open
+en	0009		&Open Link	&Open Link
+en	0009		&Paste	&Paste
+en	0009		&Print	&Print
+en	0009		&Print Target	&Print Target
+en	0009		&Properties	&Properties
+en	0009		&Refresh	&Refresh
+en	0009		&Row	&Row
+en	0009		&Save Background As...	&Save Background As...
+en	0009		&Save Picture As...	&Save Picture As...
+en	0009		&Save Video As...	&Save Video As...
+en	0009		&Select	&Select
+en	0009		&Table	&Table
+en	0009		&Table Properties	&Table Properties
+en	0009		&Undo	&Undo
+en	0009		&View Source	&View Source
+en	0009		&w&bPage &p	&w&bPage &p
+en	0009		Add to &Favorites...	Add to &Favourites...
+en	0009		Bottom	Bottom
+en	0009		Copy Shor&tcut	Copy Shor&tcut
+en	0009		Create Shor&tcut	Create Shor&tcut
+en	0009		Cu&t	Cu&t
+en	0009		Cut	Cut
+en	0009		Debug Break	Debug Break
+en	0009		Debug View	Debug View
+en	0009		Dump DisplayTree	Dump DisplayTree
+en	0009		Dump FormatCaches	Dump FormatCaches
+en	0009		Dump LayoutRects	Dump LayoutRects
+en	0009		Dump Lines	Dump Lines
+en	0009		Dump Tracking Info	Dump Tracking Info
+en	0009		Dump Tree	Dump Tree
+en	0009		F&orward	F&orward
+en	0009		Left Edge	Left Edge
+en	0009		Memory Monitor	Memory Monitor
+en	0009		Open Link in &New Window	Open Link in &New Window
+en	0009		Open in &New Window	Open in &New Window
+en	0009		P&roperties	P&roperties
+en	0009		Page Down	Page Down
+en	0009		Page Left	Page Left
+en	0009		Page Right	Page Right
+en	0009		Page Up	Page Up
+en	0009		Paste	Paste
+en	0009		Performance Meters	Performance Meters
+en	0009		Play	Play
+en	0009		Pr&int	Pr&int
+en	0009		Pr&int Picture...	Pr&int Picture...
+en	0009		Resource Failures	Resource Failures
+en	0009		Rewind	Rewind
+en	0009		Right Edge	Right Edge
+en	0009		S&how Picture	S&how Picture
+en	0009		Save HTML	Save HTML
+en	0009		Save Target &As...	Save Target &As...
+en	0009		Scroll Down	Scroll Down
+en	0009		Scroll Here	Scroll Here
+en	0009		Scroll Left	Scroll Left
+en	0009		Scroll Right	Scroll Right
+en	0009		Scroll Up	Scroll Up
+en	0009		Select &All	Select &All
+en	0009		Set As Back&ground	Set As Back&ground
+en	0009		Set as &Desktop Item	Set as &Desktop Item
+en	0009		Set as &Desktop Item...	Set as &Desktop Item...
+en	0009		Set as Back&ground	Set as Back&ground
+en	0009		Stop	Stop
+en	0009		Top	Top
+en	0009		Trace Tags	Trace Tags
+en	0009		Wine Internet Explorer	Wine Internet Explorer
+en_US	0409		&Back	&Back
+en_US	0409		&Browse View	&Browse View
+en_US	0409		&Cell	&Cell
+en_US	0409		&Cell Properties	&Cell Properties
+en_US	0409		&Column	&Column
+en_US	0409		&Copy	&Copy
+en_US	0409		&Copy Background	&Copy Background
+en_US	0409		&Delete	&Delete
+en_US	0409		&E-mail Picture...	&E-mail Picture...
+en_US	0409		&Edit View	&Edit View
+en_US	0409		&Encoding	&Encoding
+en_US	0409		&Go to My Pictures	&Go to My Pictures
+en_US	0409		&Open	&Open
+en_US	0409		&Open Link	&Open Link
+en_US	0409		&Paste	&Paste
+en_US	0409		&Print	&Print
+en_US	0409		&Print Target	&Print Target
+en_US	0409		&Properties	&Properties
+en_US	0409		&Refresh	&Refresh
+en_US	0409		&Row	&Row
+en_US	0409		&Save Background As...	&Save Background As...
+en_US	0409		&Save Picture As...	&Save Picture As...
+en_US	0409		&Save Video As...	&Save Video As...
+en_US	0409		&Select	&Select
+en_US	0409		&Table	&Table
+en_US	0409		&Table Properties	&Table Properties
+en_US	0409		&Undo	&Undo
+en_US	0409		&View Source	&View Source
+en_US	0409		&w&bPage &p	&w&bPage &p
+en_US	0409		Add to &Favorites...	Add to &Favorites...
+en_US	0409		Bottom	Bottom
+en_US	0409		Copy Shor&tcut	Copy Shor&tcut
+en_US	0409		Create Shor&tcut	Create Shor&tcut
+en_US	0409		Cu&t	Cu&t
+en_US	0409		Cut	Cut
+en_US	0409		Debug Break	Debug Break
+en_US	0409		Debug View	Debug View
+en_US	0409		Dump DisplayTree	Dump DisplayTree
+en_US	0409		Dump FormatCaches	Dump FormatCaches
+en_US	0409		Dump LayoutRects	Dump LayoutRects
+en_US	0409		Dump Lines	Dump Lines
+en_US	0409		Dump Tracking Info	Dump Tracking Info
+en_US	0409		Dump Tree	Dump Tree
+en_US	0409		F&orward	F&orward
+en_US	0409		Left Edge	Left Edge
+en_US	0409		Memory Monitor	Memory Monitor
+en_US	0409		Open Link in &New Window	Open Link in &New Window
+en_US	0409		Open in &New Window	Open in &New Window
+en_US	0409		P&roperties	P&roperties
+en_US	0409		Page Down	Page Down
+en_US	0409		Page Left	Page Left
+en_US	0409		Page Right	Page Right
+en_US	0409		Page Up	Page Up
+en_US	0409		Paste	Paste
+en_US	0409		Performance Meters	Performance Meters
+en_US	0409		Play	Play
+en_US	0409		Pr&int	Pr&int
+en_US	0409		Pr&int Picture...	Pr&int Picture...
+en_US	0409		Resource Failures	Resource Failures
+en_US	0409		Rewind	Rewind
+en_US	0409		Right Edge	Right Edge
+en_US	0409		S&how Picture	S&how Picture
+en_US	0409		Save HTML	Save HTML
+en_US	0409		Save Target &As...	Save Target &As...
+en_US	0409		Scroll Down	Scroll Down
+en_US	0409		Scroll Here	Scroll Here
+en_US	0409		Scroll Left	Scroll Left
+en_US	0409		Scroll Right	Scroll Right
+en_US	0409		Scroll Up	Scroll Up
+en_US	0409		Select &All	Select &All
+en_US	0409		Set As Back&ground	Set As Back&ground
+en_US	0409		Set as &Desktop Item	Set as &Desktop Item
+en_US	0409		Set as &Desktop Item...	Set as &Desktop Item...
+en_US	0409		Set as Back&ground	Set as Back&ground
+en_US	0409		Stop	Stop
+en_US	0409		Top	Top
+en_US	0409		Trace Tags	Trace Tags
+en_US	0409		Wine Internet Explorer	Wine Internet Explorer
+eo	80f8		&Back	&Retro
+eo	80f8		&Cell Properties	Ĉelaj ecoj
+eo	80f8		&Copy	&Kopiu
+eo	80f8		&Delete	&Forigi
+eo	80f8		&Open	&Malfermi
+eo	80f8		&Paste	&Alglui
+eo	80f8		&Print	&Presu
+eo	80f8		&Properties	&Ecoj
+eo	80f8		&Refresh	&Reŝargi
+eo	80f8		&Table Properties	&Tabelaj ecoj
+eo	80f8		&Undo	&Nuligu
+eo	80f8		Add to &Favorites...	Aldoni al &Favoratoj...
+eo	80f8		Cu&t	El&tondu
+eo	80f8		P&roperties	&Ecoj
+eo	80f8		Paste	Enmetu
+eo	80f8		Select &All	Elektu ĉion
+es	000a		&Back	&Atrás
+es	000a		&Browse View	E&xaminar vista
+es	000a		&Cell	&Celda
+es	000a		&Cell Properties	Propiedades de &celda
+es	000a		&Column	C&olumna
+es	000a		&Copy	&Copiar
+es	000a		&Copy Background	&Copiar fondo
+es	000a		&Delete	&Eliminar
+es	000a		&E-mail Picture...	&Enviar por correo...
+es	000a		&Edit View	Ed&itar vista
+es	000a		&Encoding	Cod&ificación
+es	000a		&Go to My Pictures	I&r a Mis imágenes
+es	000a		&Open	&Abrir
+es	000a		&Open Link	&Abrir enlace
+es	000a		&Paste	&Pegar
+es	000a		&Print	&Imprimir
+es	000a		&Print Target	&Imprimir enlace
+es	000a		&Properties	&Propiedades
+es	000a		&Refresh	&Recargar
+es	000a		&Row	&Fila
+es	000a		&Save Background As...	&Guardar fondo como...
+es	000a		&Save Picture As...	G&uardar imagen como...
+es	000a		&Save Video As...	Guardar &vídeo como...
+es	000a		&Select	&Seleccionar
+es	000a		&Table	&Tabla
+es	000a		&Table Properties	Propiedades de &tabla
+es	000a		&Undo	&Deshacer
+es	000a		&View Source	&Ver código
+es	000a		&w&bPage &p	&w&bPágina &p
+es	000a		Add to &Favorites...	Añadir a &Favoritos...
+es	000a		Bottom	Final
+es	000a		Copy Shor&tcut	Copiar acce&so directo
+es	000a		Create Shor&tcut	Crear acce&so directo
+es	000a		Cu&t	Co&rtar
+es	000a		Cut	Cortar
+es	000a		Debug Break	Parada de depuración
+es	000a		Debug View	Vista de depuración
+es	000a		Dump DisplayTree	Volcar DisplayTree
+es	000a		Dump FormatCaches	Volcar FormatCaches
+es	000a		Dump LayoutRects	Volcar LayoutRects
+es	000a		Dump Lines	Volcar Líneas
+es	000a		Dump Tracking Info	Volcar info de seguimiento
+es	000a		Dump Tree	Volcar Árbol
+es	000a		F&orward	Ade&lante
+es	000a		Left Edge	Borde izquierdo
+es	000a		Memory Monitor	Monitor de memoria
+es	000a		Open Link in &New Window	A&brir en nueva ventana
+es	000a		Open in &New Window	Abrir en una &nueva ventana
+es	000a		P&roperties	Propie&dades
+es	000a		Page Down	Página abajo
+es	000a		Page Left	Página a la izquierda
+es	000a		Page Right	Página a la derecha
+es	000a		Page Up	Página arriba
+es	000a		Paste	Pegar
+es	000a		Performance Meters	Medidores de rendimiento
+es	000a		Play	Reproducir
+es	000a		Pr&int	I&mprimir
+es	000a		Pr&int Picture...	I&mprimir imagen...
+es	000a		Resource Failures	Fallo en los recursos
+es	000a		Rewind	Rebobinar
+es	000a		Right Edge	Borde derecho
+es	000a		S&how Picture	M&ostrar imagen
+es	000a		Save HTML	Guardar HTML
+es	000a		Save Target &As...	Guardar en&lace como...
+es	000a		Scroll Down	Desplazar abajo
+es	000a		Scroll Here	Desplazar aquí
+es	000a		Scroll Left	Desplazar a la izquierda
+es	000a		Scroll Right	Desplazar a la derecha
+es	000a		Scroll Up	Desplazar arriba
+es	000a		Select &All	Seleccionar &todo
+es	000a		Set As Back&ground	P&oner como fondo
+es	000a		Set as &Desktop Item	Añadir al &escritorio
+es	000a		Set as &Desktop Item...	A&ñadir al escritorio...
+es	000a		Set as Back&ground	&Poner como fondo
+es	000a		Stop	Detener
+es	000a		Top	Principio
+es	000a		Trace Tags	Etiquetas de traza
+es	000a		Wine Internet Explorer	Internet Explorer de Wine
+fi	000b		&Back	&Takaisin
+fi	000b		&Browse View	&Selausnäkymä
+fi	000b		&Cell	&Solu
+fi	000b		&Cell Properties	S&olun ominaisuudet
+fi	000b		&Column	&Palsta
+fi	000b		&Copy	&Kopioi
+fi	000b		&Copy Background	&Kopioi tausta
+fi	000b		&Delete	&Poista
+fi	000b		&E-mail Picture...	Lä&hetä kuva sähköpostina...
+fi	000b		&Edit View	&Muokkausnäkymä
+fi	000b		&Encoding	Koo&daus
+fi	000b		&Go to My Pictures	Mene &omiin kuviin
+fi	000b		&Open	&Avaa
+fi	000b		&Open Link	&Avaa linkki
+fi	000b		&Paste	L&iitä
+fi	000b		&Print	&Tulosta
+fi	000b		&Print Target	T&ulosta kohde
+fi	000b		&Properties	&Ominaisuudet
+fi	000b		&Refresh	P&äivitä
+fi	000b		&Row	&Rivi
+fi	000b		&Save Background As...	Ta&llenna tausta nimellä...
+fi	000b		&Save Picture As...	Tallenna kuva ni&mellä...
+fi	000b		&Save Video As...	Tallenna vi&deo nimellä...
+fi	000b		&Select	&Valitse
+fi	000b		&Table	&Taulukko
+fi	000b		&Table Properties	Ta&ulukon ominaisuudet
+fi	000b		&Undo	K&umoa
+fi	000b		&View Source	Nä&ytä lähde
+fi	000b		&w&bPage &p	&w&bSivu &p
+fi	000b		Add to &Favorites...	Lis&ää suosikkeihin...
+fi	000b		Bottom	Alas
+fi	000b		Copy Shor&tcut	Kopioi pikakuvak&e
+fi	000b		Create Shor&tcut	Luo &pikakuvake
+fi	000b		Cu&t	&Leikkaa
+fi	000b		Cut	&Leikkaa
+fi	000b		Debug Break	Virheenkorjauksen pysäytyskohta
+fi	000b		Debug View	Virheenkorjausnäkymä
+fi	000b		Dump DisplayTree	Vedosta näyttöpuu
+fi	000b		Dump FormatCaches	Vedosta muotoiluvälimuistit
+fi	000b		Dump LayoutRects	Vedosta asettelualueet
+fi	000b		Dump Lines	Vedosta rivit
+fi	000b		Dump Tracking Info	Vedosta jäljitystiedot
+fi	000b		Dump Tree	Vedosta puu
+fi	000b		F&orward	&Eteenpäin
+fi	000b		Left Edge	Vasen reuna
+fi	000b		Memory Monitor	Muistinvalvonta
+fi	000b		Open Link in &New Window	A&vaa linkki uudessa ikkunassa
+fi	000b		Open in &New Window	A&vaa uudessa ikkunassa
+fi	000b		P&roperties	Ominaisuu&det
+fi	000b		Page Down	Sivu alas
+fi	000b		Page Left	Sivu vasemmalle
+fi	000b		Page Right	Sivu oikealle
+fi	000b		Page Up	Sivu ylös
+fi	000b		Paste	Liitä
+fi	000b		Performance Meters	Suorituskykymittarit
+fi	000b		Play	&Toista
+fi	000b		Pr&int	Tul&osta
+fi	000b		Pr&int Picture...	Tulosta &kuva...
+fi	000b		Resource Failures	Resurssivirheet
+fi	000b		Rewind	Al&kuun
+fi	000b		Right Edge	Oikea reuna
+fi	000b		S&how Picture	&Näytä kuva
+fi	000b		Save HTML	Tallenna HTML
+fi	000b		Save Target &As...	&Tallenna kohde nimellä...
+fi	000b		Scroll Down	Vieritä alas
+fi	000b		Scroll Here	Vieritä tänne
+fi	000b		Scroll Left	Vieritä vasemmalle
+fi	000b		Scroll Right	Vieritä oikealle
+fi	000b		Scroll Up	Vieritä ylös
+fi	000b		Select &All	&Valitse kaikki
+fi	000b		Set As Back&ground	&Aseta taustaksi
+fi	000b		Set as &Desktop Item	A&seta työpöydälle
+fi	000b		Set as &Desktop Item...	Aseta t&yöpöydälle...
+fi	000b		Set as Back&ground	A&seta taustaksi
+fi	000b		Stop	Pysäytä
+fi	000b		Top	Ylös
+fi	000b		Trace Tags	Jäljitysmerkit
+fi	000b		Wine Internet Explorer	Winen Internet Explorer
+fr	000c		&Back	&Précédent
+fr	000c		&Browse View	Vue de &navigation
+fr	000c		&Cell	&cellule
+fr	000c		&Cell Properties	Propriétés de la &cellule
+fr	000c		&Column	c&olonne
+fr	000c		&Copy	C&opier
+fr	000c		&Copy Background	&Copier l'arrière-plan
+fr	000c		&Delete	&Supprimer
+fr	000c		&E-mail Picture...	Envoyer l'image par &courrier électronique...
+fr	000c		&Edit View	Vue d'&édition
+fr	000c		&Encoding	Coda&ge
+fr	000c		&Go to My Pictures	Atteindre &Mes images
+fr	000c		&Open	&Ouvrir
+fr	000c		&Open Link	Ou&vrir le lien
+fr	000c		&Paste	Co&ller
+fr	000c		&Print	&Imprimer
+fr	000c		&Print Target	Imprimer la cib&le
+fr	000c		&Properties	&Propriétés
+fr	000c		&Refresh	Actualis&er
+fr	000c		&Row	&ligne
+fr	000c		&Save Background As...	Enregistrer l'&arrière-plan sous...
+fr	000c		&Save Picture As...	Enregistrer l'image &sous...
+fr	000c		&Save Video As...	Enregistrer la vidéo &sous...
+fr	000c		&Select	&Sélectionner
+fr	000c		&Table	&table
+fr	000c		&Table Properties	Propriétés de la &table
+fr	000c		&Undo	&Annuler
+fr	000c		&View Source	Afficher la &source
+fr	000c		&w&bPage &p	&w&bPage &p
+fr	000c		Add to &Favorites...	Ajouter aux &favoris...
+fr	000c		Bottom	Bas
+fr	000c		Copy Shor&tcut	Copier le r&accourci
+fr	000c		Create Shor&tcut	Créer un &raccourci
+fr	000c		Cu&t	&Couper
+fr	000c		Cut	Couper
+fr	000c		Debug Break	Interruption du débogage
+fr	000c		Debug View	Vue de débogage
+fr	000c		Dump DisplayTree	Vider l'arbre d'affichage
+fr	000c		Dump FormatCaches	Vider les caches de formats
+fr	000c		Dump LayoutRects	Vider les rectangles de mise en page (LayoutRect)
+fr	000c		Dump Lines	Vider les lignes
+fr	000c		Dump Tracking Info	Vider les informations de suivi
+fr	000c		Dump Tree	Vider l'arborescence
+fr	000c		F&orward	Page &suivante
+fr	000c		Left Edge	Bord gauche
+fr	000c		Memory Monitor	Moniteur mémoire
+fr	000c		Open Link in &New Window	Ouvrir le lien dans une &nouvelle fenêtre
+fr	000c		Open in &New Window	Ouvrir dans une &nouvelle fenêtre
+fr	000c		P&roperties	Propri&étés
+fr	000c		Page Down	Page suivante
+fr	000c		Page Left	Page vers la gauche
+fr	000c		Page Right	Page vers la droite
+fr	000c		Page Up	Page précédente
+fr	000c		Paste	Coller
+fr	000c		Performance Meters	Indicateurs de performance
+fr	000c		Play	Lecture
+fr	000c		Pr&int	&Imprimer
+fr	000c		Pr&int Picture...	&Imprimer l'image...
+fr	000c		Resource Failures	Défaillances de ressources
+fr	000c		Rewind	Retour arrière
+fr	000c		Right Edge	Bord droit
+fr	000c		S&how Picture	Affic&her l'image
+fr	000c		Save HTML	Sauvegarder le code HTML
+fr	000c		Save Target &As...	Enregistrer la cible so&us...
+fr	000c		Scroll Down	Défilement vers le bas
+fr	000c		Scroll Here	Défilement ici
+fr	000c		Scroll Left	Défilement vers la gauche
+fr	000c		Scroll Right	Défilement vers la droite
+fr	000c		Scroll Up	Défilement vers le haut
+fr	000c		Select &All	&Tout sélectionner
+fr	000c		Set As Back&ground	Définir &comme arrière-plan
+fr	000c		Set as &Desktop Item	Définir comme élément du &Bureau
+fr	000c		Set as &Desktop Item...	Définir comme élément du &Bureau...
+fr	000c		Set as Back&ground	Déf&inir comme arrière-plan
+fr	000c		Stop	Arrêter
+fr	000c		Top	Haut
+fr	000c		Trace Tags	Étiquettes de trace
+fr	000c		Wine Internet Explorer	Internet Explorer de Wine
+he	000d		&Back	ח&זרה
+he	000d		&Browse View	תצוגת &עיון
+he	000d		&Cell	&תא
+he	000d		&Cell Properties	מאפייני ה&תא
+he	000d		&Column	&עמודה
+he	000d		&Copy	ה&עתקה
+he	000d		&Copy Background	הע&תקת הרקע
+he	000d		&Delete	מ&חיקה
+he	000d		&E-mail Picture...	שליחת תמונה ב&דוא״ל...
+he	000d		&Edit View	תצוגת ע&ריכה
+he	000d		&Encoding	&קידוד
+he	000d		&Go to My Pictures	מ&עבר לתמונות שלי
+he	000d		&Open	&פתיחה
+he	000d		&Open Link	&פתיחת קישור
+he	000d		&Paste	ה&דבקה
+he	000d		&Print	הדפ&סה
+he	000d		&Print Target	הד&פסת היעד
+he	000d		&Properties	מ&אפיינים
+he	000d		&Refresh	&רענון
+he	000d		&Row	&שורה
+he	000d		&Save Background As...	שמ&ירת הרקע בשם...
+he	000d		&Save Picture As...	&שמירת תמונה בשם...
+he	000d		&Save Video As...	שמי&רת וידאו בשם...
+he	000d		&Select	&בחירה
+he	000d		&Table	&טבלה
+he	000d		&Table Properties	מאפייני ה&טבלה
+he	000d		&Undo	&ביטול
+he	000d		&View Source	&צפייה במקור
+he	000d		&w&bPage &p	&w&bעמוד &p
+he	000d		Add to &Favorites...	הוספה למו&עדפים...
+he	000d		Bottom	תחתית
+he	000d		Copy Shor&tcut	העתקת קיצור ה&דרך
+he	000d		Create Shor&tcut	יצירת קיצו&ר דרך
+he	000d		Cu&t	ג&זירה
+he	000d		Cut	גזירה
+he	000d		Debug Break	הפסקה בניפוי השגיאות
+he	000d		Debug View	תצוגת ניפוי שגיאות
+he	000d		Dump DisplayTree	איסוף DisplayTree
+he	000d		Dump FormatCaches	איסוף FormatCaches
+he	000d		Dump LayoutRects	איסוף LayoutRects
+he	000d		Dump Lines	איסוף שורות
+he	000d		Dump Tracking Info	איסוף נתוני מעקב
+he	000d		Dump Tree	איסוף עץ
+he	000d		F&orward	&קדימה
+he	000d		Left Edge	קצה שמאלי
+he	000d		Memory Monitor	צג הזיכרון
+he	000d		Open Link in &New Window	פתיחת קישור ב&חלון חדש
+he	000d		Open in &New Window	פתיחה ב&חלון חדש
+he	000d		P&roperties	מ&אפיינים
+he	000d		Page Down	עמוד למטה
+he	000d		Page Left	עמוד שמאלה
+he	000d		Page Right	עמוד ימינה
+he	000d		Page Up	עמוד למעלה
+he	000d		Paste	הדבקה
+he	000d		Performance Meters	מחווני ביצועים
+he	000d		Play	נגינה
+he	000d		Pr&int	ה&דפסה
+he	000d		Pr&int Picture...	הדפסת &תמונה...
+he	000d		Resource Failures	כשלי משאבים
+he	000d		Rewind	חזרה
+he	000d		Right Edge	קצה ימני
+he	000d		S&how Picture	ה&צגת תמונה
+he	000d		Save HTML	שמירת HTML
+he	000d		Save Target &As...	שמירת ה&יעד בשם...
+he	000d		Scroll Down	גלילה למטה
+he	000d		Scroll Here	גלילה לכאן
+he	000d		Scroll Left	גלילה שמאלה
+he	000d		Scroll Right	גלילה ימינה
+he	000d		Scroll Up	גלילה למעלה
+he	000d		Select &All	בחירת ה&כול
+he	000d		Set As Back&ground	הגדרה &כרקע
+he	000d		Set as &Desktop Item	הגדרה כפריט &שולחן עבודה
+he	000d		Set as &Desktop Item...	הגדרה כ&פריט שולחן העבודה...
+he	000d		Set as Back&ground	הגדרה &כרקע
+he	000d		Stop	עצירה
+he	000d		Top	ראש
+he	000d		Trace Tags	תגיות מעקב
+he	000d		Wine Internet Explorer	Wine Internet Explorer
+hi	0039		&Properties	सूचना (&o)
+hr	001a		&Back	&Nazad
+hr	001a		&Browse View	&Razgledanje
+hr	001a		&Cell	&Ćelija
+hr	001a		&Cell Properties	Svojstva &ćelije
+hr	001a		&Column	&Stupac
+hr	001a		&Copy	&Kopiraj
+hr	001a		&Copy Background	&Kopiraj pozadinu
+hr	001a		&Delete	Iz&briši
+hr	001a		&E-mail Picture...	Pošalji sliku &e-poštom...
+hr	001a		&Edit View	&Uređivanje
+hr	001a		&Encoding	&Kodiranje
+hr	001a		&Go to My Pictures	Prijeđi na &fotografije
+hr	001a		&Open	&Otvori
+hr	001a		&Open Link	&Otvori vezu
+hr	001a		&Paste	&Zalijepi
+hr	001a		&Print	&Ipiši
+hr	001a		&Print Target	&Ispiši objkat
+hr	001a		&Properties	&Svojstva
+hr	001a		&Refresh	&Osvježi
+hr	001a		&Row	&Red
+hr	001a		&Save Background As...	&SPremi pozadinu kao...
+hr	001a		&Save Picture As...	&Spremi sliku kao...
+hr	001a		&Save Video As...	&Spremi video kao...
+hr	001a		&Select	&Izaberi
+hr	001a		&Table	&Tablica
+hr	001a		&Table Properties	Svojstva &tablice
+hr	001a		&View Source	&Prikaži izvor
+hr	001a		&w&bPage &p	&w&bStrana &p
+hr	001a		Add to &Favorites...	Dodaj u &omiljene...
+hr	001a		Bottom	Dno
+hr	001a		Copy Shor&tcut	Kopiraj &prečicu
+hr	001a		Create Shor&tcut	Napravi &prečicu
+hr	001a		Cu&t	&Izreži
+hr	001a		Cut	Odreži
+hr	001a		Debug Break	Prekid
+hr	001a		Debug View	Prikaz
+hr	001a		Dump DisplayTree	Ispiši prikazno stablo
+hr	001a		Dump FormatCaches	Ispiši privremenu memoriju
+hr	001a		Dump LayoutRects	Ispiši raspored pravougaonika
+hr	001a		Dump Lines	Ispiši linije
+hr	001a		Dump Tracking Info	Ispiši ispravljačke podatke
+hr	001a		Dump Tree	Ispiši stablo
+hr	001a		F&orward	N&aprijed
+hr	001a		Left Edge	Lijevi rub
+hr	001a		Memory Monitor	Nadgledanje memorije
+hr	001a		Open Link in &New Window	Otvori vezu u &novom prozoru
+hr	001a		Open in &New Window	Otvori u &novom prozoru
+hr	001a		P&roperties	&Svojstva
+hr	001a		Page Down	Stranice dolje
+hr	001a		Page Left	Stranica lijevo
+hr	001a		Page Right	Stranica desno
+hr	001a		Page Up	Stranica gore
+hr	001a		Paste	Zalijepi
+hr	001a		Performance Meters	Metrike performansi
+hr	001a		Play	Reproduciraj
+hr	001a		Pr&int	&Ispis
+hr	001a		Pr&int Picture...	Ispiši &sliku...
+hr	001a		Resource Failures	Neuspjesi resursa
+hr	001a		Rewind	Premotaj
+hr	001a		Right Edge	Desni rub
+hr	001a		S&how Picture	&Prikaži sliku
+hr	001a		Save HTML	Spremi HTML
+hr	001a		Save Target &As...	Sačuvaj objekt &kao...
+hr	001a		Scroll Down	Pomakni dolje
+hr	001a		Scroll Here	Pomakni ovdje
+hr	001a		Scroll Left	Pomakni lijevo
+hr	001a		Scroll Right	Pomakni desno
+hr	001a		Scroll Up	Pomakni gore
+hr	001a		Select &All	Označi &sve
+hr	001a		Set As Back&ground	Postavi kao pozadinu
+hr	001a		Set as &Desktop Item	Postavi kao &stavku na radnoj površini
+hr	001a		Set as &Desktop Item...	Postavi kao &stavku na radnoj površini...
+hr	001a		Set as Back&ground	Postavi kao &pozadinu
+hr	001a		Stop	Zaustavi
+hr	001a		Top	Vrh
+hr	001a		Trace Tags	Prateće oznake
+hr	001a		Wine Internet Explorer	Wine Internet Explorer
+hu	000e		&Back	&Vissza
+hu	000e		&Browse View	&Nézet tallózása
+hu	000e		&Cell	&Cella
+hu	000e		&Cell Properties	&Cella tulajdonságai
+hu	000e		&Column	&Oszlop
+hu	000e		&Copy	&Másolás
+hu	000e		&Copy Background	Háttér &másolása
+hu	000e		&Delete	Tö&rlés
+hu	000e		&E-mail Picture...	Kép elküldése &e-mail-ben...
+hu	000e		&Edit View	N&ézet szerkesztése
+hu	000e		&Encoding	K&ódolás
+hu	000e		&Go to My Pictures	&Ugrás a Képek-hez
+hu	000e		&Open	&Megnyitás
+hu	000e		&Open Link	&Link megnyitása
+hu	000e		&Paste	&Beillesztés
+hu	000e		&Print	&Nyomtatás
+hu	000e		&Print Target	&Cél nyomtatása
+hu	000e		&Properties	&Tulajdonságok
+hu	000e		&Refresh	F&rissítés
+hu	000e		&Row	&Sor
+hu	000e		&Save Background As...	&Háttér mentése...
+hu	000e		&Save Picture As...	&Kép mentése...
+hu	000e		&Save Video As...	&Video mentése...
+hu	000e		&Select	Tár&sítás
+hu	000e		&Table	&Tábla
+hu	000e		&Table Properties	&Tábla tulajdonságai
+hu	000e		&Undo	&Visszavonás
+hu	000e		&View Source	&Forrás megjelenítése
+hu	000e		&w&bPage &p	&w&bOldal &p
+hu	000e		Add to &Favorites...	Hozzáa&dás a kedvencekhez...
+hu	000e		Bottom	Alul
+hu	000e		Copy Shor&tcut	Parancs&ikon másolása
+hu	000e		Create Shor&tcut	Parancsi&kon létrehozása
+hu	000e		Cu&t	Kivá&gás
+hu	000e		Cut	Kivágás
+hu	000e		Debug Break	Hibakeresés megszakítása
+hu	000e		Debug View	Hibakeresési nézet
+hu	000e		Dump DisplayTree	DisplayTree dumpolása
+hu	000e		Dump FormatCaches	FormatCaches dumpolása
+hu	000e		Dump LayoutRects	LayoutRects dumpolása
+hu	000e		Dump Lines	Sorok dumpolása
+hu	000e		Dump Tracking Info	Nyomkövetési info dumplása
+hu	000e		Dump Tree	Fa dumpolása
+hu	000e		F&orward	El&őre
+hu	000e		Left Edge	Bal széle
+hu	000e		Memory Monitor	Memóriafigyelő
+hu	000e		Open Link in &New Window	Li&nk megnyitása új ablakban
+hu	000e		Open in &New Window	Megnyitás &új ablakban
+hu	000e		P&roperties	Tula&jdonságok
+hu	000e		Page Down	Lap le
+hu	000e		Page Left	Lap balra
+hu	000e		Page Right	Lap jobbra
+hu	000e		Page Up	Lap fel
+hu	000e		Paste	Beillesztés
+hu	000e		Performance Meters	Teljesítménymérő
+hu	000e		Play	Lejátszás
+hu	000e		Pr&int	&Nyomtatás
+hu	000e		Pr&int Picture...	Kép n&yomtatása...
+hu	000e		Resource Failures	Erőforrás hibák
+hu	000e		Rewind	Visszatekerés
+hu	000e		Right Edge	Jobb széle
+hu	000e		S&how Picture	Kép megjelen&ítése
+hu	000e		Save HTML	HTML mentése
+hu	000e		Save Target &As...	Cél ment&ése...
+hu	000e		Scroll Down	Görgetés le
+hu	000e		Scroll Here	Görgetés itt
+hu	000e		Scroll Left	Görgetés balra
+hu	000e		Scroll Right	Görgetés jobbra
+hu	000e		Scroll Up	Görgetés fel
+hu	000e		Select &All	&Az összes kijelölése
+hu	000e		Set As Back&ground	Beállítás há&ttérként
+hu	000e		Set as &Desktop Item	Beállítás &asztalelemként
+hu	000e		Set as &Desktop Item...	Beállíttás &asztalelemként...
+hu	000e		Set as Back&ground	Beállíttás há&ttérként
+hu	000e		Stop	Megállítás
+hu	000e		Top	Felül
+hu	000e		Trace Tags	Trace Tag-ek
+hu	000e		Wine Internet Explorer	Wine Internet Böngésző
+it	0010		&Back	&Indietro
+it	0010		&Browse View	&Vista Navigazione
+it	0010		&Cell	&Cella
+it	0010		&Cell Properties	Proprietà &cella
+it	0010		&Column	C&olonna
+it	0010		&Copy	&Copia
+it	0010		&Copy Background	&Copia sfondo
+it	0010		&Delete	Ca&ncella
+it	0010		&E-mail Picture...	Invia immagine tramite &e-mail...
+it	0010		&Edit View	&Vista Modifica
+it	0010		&Encoding	&Codifica
+it	0010		&Go to My Pictures	&Vai a Immagini
+it	0010		&Open	&Apri
+it	0010		&Open Link	&Apri collegamento
+it	0010		&Paste	&Incolla
+it	0010		&Print	&Stampa
+it	0010		&Print Target	&Stampa oggetto
+it	0010		&Properties	&Proprietà
+it	0010		&Refresh	A&ggiorna
+it	0010		&Row	&Riga
+it	0010		&Save Background As...	&Salva sfondo come...
+it	0010		&Save Picture As...	Salva immagi&ne come...
+it	0010		&Save Video As...	Salva &video come...
+it	0010		&Select	&Seleziona
+it	0010		&Table	&Tabella
+it	0010		&Table Properties	Proprietà &tabella
+it	0010		&Undo	&Annulla
+it	0010		&View Source	&Mostra il codice
+it	0010		&w&bPage &p	&w&bPagina &p
+it	0010		Add to &Favorites...	Aggiungi ai &Preferiti...
+it	0010		Bottom	Fine
+it	0010		Copy Shor&tcut	Copia co&llegamento
+it	0010		Create Shor&tcut	Crea co&llegamento
+it	0010		Cu&t	&Taglia
+it	0010		Cut	Taglia
+it	0010		Debug Break	Break di Debug
+it	0010		Debug View	Vista del Debug
+it	0010		Dump DisplayTree	Emetti DisplayTree
+it	0010		Dump FormatCaches	Emetti FormatCaches
+it	0010		Dump LayoutRects	Emetti LayoutRects
+it	0010		Dump Lines	Emetti linee
+it	0010		Dump Tracking Info	Emetti Tracking Info
+it	0010		Dump Tree	Emetti albero
+it	0010		F&orward	&Avanti
+it	0010		Left Edge	Margine sinistro
+it	0010		Memory Monitor	Monitor della Memoria
+it	0010		Open Link in &New Window	Apri collegamento in una nuova &finestra
+it	0010		Open in &New Window	Apri in una &Nuova Finestra
+it	0010		P&roperties	P&roprietà
+it	0010		Page Down	Pagina successiva
+it	0010		Page Left	Pagina a sinistra
+it	0010		Page Right	Pagina a destra
+it	0010		Page Up	Pagina precedente
+it	0010		Paste	Incolla
+it	0010		Performance Meters	Misuratori della prestazione
+it	0010		Play	Riproduci
+it	0010		Pr&int	S&tampa
+it	0010		Pr&int Picture...	S&tampa immagine...
+it	0010		Resource Failures	Fallimenti della risorsa
+it	0010		Rewind	Indietro
+it	0010		Right Edge	Margine destro
+it	0010		S&how Picture	&Mostra immagine
+it	0010		Save HTML	Salva HTML
+it	0010		Save Target &As...	Salva o&ggetto come...
+it	0010		Scroll Down	Scorri giù
+it	0010		Scroll Here	Scorri qua
+it	0010		Scroll Left	Scorri a sinistra
+it	0010		Scroll Right	Scorri a destra
+it	0010		Scroll Up	Scorri su
+it	0010		Select &All	Seleziona &tutto
+it	0010		Set As Back&ground	Imposta come s&fondo
+it	0010		Set as &Desktop Item	Aggiungi come &oggetto della Scrivania
+it	0010		Set as &Desktop Item...	Aggiungi come &oggetto della Scrivania...
+it	0010		Set as Back&ground	Im&posta come sfondo
+it	0010		Stop	Ferma
+it	0010		Top	Inizio
+it	0010		Trace Tags	Etichette di trace
+it	0010		Wine Internet Explorer	Internet Explorer di Wine
+ja	0011		&Back	戻る(&B)
+ja	0011		&Browse View	表示ビュー(&B)
+ja	0011		&Cell	セル(&C)
+ja	0011		&Cell Properties	セルのプロパティ(&C)
+ja	0011		&Column	列(&C)
+ja	0011		&Copy	コピー(&C)
+ja	0011		&Copy Background	背景をコピー(&C)
+ja	0011		&Delete	削除(&D)
+ja	0011		&E-mail Picture...	画像をメール(&E)...
+ja	0011		&Edit View	編集ビュー(&E)
+ja	0011		&Encoding	エンコード(&E)
+ja	0011		&Go to My Pictures	マイ ピクチャに移動(&G)
+ja	0011		&Open	開く(&O)
+ja	0011		&Open Link	リンクを開く(&O)
+ja	0011		&Paste	貼り付け(&P)
+ja	0011		&Print	印刷(&P)
+ja	0011		&Print Target	リンク先を印刷(&P)
+ja	0011		&Properties	プロパティ(&P)
+ja	0011		&Refresh	更新(&R)
+ja	0011		&Row	行(&R)
+ja	0011		&Save Background As...	背景を保存(&S)...
+ja	0011		&Save Picture As...	画像を保存(&S)...
+ja	0011		&Save Video As...	ビデオの保存(&S)...
+ja	0011		&Select	選択(&S)
+ja	0011		&Table	表(&T)
+ja	0011		&Table Properties	表のプロパティ(&T)
+ja	0011		&Undo	元に戻す(&U)
+ja	0011		&View Source	ソースの表示(&V)
+ja	0011		&w&bPage &p	&w&b&pページ
+ja	0011		Add to &Favorites...	お気に入りに追加(&F)...
+ja	0011		Bottom	末尾
+ja	0011		Copy Shor&tcut	ショートカットのコピー(&T)
+ja	0011		Create Shor&tcut	ショートカットを作成(&T)
+ja	0011		Cu&t	切り取り(&T)
+ja	0011		Cut	切り取り
+ja	0011		Debug Break	デバッグ ブレーク
+ja	0011		Debug View	デバッグ ビュー
+ja	0011		Dump DisplayTree	表示ツリーのダンプ
+ja	0011		Dump FormatCaches	フォーマット キャッシュのダンプ
+ja	0011		Dump LayoutRects	配置情報のダンプ
+ja	0011		Dump Lines	線のダンプ
+ja	0011		Dump Tracking Info	追跡情報のダンプ
+ja	0011		Dump Tree	ツリーのダンプ
+ja	0011		F&orward	進む(&O)
+ja	0011		Left Edge	左端
+ja	0011		Memory Monitor	メモリ モニター
+ja	0011		Open Link in &New Window	新しいウィンドウでリンクを開く(&N)
+ja	0011		Open in &New Window	新しいウィンドウで開く(&N)
+ja	0011		P&roperties	プロパティ(&R)
+ja	0011		Page Down	1画面分下へ
+ja	0011		Page Left	1ページ左へ
+ja	0011		Page Right	1ページ右へ
+ja	0011		Page Up	1画面分上へ
+ja	0011		Paste	貼り付け
+ja	0011		Performance Meters	パフォーマンス メーター
+ja	0011		Play	再生
+ja	0011		Pr&int	印刷(&I)
+ja	0011		Pr&int Picture...	画像を印刷(&I)...
+ja	0011		Resource Failures	リソースの失敗
+ja	0011		Rewind	巻き戻し
+ja	0011		Right Edge	右端
+ja	0011		S&how Picture	画像を表示(&H)
+ja	0011		Save HTML	HTMLの保存
+ja	0011		Save Target &As...	リンク先を保存(&A)...
+ja	0011		Scroll Down	下にスクロール
+ja	0011		Scroll Here	ここにスクロール
+ja	0011		Scroll Left	左へスクロール
+ja	0011		Scroll Right	右へスクロール
+ja	0011		Scroll Up	上にスクロール
+ja	0011		Select &All	すべて選択(&A)
+ja	0011		Set As Back&ground	壁紙に設定(&G)
+ja	0011		Set as &Desktop Item	デスクトップ項目として設定(&D)
+ja	0011		Set as &Desktop Item...	デスクトップ項目として設定(&D)...
+ja	0011		Set as Back&ground	壁紙に設定(&G)
+ja	0011		Stop	中止
+ja	0011		Top	先頭
+ja	0011		Trace Tags	タグのトレース
+ja	0011		Wine Internet Explorer	Wine インターネット エクスプローラ
+ka	0037		&Back	&უკან
+ka	0037		&Browse View	ხედის &დათვალიერება
+ka	0037		&Cell	&უჯრედი
+ka	0037		&Cell Properties	&უჯრედის თვისებები
+ka	0037		&Column	&სვეტი
+ka	0037		&Copy	&კოპირება
+ka	0037		&Copy Background	&ფონის სურათის კოპირება
+ka	0037		&Delete	&წაშლა
+ka	0037		&E-mail Picture...	სურათის ელფოსტით &გაგზავნა...
+ka	0037		&Edit View	ხედის &ჩასწორება
+ka	0037		&Encoding	&კოდირება
+ka	0037		&Go to My Pictures	&ჩემს სურათებზე გადასვლა
+ka	0037		&Open	&გახსნა
+ka	0037		&Open Link	&ბმულის გახსნა
+ka	0037		&Paste	&ჩასმა
+ka	0037		&Print	&ბეჭდვა
+ka	0037		&Print Target	&სამიზნის დაბეჭდვა
+ka	0037		&Properties	&თვისებები
+ka	0037		&Refresh	&განახლება
+ka	0037		&Row	&მწკრივი
+ka	0037		&Save Background As...	&ფონის შენახვა, როგორც...
+ka	0037		&Save Picture As...	სურათის &შენახვა, როგორც...
+ka	0037		&Save Video As...	&ვიდეოს შენახვა, როგორც…
+ka	0037		&Select	არ&ჩევა
+ka	0037		&Table	&ცხრილი
+ka	0037		&Table Properties	&ცხრილის თვისებები
+ka	0037		&Undo	&დაბრუნება
+ka	0037		&View Source	&წყაროს ნახვა
+ka	0037		&w&bPage &p	&w&bგვერდი &p
+ka	0037		Add to &Favorites...	&სანიშნებში დამატება...
+ka	0037		Bottom	ბოლოში
+ka	0037		Copy Shor&tcut	&მალსახმობის კოპირება
+ka	0037		Create Shor&tcut	&მალსახმობის შექმნა
+ka	0037		Cu&t	ამ&ოჭრა
+ka	0037		Cut	ამოჭრა
+ka	0037		Debug Break	გამარტვის დასრულება
+ka	0037		Debug View	გამართვის ხედი
+ka	0037		Dump DisplayTree	DisplayTree-ის გამოტანა
+ka	0037		Dump FormatCaches	FormatCaches-ის გამოტანა
+ka	0037		Dump LayoutRects	LayoutRects-ის გამოტანა
+ka	0037		Dump Lines	ხაზები გამოტანა
+ka	0037		Dump Tracking Info	ტრეკინგის ინფორმაციის გამოტანა
+ka	0037		Dump Tree	ხის გამოტანა
+ka	0037		F&orward	&გადაგზავნა
+ka	0037		Left Edge	მარცხენა კიდე
+ka	0037		Memory Monitor	მეხსიერების მონიტორინგი
+ka	0037		Open Link in &New Window	ბმულის &ახალ ფანჯარაში გახსნა
+ka	0037		Open in &New Window	&ახალ ფანჯარაში გახსნა
+ka	0037		P&roperties	%თვისებები
+ka	0037		Page Down	ღილაკი Page Down
+ka	0037		Page Left	მარცხენა გვერდი
+ka	0037		Page Right	მარჯვენა გვერდი
+ka	0037		Page Up	ღილაკი Page Up
+ka	0037		Paste	ჩასმა
+ka	0037		Performance Meters	წარმადობის გაზომვა
+ka	0037		Play	დაკვრა
+ka	0037		Pr&int	&დაბეჭდვა
+ka	0037		Pr&int Picture...	სურათის &დაბეჭდვა...
+ka	0037		Resource Failures	რესურსის ჭდეები
+ka	0037		Rewind	გადახვევა
+ka	0037		Right Edge	მარჯვენა კიდე
+ka	0037		S&how Picture	&სურათის ჩვენება
+ka	0037		Save HTML	HTML-ის შენახვა
+ka	0037		Save Target &As...	სამიზნის შენახვა, &როგორც...
+ka	0037		Scroll Down	ქვემოთ ჩამოწევა
+ka	0037		Scroll Here	აქ ჩამოქაჩვა
+ka	0037		Scroll Left	მარცხნივ გაწევა
+ka	0037		Scroll Right	მარჯვნივ გაწევა
+ka	0037		Scroll Up	მაღლა აქაჩვა
+ka	0037		Select &All	ყველაფრის &მონიშვნა
+ka	0037		Set As Back&ground	&ფონის სურათად დაყენება
+ka	0037		Set as &Desktop Item	&სამუშაო მაგიდის ელემენტად დაყენება
+ka	0037		Set as &Desktop Item...	&სამუშაო მაგიდის ელემენტად დაყენება...
+ka	0037		Set as Back&ground	&ფონად დაყენება
+ka	0037		Stop	შეჩერება
+ka	0037		Top	თავში
+ka	0037		Trace Tags	ტრეისის ჭდეები
+ka	0037		Wine Internet Explorer	Wine Internet Explorer
+ko	0012		&Back	뒤로(&B)
+ko	0012		&Browse View	브라우저 보기(&B)
+ko	0012		&Cell	셀(&C)
+ko	0012		&Cell Properties	셀 속성(&C)
+ko	0012		&Column	열(&C)
+ko	0012		&Copy	복사(&C)
+ko	0012		&Copy Background	배경 화면 복사(&C)
+ko	0012		&Delete	제거(&D)
+ko	0012		&E-mail Picture...	사진을 메일로 보내기(&E)...
+ko	0012		&Edit View	편집 보기(&E)
+ko	0012		&Encoding	인코딩(&E)
+ko	0012		&Go to My Pictures	[내 사진]으로 가기(&G)
+ko	0012		&Open	열기(&O)
+ko	0012		&Open Link	링크 열기(&O)
+ko	0012		&Paste	붙여넣기(&P)
+ko	0012		&Print	인쇄(&P)
+ko	0012		&Print Target	대상 인쇄(&P)
+ko	0012		&Properties	속성(&P)
+ko	0012		&Refresh	다시 읽기(&R)
+ko	0012		&Row	행(&R)
+ko	0012		&Save Background As...	다른 이름으로 배경 저장(&S)...
+ko	0012		&Save Picture As...	다른 이름으로 사진 저장(&S)...
+ko	0012		&Save Video As...	다른 이름으로 비디오 저장(&S)...
+ko	0012		&Select	선택(&S)
+ko	0012		&Table	표(&T)
+ko	0012		&Table Properties	표 속성(&T)
+ko	0012		&Undo	되돌리기(&U)
+ko	0012		&View Source	원본 보기(&V)
+ko	0012		&w&bPage &p	&w&b페이지 &p
+ko	0012		Add to &Favorites...	즐겨 찾기에 추가(&F)...
+ko	0012		Bottom	맨 아래
+ko	0012		Copy Shor&tcut	바로 가기 복사(&T)
+ko	0012		Create Shor&tcut	바로 가기 만들기(&T)
+ko	0012		Cu&t	잘라내기(&T)
+ko	0012		Cut	잘라내기
+ko	0012		Debug Break	디버깅 중지
+ko	0012		Debug View	디버깅 보기
+ko	0012		Dump DisplayTree	DisplayTree 덤프
+ko	0012		Dump FormatCaches	FormatCaches 덤프
+ko	0012		Dump LayoutRects	LayoutRects 덤프
+ko	0012		Dump Lines	줄 덤프
+ko	0012		Dump Tracking Info	추적 정보 덤프
+ko	0012		Dump Tree	트리 덤프
+ko	0012		F&orward	앞으로(&O)
+ko	0012		Left Edge	왼쪽 가장자리
+ko	0012		Memory Monitor	메모리 모니터
+ko	0012		Open Link in &New Window	새 창에 링크 열기(&N)
+ko	0012		Open in &New Window	새 창에 열기(&N)
+ko	0012		P&roperties	속성(&R)
+ko	0012		Page Down	페이지 아래로
+ko	0012		Page Left	페이지 왼쪽
+ko	0012		Page Right	페이지 오른쪽
+ko	0012		Page Up	페이지 위로
+ko	0012		Paste	붙여넣기
+ko	0012		Performance Meters	성능 측정기
+ko	0012		Play	재생
+ko	0012		Pr&int	인쇄(&I)
+ko	0012		Pr&int Picture...	사진 인쇄(&I)...
+ko	0012		Resource Failures	리소스 실패
+ko	0012		Rewind	다시 감기
+ko	0012		Right Edge	오른쪽 가장자리
+ko	0012		S&how Picture	사진 표시(&H)
+ko	0012		Save HTML	HTML 저장
+ko	0012		Save Target &As...	다른 이름으로 저장(&A)...
+ko	0012		Scroll Down	아래로 스크롤
+ko	0012		Scroll Here	여기로 스크롤
+ko	0012		Scroll Left	왼쪽으로 스크롤
+ko	0012		Scroll Right	오른쪽으로 스크롤
+ko	0012		Scroll Up	위로 스크롤
+ko	0012		Select &All	모두 선택(&A)
+ko	0012		Set As Back&ground	배경으로 설정(&G)
+ko	0012		Set as &Desktop Item	바탕 화면 항목으로 설정(&D)
+ko	0012		Set as &Desktop Item...	바탕 화면 항목으로 설정(&D)...
+ko	0012		Set as Back&ground	배경으로 설정(&G)
+ko	0012		Stop	중지
+ko	0012		Top	맨 위
+ko	0012		Trace Tags	추적 태그
+ko	0012		Wine Internet Explorer	Wine 인터넷 익스플로러
+lt	0027		&Back	&Atgal
+lt	0027		&Browse View	&Naršyti rodinį
+lt	0027		&Cell	lan&gelį
+lt	0027		&Cell Properties	Lan&gelio savybės
+lt	0027		&Column	&stulpelį
+lt	0027		&Copy	&Kopijuoti
+lt	0027		&Copy Background	Kopijuoti &foną
+lt	0027		&Delete	&Šalinti
+lt	0027		&E-mail Picture...	Išsiųsti pav&eikslą el. paštu...
+lt	0027		&Edit View	&Redaguoti rodinį
+lt	0027		&Encoding	&Koduotė
+lt	0027		&Go to My Pictures	Ei&ti į paveikslų aplanką
+lt	0027		&Open	&Atverti
+lt	0027		&Open Link	&Atverti saitą
+lt	0027		&Paste	Į&dėti
+lt	0027		&Print	&Spausdinti
+lt	0027		&Print Target	&Spausdinti saistomą objektą
+lt	0027		&Properties	&Savybės
+lt	0027		&Refresh	Atsiųsti iš &naujo
+lt	0027		&Row	&eilutę
+lt	0027		&Save Background As...	&Išsaugoti foną kaip...
+lt	0027		&Save Picture As...	Įrašyti pa&veikslą kaip...
+lt	0027		&Save Video As...	Įrašyti pa&veikslą kaip...
+lt	0027		&Select	&Parinkti
+lt	0027		&Table	&lentelę
+lt	0027		&Table Properties	&Lentelės savybės
+lt	0027		&Undo	&Atšaukti
+lt	0027		&View Source	Pirminis &tekstas
+lt	0027		&w&bPage &p	&w&bPuslapis &p
+lt	0027		Add to &Favorites...	Prid&ėti į adresyną...
+lt	0027		Bottom	Apačia
+lt	0027		Copy Shor&tcut	Kopi&juoti adresą
+lt	0027		Create Shor&tcut	Sukurti &šaukinį
+lt	0027		Cu&t	&Iškirpti
+lt	0027		Cut	&Iškirpti
+lt	0027		Debug Break	Derinimo pertraukimas
+lt	0027		Debug View	Derinimo rodinys
+lt	0027		Dump DisplayTree	Parodyti rodymo medį
+lt	0027		Dump FormatCaches	Parodyti formatų podėlius
+lt	0027		Dump LayoutRects	Parodyti išdėstymo stačiakampius
+lt	0027		Dump Lines	Parodyti eilutes
+lt	0027		Dump Tracking Info	Parodyti stebėjimo informaciją
+lt	0027		Dump Tree	Parodyti medį
+lt	0027		F&orward	&Pirmyn
+lt	0027		Left Edge	Kairysis kraštas
+lt	0027		Memory Monitor	Atminties monitorius
+lt	0027		Open Link in &New Window	Atverti saitą &naujame lange
+lt	0027		Open in &New Window	Atverti &naujame lange
+lt	0027		P&roperties	Savy&bės
+lt	0027		Page Down	Tolesnis lapas
+lt	0027		Page Left	Kairysis lapas
+lt	0027		Page Right	Dešinysis lapas
+lt	0027		Page Up	Ankstesnis lapas
+lt	0027		Paste	Į&dėti
+lt	0027		Performance Meters	Našumo skaitikliai
+lt	0027		Play	Leisti
+lt	0027		Pr&int	&Spausdinti
+lt	0027		Pr&int Picture...	S&pausdinti paveikslą...
+lt	0027		Resource Failures	Išteklių klaidos
+lt	0027		Rewind	Perleisti
+lt	0027		Right Edge	Dešinysis kraštas
+lt	0027		S&how Picture	Rod&yti paveikslą
+lt	0027		Save HTML	Išsaugoti HTML
+lt	0027		Save Target &As...	Įrašyti saistomą &objektą kaip...
+lt	0027		Scroll Down	Slinkti žemyn
+lt	0027		Scroll Here	Slinkti čia
+lt	0027		Scroll Left	Slinkti kairėn
+lt	0027		Scroll Right	Slinkti dešinėn
+lt	0027		Scroll Up	Slinkti aukštyn
+lt	0027		Select &All	Pažymėti &viską
+lt	0027		Set As Back&ground	Parinkti užsk&landos piešiniu
+lt	0027		Set as &Desktop Item	Nustatyti da&rbalaukio elementu
+lt	0027		Set as &Desktop Item...	Nustatyti da&rbalaukio elementu...
+lt	0027		Set as Back&ground	Parinkti užsk&landos piešiniu
+lt	0027		Stop	Stabdyti
+lt	0027		Top	Viršus
+lt	0027		Trace Tags	Sekti gaires
+lt	0027		Wine Internet Explorer	„Wine“ interneto naršyklė
+ml	004c		&Properties	വി_വരം
+nb_NO	0414		&Back	Til&bake
+nb_NO	0414		&Browse View	&Bla-visning
+nb_NO	0414		&Cell	&Celle
+nb_NO	0414		&Cell Properties	Egenskaper for &celle
+nb_NO	0414		&Column	&Kolonne
+nb_NO	0414		&Copy	&Kopier
+nb_NO	0414		&Copy Background	&Kopier bakgrunn
+nb_NO	0414		&Delete	&Slett
+nb_NO	0414		&E-mail Picture...	Send bilde via &e-post...
+nb_NO	0414		&Edit View	R&edigerings-visning
+nb_NO	0414		&Encoding	K&oding
+nb_NO	0414		&Go to My Pictures	&Gå til mine bilder
+nb_NO	0414		&Open	&Åpne
+nb_NO	0414		&Open Link	Åpne k&obling
+nb_NO	0414		&Paste	&Lim inn
+nb_NO	0414		&Print	Skriv &ut
+nb_NO	0414		&Print Target	Skriv &ut mål
+nb_NO	0414		&Properties	&Egenskaper
+nb_NO	0414		&Refresh	Oppdate&r
+nb_NO	0414		&Row	&Rad
+nb_NO	0414		&Save Background As...	Lagre bakgrunn &som...
+nb_NO	0414		&Save Picture As...	Lagre bilde &som...
+nb_NO	0414		&Save Video As...	Lagre video &som...
+nb_NO	0414		&Select	&Merk
+nb_NO	0414		&Table	&Tabell
+nb_NO	0414		&Table Properties	Egenskaper for &tabell
+nb_NO	0414		&Undo	&Angre
+nb_NO	0414		&View Source	&Vis kildekode
+nb_NO	0414		&w&bPage &p	&w&bSide &p
+nb_NO	0414		Add to &Favorites...	Legg til i &favoritter...
+nb_NO	0414		Bottom	Bunn
+nb_NO	0414		Copy Shor&tcut	Kopier snar&vei
+nb_NO	0414		Create Shor&tcut	Lag s&narvei
+nb_NO	0414		Cu&t	Klipp u&t
+nb_NO	0414		Cut	Klipp ut
+nb_NO	0414		Debug Break	Feilsøkingspause
+nb_NO	0414		Debug View	Feilsøkingsvisning
+nb_NO	0414		Dump DisplayTree	Dump 'DisplayTree'
+nb_NO	0414		Dump FormatCaches	Dump 'FormatCaches'
+nb_NO	0414		Dump LayoutRects	Dump 'LayoutRects'
+nb_NO	0414		Dump Lines	Dump 'Lines'
+nb_NO	0414		Dump Tracking Info	Dump sporingsinformasjon
+nb_NO	0414		Dump Tree	Dump 'Tree'
+nb_NO	0414		F&orward	&Fram
+nb_NO	0414		Left Edge	Venstre kant
+nb_NO	0414		Memory Monitor	Minneovervåker
+nb_NO	0414		Open Link in &New Window	Åpne kobling i &nytt vindu
+nb_NO	0414		Open in &New Window	Åpne i &nytt vindu
+nb_NO	0414		P&roperties	Egenskape&r
+nb_NO	0414		Page Down	Side ned
+nb_NO	0414		Page Left	Side venstre
+nb_NO	0414		Page Right	Side høyre
+nb_NO	0414		Page Up	Side opp
+nb_NO	0414		Paste	Lim inn
+nb_NO	0414		Performance Meters	Ytelsesmålere
+nb_NO	0414		Play	Spill av
+nb_NO	0414		Pr&int	Skr&iv ut
+nb_NO	0414		Pr&int Picture...	Skr&iv ut bilde...
+nb_NO	0414		Resource Failures	Ressursfeil
+nb_NO	0414		Rewind	Spol tilbake
+nb_NO	0414		Right Edge	Høyre kant
+nb_NO	0414		S&how Picture	&Vis bilde
+nb_NO	0414		Save HTML	Lagre HTML
+nb_NO	0414		Save Target &As...	L&agre mål som...
+nb_NO	0414		Scroll Down	Rull ned
+nb_NO	0414		Scroll Here	Rull her
+nb_NO	0414		Scroll Left	Rull til venstre
+nb_NO	0414		Scroll Right	Rull til høyre
+nb_NO	0414		Scroll Up	Rull opp
+nb_NO	0414		Select &All	Merk &alt
+nb_NO	0414		Set As Back&ground	Bruk som bak&grunn
+nb_NO	0414		Set as &Desktop Item	Bruk som skrivebor&dsobjekt
+nb_NO	0414		Set as &Desktop Item...	Bruk som skrivebor&dsobjekt...
+nb_NO	0414		Set as Back&ground	Bruk som bak&grunn
+nb_NO	0414		Stop	Stopp
+nb_NO	0414		Top	Topp
+nb_NO	0414		Trace Tags	Sporingsmerkelapper
+nb_NO	0414		Wine Internet Explorer	Wine Internet Explorer
+nl	0013		&Back	&Terug
+nl	0013		&Browse View	&Bladeren Beeld
+nl	0013		&Cell	&Cel
+nl	0013		&Cell Properties	Cel&eigenschappen
+nl	0013		&Column	&Kolom
+nl	0013		&Copy	&Kopiëren
+nl	0013		&Copy Background	Achtergrond &kopiëren
+nl	0013		&Delete	Ver&wijderen
+nl	0013		&E-mail Picture...	Afbeelding &versturen...
+nl	0013		&Edit View	&Wijzigen Beeld
+nl	0013		&Encoding	&Tekstcodering
+nl	0013		&Go to My Pictures	&Ga naar Mijn Afbeeldingen
+nl	0013		&Open	&Openen
+nl	0013		&Open Link	&Open link
+nl	0013		&Paste	&Plakken
+nl	0013		&Print	Af&drukken
+nl	0013		&Print Target	Doel af&drukken
+nl	0013		&Properties	&Eigenschappen
+nl	0013		&Refresh	A&ctualiseren
+nl	0013		&Row	&Regel
+nl	0013		&Save Background As...	Achtergrond ops&laan als...
+nl	0013		&Save Picture As...	Af&beelding opslaan als...
+nl	0013		&Save Video As...	Video opslaan als...
+nl	0013		&Select	&Selecteren
+nl	0013		&Table	&Tabel
+nl	0013		&Table Properties	Tabelei&genschappen
+nl	0013		&Undo	&Ongedaan maken
+nl	0013		&View Source	&Bronweergave
+nl	0013		&w&bPage &p	&w&bPagina &p
+nl	0013		Add to &Favorites...	Aan &favorieten toevoegen...
+nl	0013		Bottom	Onder
+nl	0013		Copy Shor&tcut	&Snelkoppeling kopiëren
+nl	0013		Create Shor&tcut	&Snelkoppeling aanmaken
+nl	0013		Cu&t	K&nippen
+nl	0013		Cut	K&nippen
+nl	0013		Debug Break	Foutopsporing Onderbreking
+nl	0013		Debug View	Foutopsporingsbeeld
+nl	0013		Dump DisplayTree	BeeldBoom Dumpen
+nl	0013		Dump FormatCaches	FormaatCaches Dumpen
+nl	0013		Dump LayoutRects	LayoutRects Dumpen
+nl	0013		Dump Lines	Regels Dumpen
+nl	0013		Dump Tracking Info	Traceerinformatie Dumpen
+nl	0013		Dump Tree	Boom Dumpen
+nl	0013		F&orward	V&ooruit
+nl	0013		Left Edge	Linkerrand
+nl	0013		Memory Monitor	Geheugenmonitor
+nl	0013		Open Link in &New Window	Open link in &nieuw venster
+nl	0013		Open in &New Window	In nieuw &venster openen
+nl	0013		P&roperties	&Eigenschappen
+nl	0013		Page Down	Pagina naar onder
+nl	0013		Page Left	Pagina naar links
+nl	0013		Page Right	Pagina naar rechts
+nl	0013		Page Up	Pagina naar boven
+nl	0013		Paste	Plakken
+nl	0013		Performance Meters	Prestatiemeters
+nl	0013		Play	Afspelen
+nl	0013		Pr&int	Af&drukken
+nl	0013		Pr&int Picture...	Afbeelding &afdrukken...
+nl	0013		Resource Failures	Bronfouten
+nl	0013		Rewind	Terugspoelen
+nl	0013		Right Edge	Rechterrand
+nl	0013		S&how Picture	&Toon afbeelding
+nl	0013		Save HTML	HTML Opslaan
+nl	0013		Save Target &As...	Doel ops&laan als...
+nl	0013		Scroll Down	Scroll omlaag
+nl	0013		Scroll Here	Scroll hier
+nl	0013		Scroll Left	Scroll naar links
+nl	0013		Scroll Right	Scroll naar rechts
+nl	0013		Scroll Up	Scroll omhoog
+nl	0013		Select &All	&Alles selecteren
+nl	0013		Set As Back&ground	Als achtergrond instellen
+nl	0013		Set as &Desktop Item	Als desktopelement instellen
+nl	0013		Set as &Desktop Item...	Als bureaubladitem instellen...
+nl	0013		Set as Back&ground	Als achtergrond instellen
+nl	0013		Stop	Stop
+nl	0013		Top	Boven
+nl	0013		Trace Tags	Markeringen
+nl	0013		Wine Internet Explorer	Wine Internet Explorer
+or	0048		&Properties	ସୂଚନା (&o)
+pa	0046		&Properties	ਜਾਣਕਾਰੀ(&o)
+pl	0015		&Back	&Wstecz
+pl	0015		&Browse View	Przeglą&daj widok
+pl	0015		&Cell	&Komórka
+pl	0015		&Cell Properties	Właściwości &komórki
+pl	0015		&Column	K&olumna
+pl	0015		&Copy	&Skopiuj
+pl	0015		&Copy Background	Skop&iuj tło
+pl	0015		&Delete	&Usuń
+pl	0015		&E-mail Picture...	&Wyślij obraz pocztą e-mail...
+pl	0015		&Edit View	&Edytuj widok
+pl	0015		&Encoding	&Kodowanie
+pl	0015		&Go to My Pictures	Przejdź do &Moich obrazów
+pl	0015		&Open	&Otwórz
+pl	0015		&Open Link	&Otwórz łącze
+pl	0015		&Paste	Wkl&ej
+pl	0015		&Print	Wy&drukuj
+pl	0015		&Print Target	Wy&drukuj element docelowy
+pl	0015		&Properties	Właś&ciwości
+pl	0015		&Refresh	&Odśwież
+pl	0015		&Row	&Wiersz
+pl	0015		&Save Background As...	Z&apisz tło jako...
+pl	0015		&Save Picture As...	&Zapisz obraz jako...
+pl	0015		&Save Video As...	Zapisz &wideo jako...
+pl	0015		&Select	Z&aznacz
+pl	0015		&Table	&Tabela
+pl	0015		&Table Properties	Właściwości &tabeli
+pl	0015		&Undo	&Cofnij
+pl	0015		&View Source	&Pokaż źródło
+pl	0015		&w&bPage &p	&w&bStrona &p
+pl	0015		Add to &Favorites...	Dodaj do ulu&bionych...
+pl	0015		Bottom	Do dołu
+pl	0015		Copy Shor&tcut	Skopiuj &skrót
+pl	0015		Create Shor&tcut	Utwórz &skrót
+pl	0015		Cu&t	Wy&tnij
+pl	0015		Cut	Wy&tnij
+pl	0015		Debug Break	Przerwanie diagnozowania
+pl	0015		Debug View	Widok diagnostyczny
+pl	0015		Dump DisplayTree	Zrzuć drzewo ekranu
+pl	0015		Dump FormatCaches	Zrzuć pamięć podręczną formatów
+pl	0015		Dump LayoutRects	Zrzuć prostokąty układu
+pl	0015		Dump Lines	Zrzuć wiersze
+pl	0015		Dump Tracking Info	Zrzuć informacje o śledzeniu
+pl	0015		Dump Tree	Zrzuć drzewo
+pl	0015		F&orward	&Dalej
+pl	0015		Left Edge	Lewa krawędź
+pl	0015		Memory Monitor	Monitor pamięci
+pl	0015		Open Link in &New Window	Otwórz łącze w &nowym oknie
+pl	0015		Open in &New Window	Otwórz w &nowym oknie
+pl	0015		P&roperties	Właś&ciwości
+pl	0015		Page Down	Strona w dół
+pl	0015		Page Left	Strona w lewo
+pl	0015		Page Right	Strona w prawo
+pl	0015		Page Up	Strona w górę
+pl	0015		Paste	Wkl&ej
+pl	0015		Performance Meters	Mierniki wydajności
+pl	0015		Play	Odtwórz
+pl	0015		Pr&int	Wyd&rukuj
+pl	0015		Pr&int Picture...	Wyd&rukuj obraz...
+pl	0015		Resource Failures	Niepowodzenia zasobów
+pl	0015		Rewind	Przewiń
+pl	0015		Right Edge	Prawa krawędź
+pl	0015		S&how Picture	&Pokaż obraz
+pl	0015		Save HTML	Zapisz HTML
+pl	0015		Save Target &As...	&Zapisz element docelowy jako...
+pl	0015		Scroll Down	Przewiń w dół
+pl	0015		Scroll Here	Przewiń tutaj
+pl	0015		Scroll Left	Przewiń w lewo
+pl	0015		Scroll Right	Przewiń w prawo
+pl	0015		Scroll Up	Przewiń w górę
+pl	0015		Select &All	&Zaznacz wszystko
+pl	0015		Set As Back&ground	&Ustaw jako tło
+pl	0015		Set as &Desktop Item	Ustaw jako &element pulpitu
+pl	0015		Set as &Desktop Item...	Ustaw jako &element pulpitu...
+pl	0015		Set as Back&ground	&Ustaw jako tło
+pl	0015		Stop	Zatrzymaj
+pl	0015		Top	Do góry
+pl	0015		Trace Tags	Śledzenie znaczników
+pl	0015		Wine Internet Explorer	Wine Internet Explorer
+pt_BR	0416		&Back	&Voltar
+pt_BR	0416		&Browse View	Vista &Navegar
+pt_BR	0416		&Cell	&Célula
+pt_BR	0416		&Cell Properties	Propriedades da &célula
+pt_BR	0416		&Column	C&oluna
+pt_BR	0416		&Copy	&Copiar
+pt_BR	0416		&Copy Background	&Copiar Fundo
+pt_BR	0416		&Delete	&Excluir
+pt_BR	0416		&E-mail Picture...	&Enviar imagem...
+pt_BR	0416		&Edit View	Vista &Editar
+pt_BR	0416		&Encoding	Co&dificação
+pt_BR	0416		&Go to My Pictures	I&r para minhas imagens
+pt_BR	0416		&Open	&Abrir
+pt_BR	0416		&Open Link	&Abrir link
+pt_BR	0416		&Paste	C&olar
+pt_BR	0416		&Print	&Imprimir
+pt_BR	0416		&Print Target	Imprimir lin&k
+pt_BR	0416		&Properties	&Propriedades
+pt_BR	0416		&Refresh	&Recarregar
+pt_BR	0416		&Row	&Linha
+pt_BR	0416		&Save Background As...	&Salvar Fundo como...
+pt_BR	0416		&Save Picture As...	Sal&var imagem como...
+pt_BR	0416		&Save Video As...	Sal&var vídeo como...
+pt_BR	0416		&Select	&Selecionar
+pt_BR	0416		&Table	&Tabela
+pt_BR	0416		&Table Properties	Propriedades da &tabela
+pt_BR	0416		&Undo	&Desfazer
+pt_BR	0416		&View Source	Ver Código Fo&nte
+pt_BR	0416		&w&bPage &p	&w&bPágina &p
+pt_BR	0416		Add to &Favorites...	Adicionar aos &Favoritos...
+pt_BR	0416		Bottom	Fundo
+pt_BR	0416		Copy Shor&tcut	Copiar atal&ho
+pt_BR	0416		Create Shor&tcut	Criar Ata&lho
+pt_BR	0416		Cu&t	Recor&tar
+pt_BR	0416		Cut	&Cortar
+pt_BR	0416		Debug Break	Parada do Depurador
+pt_BR	0416		Debug View	Visualização do Depurador
+pt_BR	0416		Dump DisplayTree	Despejar Árvore de Visualização
+pt_BR	0416		Dump FormatCaches	Despejar Caches de Formato
+pt_BR	0416		Dump LayoutRects	Despejar Retângulo de Leiaute
+pt_BR	0416		Dump Lines	Despejar Linhas
+pt_BR	0416		Dump Tracking Info	Informação de Rastreamento de Despejo
+pt_BR	0416		Dump Tree	Despejar Árvore
+pt_BR	0416		F&orward	&Avançar
+pt_BR	0416		Left Edge	Canto esquerdo
+pt_BR	0416		Memory Monitor	Monitor de Memória
+pt_BR	0416		Open Link in &New Window	A&brir link numa nova janela
+pt_BR	0416		Open in &New Window	A&brir numa nova janela
+pt_BR	0416		P&roperties	&Propriedades
+pt_BR	0416		Page Down	Página abaixo
+pt_BR	0416		Page Left	Página à esquerda
+pt_BR	0416		Page Right	Página à direita
+pt_BR	0416		Page Up	Página acima
+pt_BR	0416		Paste	Co&lar
+pt_BR	0416		Performance Meters	Indicadores de Performance
+pt_BR	0416		Play	I&niciar
+pt_BR	0416		Pr&int	I&mprimir
+pt_BR	0416		Pr&int Picture...	I&mprimir imagem...
+pt_BR	0416		Resource Failures	Falhas de Recurso
+pt_BR	0416		Rewind	R&ecomeçar
+pt_BR	0416		Right Edge	Canto direito
+pt_BR	0416		S&how Picture	Mos&trar imagem
+pt_BR	0416		Save HTML	Salvar HTML
+pt_BR	0416		Save Target &As...	&Salvar Alvo Como...
+pt_BR	0416		Scroll Down	Rolar para baixo
+pt_BR	0416		Scroll Here	Rolar aqui
+pt_BR	0416		Scroll Left	Rolar para a esquerda
+pt_BR	0416		Scroll Right	Rolar para a direita
+pt_BR	0416		Scroll Up	Rolar para cima
+pt_BR	0416		Select &All	Selecionar &Tudo
+pt_BR	0416		Set As Back&ground	D&efinir como Fundo
+pt_BR	0416		Set as &Desktop Item	Definir como &Item da Área de Trabalho
+pt_BR	0416		Set as &Desktop Item...	Definir como &item da Área de Trabalho...
+pt_BR	0416		Set as Back&ground	&Definir como fundo
+pt_BR	0416		Stop	Parar
+pt_BR	0416		Top	Topo
+pt_BR	0416		Trace Tags	Etiqueta de Rastreio
+pt_BR	0416		Wine Internet Explorer	Wine Internet Explorer
+pt_PT	0816		&Back	&Retroceder
+pt_PT	0816		&Browse View	Vista de &Navegação
+pt_PT	0816		&Cell	&Célula
+pt_PT	0816		&Cell Properties	Propriedades da &célula
+pt_PT	0816		&Column	C&oluna
+pt_PT	0816		&Copy	&Copiar
+pt_PT	0816		&Copy Background	&Copiar fundo
+pt_PT	0816		&Delete	&Apagar
+pt_PT	0816		&E-mail Picture...	En&viar imagem...
+pt_PT	0816		&Edit View	Vista de &Edição
+pt_PT	0816		&Encoding	Co&dificação
+pt_PT	0816		&Go to My Pictures	I&r para minhas imagens
+pt_PT	0816		&Open	&Abrir
+pt_PT	0816		&Open Link	&Abrir Ligação
+pt_PT	0816		&Paste	Co&lar
+pt_PT	0816		&Print	&Imprimir
+pt_PT	0816		&Print Target	I&mprimir Ligação
+pt_PT	0816		&Properties	&Propriedades
+pt_PT	0816		&Refresh	Actuali&zar
+pt_PT	0816		&Row	&Linha
+pt_PT	0816		&Save Background As...	&Guardar fundo como...
+pt_PT	0816		&Save Picture As...	G&uardar imagem como...
+pt_PT	0816		&Save Video As...	G&uardar vídeo como...
+pt_PT	0816		&Select	&Seleccionar
+pt_PT	0816		&Table	&Tabela
+pt_PT	0816		&Table Properties	Propriedades da &tabela
+pt_PT	0816		&Undo	&Desfazer
+pt_PT	0816		&View Source	&Ver código fonte
+pt_PT	0816		&w&bPage &p	&w&bPágina &p
+pt_PT	0816		Add to &Favorites...	Adicionar aos &Favoritos...
+pt_PT	0816		Bottom	Fundo
+pt_PT	0816		Copy Shor&tcut	Copiar atal&ho
+pt_PT	0816		Create Shor&tcut	Criar ata&lho
+pt_PT	0816		Cu&t	&Cortar
+pt_PT	0816		Cut	&Cortar
+pt_PT	0816		Debug Break	Quebra de Depuração
+pt_PT	0816		Debug View	Vista de Depuração
+pt_PT	0816		Dump DisplayTree	Despejar DisplayTree
+pt_PT	0816		Dump FormatCaches	Despejar FormatCaches
+pt_PT	0816		Dump LayoutRects	Despejar LayoutRects
+pt_PT	0816		Dump Lines	Despejar Linhas
+pt_PT	0816		Dump Tracking Info	Informação de Rastreio do Despejo
+pt_PT	0816		Dump Tree	Despejar Árvore
+pt_PT	0816		F&orward	&Avançar
+pt_PT	0816		Left Edge	Margem esquerda
+pt_PT	0816		Memory Monitor	Monitor de Memória
+pt_PT	0816		Open Link in &New Window	A&brir Ligação numa Nova Janela
+pt_PT	0816		Open in &New Window	A&brir numa nova janela
+pt_PT	0816		P&roperties	&Propriedades
+pt_PT	0816		Page Down	Página abaixo
+pt_PT	0816		Page Left	Página esquerda
+pt_PT	0816		Page Right	Página direita
+pt_PT	0816		Page Up	Página acima
+pt_PT	0816		Paste	Co&lar
+pt_PT	0816		Performance Meters	Medidores de Performance
+pt_PT	0816		Play	I&niciar
+pt_PT	0816		Pr&int	I&mprimir
+pt_PT	0816		Pr&int Picture...	Imprimir imag&em...
+pt_PT	0816		Resource Failures	Falhas de recursos
+pt_PT	0816		Rewind	&Recomeçar
+pt_PT	0816		Right Edge	Margem direita
+pt_PT	0816		S&how Picture	Mos&trar imagem
+pt_PT	0816		Save HTML	Guardar HTML
+pt_PT	0816		Save Target &As...	&Guardar Ligação como...
+pt_PT	0816		Scroll Down	Rolar abaixo
+pt_PT	0816		Scroll Here	Rolar aqui
+pt_PT	0816		Scroll Left	Rolar esquerda
+pt_PT	0816		Scroll Right	Rolar direita
+pt_PT	0816		Scroll Up	Rolar acima
+pt_PT	0816		Select &All	&Seleccionar tudo
+pt_PT	0816		Set As Back&ground	D&efinir como fundo
+pt_PT	0816		Set as &Desktop Item	Definir como &item do Ambiente de Trabalho
+pt_PT	0816		Set as &Desktop Item...	Definir como &item do Ambiente de Trabalho...
+pt_PT	0816		Set as Back&ground	&Definir como fundo
+pt_PT	0816		Stop	Parar
+pt_PT	0816		Top	Topo
+pt_PT	0816		Trace Tags	Etiquetas de rastreio
+pt_PT	0816		Wine Internet Explorer	Explorador de Internet Wine
+rm	0017		&Back	&Inavo
+rm	0017		&Open	&Rivir
+rm	0017		&Print	&Stampar tema
+ro	0018		&Back	În&apoi
+ro	0018		&Browse View	&Răsfoiește vizualizarea
+ro	0018		&Cell	&Celulă
+ro	0018		&Cell Properties	Proprietăți &celulă
+ro	0018		&Column	&Coloană
+ro	0018		&Copy	&Copiază
+ro	0018		&Copy Background	&Copiază fundalul
+ro	0018		&Delete	&Șterge
+ro	0018		&E-mail Picture...	Transmite imaginea prin &email...
+ro	0018		&Edit View	Editează vizualizarea
+ro	0018		&Encoding	Codificar&e
+ro	0018		&Go to My Pictures	Du-te la My Pictures
+ro	0018		&Open	&Deschide
+ro	0018		&Open Link	Deschide &legătura
+ro	0018		&Paste	&Inserează
+ro	0018		&Print	&Tipărește
+ro	0018		&Print Target	&Tipărește destinația
+ro	0018		&Properties	&Proprietăți
+ro	0018		&Refresh	&Actualizează
+ro	0018		&Row	&Rând
+ro	0018		&Save Background As...	&Salvează imaginea de fundal ca...
+ro	0018		&Save Picture As...	&Salvează imaginea ca...
+ro	0018		&Save Video As...	&Salvează videoul ca...
+ro	0018		&Select	Selectare
+ro	0018		&Table	&Tabel
+ro	0018		&Table Properties	Proprietăți &tabel
+ro	0018		&Undo	&Refă
+ro	0018		&View Source	&Vizualizează sursa
+ro	0018		&w&bPage &p	&w&bPagina &p
+ro	0018		Add to &Favorites...	Adaugă la &favorite...
+ro	0018		Bottom	Jos
+ro	0018		Copy Shor&tcut	Copiază scur&tătura
+ro	0018		Create Shor&tcut	Creează s&curtătură
+ro	0018		Cu&t	&Taie
+ro	0018		Cut	&Taie
+ro	0018		Debug Break	Întrerupere depanare
+ro	0018		Debug View	Vizualizare depanare
+ro	0018		Dump DisplayTree	Elimină arborele de afișare
+ro	0018		Dump FormatCaches	Elimină cache-ul de format
+ro	0018		Dump LayoutRects	Elimină dreptunghiurile de format
+ro	0018		Dump Lines	Elimină liniile
+ro	0018		Dump Tracking Info	Elimină informația de urmărire
+ro	0018		Dump Tree	Elimină arborele
+ro	0018		F&orward	Î&nainte
+ro	0018		Left Edge	Marginea stângă
+ro	0018		Memory Monitor	Monitor de memorie
+ro	0018		Open Link in &New Window	Deschide legătura într-o fereastră &nouă
+ro	0018		Open in &New Window	Deschide legătura într-o fereastră &nouă
+ro	0018		P&roperties	P&roprietăți
+ro	0018		Page Down	Pagină mai jos
+ro	0018		Page Left	Pagină mai la stânga
+ro	0018		Page Right	Pagină mai la dreapta
+ro	0018		Page Up	Pagină mai sus
+ro	0018		Paste	Inserează
+ro	0018		Performance Meters	Măsurători de performanță
+ro	0018		Play	Redă
+ro	0018		Pr&int	&Tipărește
+ro	0018		Pr&int Picture...	T&ipărește imaginea...
+ro	0018		Resource Failures	Erori în resursă
+ro	0018		Rewind	Derulează înapoi
+ro	0018		Right Edge	Marginea dreaptă
+ro	0018		S&how Picture	Arată i&maginea
+ro	0018		Save HTML	Salvează HTML
+ro	0018		Save Target &As...	S&alvează destinația ca...
+ro	0018		Scroll Down	Defilare în jos
+ro	0018		Scroll Here	Derulează aici
+ro	0018		Scroll Left	Defilează la stânga
+ro	0018		Scroll Right	Defilează la dreapta
+ro	0018		Scroll Up	Defilare în sus
+ro	0018		Select &All	Selecte&ază tot
+ro	0018		Set As Back&ground	Definește ca &fundal
+ro	0018		Set as &Desktop Item	&Definește ca element de desktop
+ro	0018		Set as &Desktop Item...	&Definește ca element de desktop...
+ro	0018		Set as Back&ground	Definește ca &fundal
+ro	0018		Stop	Oprește
+ro	0018		Top	Sus
+ro	0018		Trace Tags	Urmărire etichete
+ro	0018		Wine Internet Explorer	Wine Internet Explorer
+ru	0019		&Back	&Назад
+ru	0019		&Browse View	Вид об&зора
+ru	0019		&Cell	&ячейку
+ru	0019		&Cell Properties	Свойства &ячейки
+ru	0019		&Column	&колонку
+ru	0019		&Copy	&Копировать
+ru	0019		&Copy Background	&Копировать фон
+ru	0019		&Delete	&Удалить
+ru	0019		&E-mail Picture...	&Отправить рисунок по E-mail...
+ru	0019		&Edit View	Из&менить вид
+ru	0019		&Encoding	&Кодировка
+ru	0019		&Go to My Pictures	&Перейти в папку Мои рисунки
+ru	0019		&Open	&Открыть
+ru	0019		&Open Link	&Открыть ссылку
+ru	0019		&Paste	Вст&авить
+ru	0019		&Print	&Печать
+ru	0019		&Print Target	&Печать объекта
+ru	0019		&Properties	&Свойства
+ru	0019		&Refresh	О&бновить
+ru	0019		&Row	ст&року
+ru	0019		&Save Background As...	&Сохранить фон как...
+ru	0019		&Save Picture As...	Со&хранить рисунок как...
+ru	0019		&Save Video As...	Со&хранить рисунок как...
+ru	0019		&Select	&Выделить
+ru	0019		&Table	&таблицу
+ru	0019		&Table Properties	Свойс&тва таблицы
+ru	0019		&Undo	&Отменить
+ru	0019		&View Source	&Открыть исходный текст
+ru	0019		&w&bPage &p	&w&bСтраница &p
+ru	0019		Add to &Favorites...	Добавить в &избранное...
+ru	0019		Bottom	Вниз
+ru	0019		Copy Shor&tcut	Копировать &ярлык
+ru	0019		Create Shor&tcut	Создать &ярлык
+ru	0019		Cu&t	&Вырезать
+ru	0019		Cut	&Вырезать
+ru	0019		Debug Break	Точки останова
+ru	0019		Debug View	Режим отладки
+ru	0019		Dump DisplayTree	Выдать дерево экрана
+ru	0019		Dump FormatCaches	Выдать кэши форматов
+ru	0019		Dump LayoutRects	Выдать прямоугольники
+ru	0019		Dump Lines	Выдать строки
+ru	0019		Dump Tracking Info	Выдать трассировочную информацию
+ru	0019		Dump Tree	Выдать дерево
+ru	0019		F&orward	&Вперёд
+ru	0019		Left Edge	К левому краю
+ru	0019		Memory Monitor	Использование памяти
+ru	0019		Open Link in &New Window	Открыть &ссылку в новом окне
+ru	0019		Open in &New Window	Открыть в &новом окне
+ru	0019		P&roperties	Сво&йства
+ru	0019		Page Down	Страница вниз
+ru	0019		Page Left	Страница влево
+ru	0019		Page Right	Страница вправо
+ru	0019		Page Up	Страница вверх
+ru	0019		Paste	&Вставить
+ru	0019		Performance Meters	Счётчики производительности
+ru	0019		Play	Воспроизвести
+ru	0019		Pr&int	Пе&чать
+ru	0019		Pr&int Picture...	&Печать рисунка...
+ru	0019		Resource Failures	Сбои ресурсов
+ru	0019		Rewind	Перемотать
+ru	0019		Right Edge	К правому краю
+ru	0019		S&how Picture	Показать &рисунок
+ru	0019		Save HTML	Сохранить HTML
+ru	0019		Save Target &As...	Сохранить об&ъект как...
+ru	0019		Scroll Down	Прокрутка вниз
+ru	0019		Scroll Here	Прокрутка на месте
+ru	0019		Scroll Left	Прокрутка влево
+ru	0019		Scroll Right	Прокрутка вправо
+ru	0019		Scroll Up	Прокрутка вверх
+ru	0019		Select &All	Выделить в&сё
+ru	0019		Set As Back&ground	С&делать фоновым рисунком
+ru	0019		Set as &Desktop Item	Установить как &элемент рабочего стола
+ru	0019		Set as &Desktop Item...	Сохранить как &элемент рабочего стола...
+ru	0019		Set as Back&ground	С&делать фоновым рисунком
+ru	0019		Stop	Остановить
+ru	0019		Top	Вверх
+ru	0019		Trace Tags	Трассировочные метки
+ru	0019		Wine Internet Explorer	Wine Internet Explorer
+si	005b		&Back	ආපසු (&D)
+si	005b		&Cell	කොටුව (&C)
+si	005b		&Cell Properties	කොටුවේ ගුණාංග (&C)
+si	005b		&Column	තීරුව (&C)
+si	005b		&Copy	පිටපත් කරන්න (&C)
+si	005b		&Copy Background	පසුබිම පිටපත් කරන්න (&C)
+si	005b		&Delete	ගොනු මකන්න (&D)
+si	005b		&E-mail Picture...	පින්තූරය ඊමේල් කරන්න... (&E)
+si	005b		&Encoding	සංකේතනය (&E)
+si	005b		&Go to My Pictures	'මගේ පින්තූර' ට යන්න (&G)
+si	005b		&Open	විවෘත කරන්න (&C)
+si	005b		&Open Link	සබැඳිය විවෘත කරන්න (&O)
+si	005b		&Paste	අලවන්න
+si	005b		&Print	මුද්‍රණය කරන්න
+si	005b		&Print Target	ඉලක්කය මුද්‍රණය කරන්න
+si	005b		&Properties	ගුණාංග
+si	005b		&Refresh	නැවුම් කරන්න (&R)
+si	005b		&Row	පේළිය (&R)
+si	005b		&Save Picture As...	ලෙස සුරකින්න පින්තුරය... (&S)
+si	005b		&Select	තෝරන්න (&S)
+si	005b		&Table	වගුව (&T)
+si	005b		&Table Properties	වගුවේ ගුණාංග (&T)
+si	005b		&Undo	ආපසු කරන්න (&U)
+si	005b		&View Source	මූලය බලන්න (&V)
+si	005b		&w&bPage &p	&w&bපිටුව &p
+si	005b		Bottom	පතුල
+si	005b		Copy Shor&tcut	කෙටිමඟක් පිටපත් කරන්න (&T)
+si	005b		Create Shor&tcut	කෙටිමඟක් හදන්න (&T)
+si	005b		Cu&t	කපන්න (&T)
+si	005b		Cut	කපන්න
+si	005b		Left Edge	වම අග්‍රය
+si	005b		Memory Monitor	මතක මොනිටරය
+si	005b		Open Link in &New Window	සබැඳිය විවෘත කරන්න අලුත් කවුළුවක (&N)
+si	005b		Open in &New Window	විවෘත කරන්න අලුත් කවුළුවක (&N)
+si	005b		P&roperties	ගුණාංග (&R)
+si	005b		Page Down	පිටුව පහළට
+si	005b		Page Left	පිටුව වමට
+si	005b		Page Right	පිටුව දකුණට
+si	005b		Page Up	පිටුව ඉහළට
+si	005b		Paste	අලවන්න
+si	005b		Performance Meters	කාර්ය සාධනය මීටර
+si	005b		Play	ධාවනය කරන්න
+si	005b		Pr&int	මුද්‍රණය කරන්න (&I)
+si	005b		Pr&int Picture...	පින්තූරය මුද්‍රණ කරන්න... (&I)
+si	005b		Rewind	පසුධාවනය කරන්න
+si	005b		Right Edge	දකුණ අග්‍රය
+si	005b		S&how Picture	පින්තූරය පෙන්නන්න (&H)
+si	005b		Save HTML	HTML සුරකින්න
+si	005b		Save Target &As...	ලෙස සුරකින්න ඉලක්කය... (&A)
+si	005b		Scroll Down	පහලට අනුචලනය කරන්න
+si	005b		Scroll Here	මෙතෙන්ට අනුචලනය කරන්න
+si	005b		Scroll Left	වමට අනුචලනය කරන්න
+si	005b		Scroll Right	දකුණට අනුචලනය කරන්න
+si	005b		Scroll Up	උඩට අනුචලනය කරන්න
+si	005b		Select &All	ඔක්කොම තෝරන්න (&A)
+si	005b		Stop	නවත්තන්න
+si	005b		Top	ඉහළ
+si	005b		Wine Internet Explorer	Wine Internet Explorer
+sk	001b		&Back	&Späť
+sk	001b		&Open	&Otvoriť
+sk	001b		&Paste	V&ložiť
+sk	001b		&Print	&Tlačiť
+sk	001b		&Properties	&Vlastnosti
+sk	001b		&Refresh	&Obnoviť
+sk	001b		&Undo	&Späť
+sk	001b		Cu&t	Vyst&rihnúť
+sk	001b		Select &All	&Označiť všetko
+sk	001b		Stop	Zastaviť
+sl	0024		&Back	&Nazaj
+sl	0024		&Browse View	Pogled &brskanja
+sl	0024		&Cell	&Celico
+sl	0024		&Cell Properties	Lastnosti &celice
+sl	0024		&Column	&Stolpec
+sl	0024		&Copy	&Kopiraj
+sl	0024		&Copy Background	&Kopiraj ozadje
+sl	0024		&Delete	&Izbriši
+sl	0024		&E-mail Picture...	P&ošlji sliko po e-pošti ...
+sl	0024		&Edit View	Pogled &urejanja
+sl	0024		&Encoding	&Kodiranje
+sl	0024		&Go to My Pictures	Po&jdi v mapo Moje slike
+sl	0024		&Open	&Odpri
+sl	0024		&Open Link	&Odpri povezavo
+sl	0024		&Paste	&Prilepi
+sl	0024		&Print	&Natisni
+sl	0024		&Print Target	&Izpiši cilj
+sl	0024		&Properties	&Lastnosti
+sl	0024		&Refresh	&Osveži
+sl	0024		&Row	&Vrstico
+sl	0024		&Save Background As...	&Shrani ozadje kot ...
+sl	0024		&Save Picture As...	&Shrani sliko kot ...
+sl	0024		&Save Video As...	&Shrani video kot ...
+sl	0024		&Select	&Izberi
+sl	0024		&Table	&Razpredelnico
+sl	0024		&Table Properties	Lastnosti &razpredelnice
+sl	0024		&Undo	Ra&zveljavi
+sl	0024		&View Source	Poka&ži izvorno kodo
+sl	0024		&w&bPage &p	&w&bStran &p
+sl	0024		Add to &Favorites...	Dodaj med Pri&ljubljene ...
+sl	0024		Bottom	Dno
+sl	0024		Copy Shor&tcut	Kopiraj &bližnjico
+sl	0024		Create Shor&tcut	Ustvari &bližnjico
+sl	0024		Cu&t	&Izreži
+sl	0024		Cut	Izreži
+sl	0024		Debug Break	Premor razhroščevanja
+sl	0024		Debug View	Pogled razhroščevanja
+sl	0024		Dump DisplayTree	Izpiši drevo prikaza
+sl	0024		Dump FormatCaches	Izpiši predpomnilnike oblike
+sl	0024		Dump LayoutRects	Izpiši pravokotnike razporeditve
+sl	0024		Dump Lines	Izpiši vrstice
+sl	0024		Dump Tracking Info	Izpiši podrobnosti sledenja
+sl	0024		Dump Tree	Izpiši drevo
+sl	0024		F&orward	Na&prej
+sl	0024		Left Edge	Levi rob
+sl	0024		Memory Monitor	Nadzornik pomnilnika
+sl	0024		Open Link in &New Window	Odpri povezavo v &novem oknu
+sl	0024		Open in &New Window	Odpri v &novem oknu
+sl	0024		P&roperties	&Lastnosti
+sl	0024		Page Down	Stran navzdol
+sl	0024		Page Left	Stran levo
+sl	0024		Page Right	Stran desno
+sl	0024		Page Up	Stran navzgor
+sl	0024		Paste	Prilepi
+sl	0024		Performance Meters	Merilniki zmogljivosti
+sl	0024		Play	Predvajaj
+sl	0024		Pr&int	Nat&isni
+sl	0024		Pr&int Picture...	Nat&isni sliko ...
+sl	0024		Resource Failures	Neuspeh sredstev
+sl	0024		Rewind	Previj
+sl	0024		Right Edge	Desni rob
+sl	0024		S&how Picture	&Pokaži sliko
+sl	0024		Save HTML	Shrani HTML
+sl	0024		Save Target &As...	Shrani cilj &kot ...
+sl	0024		Scroll Down	Drsenje navzdol
+sl	0024		Scroll Here	Drsaj sem
+sl	0024		Scroll Left	Drsenje levo
+sl	0024		Scroll Right	Drsenje desno
+sl	0024		Scroll Up	Drsenje navzgor
+sl	0024		Select &All	Izberi &vse
+sl	0024		Set As Back&ground	Nastavi kot oza&dje
+sl	0024		Set as &Desktop Item	Nastavi kot p&redmet namizja
+sl	0024		Set as &Desktop Item...	Nastavi kot p&redmet namizja ...
+sl	0024		Set as Back&ground	Nastavi kot oza&dje
+sl	0024		Stop	Zaustavi
+sl	0024		Top	Vrh
+sl	0024		Trace Tags	Sledi oznakam
+sl	0024		Wine Internet Explorer	Wine Internet Explorer
+sr_RS@cyrillic	281a		&Back	&Назад
+sr_RS@cyrillic	281a		&Browse View	&Разгледање
+sr_RS@cyrillic	281a		&Cell	&Ћелија
+sr_RS@cyrillic	281a		&Cell Properties	Својства &ћелије
+sr_RS@cyrillic	281a		&Column	&Колона
+sr_RS@cyrillic	281a		&Copy	&Умножи
+sr_RS@cyrillic	281a		&Copy Background	&Умножи позадину
+sr_RS@cyrillic	281a		&Delete	Из&бриши
+sr_RS@cyrillic	281a		&E-mail Picture...	Пошаљи слику &е-поштом...
+sr_RS@cyrillic	281a		&Edit View	&Уређивање
+sr_RS@cyrillic	281a		&Encoding	&Кодни распоред
+sr_RS@cyrillic	281a		&Go to My Pictures	Пређи на &фотографије
+sr_RS@cyrillic	281a		&Open	&Отвори
+sr_RS@cyrillic	281a		&Open Link	&Отвори везу
+sr_RS@cyrillic	281a		&Paste	&Убаци
+sr_RS@cyrillic	281a		&Print	&Штампај
+sr_RS@cyrillic	281a		&Print Target	&Штампај објекат
+sr_RS@cyrillic	281a		&Properties	&Својства
+sr_RS@cyrillic	281a		&Refresh	&Освежи
+sr_RS@cyrillic	281a		&Row	&Ред
+sr_RS@cyrillic	281a		&Save Background As...	&Сачувај позадину као...
+sr_RS@cyrillic	281a		&Save Picture As...	&Сачувај слику као...
+sr_RS@cyrillic	281a		&Save Video As...	&Сачувај видео снимак као...
+sr_RS@cyrillic	281a		&Table	&Табела
+sr_RS@cyrillic	281a		&Table Properties	Својства &табеле
+sr_RS@cyrillic	281a		&View Source	&Прикажи извор
+sr_RS@cyrillic	281a		&w&bPage &p	&w&bСтрана &p од &P
+sr_RS@cyrillic	281a		Add to &Favorites...	Додај у &омиљене...
+sr_RS@cyrillic	281a		Bottom	Дно
+sr_RS@cyrillic	281a		Copy Shor&tcut	Умножи &пречицу
+sr_RS@cyrillic	281a		Create Shor&tcut	Направи &пречицу
+sr_RS@cyrillic	281a		Cu&t	&Исеци
+sr_RS@cyrillic	281a		Cut	Исеци
+sr_RS@cyrillic	281a		Debug Break	Прекид
+sr_RS@cyrillic	281a		Debug View	Приказ
+sr_RS@cyrillic	281a		Dump DisplayTree	Испиши приказно стабло
+sr_RS@cyrillic	281a		Dump FormatCaches	Испиши привремену меморију
+sr_RS@cyrillic	281a		Dump LayoutRects	Испиши распоред правоугаоника
+sr_RS@cyrillic	281a		Dump Lines	Испиши линије
+sr_RS@cyrillic	281a		Dump Tracking Info	Испиши исправљачке податке
+sr_RS@cyrillic	281a		Dump Tree	Испиши стабло
+sr_RS@cyrillic	281a		F&orward	Н&апред
+sr_RS@cyrillic	281a		Left Edge	Лева ивица
+sr_RS@cyrillic	281a		Memory Monitor	Надгледање меморије
+sr_RS@cyrillic	281a		Open Link in &New Window	Отвори везу у &новом прозору
+sr_RS@cyrillic	281a		Open in &New Window	Отвори у &новом прозору
+sr_RS@cyrillic	281a		P&roperties	&Својства
+sr_RS@cyrillic	281a		Page Down	Надоле
+sr_RS@cyrillic	281a		Page Left	Налево
+sr_RS@cyrillic	281a		Page Right	Надесно
+sr_RS@cyrillic	281a		Page Up	Нагоре
+sr_RS@cyrillic	281a		Paste	Убаци
+sr_RS@cyrillic	281a		Performance Meters	Мерач перформанси
+sr_RS@cyrillic	281a		Play	Репродукуј
+sr_RS@cyrillic	281a		Pr&int	&Штампај
+sr_RS@cyrillic	281a		Pr&int Picture...	Штампај &слику...
+sr_RS@cyrillic	281a		Resource Failures	Неуспеси ресурса
+sr_RS@cyrillic	281a		Rewind	Премотај
+sr_RS@cyrillic	281a		Right Edge	Десна ивица
+sr_RS@cyrillic	281a		S&how Picture	&Прикажи слику
+sr_RS@cyrillic	281a		Save HTML	Сачувај HTML
+sr_RS@cyrillic	281a		Save Target &As...	Сачувај објекат &као...
+sr_RS@cyrillic	281a		Scroll Down	Помери надоле
+sr_RS@cyrillic	281a		Scroll Here	Клизај овде
+sr_RS@cyrillic	281a		Scroll Left	Помери налево
+sr_RS@cyrillic	281a		Scroll Right	Помери надесно
+sr_RS@cyrillic	281a		Scroll Up	Помери нагоре
+sr_RS@cyrillic	281a		Select &All	Изабери &све
+sr_RS@cyrillic	281a		Set As Back&ground	Постави као позадину
+sr_RS@cyrillic	281a		Set as &Desktop Item	Постави као &ставку на радној површини
+sr_RS@cyrillic	281a		Set as &Desktop Item...	Постави као &ставку на радној површини...
+sr_RS@cyrillic	281a		Set as Back&ground	Постави као &позадину
+sr_RS@cyrillic	281a		Stop	Заустави
+sr_RS@cyrillic	281a		Top	Врх
+sr_RS@cyrillic	281a		Trace Tags	Пратеће ознаке
+sr_RS@cyrillic	281a		Wine Internet Explorer	Wine Internet Explorer
+sr_RS@latin	241a		&Back	&Nazad
+sr_RS@latin	241a		&Browse View	&Razgledanje
+sr_RS@latin	241a		&Cell	&Ćelija
+sr_RS@latin	241a		&Cell Properties	Svojstva &ćelije
+sr_RS@latin	241a		&Column	&Kolona
+sr_RS@latin	241a		&Copy	&Umnoži
+sr_RS@latin	241a		&Copy Background	&Umnoži pozadinu
+sr_RS@latin	241a		&Delete	Iz&briši
+sr_RS@latin	241a		&E-mail Picture...	Pošalji sliku &e-poštom...
+sr_RS@latin	241a		&Edit View	&Uređivanje
+sr_RS@latin	241a		&Encoding	&Kodni raspored
+sr_RS@latin	241a		&Go to My Pictures	Pređi na &fotografije
+sr_RS@latin	241a		&Open	&Otvori
+sr_RS@latin	241a		&Open Link	&Otvori vezu
+sr_RS@latin	241a		&Paste	&Ubaci
+sr_RS@latin	241a		&Print	&Štampaj
+sr_RS@latin	241a		&Print Target	&Štampaj objekat
+sr_RS@latin	241a		&Properties	&Svojstva
+sr_RS@latin	241a		&Refresh	&Osveži
+sr_RS@latin	241a		&Row	&Red
+sr_RS@latin	241a		&Save Background As...	&Sačuvaj pozadinu kao...
+sr_RS@latin	241a		&Save Picture As...	&Sačuvaj sliku kao...
+sr_RS@latin	241a		&Save Video As...	&Sačuvaj video snimak kao...
+sr_RS@latin	241a		&Table	&Tabela
+sr_RS@latin	241a		&Table Properties	Svojstva &tabele
+sr_RS@latin	241a		&View Source	&Prikaži izvor
+sr_RS@latin	241a		&w&bPage &p	&w&bStrana &p od &P
+sr_RS@latin	241a		Add to &Favorites...	Dodaj u &omiljene...
+sr_RS@latin	241a		Bottom	Dno
+sr_RS@latin	241a		Copy Shor&tcut	Umnoži &prečicu
+sr_RS@latin	241a		Create Shor&tcut	Napravi &prečicu
+sr_RS@latin	241a		Cu&t	&Iseci
+sr_RS@latin	241a		Cut	Iseci
+sr_RS@latin	241a		Debug Break	Prekid
+sr_RS@latin	241a		Debug View	Prikaz
+sr_RS@latin	241a		Dump DisplayTree	Ispiši prikazno stablo
+sr_RS@latin	241a		Dump FormatCaches	Ispiši privremenu memoriju
+sr_RS@latin	241a		Dump LayoutRects	Ispiši raspored pravougaonika
+sr_RS@latin	241a		Dump Lines	Ispiši linije
+sr_RS@latin	241a		Dump Tracking Info	Ispiši ispravljačke podatke
+sr_RS@latin	241a		Dump Tree	Ispiši stablo
+sr_RS@latin	241a		F&orward	N&apred
+sr_RS@latin	241a		Left Edge	Leva ivica
+sr_RS@latin	241a		Memory Monitor	Nadgledanje memorije
+sr_RS@latin	241a		Open Link in &New Window	Otvori vezu u &novom prozoru
+sr_RS@latin	241a		Open in &New Window	Otvori u &novom prozoru
+sr_RS@latin	241a		P&roperties	&Svojstva
+sr_RS@latin	241a		Page Down	Nadole
+sr_RS@latin	241a		Page Left	Nalevo
+sr_RS@latin	241a		Page Right	Nadesno
+sr_RS@latin	241a		Page Up	Nagore
+sr_RS@latin	241a		Paste	Ubaci
+sr_RS@latin	241a		Performance Meters	Merač performansi
+sr_RS@latin	241a		Play	Reprodukuj
+sr_RS@latin	241a		Pr&int	&Štampaj
+sr_RS@latin	241a		Pr&int Picture...	Štampaj &sliku...
+sr_RS@latin	241a		Resource Failures	Neuspesi resursa
+sr_RS@latin	241a		Rewind	Premotaj
+sr_RS@latin	241a		Right Edge	Desna ivica
+sr_RS@latin	241a		S&how Picture	&Prikaži sliku
+sr_RS@latin	241a		Save HTML	Sačuvaj HTML
+sr_RS@latin	241a		Save Target &As...	Sačuvaj objekat &kao...
+sr_RS@latin	241a		Scroll Down	Pomeri nadole
+sr_RS@latin	241a		Scroll Here	Klizaj ovde
+sr_RS@latin	241a		Scroll Left	Pomeri nalevo
+sr_RS@latin	241a		Scroll Right	Pomeri nadesno
+sr_RS@latin	241a		Scroll Up	Pomeri nagore
+sr_RS@latin	241a		Select &All	Izaberi &sve
+sr_RS@latin	241a		Set As Back&ground	Postavi kao pozadinu
+sr_RS@latin	241a		Set as &Desktop Item	Postavi kao &stavku na radnoj površini
+sr_RS@latin	241a		Set as &Desktop Item...	Postavi kao &stavku na radnoj površini...
+sr_RS@latin	241a		Set as Back&ground	Postavi kao &pozadinu
+sr_RS@latin	241a		Stop	Zaustavi
+sr_RS@latin	241a		Top	Vrh
+sr_RS@latin	241a		Trace Tags	Prateće oznake
+sr_RS@latin	241a		Wine Internet Explorer	Wine Internet Explorer
+sv	001d		&Back	&Bakåt
+sv	001d		&Browse View	&Bläddra-vy
+sv	001d		&Cell	&Cell
+sv	001d		&Cell Properties	&Cellegenskaper
+sv	001d		&Column	&Kolumn
+sv	001d		&Copy	&Kopiera
+sv	001d		&Copy Background	K&opiera bakgrund
+sv	001d		&Delete	&Ta bort
+sv	001d		&E-mail Picture...	Ski&cka bild i e-postmeddelande...
+sv	001d		&Edit View	R&edigera-vy
+sv	001d		&Encoding	Tecken&kodning
+sv	001d		&Go to My Pictures	&Gå till Mina bilder
+sv	001d		&Open	&Öppna
+sv	001d		&Open Link	&Öppna länk
+sv	001d		&Paste	Klistra &in
+sv	001d		&Print	Skriv &ut
+sv	001d		&Print Target	Skriv ut m&ål
+sv	001d		&Properties	&Egenskaper
+sv	001d		&Refresh	Upp&datera
+sv	001d		&Row	&Rad
+sv	001d		&Save Background As...	Spara bakg&rund som...
+sv	001d		&Save Picture As...	Spara bil&d som...
+sv	001d		&Save Video As...	Spara bil&d som...
+sv	001d		&Select	&Markera
+sv	001d		&Table	&Tabell
+sv	001d		&Table Properties	&Tabellegenskaper
+sv	001d		&Undo	&Ångra
+sv	001d		&View Source	&Visa källkod
+sv	001d		&w&bPage &p	&w&bSida &p
+sv	001d		Add to &Favorites...	Lägg till &i Favoriter...
+sv	001d		Bottom	Längst ned
+sv	001d		Copy Shor&tcut	Kopier&a genväg
+sv	001d		Create Shor&tcut	Skapa genv&äg
+sv	001d		Cu&t	Klipp &ut
+sv	001d		Cut	Klipp ut
+sv	001d		F&orward	&Framåt
+sv	001d		Left Edge	Längst åt vänster
+sv	001d		Memory Monitor	Minnesmätare
+sv	001d		Open Link in &New Window	Öppna länk i nytt &fönster
+sv	001d		Open in &New Window	Öppna i nytt &fönster
+sv	001d		P&roperties	&Egenskaper
+sv	001d		Page Down	En sida ned
+sv	001d		Page Left	En sida åt vänster
+sv	001d		Page Right	En sida åt höger
+sv	001d		Page Up	En sida upp
+sv	001d		Paste	Klistra in
+sv	001d		Performance Meters	Prestandamätare
+sv	001d		Play	Spela upp
+sv	001d		Pr&int	Skriv &ut
+sv	001d		Pr&int Picture...	Skriv &ut bild...
+sv	001d		Rewind	Spola tillbaka
+sv	001d		Right Edge	Längst åt höger
+sv	001d		S&how Picture	Visa &bild
+sv	001d		Save HTML	Spara HTML
+sv	001d		Save Target &As...	Spara &mål som...
+sv	001d		Scroll Down	Rulla nedåt
+sv	001d		Scroll Here	Rulla hit
+sv	001d		Scroll Left	Rulla åt vänster
+sv	001d		Scroll Right	Rulla åt höger
+sv	001d		Scroll Up	Rulla uppåt
+sv	001d		Select &All	&Markera allt
+sv	001d		Set As Back&ground	A&nvänd som skrivbordsbakgrund
+sv	001d		Set as &Desktop Item	Använd som &skrivbordsobjekt
+sv	001d		Set as &Desktop Item...	Använd som &skrivbordsobjekt...
+sv	001d		Set as Back&ground	A&nvänd som skrivbordsbakgrund
+sv	001d		Stop	Stopp
+sv	001d		Top	Längst upp
+sv	001d		Wine Internet Explorer	Wine Internet Explorer
+ta	0049		&Open	திற (&O)
+ta	0049		&Properties	பண்புகள் (&P)
+te	004a		&Properties	సమాచారము (&o)
+th	001e		&Open	เปิด
+th	001e		&Properties	ปรับแต่งนาฬิกา
+tr	001f		&Back	&Geri
+tr	001f		&Browse View	&Görünüme Gözat
+tr	001f		&Cell	&Hücre
+tr	001f		&Cell Properties	&Hücre Özellikleri
+tr	001f		&Column	&Sütun
+tr	001f		&Copy	&Kopyala
+tr	001f		&Copy Background	Arkaplanı Ko&pyala
+tr	001f		&Delete	&Sil
+tr	001f		&E-mail Picture...	Resmi &E-postala...
+tr	001f		&Edit View	G&örünümü Düzenle
+tr	001f		&Encoding	&Kodlama
+tr	001f		&Go to My Pictures	Resimlerim Klasörüne &Git
+tr	001f		&Open	&Aç
+tr	001f		&Open Link	&Bağlantıyı Aç
+tr	001f		&Paste	&Yapıştır
+tr	001f		&Print	&Yazdır
+tr	001f		&Print Target	Hedefi Y&azdır
+tr	001f		&Properties	&Özellikler
+tr	001f		&Refresh	&Yenile
+tr	001f		&Row	&Satır
+tr	001f		&Save Background As...	&Arkaplanı Farklı Kaydet...
+tr	001f		&Save Picture As...	&Resmi Farklı Kaydet...
+tr	001f		&Save Video As...	&Videoyu Farklı Kaydet...
+tr	001f		&Select	&Seç
+tr	001f		&Table	&Tablo
+tr	001f		&Table Properties	&Tablo Özellikleri
+tr	001f		&Undo	&Geri Al
+tr	001f		&View Source	&Kaynağı Göster
+tr	001f		&w&bPage &p	&w&bSayfa &p
+tr	001f		Add to &Favorites...	Sık Ku&llanılanlara Ekle...
+tr	001f		Bottom	Alt
+tr	001f		Copy Shor&tcut	&Kısayol Kopyala
+tr	001f		Create Shor&tcut	K&ısayol Oluştur
+tr	001f		Cu&t	&Kes
+tr	001f		Cut	&Kes
+tr	001f		Debug Break	Kesme Hata Ayıklaması Yap
+tr	001f		Debug View	Hata Ayıklama Görünümü
+tr	001f		Dump DisplayTree	Yığın GörüntülemeAğacı
+tr	001f		Dump FormatCaches	Döküm Biçimi Önbellekleri
+tr	001f		Dump LayoutRects	Yığın DüzenDikd
+tr	001f		Dump Lines	Yığın Satırları
+tr	001f		Dump Tracking Info	İzleme Bilgisini Yığ
+tr	001f		Dump Tree	Yığın Ağacı
+tr	001f		F&orward	İ&leri
+tr	001f		Left Edge	Sol Kenar
+tr	001f		Memory Monitor	Bellek İzleyici
+tr	001f		Open Link in &New Window	&Yeni Pencerede Aç
+tr	001f		Open in &New Window	&Yeni Pencerede Aç
+tr	001f		P&roperties	Ö&zellikler
+tr	001f		Page Down	Alttaki Sayfa
+tr	001f		Page Left	Soldaki Sayfa
+tr	001f		Page Right	Sağdaki Sayfa
+tr	001f		Page Up	Üstteki Sayfa
+tr	001f		Paste	Yapıştır
+tr	001f		Performance Meters	Performans Ölçücüleri
+tr	001f		Play	Yürüt
+tr	001f		Pr&int	Ya&zdır
+tr	001f		Pr&int Picture...	Resmi Ya&zdır...
+tr	001f		Resource Failures	Kaynak Hataları
+tr	001f		Rewind	Geri Çevir
+tr	001f		Right Edge	Sağ Kenar
+tr	001f		S&how Picture	Resmi &Göster
+tr	001f		Save HTML	HTML Kaydet
+tr	001f		Save Target &As...	Hedefi &Farklı Kaydet...
+tr	001f		Scroll Down	Aşağı Kaydır
+tr	001f		Scroll Here	Buraya Kaydır
+tr	001f		Scroll Left	Sola Kaydır
+tr	001f		Scroll Right	Sağa Kaydır
+tr	001f		Scroll Up	Yukarı Kaydır
+tr	001f		Select &All	&Tümünü Seç
+tr	001f		Set As Back&ground	Arka&plan Yap
+tr	001f		Set as &Desktop Item	&Masaüstü Ögesi Yap
+tr	001f		Set as &Desktop Item...	Masaüstü Ö&gesi Yap...
+tr	001f		Set as Back&ground	Arka&plan Yap
+tr	001f		Stop	Durdur
+tr	001f		Top	Üst
+tr	001f		Trace Tags	İzleme Etiketleri
+tr	001f		Wine Internet Explorer	Wine Internet Tarayıcısı
+uk	0022		&Back	&Назад
+uk	0022		&Browse View	&Вибрати вигляд
+uk	0022		&Cell	&Комірку
+uk	0022		&Cell Properties	Властивості &Комірки
+uk	0022		&Column	&Стовпчик
+uk	0022		&Copy	&Копіювати
+uk	0022		&Copy Background	&Копіювати тло
+uk	0022		&Delete	Ви&далити
+uk	0022		&E-mail Picture...	Відправити малюнок по &Е-mail...
+uk	0022		&Edit View	&Змінити вигляд
+uk	0022		&Encoding	&Кодування
+uk	0022		&Go to My Pictures	&Перейти до теки Мої Малюнки
+uk	0022		&Open	&Відкрити
+uk	0022		&Open Link	&Відкрити посилання
+uk	0022		&Paste	Вст&авити
+uk	0022		&Print	&Друк
+uk	0022		&Print Target	&Друк об'єкту
+uk	0022		&Properties	В&ластивості
+uk	0022		&Refresh	О&новити
+uk	0022		&Row	&Рядок
+uk	0022		&Save Background As...	&Зберегти тло як...
+uk	0022		&Save Picture As...	&Зберегти малюнок як...
+uk	0022		&Select	&Вибрати
+uk	0022		&Table	&Таблицю
+uk	0022		&Table Properties	Властивості &Таблиці
+uk	0022		&Undo	&Відмінити
+uk	0022		&View Source	&Переглянути вихідний код
+uk	0022		&w&bPage &p	&w&bСторінка &p
+uk	0022		Add to &Favorites...	Додати до &Обраного...
+uk	0022		Bottom	Вниз
+uk	0022		Copy Shor&tcut	Копіювати Ярл&ик
+uk	0022		Create Shor&tcut	Створити &ярлик
+uk	0022		Cu&t	Ви&різати
+uk	0022		Cut	Вирізати
+uk	0022		F&orward	&Вперед
+uk	0022		Left Edge	До лівого краю
+uk	0022		Memory Monitor	Монітор пам'яті
+uk	0022		Open Link in &New Window	Відкрити посилання в &новому вікні
+uk	0022		Open in &New Window	Відкрити в &новому вікні
+uk	0022		P&roperties	Властивост&і
+uk	0022		Page Down	Сторінка вниз
+uk	0022		Page Left	Сторінка вліво
+uk	0022		Page Right	Сторінка вправо
+uk	0022		Page Up	Сторінка вверх
+uk	0022		Paste	Вставити
+uk	0022		Performance Meters	Лічильники швидкодії
+uk	0022		Play	Грати
+uk	0022		Pr&int	&Друк
+uk	0022		Pr&int Picture...	Др&ук малюнка...
+uk	0022		Rewind	Перемотати
+uk	0022		Right Edge	До правого краю
+uk	0022		S&how Picture	Пок&азати малюнок
+uk	0022		Save HTML	Зберегти HTML
+uk	0022		Save Target &As...	Зберегти об'єкт &як...
+uk	0022		Scroll Down	Прокрутити вниз
+uk	0022		Scroll Here	Прокрутити тут
+uk	0022		Scroll Left	Прокрутити вліво
+uk	0022		Scroll Right	Прокрутити вправо
+uk	0022		Scroll Up	Прокрутити вверх
+uk	0022		Select &All	Виділити вс&е
+uk	0022		Set As Back&ground	Зробити &фоновим малюнком
+uk	0022		Set as &Desktop Item	Вст-ти як ел-т &Роб Столу
+uk	0022		Set as &Desktop Item...	Вст-ти як ел-т &Роб Столу...
+uk	0022		Set as Back&ground	Зробити фоновим мал&юнком
+uk	0022		Stop	Зупинити
+uk	0022		Top	Вверх
+uk	0022		Wine Internet Explorer	Оглядач Інтернету Wine
+wa	82c1		&Back	Èn &Erî
+wa	82c1		&Open	&Drovî
+wa	82c1		&Paste	C&laper
+wa	82c1		&Print	&Rexhe
+wa	82c1		&Properties	&Propietés
+wa	82c1		&Undo	&Disfé
+wa	82c1		Cu&t	Cô&per
+wa	82c1		Select &All	&Tchewzi totåfwait
+zh_CN	0804		&Back	向后(&B)
+zh_CN	0804		&Browse View	浏览(&B)
+zh_CN	0804		&Cell	格(&C)
+zh_CN	0804		&Cell Properties	格属性(&C)
+zh_CN	0804		&Column	列(&C)
+zh_CN	0804		&Copy	复制(&C)
+zh_CN	0804		&Copy Background	复制背景(&C)
+zh_CN	0804		&Delete	删除(&D)
+zh_CN	0804		&E-mail Picture...	电邮图片(&E)...
+zh_CN	0804		&Edit View	编辑(&E)
+zh_CN	0804		&Encoding	语言编码(&E)
+zh_CN	0804		&Go to My Pictures	到我的图片(&G)
+zh_CN	0804		&Open	打开(&O)
+zh_CN	0804		&Open Link	打开链接(&O)
+zh_CN	0804		&Paste	粘贴(&P)
+zh_CN	0804		&Print	打印(&P)
+zh_CN	0804		&Print Target	打印目标(&P)
+zh_CN	0804		&Properties	属性(&P)
+zh_CN	0804		&Refresh	刷新(&R)
+zh_CN	0804		&Row	行(&R)
+zh_CN	0804		&Save Background As...	将背景存为(&S)...
+zh_CN	0804		&Save Picture As...	将图片另存为(&S)...
+zh_CN	0804		&Save Video As...	将视频另存为(&S)...
+zh_CN	0804		&Select	选择(&S)
+zh_CN	0804		&Table	表格(&T)
+zh_CN	0804		&Table Properties	表格属性(&T)
+zh_CN	0804		&Undo	撤消(&U)
+zh_CN	0804		&View Source	查看源代码(&V)
+zh_CN	0804		&w&bPage &p	&w&b第 &p 页
+zh_CN	0804		Add to &Favorites...	添加到我的最爱(&F)...
+zh_CN	0804		Bottom	低
+zh_CN	0804		Copy Shor&tcut	复制捷径(&T)
+zh_CN	0804		Create Shor&tcut	创建捷径(&T)
+zh_CN	0804		Cu&t	剪切(&T)
+zh_CN	0804		Cut	剪下
+zh_CN	0804		Debug Break	调试停点
+zh_CN	0804		Debug View	调试视图
+zh_CN	0804		Dump DisplayTree	输出 DisplayTree
+zh_CN	0804		Dump FormatCaches	输出 FormatCaches
+zh_CN	0804		Dump LayoutRects	输出 LayoutRects
+zh_CN	0804		Dump Lines	输出 Lines
+zh_CN	0804		Dump Tracking Info	输出跟踪信息
+zh_CN	0804		Dump Tree	输出 Tree
+zh_CN	0804		F&orward	向前(&O)
+zh_CN	0804		Left Edge	左边缘
+zh_CN	0804		Memory Monitor	内存监视器
+zh_CN	0804		Open Link in &New Window	在新视窗打开链接(&N)
+zh_CN	0804		Open in &New Window	打开新窗口(&N)
+zh_CN	0804		P&roperties	属性(&R)
+zh_CN	0804		Page Down	向下翻页
+zh_CN	0804		Page Left	向左翻页
+zh_CN	0804		Page Right	向右翻页
+zh_CN	0804		Page Up	向上翻页
+zh_CN	0804		Paste	粘贴
+zh_CN	0804		Performance Meters	性能表
+zh_CN	0804		Play	播放
+zh_CN	0804		Pr&int	打印(&I)
+zh_CN	0804		Pr&int Picture...	打印图片(&I)...
+zh_CN	0804		Resource Failures	资源失败
+zh_CN	0804		Rewind	倒回
+zh_CN	0804		Right Edge	右边缘
+zh_CN	0804		S&how Picture	显示图片(&H)
+zh_CN	0804		Save HTML	保存 HTML
+zh_CN	0804		Save Target &As...	将目标存为(&A)...
+zh_CN	0804		Scroll Down	向下滚动
+zh_CN	0804		Scroll Here	滚动这里
+zh_CN	0804		Scroll Left	向左滚动
+zh_CN	0804		Scroll Right	向右滚动
+zh_CN	0804		Scroll Up	向上滚动
+zh_CN	0804		Select &All	全选(&A)
+zh_CN	0804		Set As Back&ground	设为背景(&G)
+zh_CN	0804		Set as &Desktop Item	设置到桌面(&D)
+zh_CN	0804		Set as &Desktop Item...	设为桌面项目(&D)...
+zh_CN	0804		Set as Back&ground	设为背景(&G)
+zh_CN	0804		Stop	停止
+zh_CN	0804		Top	顶
+zh_CN	0804		Trace Tags	跟踪标记
+zh_CN	0804		Wine Internet Explorer	Wine Internet Explorer
+zh_TW	0404		&Back	上一頁(&B)
+zh_TW	0404		&Browse View	瀏覽檢視(&B)
+zh_TW	0404		&Cell	儲存格(&C)
+zh_TW	0404		&Cell Properties	儲存格內容(&C)
+zh_TW	0404		&Column	行(&O)
+zh_TW	0404		&Copy	複製(&C)
+zh_TW	0404		&Copy Background	複製背景(&C)
+zh_TW	0404		&Delete	刪除(&D)
+zh_TW	0404		&E-mail Picture...	電子郵件圖片(&E)...
+zh_TW	0404		&Edit View	編輯檢視(&E)
+zh_TW	0404		&Encoding	編碼(&E)
+zh_TW	0404		&Go to My Pictures	到我的圖片(&G)
+zh_TW	0404		&Open	開啟(&O)
+zh_TW	0404		&Open Link	開啟連結(&O)
+zh_TW	0404		&Paste	貼上(&P)
+zh_TW	0404		&Print	列印(&P)
+zh_TW	0404		&Print Target	列印目標(&P)
+zh_TW	0404		&Properties	內容(&P)
+zh_TW	0404		&Refresh	重新整理(&R)
+zh_TW	0404		&Row	列(&R)
+zh_TW	0404		&Save Background As...	另存背景為(&S)...
+zh_TW	0404		&Save Picture As...	另存圖片(&S)...
+zh_TW	0404		&Save Video As...	另存視訊為(&S)...
+zh_TW	0404		&Select	選擇(&S)
+zh_TW	0404		&Table	表格(&T)
+zh_TW	0404		&Table Properties	表格內容(&T)
+zh_TW	0404		&Undo	復原(&U)
+zh_TW	0404		&View Source	檢視原始碼(&V)
+zh_TW	0404		&w&bPage &p	&w&b第 &p 頁
+zh_TW	0404		Add to &Favorites...	新增至我的最愛(&F)...
+zh_TW	0404		Bottom	底端
+zh_TW	0404		Copy Shor&tcut	複製捷徑(&T)
+zh_TW	0404		Create Shor&tcut	建立捷徑(&T)
+zh_TW	0404		Cu&t	剪下(&T)
+zh_TW	0404		Cut	剪下
+zh_TW	0404		Debug Break	除錯中斷
+zh_TW	0404		Debug View	除錯檢視
+zh_TW	0404		Dump DisplayTree	傾印 DisplayTree
+zh_TW	0404		Dump FormatCaches	傾印 FormatCaches
+zh_TW	0404		Dump LayoutRects	傾印 LayoutRects
+zh_TW	0404		Dump Lines	傾印 Lines
+zh_TW	0404		Dump Tracking Info	傾印追蹤資訊
+zh_TW	0404		Dump Tree	傾印 Tree
+zh_TW	0404		F&orward	下一頁(&O)
+zh_TW	0404		Left Edge	左邊緣
+zh_TW	0404		Memory Monitor	記憶體監控
+zh_TW	0404		Open Link in &New Window	在新視窗開啟連結(&N)
+zh_TW	0404		Open in &New Window	在新視窗中開啟(&N)
+zh_TW	0404		P&roperties	內容(&R)
+zh_TW	0404		Page Down	向下翻頁
+zh_TW	0404		Page Left	向左翻頁
+zh_TW	0404		Page Right	向右翻頁
+zh_TW	0404		Page Up	向上翻頁
+zh_TW	0404		Paste	貼上
+zh_TW	0404		Performance Meters	效能量尺
+zh_TW	0404		Play	播放
+zh_TW	0404		Pr&int	列印(&I)
+zh_TW	0404		Pr&int Picture...	列印圖片(&I)...
+zh_TW	0404		Resource Failures	資源失敗
+zh_TW	0404		Rewind	倒回
+zh_TW	0404		Right Edge	右邊緣
+zh_TW	0404		S&how Picture	顯示圖片(&H)
+zh_TW	0404		Save HTML	儲存 HTML
+zh_TW	0404		Save Target &As...	另存目標(&A)...
+zh_TW	0404		Scroll Down	向下滾動
+zh_TW	0404		Scroll Here	捲動到這裡
+zh_TW	0404		Scroll Left	向左滾動
+zh_TW	0404		Scroll Right	向右滾動
+zh_TW	0404		Scroll Up	向上滾動
+zh_TW	0404		Select &All	全選(&A)
+zh_TW	0404		Set As Back&ground	設為背景(&G)
+zh_TW	0404		Set as &Desktop Item	設定為桌面項目(&D)
+zh_TW	0404		Set as &Desktop Item...	設為桌面項目(&D)...
+zh_TW	0404		Set as Back&ground	設為背景(&G)
+zh_TW	0404		Stop	停止
+zh_TW	0404		Top	頂端
+zh_TW	0404		Trace Tags	追蹤標籤
+zh_TW	0404		Wine Internet Explorer	Wine Internet Explorer

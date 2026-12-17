@@ -8,3 +8,4 @@ publish = false
 
 [dependencies]
 mpf-mferror-runtime = { path = "../crates/mpf-mferror-runtime" }
+mpf-shdoclc-runtime = { path = "../crates/mpf-shdoclc-runtime" }

@@ -1,0 +1,8 @@
+[package]
+name = "mpf-shdoclc-runtime"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Source-owned data-only shdoclc PE resource DLL packaging (menus, strings, HTML)"
+
+[dependencies]

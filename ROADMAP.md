@@ -150,6 +150,16 @@ and native-reference, altered-text and missing-file controls. The existing
 `ported` label now also covers this x86/x64 contract. See
 [porting notes](crates/mpf-mferror-runtime/PORTING.md).
 
+`shdoclc.dll` now has a source-owned x86/x64 data-only resource DLL. Its 118
+leaves (one context menu in 48 languages, two string blocks in 35 and 34
+languages, and `ERROR.HTM`) are built from `shdoclc.rc` and the pinned
+`po/*.po` files exactly as `wrc` and `winebuild` do. Paired builtin/native
+Wine 11.22 runs produced identical traces: every leaf, normal and datafile
+lifecycles, language fallbacks, `LoadStringW`, `LoadMenuIndirectW` walks, and
+native-reference, altered-text and missing-file controls. The existing
+`ported` label now also covers this x86/x64 contract. See
+[porting notes](crates/mpf-shdoclc-runtime/PORTING.md).
+
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
 across clones, with rights-preserving/reducing duplicates, condition-variable
