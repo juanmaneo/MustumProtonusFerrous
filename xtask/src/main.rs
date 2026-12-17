@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   dhcpcsvc6-dll [--target TARGET] [--build-std]
+//!                                   build native Windows dhcpcsvc6.dll
 //!   svrapi-dll [--target TARGET] [--build-std]
 //!                                   build native Windows svrapi.dll
 //!   msdelta-dll [--target TARGET] [--build-std]
@@ -63,6 +65,7 @@ mod compare_all;
 mod coverage;
 mod d3d12core_dll;
 mod data_only_dll;
+mod dhcpcsvc6_dll;
 mod dlls;
 mod dmusic32_dll;
 mod dpnaddr_dll;
@@ -238,6 +241,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  dhcpcsvc6-dll [--target TARGET] [--build-std]
+                                  build native Windows dhcpcsvc6.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/dhcpcsvc6-runtime/dhcpcsvc6.dll
+                                  i686: target/dhcpcsvc6-runtime/i686/dhcpcsvc6.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   svrapi-dll [--target TARGET] [--build-std]
                                   build native Windows svrapi.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -330,6 +341,7 @@ enum Action {
     XpssvcsDll(xpssvcs_dll::BuildOptions),
     MsdeltaDll(msdelta_dll::BuildOptions),
     SvrapiDll(svrapi_dll::BuildOptions),
+    Dhcpcsvc6Dll(dhcpcsvc6_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -435,6 +447,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["dhcpcsvc6-dll", options @ ..] => match dhcpcsvc6_dll::parse_options(options) {
+            Ok(options) => Action::Dhcpcsvc6Dll(options),
             Err(_) => Action::Usage,
         },
         ["svrapi-dll", options @ ..] => match svrapi_dll::parse_options(options) {
@@ -557,6 +573,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::Dhcpcsvc6Dll(options) => report_dll(dhcpcsvc6_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -852,6 +873,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn dhcpcsvc6_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["dhcpcsvc6-dll"])),
+            Action::Dhcpcsvc6Dll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "dhcpcsvc6-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::Dhcpcsvc6Dll(dhcpcsvc6_dll::BuildOptions {
+                target: dhcpcsvc6_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["dhcpcsvc6-dll", "--build-std"],
+            vec!["dhcpcsvc6-dll", "--target", "bad"],
+            vec!["dhcpcsvc6-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "dhcpcsvc6-dll",
+            "target/dhcpcsvc6-runtime/dhcpcsvc6.dll",
+            "target/dhcpcsvc6-runtime/i686/dhcpcsvc6.dll",
         ] {
             assert!(USAGE.contains(text));
         }

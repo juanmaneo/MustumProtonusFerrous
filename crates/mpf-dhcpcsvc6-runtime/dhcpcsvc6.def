@@ -1,0 +1,24 @@
+LIBRARY dhcpcsvc6.dll
+EXPORTS
+    Dhcpv6AcquireParameters=mpf_Dhcpv6AcquireParameters @1
+    Dhcpv6CApiCleanup=mpf_Dhcpv6CApiCleanup @2
+    Dhcpv6CApiInitialize=mpf_Dhcpv6CApiInitialize @3
+    Dhcpv6CancelOperation=mpf_Dhcpv6CancelOperation @4
+    Dhcpv6EnableDhcp=mpf_Dhcpv6EnableDhcp @5
+    Dhcpv6EnableTracing=mpf_Dhcpv6EnableTracing @6
+    Dhcpv6FreeLeaseInfo=mpf_Dhcpv6FreeLeaseInfo @7
+    Dhcpv6FreeLeaseInfoArray=mpf_Dhcpv6FreeLeaseInfoArray @8
+    Dhcpv6GetTraceArray=mpf_Dhcpv6GetTraceArray @9
+    Dhcpv6GetUserClasses=mpf_Dhcpv6GetUserClasses @10
+    Dhcpv6IsEnabled=mpf_Dhcpv6IsEnabled @11
+    Dhcpv6QueryLeaseInfo=mpf_Dhcpv6QueryLeaseInfo @12
+    Dhcpv6QueryLeaseInfoArray=mpf_Dhcpv6QueryLeaseInfoArray @13
+    Dhcpv6ReleaseParameters=mpf_Dhcpv6ReleaseParameters @14
+    Dhcpv6ReleasePrefix=mpf_Dhcpv6ReleasePrefix @15
+    Dhcpv6ReleasePrefixEx=mpf_Dhcpv6ReleasePrefixEx @16
+    Dhcpv6RenewPrefix=mpf_Dhcpv6RenewPrefix @17
+    Dhcpv6RenewPrefixEx=mpf_Dhcpv6RenewPrefixEx @18
+    Dhcpv6RequestParams=mpf_Dhcpv6RequestParams @19
+    Dhcpv6RequestPrefix=mpf_Dhcpv6RequestPrefix @20
+    Dhcpv6RequestPrefixEx=mpf_Dhcpv6RequestPrefixEx @21
+    Dhcpv6SetUserClass=mpf_Dhcpv6SetUserClass @22

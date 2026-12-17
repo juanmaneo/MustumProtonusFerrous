@@ -1,19 +1,23 @@
-//! Port of the portable logic in Wine's `dlls/dhcpcsvc6/dhcpcsvc6.spec`.
+//! Portable export/exception-record model of Wine 11.22 `dlls/dhcpcsvc6/dhcpcsvc6.spec`,
+//! pinned at `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! `dlls/dhcpcsvc6` has no C source, so its only code is the `@ stub` exports. The port covers
-//! the export table and the stub records those exports raise.
+//! The module has no own C source: shared `libs/winecrt0/{dll_main.c,stub.c}` supplies
+//! its default entry and raising stubs. This model returns records, not native ABI/SEH proof.
+//! See the [native runtime port](../../mpf-dhcpcsvc6-runtime/PORTING.md) for that implementation,
+//! source prefer-native policy, build commands and the distinction between baseline and paired proof.
 //!
 //! Ported:
 //! - `dhcpcsvc6.spec` export table: [`EXPORTS`], [`export_stub`]
 //! - The 22 `@ stub` exports, one helper each, named by snake_casing the C name, for example
 //!   [`dhcpv6_c_api_initialize`] for `Dhcpv6CApiInitialize`
-//! - The `__wine_spec_unimplemented_stub` record they raise: [`wine_spec_unimplemented_stub`],
+//! - The `libs/winecrt0/stub.c` `__wine_spec_unimplemented_stub` payload: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], with `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE` from
 //!   `include/winternl.h` and `include/winnt.h`
 //!
-//! Skipped:
-//! - The loop in `__wine_spec_unimplemented_stub` that raises the record and never returns, and
-//!   the `ExceptionAddress` field. The port returns the record instead.
+//! Skipped by this portable model, not by the native runtime:
+//! - Native ABI/SEH and the imported `RaiseException` retry loop in `libs/winecrt0/stub.c`,
+//!   which raises `0x80000100` noncontinuably with two string pointers, without a `FIXME` logger.
+//!   The model returns a record instead and does not model `ExceptionAddress` or the default entry.
 //! - Ordinal function names. Every export in the spec has a name, so the port takes names only.
 //! - `EXTRADLLFLAGS = -Wb,--prefer-native` in `dlls/dhcpcsvc6/Makefile.in`, which is a build flag.
 

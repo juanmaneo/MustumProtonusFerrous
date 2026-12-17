@@ -17,8 +17,10 @@ pub struct StubException {
     pub function: &'static str,
 }
 
-/// `__wine_spec_unimplemented_stub` from `dlls/ntdll/exception.c`. The C function raises
-/// the record in a loop and never returns, so the port returns the record instead.
+/// Models `__wine_spec_unimplemented_stub` from pinned Wine 11.22 `libs/winecrt0/stub.c`.
+/// The shared helper loops on imported `RaiseException(0x80000100, 1, 2, args)` with
+/// module/function string pointers, retrying if it returns; there is no `FIXME` logger.
+/// This portable model returns a record instead of implementing the native ABI/SEH behavior.
 pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str) -> StubException {
     StubException {
         code: EXCEPTION_WINE_STUB,
