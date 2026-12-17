@@ -125,6 +125,22 @@ altered-export and missing-file controls. The existing `ported` label now also
 covers this x86/x64 contract. See
 [porting notes](crates/mpf-msvcp140_codecvt_ids-runtime/PORTING.md).
 
+`bcryptprimitives.dll` now has a native x86/x64 `no_std` DLL. It exports
+stdcall `ProcessPrng` at ordinal 1, imports `advapi32!SystemFunction036` and
+`kernel32!DisableThreadLibraryCalls` in Wine's order, and uses winecrt0's
+default entry. Paired builtin/native Wine 11.22 runs produced identical traces
+matching the source-derived traces:
+
+- real calls at 12 sizes
+- 12 x64 / 8 x86 IAT-hooked backend cases (low-byte `BOOLEAN`, last error,
+  `ULONG_MAX` chunk split)
+- three invalid-buffer faults (`c0000005`)
+- 24 entry cases
+- native-reference, altered-export and missing-file controls
+
+The existing `ported` label now also covers this x86/x64 contract. See
+[porting notes](crates/mpf-bcryptprimitives-runtime/PORTING.md).
+
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
 across clones, with rights-preserving/reducing duplicates, condition-variable

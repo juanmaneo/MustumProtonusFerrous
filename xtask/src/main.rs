@@ -31,8 +31,11 @@
 //!                                   build native Windows dsrole.dll (default x64)
 //!   msvcp140_codecvt_ids-dll [--target TARGET] [--build-std]
 //!                                   build native Windows msvcp140_codecvt_ids.dll
+//!   bcryptprimitives-dll [--target TARGET] [--build-std]
+//!                                   build native Windows bcryptprimitives.dll
 
 mod acledit_dll;
+mod bcryptprimitives_dll;
 mod compare_all;
 mod coverage;
 mod dlls;
@@ -111,6 +114,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   i686: target/msvcp140_codecvt_ids-runtime/i686/msvcp140_codecvt_ids.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
+  bcryptprimitives-dll [--target TARGET] [--build-std]
+                                  build native Windows bcryptprimitives.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/bcryptprimitives-runtime/bcryptprimitives.dll
+                                  i686: target/bcryptprimitives-runtime/i686/bcryptprimitives.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
   dpnaddr-dll [--target TARGET]    build data-only Windows dpnaddr.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/dpnaddr-runtime/dpnaddr.dll
@@ -180,6 +190,7 @@ enum Action {
     VgaDll(vga_dll::BuildOptions),
     MsimsgDll(msimsg_dll::BuildOptions),
     Msvcp140CodecvtIdsDll(msvcp140_codecvt_ids_dll::BuildOptions),
+    BcryptprimitivesDll(bcryptprimitives_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -238,6 +249,12 @@ fn parse(args: &[String]) -> Action {
         ["msvcp140_codecvt_ids-dll", options @ ..] => {
             match msvcp140_codecvt_ids_dll::parse_options(options) {
                 Ok(options) => Action::Msvcp140CodecvtIdsDll(options),
+                Err(_) => Action::Usage,
+            }
+        }
+        ["bcryptprimitives-dll", options @ ..] => {
+            match bcryptprimitives_dll::parse_options(options) {
+                Ok(options) => Action::BcryptprimitivesDll(options),
                 Err(_) => Action::Usage,
             }
         }
@@ -308,6 +325,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         )),
         Action::Msvcp140CodecvtIdsDll(options) => report_dll(
             msvcp140_codecvt_ids_dll::build_with_options(&project_root(), cargo, options),
+        ),
+        Action::BcryptprimitivesDll(options) => report_dll(
+            bcryptprimitives_dll::build_with_options(&project_root(), cargo, options),
         ),
         Action::Help => {
             println!("{USAGE}");
@@ -510,6 +530,37 @@ mod tests {
             Action::Usage
         );
         assert!(USAGE.contains("gameinput-dll"));
+    }
+
+    #[test]
+    fn bcryptprimitives_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let command = "bcryptprimitives-dll";
+        assert_eq!(
+            parse(&args(&[command])),
+            Action::BcryptprimitivesDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                command,
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::BcryptprimitivesDll(bcryptprimitives_dll::BuildOptions {
+                target: bcryptprimitives_dll::Target::I686,
+                build_std: true
+            })
+        );
+        assert_eq!(parse(&args(&[command, "--build-std"])), Action::Usage);
+        assert_eq!(parse(&args(&[command, "--target", "bad"])), Action::Usage);
+        for text in [
+            command,
+            "target/bcryptprimitives-runtime/bcryptprimitives.dll",
+            "target/bcryptprimitives-runtime/i686/bcryptprimitives.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
     }
 
     #[test]

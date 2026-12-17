@@ -9,7 +9,8 @@
 //! - RtlGenRandom (SystemFunction036, advapi32): the OS random source. It is
 //!   injected as a callback, so the port never calls the OS.
 //! - The stdcall export and BOOL return ABI (bcryptprimitives.spec). The Rust
-//!   API returns bool, and the export wrapper is not ported.
+//!   API returns bool, and the export wrapper is not ported here. The native
+//!   x86/x64 DLL is `mpf-bcryptprimitives-runtime` (see its PORTING.md).
 
 mod prng;
 
