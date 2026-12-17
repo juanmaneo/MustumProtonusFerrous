@@ -1,0 +1,6 @@
+LIBRARY ksuser.dll
+EXPORTS
+    KsCreateAllocator=mpf_KsCreateAllocator @1
+    KsCreateClock=mpf_KsCreateClock @2
+    KsCreatePin=mpf_KsCreatePin @3
+    KsCreateTopologyNode=mpf_KsCreateTopologyNode @4

@@ -45,6 +45,8 @@
 //!                                   build native Windows mf3216.dll
 //!   d3d12core-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3d12core.dll
+//!   ksuser-dll [--target TARGET] [--build-std]
+//!                                   build native Windows ksuser.dll
 
 mod acledit_dll;
 mod apisetschema_dll;
@@ -60,6 +62,7 @@ mod dsrole_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
+mod ksuser_dll;
 mod mf3216_dll;
 mod mferror_dll;
 mod msimsg_dll;
@@ -207,6 +210,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  ksuser-dll [--target TARGET] [--build-std]
+                                  build native Windows ksuser.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/ksuser-runtime/ksuser.dll
+                                  i686: target/ksuser-runtime/i686/ksuser.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
 /// Test helpers shared by the unit tests of every module.
@@ -270,6 +281,7 @@ enum Action {
     Stdole32Tlb(stdole32_tlb::BuildOptions),
     Mf3216Dll(mf3216_dll::BuildOptions),
     D3d12coreDll(d3d12core_dll::BuildOptions),
+    KsuserDll(ksuser_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -367,6 +379,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["d3d12core-dll", options @ ..] => match d3d12core_dll::parse_options(options) {
             Ok(options) => Action::D3d12coreDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["ksuser-dll", options @ ..] => match ksuser_dll::parse_options(options) {
+            Ok(options) => Action::KsuserDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -467,6 +483,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::D3d12coreDll(options) => report_dll(d3d12core_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::KsuserDll(options) => report_dll(ksuser_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -747,6 +768,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn ksuser_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["ksuser-dll"])),
+            Action::KsuserDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "ksuser-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::KsuserDll(ksuser_dll::BuildOptions {
+                target: ksuser_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["ksuser-dll", "--build-std"],
+            vec!["ksuser-dll", "--target", "bad"],
+            vec!["ksuser-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "ksuser-dll",
+            "target/ksuser-runtime/ksuser.dll",
+            "target/ksuser-runtime/i686/ksuser.dll",
         ] {
             assert!(USAGE.contains(text));
         }

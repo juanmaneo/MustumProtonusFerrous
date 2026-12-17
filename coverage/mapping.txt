@@ -512,7 +512,7 @@ dlls/iprop               mpf-iprop                partial
 dlls/irprops.cpl         mpf-irprops_cpl          partial
 dlls/itircl              mpf-itircl               partial
 dlls/ksproxy.ax          mpf-ksproxy_ax           partial
-dlls/ksuser              mpf-ksuser               partial
+dlls/ksuser              mpf-ksuser               ported
 dlls/lz32                mpf-lz32                 ported
 dlls/mapistub            mpf-mapistub             partial
 dlls/mferror             mpf-mferror              ported

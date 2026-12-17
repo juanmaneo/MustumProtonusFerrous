@@ -1301,6 +1301,10 @@ name = "mpf-ksuser"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-ksuser-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-ktmw32"
 version = "0.1.0"
 

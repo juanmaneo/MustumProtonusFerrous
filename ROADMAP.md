@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      691 partial + 56 marked `ported`; DLL-only: 690 partial + 54 marked `ported`.
+      690 partial + 57 marked `ported`; DLL-only: 689 partial + 55 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -226,6 +226,17 @@ diagnostics. Entry/export/payload corruption and missing-native controls
 passed on both architectures. The mapping moves from `partial` to `ported`
 for this stub/entry contract, not Direct3D functionality or vkd3d. See
 [porting notes](crates/mpf-d3d12core-runtime/PORTING.md).
+
+`ksuser.dll` now has a source-owned x86/x64 native DLL with all four Wine-spec
+exception stubs, default BOOL entry and complete 864-byte version resource.
+Paired Wine 11.22 runs matched repeated 2,935-line main traces, all exception
+diagnostics and 31-line resource lifecycle traces. The source-derived version
+5.3.0.900 payload matches byte-for-byte; only three valueless-container type
+words from windres are normalized during construction. Normal, datafile and
+image-resource loads, altered-version/wrong-handle controls, real builtin
+mutation overlays and missing-native rejection passed. The mapping moves
+from `partial` to `ported` for this stub/resource contract, not kernel-streaming
+functionality. See [porting notes](crates/mpf-ksuser-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
