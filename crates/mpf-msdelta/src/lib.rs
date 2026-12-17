@@ -1,7 +1,13 @@
-//! Port of the portable logic in Wine's `dlls/msdelta/msdelta.spec` and `dlls/msdelta/Makefile.in`.
+//! Portable export/exception model of Wine 11.22 `dlls/msdelta` (`msdelta.spec` and `Makefile.in`).
 //!
-//! `dlls/msdelta` has no `.c`, `.idl`, `.rc` or `.tlb` file. Its spec exports 15 names, all `@ stub`,
-//! so this port models those stubs and the export table. The crate is partial by design.
+//! `dlls/msdelta` has no `.c`, `.idl`, `.rc` or `.tlb` file. Its spec exports 15 names, all `@ stub`.
+//! Winebuild routes them to `__wine_spec_unimplemented_stub` in `libs/winecrt0/stub.c`, not
+//! `dlls/ntdll/exception.c`. That pinned shared helper loops on imported `RaiseException` and
+//! has no `FIXME` logger; Wine's exception dispatcher may emit diagnostics instead.
+//!
+//! The separate [native runtime](../../mpf-msdelta-runtime/PORTING.md) implements x86/x64 entry,
+//! raising stubs and image flags. This model returns records; it does not execute native
+//! ABI/SEH or loader policy. Paired native proof remains pending main's integrated live runs.
 //!
 //! Ported:
 //! - `msdelta.spec` export table: [`EXPORTS`], [`export_stub`]
@@ -13,8 +19,11 @@
 //! - The delta logic (`ApplyDelta*`, `CreateDelta*`, `GetDeltaInfo*`, `GetDeltaSignature*`,
 //!   `DeltaFree`, `DeltaNormalizeProvidedB`). Wine ships only the stubs, so the reference has no
 //!   code to port.
-//! - `EXTRADLLFLAGS = -Wb,--prefer-native` in `Makefile.in`. It changes the build, not runtime
-//!   behaviour.
+//! - The imported `RaiseException` call/retry loop, native calling convention and SEH delivery.
+//! - The default entry from `libs/winecrt0/dll_main.c`: attach-only
+//!   `DisableThreadLibraryCalls`, ignored backend result/reserved pointer, unconditional TRUE.
+//! - `EXTRADLLFLAGS = -Wb,--prefer-native`: image bit 0x10 and Wine loader selection, not
+//!   portable model behavior. Default competition consults the builtin's bit, not the candidate's.
 
 mod exports;
 mod stub;

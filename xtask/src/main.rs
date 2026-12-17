@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   msdelta-dll [--target TARGET] [--build-std]
+//!                                   build native Windows msdelta.dll
 //!   xpssvcs-dll [--target TARGET] [--build-std]
 //!                                   build native Windows xpssvcs.dll
 
@@ -69,6 +71,7 @@ mod json;
 mod ksuser_dll;
 mod mf3216_dll;
 mod mferror_dll;
+mod msdelta_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod shdoclc_dll;
@@ -232,6 +235,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  msdelta-dll [--target TARGET] [--build-std]
+                                  build native Windows msdelta.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/msdelta-runtime/msdelta.dll
+                                  i686: target/msdelta-runtime/i686/msdelta.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   xpssvcs-dll [--target TARGET] [--build-std]
                                   build native Windows xpssvcs.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -306,6 +317,7 @@ enum Action {
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
     XpssvcsDll(xpssvcs_dll::BuildOptions),
+    MsdeltaDll(msdelta_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -411,6 +423,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["msdelta-dll", options @ ..] => match msdelta_dll::parse_options(options) {
+            Ok(options) => Action::MsdeltaDll(options),
             Err(_) => Action::Usage,
         },
         ["xpssvcs-dll", options @ ..] => match xpssvcs_dll::parse_options(options) {
@@ -525,6 +541,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::MsdeltaDll(options) => report_dll(msdelta_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -810,6 +831,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn msdelta_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["msdelta-dll"])),
+            Action::MsdeltaDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "msdelta-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::MsdeltaDll(msdelta_dll::BuildOptions {
+                target: msdelta_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["msdelta-dll", "--build-std"],
+            vec!["msdelta-dll", "--target", "bad"],
+            vec!["msdelta-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "msdelta-dll",
+            "target/msdelta-runtime/msdelta.dll",
+            "target/msdelta-runtime/i686/msdelta.dll",
         ] {
             assert!(USAGE.contains(text));
         }

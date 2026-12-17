@@ -17,8 +17,9 @@ pub struct StubException {
     pub function: &'static str,
 }
 
-/// `__wine_spec_unimplemented_stub` from `dlls/ntdll/exception.c`. The C function raises
-/// the record in a loop and never returns, so the port returns the record instead.
+/// Record model of `__wine_spec_unimplemented_stub` from `libs/winecrt0/stub.c`.
+/// The C helper loops on imported `RaiseException`; this portable model returns
+/// its payload instead. The native runtime implements the raising/retry behavior.
 pub fn wine_spec_unimplemented_stub(module: &'static str, function: &'static str) -> StubException {
     StubException {
         code: EXCEPTION_WINE_STUB,

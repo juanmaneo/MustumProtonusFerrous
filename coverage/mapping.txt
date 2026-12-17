@@ -519,7 +519,7 @@ dlls/mferror             mpf-mferror              ported
 dlls/mscat32             mpf-mscat32              ported
 dlls/mscorwks            mpf-mscorwks             partial
 dlls/msctfp              mpf-msctfp               partial
-dlls/msdelta             mpf-msdelta              partial
+dlls/msdelta             mpf-msdelta              ported
 dlls/mshtml.tlb          mpf-mshtml_tlb           partial
 dlls/msimsg              mpf-msimsg               ported
 dlls/msls31              mpf-msls31               partial

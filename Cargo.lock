@@ -1565,6 +1565,10 @@ name = "mpf-msdelta"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-msdelta-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-msdmo"
 version = "0.1.0"
 

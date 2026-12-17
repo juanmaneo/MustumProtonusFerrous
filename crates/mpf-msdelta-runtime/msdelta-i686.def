@@ -1,0 +1,17 @@
+LIBRARY msdelta.dll
+EXPORTS
+    ApplyDeltaA=mpf_ApplyDeltaA @1
+    ApplyDeltaB=mpf_ApplyDeltaB @2
+    ApplyDeltaProvidedB=mpf_ApplyDeltaProvidedB @3
+    ApplyDeltaW=mpf_ApplyDeltaW @4
+    CreateDeltaA=mpf_CreateDeltaA @5
+    CreateDeltaB=mpf_CreateDeltaB @6
+    CreateDeltaW=mpf_CreateDeltaW @7
+    DeltaFree=mpf_DeltaFree @8
+    DeltaNormalizeProvidedB=mpf_DeltaNormalizeProvidedB @9
+    GetDeltaInfoA=mpf_GetDeltaInfoA @10
+    GetDeltaInfoB=mpf_GetDeltaInfoB @11
+    GetDeltaInfoW=mpf_GetDeltaInfoW @12
+    GetDeltaSignatureA=mpf_GetDeltaSignatureA @13
+    GetDeltaSignatureB=mpf_GetDeltaSignatureB @14
+    GetDeltaSignatureW=mpf_GetDeltaSignatureW @15

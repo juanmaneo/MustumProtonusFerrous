@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      688 partial + 59 marked `ported`; DLL-only: 687 partial + 57 marked `ported`.
+      687 partial + 60 marked `ported`; DLL-only: 686 partial + 58 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -261,6 +261,19 @@ fingerprints. Mutation and missing-native rejection controls passed. The
 mapping moves from `partial` to `ported` for this stub/entry/loader-policy
 contract, not XPS functionality. See
 [porting notes](crates/mpf-xpssvcs-runtime/PORTING.md).
+
+`msdelta.dll` now has a source-owned x86/x64 native DLL with all 15 Wine-spec
+exception stubs, default BOOL entry and source-required prefer-native bit.
+Paired Wine 11.22 runs matched repeated 3,009-line API traces and complete
+92-line x64 / 183-line WoW64 diagnostics. Each probe covers 2,880 entry calls,
+90 stub catches, one positive caller-SEH control and 30 retry cases. Both
+24-case system-directory competition matrices and all mutation/no-fallback
+controls passed per architecture. Two x86 aggregate runs strictly rejected
+extra reference-side `safe_close()` diagnostics; the standalone baseline and
+unchanged focused paired confirmation passed separately, without suppression.
+The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
+contract, not delta-compression functionality. See
+[porting notes](crates/mpf-msdelta-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
