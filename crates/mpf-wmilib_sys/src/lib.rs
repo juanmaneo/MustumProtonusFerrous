@@ -1,4 +1,8 @@
-//! Port of the portable logic in Wine's `dlls/wmilib.sys/main.c` and `dlls/wmilib.sys/wmilib.sys.spec`.
+//! Portable model of Wine 11.22 `dlls/wmilib.sys/{main.c,wmilib.sys.spec}` and
+//! `libs/winecrt0/stub.c`, not a native ABI runtime or an actual WMI implementation.
+//!
+//! The separate `mpf-wmilib-runtime` crate supplies the native x86/x64 driver entry,
+//! PE exports and real exception paths; it does not depend on this model.
 //!
 //! Ported:
 //! - `DriverEntry`, which returns `STATUS_SUCCESS` without using its arguments: [`driver_entry`],
@@ -9,11 +13,14 @@
 //!   [`wmi_system_control`], [`wine_spec_unimplemented_stub`], [`StubException`], [`MODULE_NAME`],
 //!   [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
 //!
-//! Skipped:
+//! Omitted from this portable model (not from the separate native runtime):
 //! - The `driver` and `path` arguments of `DriverEntry`: the C body never reads them.
-//! - The `WINAPI` and `__cdecl` calling conventions.
-//! - Ordinal exports: every export in the spec has a name, so the ordinal form of the `function`
-//!   field is never used.
+//! - Native calling conventions, PE loading and name/ordinal export lookup.
+//! - Raising/unwinding exceptions and the retry loop if `RaiseException` returns:
+//!   helpers return a [`StubException`] value instead.
+//!
+//! Every spec export is named, so the modeled exception's `function` field is a
+//! name rather than an ordinal. This does not mean native ordinal lookup is absent.
 
 mod driver;
 mod stub;

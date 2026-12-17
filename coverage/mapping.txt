@@ -439,7 +439,7 @@ dlls/winusb             mpf-winusb           partial
 dlls/wkscli             mpf-wkscli           partial
 dlls/wldp               mpf-wldp             partial
 dlls/wmadmod            mpf-wmadmod          partial
-dlls/wmilib.sys         mpf-wmilib_sys       partial
+dlls/wmilib.sys         mpf-wmilib_sys       ported
 dlls/wmp                mpf-wmp              partial
 dlls/wmvdecod           mpf-wmvdecod         partial
 dlls/wofutil            mpf-wofutil          partial

@@ -1,0 +1,7 @@
+LIBRARY wmilib.sys
+EXPORTS
+    DllInitialize=mpf_DllInitialize @1 PRIVATE
+    DllUnload=mpf_DllUnload @2 PRIVATE
+    WmiCompleteRequest=mpf_WmiCompleteRequest @3 PRIVATE
+    WmiFireEvent=mpf_WmiFireEvent @4 PRIVATE
+    WmiSystemControl=mpf_WmiSystemControl @5 PRIVATE

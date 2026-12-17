@@ -3080,6 +3080,10 @@ name = "mpf-wmi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-wmilib-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-wmilib_sys"
 version = "0.1.0"
 

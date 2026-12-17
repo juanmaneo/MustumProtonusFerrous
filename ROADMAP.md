@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      695 partial + 52 marked `ported`; DLL-only: 694 partial + 50 marked `ported`.
+      694 partial + 53 marked `ported`; DLL-only: 693 partial + 51 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -178,6 +178,19 @@ Controls verify altered-map consumption, invalid-version rejection and missing
 native-file rejection. The mapping moves from `partial` to `ported` for this
 x86/x64 image contract, not replacement ntdll code or native-Windows proof. See
 [porting notes](crates/mpf-apisetschema-runtime/PORTING.md).
+
+`wmilib.sys` now has a source-owned x86/x64 native image with Wine's
+nonexported, zero-returning driver entry and all five unknown-signature
+exception stubs. Paired Wine 11.22 runs matched repeated 131-line traces:
+75 entry cases, 30 stub catches, 10 returning-backend retry cases, real caller
+SEH/finally continuation, and loader/thread/unload/reload behavior. Diagnostic
+stderr also matches (31 x64 / 62 WoW64 lines), normalizing only absolute PCs.
+Entry/export/payload corruption and missing-file controls passed in both lanes.
+Sub-page alignment preserves Wine's driver classification; x86 stubs are
+position-independent because Wine skips relocation for that geometry. The
+mapping moves from `partial` to `ported` for this source-defined stub contract,
+not actual WMI functionality. See
+[porting notes](crates/mpf-wmilib-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
