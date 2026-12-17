@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      697 partial + 50 marked `ported`; DLL-only: 696 partial + 48 marked `ported`.
+      696 partial + 51 marked `ported`; DLL-only: 695 partial + 49 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -159,6 +159,15 @@ lifecycles, language fallbacks, `LoadStringW`, `LoadMenuIndirectW` walks, and
 native-reference, altered-text and missing-file controls. The existing
 `ported` label now also covers this x86/x64 contract. See
 [porting notes](crates/mpf-shdoclc-runtime/PORTING.md).
+
+`tzres.dll` now has a source-owned x86/x64 data-only resource DLL. Its 2,795
+`RT_STRING` leaves (426 time-zone strings in 21 languages) are built from
+`tzres.rc` and the pinned `po/*.po` files by the shared data-only builder.
+Paired builtin/native Wine 11.22 runs produced identical traces: every leaf,
+normal and datafile lifecycles, language fallbacks, `LoadStringW`, and
+native-reference, altered-text and missing-file controls. The mapping entry
+moves from `partial` to `ported` for this x86/x64 contract. See
+[porting notes](crates/mpf-tzres-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

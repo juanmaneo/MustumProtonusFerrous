@@ -35,11 +35,13 @@
 //!                                   build native Windows bcryptprimitives.dll
 //!   mferror-dll [--target TARGET]   build message-table-only Windows mferror.dll
 //!   shdoclc-dll [--target TARGET]   build data-only resource Windows shdoclc.dll
+//!   tzres-dll [--target TARGET]     build data-only resource Windows tzres.dll
 
 mod acledit_dll;
 mod bcryptprimitives_dll;
 mod compare_all;
 mod coverage;
+mod data_only_dll;
 mod dlls;
 mod dmusic32_dll;
 mod dpnaddr_dll;
@@ -51,6 +53,7 @@ mod mferror_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod shdoclc_dll;
+mod tzres_dll;
 mod version_dll;
 mod vga_dll;
 
@@ -149,6 +152,11 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   x64: target/shdoclc-runtime/shdoclc.dll
                                   i686: target/shdoclc-runtime/i686/shdoclc.dll
                                   no Rust DLL code; --build-std is not applicable
+  tzres-dll [--target TARGET]      build data-only resource Windows tzres.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/tzres-runtime/tzres.dll
+                                  i686: target/tzres-runtime/i686/tzres.dll
+                                  no Rust DLL code; --build-std is not applicable
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -207,6 +215,7 @@ enum Action {
     BcryptprimitivesDll(bcryptprimitives_dll::BuildOptions),
     MferrorDll(mferror_dll::BuildOptions),
     ShdoclcDll(shdoclc_dll::BuildOptions),
+    TzresDll(tzres_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -280,6 +289,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["shdoclc-dll", options @ ..] => match shdoclc_dll::parse_options(options) {
             Ok(options) => Action::ShdoclcDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["tzres-dll", options @ ..] => match tzres_dll::parse_options(options) {
+            Ok(options) => Action::TzresDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -358,6 +371,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         }
         Action::ShdoclcDll(options) => {
             report_dll(shdoclc_dll::build_with_options(&project_root(), options))
+        }
+        Action::TzresDll(options) => {
+            report_dll(tzres_dll::build_with_options(&project_root(), options))
         }
         Action::Help => {
             println!("{USAGE}");
@@ -599,7 +615,7 @@ mod tests {
         assert_eq!(
             parse(&args(&[command, "--target", "i686-pc-windows-gnu"])),
             Action::ShdoclcDll(shdoclc_dll::BuildOptions {
-                target: shdoclc_dll::Target::I686,
+                target: data_only_dll::Target::I686,
                 build_std: false
             })
         );
@@ -609,6 +625,32 @@ mod tests {
             command,
             "target/shdoclc-runtime/shdoclc.dll",
             "target/shdoclc-runtime/i686/shdoclc.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn tzres_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let command = "tzres-dll";
+        assert_eq!(
+            parse(&args(&[command])),
+            Action::TzresDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[command, "--target", "i686-pc-windows-gnu"])),
+            Action::TzresDll(tzres_dll::BuildOptions {
+                target: data_only_dll::Target::I686,
+                build_std: false
+            })
+        );
+        assert_eq!(parse(&args(&[command, "--build-std"])), Action::Usage);
+        assert_eq!(parse(&args(&[command, "--target", "bad"])), Action::Usage);
+        for text in [
+            command,
+            "target/tzres-runtime/tzres.dll",
+            "target/tzres-runtime/i686/tzres.dll",
         ] {
             assert!(USAGE.contains(text));
         }

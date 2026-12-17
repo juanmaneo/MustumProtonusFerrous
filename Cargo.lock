@@ -2473,6 +2473,10 @@ name = "mpf-tzres"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-tzres-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-ucrtbase"
 version = "0.1.0"
 
@@ -3421,4 +3425,5 @@ version = "0.1.0"
 dependencies = [
  "mpf-mferror-runtime",
  "mpf-shdoclc-runtime",
+ "mpf-tzres-runtime",
 ]

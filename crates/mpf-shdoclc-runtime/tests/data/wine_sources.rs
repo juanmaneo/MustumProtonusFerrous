@@ -6,9 +6,9 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 type Result<T> = std::result::Result<T, String>;
 
-/// `get_language_from_name(unix_to_win_locale(po))` for every po file that
-/// translates at least one shdoclc string (others are never emitted). The
-/// live oracle checks each value with Wine's `LocaleNameToLCID`.
+/// `get_language_from_name(unix_to_win_locale(po))` for po files that
+/// translate at least one shdoclc string (unused entries are never emitted).
+/// The builtin's enumerated leaf languages confirm the values that are used.
 pub const LANGUAGES: [(&str, u16); 48] = [
     ("ar", 0x0001),
     ("ast", 0x8026),
