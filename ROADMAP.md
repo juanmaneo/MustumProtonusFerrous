@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      683 partial + 64 marked `ported`; DLL-only: 682 partial + 62 marked `ported`.
+      682 partial + 65 marked `ported`; DLL-only: 681 partial + 63 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -322,6 +322,18 @@ Paired Wine 11.22 runs matched repeated 3,156-line API traces and complete
 passed per architecture on the first attempt. The mapping moves from `partial`
 to `ported` for this stub/entry/loader-policy contract, not terminal-services
 functionality. See [porting notes](crates/mpf-utildll-runtime/PORTING.md).
+
+`feclient.dll` now has a source-owned x86/x64 native DLL with all 50 Wine-spec
+exception stubs, preserving nonalphabetical source ordinals, default BOOL entry
+and ordinary bit-clear DLL characteristics. Paired Wine 11.22 runs matched
+repeated 3,254-line API traces and complete 302-line x64 / 603-line WoW64
+diagnostics. Each probe covers 2,880 entry calls, 300 stub catches, one positive
+caller-SEH control and 100 retry cases. All 24-case system-directory matrices
+and mutation/no-fallback controls passed per architecture. An initial x86
+paired run rejected an extra `safe_close()` diagnostic; unchanged confirmation
+passed without filtering. The mapping moves from `partial` to `ported` for
+this stub/entry/loader-policy contract, not encryption or data-protection
+functionality. See [porting notes](crates/mpf-feclient-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

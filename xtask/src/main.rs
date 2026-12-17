@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   feclient-dll [--target TARGET] [--build-std]
+//!                                   build native Windows feclient.dll
 //!   utildll-dll [--target TARGET] [--build-std]
 //!                                   build native Windows utildll.dll
 //!   wmasf-dll [--target TARGET] [--build-std]
@@ -74,6 +76,7 @@ mod dlls;
 mod dmusic32_dll;
 mod dpnaddr_dll;
 mod dsrole_dll;
+mod feclient_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
@@ -247,6 +250,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  feclient-dll [--target TARGET] [--build-std]
+                                  build native Windows feclient.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/feclient-runtime/feclient.dll
+                                  i686: target/feclient-runtime/i686/feclient.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   utildll-dll [--target TARGET] [--build-std]
                                   build native Windows utildll.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -366,6 +377,7 @@ enum Action {
     Dhcpcsvc6Dll(dhcpcsvc6_dll::BuildOptions),
     WmasfDll(wmasf_dll::BuildOptions),
     UtildllDll(utildll_dll::BuildOptions),
+    FeclientDll(feclient_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -471,6 +483,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["feclient-dll", options @ ..] => match feclient_dll::parse_options(options) {
+            Ok(options) => Action::FeclientDll(options),
             Err(_) => Action::Usage,
         },
         ["utildll-dll", options @ ..] => match utildll_dll::parse_options(options) {
@@ -605,6 +621,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::FeclientDll(options) => report_dll(feclient_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -915,6 +936,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn feclient_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["feclient-dll"])),
+            Action::FeclientDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "feclient-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::FeclientDll(feclient_dll::BuildOptions {
+                target: feclient_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["feclient-dll", "--build-std"],
+            vec!["feclient-dll", "--target", "bad"],
+            vec!["feclient-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "feclient-dll",
+            "target/feclient-runtime/feclient.dll",
+            "target/feclient-runtime/i686/feclient.dll",
         ] {
             assert!(USAGE.contains(text));
         }

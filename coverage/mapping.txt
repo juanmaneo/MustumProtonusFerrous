@@ -499,7 +499,7 @@ dlls/dpnaddr             mpf-dpnaddr              partial
 dlls/dpnlobby            mpf-dpnlobby             partial
 dlls/drmclien            mpf-drmclien             partial
 dlls/esent               mpf-esent                partial
-dlls/feclient            mpf-feclient             partial
+dlls/feclient            mpf-feclient             ported
 dlls/gpkcsp              mpf-gpkcsp               partial
 dlls/ia2comproxy         mpf-ia2comproxy          partial
 dlls/icmp                mpf-icmp                 partial

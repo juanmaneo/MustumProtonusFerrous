@@ -1,17 +1,25 @@
-//! Port of the portable logic in Wine's `dlls/feclient/feclient.spec` and `dlls/feclient/Makefile.in`.
+//! Portable export/exception-record model of Wine 11.22's `dlls/feclient`, pinned
+//! at `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! Ported:
-//! - `feclient.spec` export table: [`EXPORTS`], [`is_export`]
-//! - The 50 `@ stub` exports, one helper each, and the `__wine_spec_unimplemented_stub` record
-//!   they raise: [`wine_spec_unimplemented_stub`], [`StubException`], and the
-//!   `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE` values
+//! Sources: `dlls/feclient/{Makefile.in,feclient.spec}` and shared
+//! `libs/winecrt0/{dll_main.c,stub.c}`. The Makefile has no prefer-native flag;
+//! the shared stub uses imported `RaiseException`, not `RtlRaiseException` or a logger.
 //!
-//! Skipped:
-//! - The reference has no `.c`, `.idl`, `.rc` or `.tlb` file, so there is no function body to
-//!   port. Every export is `@ stub`, so no export returns a value. The helpers model the record
-//!   that the stub raises; the port returns it instead of looping forever.
-//! - The `__cdecl` calling convention, the ordinals (every export has a name), and the
-//!   `RtlRaiseException` loop.
+//! Modeled:
+//! - The 50-export spec inventory: [`EXPORTS`], [`is_export`]. Native ordinals follow
+//!   nonalphabetical declaration order, independently of the sorted PE name table.
+//! - One helper per `@ stub` and its exception record: [`wine_spec_unimplemented_stub`],
+//!   [`StubException`], `EXCEPTION_WINE_STUB` and `EXCEPTION_NONCONTINUABLE`.
+//!
+//! Portable-only omissions:
+//! - Helpers return modeled records instead of raising noncontinuable exceptions through
+//!   the shared `RaiseException` retry loop. No EFS/encryption/backend API is implemented.
+//! - Native calling conventions, PE ordinals, the default winecrt0 BOOL entry, SEH and
+//!   loader behavior are not exercised by these portable helpers.
+//!
+//! These modeled values are not native proof; portable omissions are not native omissions.
+//! See the [native runtime port](../../mpf-feclient-runtime/PORTING.md) for its source
+//! contract, implementation, offline builds and validation scope.
 
 mod exports;
 mod stub;
