@@ -43,12 +43,15 @@
 //!   stdole32-tlb [--target TARGET] build data-only SLTG Windows stdole32.tlb
 //!   mf3216-dll [--target TARGET] [--build-std]
 //!                                   build native Windows mf3216.dll
+//!   d3d12core-dll [--target TARGET] [--build-std]
+//!                                   build native Windows d3d12core.dll
 
 mod acledit_dll;
 mod apisetschema_dll;
 mod bcryptprimitives_dll;
 mod compare_all;
 mod coverage;
+mod d3d12core_dll;
 mod data_only_dll;
 mod dlls;
 mod dmusic32_dll;
@@ -196,6 +199,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  d3d12core-dll [--target TARGET] [--build-std]
+                                  build native Windows d3d12core.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/d3d12core-runtime/d3d12core.dll
+                                  i686: target/d3d12core-runtime/i686/d3d12core.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
 /// Test helpers shared by the unit tests of every module.
@@ -258,6 +269,7 @@ enum Action {
     WmilibSys(wmilib_sys::BuildOptions),
     Stdole32Tlb(stdole32_tlb::BuildOptions),
     Mf3216Dll(mf3216_dll::BuildOptions),
+    D3d12coreDll(d3d12core_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -353,6 +365,10 @@ fn parse(args: &[String]) -> Action {
             Ok(options) => Action::Mf3216Dll(options),
             Err(_) => Action::Usage,
         },
+        ["d3d12core-dll", options @ ..] => match d3d12core_dll::parse_options(options) {
+            Ok(options) => Action::D3d12coreDll(options),
+            Err(_) => Action::Usage,
+        },
         ["-h" | "--help"] | [] => Action::Help,
         _ => Action::Usage,
     }
@@ -446,6 +462,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             report_dll(stdole32_tlb::build_with_options(&project_root(), options))
         }
         Action::Mf3216Dll(options) => report_dll(mf3216_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::D3d12coreDll(options) => report_dll(d3d12core_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -726,6 +747,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn d3d12core_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["d3d12core-dll"])),
+            Action::D3d12coreDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "d3d12core-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::D3d12coreDll(d3d12core_dll::BuildOptions {
+                target: d3d12core_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["d3d12core-dll", "--build-std"],
+            vec!["d3d12core-dll", "--target", "bad"],
+            vec!["d3d12core-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "d3d12core-dll",
+            "target/d3d12core-runtime/d3d12core.dll",
+            "target/d3d12core-runtime/i686/d3d12core.dll",
         ] {
             assert!(USAGE.contains(text));
         }

@@ -489,7 +489,7 @@ dlls/apisetschema        mpf-apisetschema         ported
 dlls/bthprops.cpl        mpf-bthprops_cpl         partial
 dlls/comcat              mpf-comcat               partial
 dlls/cryptdll            mpf-cryptdll             partial
-dlls/d3d12core           mpf-d3d12core            partial
+dlls/d3d12core           mpf-d3d12core            ported
 dlls/d3d8thk             mpf-d3d8thk              partial
 dlls/d3dim               mpf-d3dim                partial
 dlls/d3dim700            mpf-d3dim700             partial

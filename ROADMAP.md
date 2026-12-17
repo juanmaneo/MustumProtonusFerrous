@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      692 partial + 55 marked `ported`; DLL-only: 691 partial + 53 marked `ported`.
+      691 partial + 56 marked `ported`; DLL-only: 690 partial + 54 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -216,6 +216,16 @@ test still needs its absent `target/oracle` fixture; it was not removed. The
 mapping moves from `partial` to `ported` for this stub/entry contract, not
 metafile conversion. See
 [porting notes](crates/mpf-mf3216-runtime/PORTING.md).
+
+`d3d12core.dll` now has a source-owned x86/x64 native DLL with the pinned
+spec's two callable exception stubs: `D3D12GetInterface` and
+`D3D12SDKVersion` (code, not data). Paired Wine 11.22 runs matched repeated
+2,918-line traces, including 2,880 guarded default-entry cases, real caller
+SEH/finally continuation, retries, loader lifecycle and complete exception
+diagnostics. Entry/export/payload corruption and missing-native controls
+passed on both architectures. The mapping moves from `partial` to `ported`
+for this stub/entry contract, not Direct3D functionality or vkd3d. See
+[porting notes](crates/mpf-d3d12core-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

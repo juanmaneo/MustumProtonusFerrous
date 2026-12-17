@@ -1,5 +1,11 @@
-//! Port of the portable logic in Wine's `dlls/d3d12core/d3d12core.spec`. The DLL has no C
-//! sources, so the logic is its export table and the `@ stub` records that winebuild emits.
+//! Portable model of Wine 11.22 `dlls/d3d12core/{Makefile.in,d3d12core.spec}` and
+//! the shared stub helper in `libs/winecrt0/stub.c`. The module has no C sources;
+//! `libs/winecrt0/dll_main.c` supplies its default entry.
+//!
+//! The separate [native runtime](../../mpf-d3d12core-runtime/PORTING.md) implements
+//! the x86/x64 entry and raising stubs; its [live oracle](../../mpf-d3d12core-runtime/tests/README.md)
+//! provides native ABI/SEH evidence. At this pin `D3D12SDKVersion` is callable
+//! raising code, not data. Neither implementation provides Direct3D or VKD3D.
 //!
 //! Ported:
 //! - `d3d12core.spec` export table: [`EXPORTS`], [`EXPORT_ORDINALS`], [`export_stub`],
@@ -10,14 +16,17 @@
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
 //!
 //! Skipped:
-//! - The stubs never return, so no return value is modelled. The C body loops on
-//!   `RtlRaiseException`; the port returns the record instead.
-//! - The `__cdecl` calling convention and the `RtlRaiseException` call.
+//! - Native execution of the stubs: `libs/winecrt0/stub.c` loops on
+//!   `RaiseException`; this model returns the exception record instead.
+//! - The helper's `__cdecl` calling convention, generated export ABI, native
+//!   `RaiseException`/SEH, and the default entry's attach-only
+//!   `DisableThreadLibraryCalls` call and unconditional TRUE return.
 //! - NULL `module` or `function` pointers and embedded NUL bytes. The port takes `&'static str`,
 //!   so it cannot hold a NULL pointer, and it keeps the whole string where C stops at the first
 //!   NUL. The oracle does not drive either case.
-//! - Resolving an export by ordinal in the live probe: the oracle PE mapping is captured by
-//!   [`EXPORT_ORDINALS`] and tested in the model, but `stubprobe.exe` accepts named exports only.
+//! - Resolving an export by ordinal in this model's legacy live probe: the PE mapping is
+//!   captured by [`EXPORT_ORDINALS`], but its `stubprobe.exe` accepts named exports only.
+//!   The separate native oracle exercises both name and ordinal resolution on x86/x64.
 
 mod exports;
 mod stub;
