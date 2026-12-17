@@ -41,6 +41,8 @@
 //!   wmilib-sys [--target TARGET] [--build-std]
 //!                                   build native Windows wmilib.sys
 //!   stdole32-tlb [--target TARGET] build data-only SLTG Windows stdole32.tlb
+//!   mf3216-dll [--target TARGET] [--build-std]
+//!                                   build native Windows mf3216.dll
 
 mod acledit_dll;
 mod apisetschema_dll;
@@ -55,6 +57,7 @@ mod dsrole_dll;
 mod fontsub_dll;
 mod gameinput_dll;
 mod json;
+mod mf3216_dll;
 mod mferror_dll;
 mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
@@ -185,6 +188,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   i686: target/stdole32-runtime/i686/stdole32.tlb
                                   no Rust DLL code; --build-std is not applicable
 
+  mf3216-dll [--target TARGET] [--build-std]
+                                  build native Windows mf3216.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/mf3216-runtime/mf3216.dll
+                                  i686: target/mf3216-runtime/i686/mf3216.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
 /// Test helpers shared by the unit tests of every module.
@@ -246,6 +257,7 @@ enum Action {
     ApisetschemaDll(apisetschema_dll::BuildOptions),
     WmilibSys(wmilib_sys::BuildOptions),
     Stdole32Tlb(stdole32_tlb::BuildOptions),
+    Mf3216Dll(mf3216_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -335,6 +347,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["stdole32-tlb", options @ ..] => match stdole32_tlb::parse_options(options) {
             Ok(options) => Action::Stdole32Tlb(options),
+            Err(_) => Action::Usage,
+        },
+        ["mf3216-dll", options @ ..] => match mf3216_dll::parse_options(options) {
+            Ok(options) => Action::Mf3216Dll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -429,6 +445,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         Action::Stdole32Tlb(options) => {
             report_dll(stdole32_tlb::build_with_options(&project_root(), options))
         }
+        Action::Mf3216Dll(options) => report_dll(mf3216_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -705,6 +726,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn mf3216_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["mf3216-dll"])),
+            Action::Mf3216Dll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "mf3216-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::Mf3216Dll(mf3216_dll::BuildOptions {
+                target: mf3216_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["mf3216-dll", "--build-std"],
+            vec!["mf3216-dll", "--target", "bad"],
+            vec!["mf3216-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "mf3216-dll",
+            "target/mf3216-runtime/mf3216.dll",
+            "target/mf3216-runtime/i686/mf3216.dll",
         ] {
             assert!(USAGE.contains(text));
         }

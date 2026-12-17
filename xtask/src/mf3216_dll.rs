@@ -1,0 +1,1354 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+
+use crate::version_dll::{
+    check_i686_toolchain, installed_sysroot, parse_runtime_options, run_step, Runtime,
+};
+pub use crate::version_dll::{BuildOptions, Target};
+use crate::vga_dll::{check_file, ensure_directory, u16_at, u32_at, BuildDir};
+
+type Result<T> = std::result::Result<T, String>;
+const RUNTIME: Runtime = Runtime { name: "mf3216" };
+const EXPORTS: [&str; 2] = ["ConvertEmfToWmf", "Mf3216DllInitialize"];
+const IMPORTS: [&str; 2] = ["DisableThreadLibraryCalls", "RaiseException"];
+
+pub fn parse_options(args: &[&str]) -> Result<BuildOptions> {
+    parse_runtime_options(args, "mf3216-dll")
+}
+
+fn definition(target: Target) -> &'static str {
+    match target {
+        Target::X86_64 => "mf3216.def",
+        Target::I686 => "mf3216-i686.def",
+    }
+}
+
+/// Builds an ordinary, page-aligned native DLL, not a native-subsystem driver.
+/// A fresh linked image is validated before installation. Path checks reject
+/// pre-existing aliases, not hostile concurrent path changes.
+pub fn build_with_options(root: &Path, cargo: &str, options: BuildOptions) -> Result<PathBuf> {
+    options.validate()?;
+    let root = if root.is_absolute() {
+        root.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| format!("cannot get working directory: {error}"))?
+            .join(root)
+    };
+    check_directories(&root)?;
+    let root = root
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve {}: {error}", root.display()))?;
+    let runtime = root.join("crates/mpf-mf3216-runtime");
+    for name in ["Cargo.toml", "src/lib.rs", "mf3216.def", "mf3216-i686.def"] {
+        check_input(&runtime.join(name))?;
+    }
+    let artifacts = prepare_lane(&root, options.target)?;
+    let destination = artifacts.join("mf3216.dll");
+    check_file(&destination, true)?;
+    let stage = BuildDir::new_named(&artifacts, "mf3216")?;
+    ensure_directory(&stage.path)?;
+
+    let mut query = RUNTIME.bounded(&root, options.target, Path::new("rustc"), "10s");
+    query
+        .env("CARGO_HOME", artifacts.join("cargo-home"))
+        .env("RUSTUP_NO_UPDATE_CHECK", "1")
+        .stdin(Stdio::null())
+        .args(["--print", "sysroot"]);
+    let sysroot = installed_sysroot(query)?;
+    if options.target == Target::I686 {
+        check_i686_toolchain(&sysroot, options.build_std)?;
+    }
+    let manifest = artifacts.join("package/Cargo.toml");
+    check_file(&manifest, true)?;
+    let contents = RUNTIME.manifest(options.target);
+    if fs::read_to_string(&manifest).ok().as_deref() != Some(contents.as_str()) {
+        fs::write(&manifest, contents)
+            .map_err(|error| format!("cannot write {}: {error}", manifest.display()))?;
+    }
+    let [(rust_name, mut rust), (link_name, mut link)] =
+        build_steps(&root, cargo, &sysroot, options, &stage.path)?;
+    println!("== {rust_name}");
+    run_step(rust_name, &mut rust)?;
+    let triple = match options.target {
+        Target::X86_64 => "x86_64-pc-windows-gnu",
+        Target::I686 => "i686-pc-windows-gnu",
+    };
+    // Cargo's public staticlib is normally hard-linked to its deps archive.
+    // Only read it; link from a new, private inode in the staging directory.
+    copy_regular_output(
+        &artifacts.join(format!("build/{triple}/release/libmpf_mf3216_runtime.a")),
+        &stage.path.join("libmpf_mf3216_runtime.a"),
+    )?;
+    check_file(&stage.path.join("linked.dll"), true)?;
+    println!("== {link_name}");
+    run_step(link_name, &mut link)?;
+    install_image(&stage.path.join("linked.dll"), &destination, options.target)?;
+    Ok(destination)
+}
+
+fn check_directories(path: &Path) -> Result<()> {
+    for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if directory.as_os_str().is_empty() {
+            continue;
+        }
+        let metadata = fs::symlink_metadata(directory)
+            .map_err(|error| format!("cannot inspect {}: {error}", directory.display()))?;
+        if !metadata.file_type().is_dir() {
+            return Err(format!(
+                "not a real directory (symlinks are forbidden): {}",
+                directory.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_input(path: &Path) -> Result<()> {
+    check_directories(path.parent().ok_or("input has no parent")?)?;
+    check_file(path, false)
+}
+
+fn ensure_output_directory(path: &Path) -> Result<()> {
+    for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if !directory.as_os_str().is_empty() {
+            ensure_directory(directory)?;
+        }
+    }
+    Ok(())
+}
+
+// Cargo-owned outputs may be hard-linked; source inputs and final destinations
+// may not. Create copies exclusively, without modifying the source inode.
+fn copy_regular_output(source: &Path, destination: &Path) -> Result<()> {
+    check_directories(source.parent().ok_or("output has no parent")?)?;
+    let metadata = fs::symlink_metadata(source)
+        .map_err(|error| format!("cannot inspect {}: {error}", source.display()))?;
+    if !metadata.file_type().is_file() {
+        return Err(format!(
+            "not a regular file (symlinks are forbidden): {}",
+            source.display()
+        ));
+    }
+    let mut input = fs::File::open(source)
+        .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
+    let opened = input
+        .metadata()
+        .map_err(|error| format!("cannot inspect {}: {error}", source.display()))?;
+    #[cfg(unix)]
+    if opened.dev() != metadata.dev() || opened.ino() != metadata.ino() {
+        return Err(format!(
+            "output changed while opening: {}",
+            source.display()
+        ));
+    }
+    ensure_output_directory(destination.parent().ok_or("copy has no parent")?)?;
+    let mut output = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|error| format!("cannot create {}: {error}", destination.display()))?;
+    io::copy(&mut input, &mut output)
+        .map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
+    output
+        .set_permissions(opened.permissions())
+        .map_err(|error| {
+            format!(
+                "cannot set permissions on {}: {error}",
+                destination.display()
+            )
+        })?;
+    let modified = opened
+        .modified()
+        .map_err(|error| format!("cannot read timestamp of {}: {error}", source.display()))?;
+    // Preserve Cargo freshness, but only on the newly created inode.
+    output
+        .set_times(fs::FileTimes::new().set_modified(modified))
+        .map_err(|error| format!("cannot set timestamp on {}: {error}", destination.display()))?;
+    check_file(destination, false)
+}
+
+fn prepare_output_file(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        let metadata = fs::symlink_metadata(path)
+            .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?;
+        if metadata.file_type().is_file() && metadata.nlink() > 1 {
+            let parent = path.parent().ok_or("output has no parent")?;
+            ensure_output_directory(parent)?;
+            let replacement = BuildDir::new_named(parent, "mf3216-detach")?;
+            ensure_directory(&replacement.path)?;
+            let copy = replacement.path.join("detached");
+            copy_regular_output(path, &copy)?;
+            // Rename only the directory entry. Even an external hardlink's
+            // contents, permissions and modification time are left untouched.
+            fs::rename(&copy, path)
+                .map_err(|error| format!("cannot detach {}: {error}", path.display()))?;
+        }
+    }
+    check_file(path, false)
+}
+
+fn check_output_tree(path: &Path) -> Result<()> {
+    ensure_directory(path)?;
+    for entry in
+        fs::read_dir(path).map_err(|error| format!("cannot list {}: {error}", path.display()))?
+    {
+        let entry = entry.map_err(|error| format!("cannot inspect output: {error}"))?;
+        let path = entry.path();
+        if entry
+            .file_type()
+            .map_err(|error| format!("cannot inspect {}: {error}", path.display()))?
+            .is_dir()
+        {
+            check_output_tree(&path)?;
+        } else {
+            prepare_output_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
+fn prepare_lane(root: &Path, target: Target) -> Result<PathBuf> {
+    let artifacts = RUNTIME.artifacts(root, target);
+    ensure_output_directory(&artifacts)?;
+    for directory in ["tmp", "cargo-home", "package", "build", "home", "xdg"] {
+        let path = artifacts.join(directory);
+        ensure_output_directory(&path)?;
+        check_output_tree(&path)?;
+    }
+    Ok(artifacts)
+}
+
+fn build_steps(
+    root: &Path,
+    cargo: &str,
+    sysroot: &Path,
+    options: BuildOptions,
+    stage: &Path,
+) -> Result<[(&'static str, Command); 2]> {
+    let artifacts = RUNTIME.artifacts(root, options.target);
+    let (compiler, entry) = match options.target {
+        Target::X86_64 => ("x86_64-w64-mingw32-gcc", "mpf_mf3216_entry"),
+        Target::I686 => ("i686-w64-mingw32-gcc", "_mpf_mf3216_entry@12"),
+    };
+    let mut rust = RUNTIME.rust_command(root, cargo, sysroot, options)?;
+    // Ordinary winegcc DLL defaults, unlike wmilib's deliberate driver packaging.
+    let mut flags = format!(
+        "-Wl,--entry,{entry},--exclude-all-symbols,--no-insert-timestamp,\
+         --section-alignment,4096,--file-alignment,512,--subsystem,console:6.0,\
+         --major-os-version,4,--minor-os-version,0"
+    );
+    if options.target == Target::I686 {
+        flags.push_str(",--disable-stdcall-fixup");
+    }
+    let mut link = RUNTIME.bounded(root, options.target, Path::new(compiler), "60s");
+    link.args(["-shared", "-nostdlib", &flags, "-o"])
+        .arg(stage.join("linked.dll"))
+        .arg(
+            root.join("crates/mpf-mf3216-runtime")
+                .join(definition(options.target)),
+        )
+        .arg(stage.join("libmpf_mf3216_runtime.a"))
+        .arg("-lkernel32");
+    for command in [&mut rust, &mut link] {
+        command
+            .stdin(Stdio::null())
+            .env("HOME", artifacts.join("home"))
+            .env("CARGO_HOME", artifacts.join("cargo-home"))
+            .env("RUSTUP_NO_UPDATE_CHECK", "1");
+        for name in [
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_RUNTIME_DIR",
+        ] {
+            command.env(name, artifacts.join("xdg"));
+        }
+    }
+    Ok([
+        ("build Rust mf3216 runtime", rust),
+        ("link mf3216.dll", link),
+    ])
+}
+
+fn install_image(pending: &Path, destination: &Path, target: Target) -> Result<()> {
+    check_input(pending)?;
+    if fs::metadata(pending)
+        .map_err(|error| format!("cannot stat {}: {error}", pending.display()))?
+        .len()
+        > 16 * 1024 * 1024
+    {
+        return Err("unexpectedly large mf3216 image".into());
+    }
+    let bytes =
+        fs::read(pending).map_err(|error| format!("cannot read {}: {error}", pending.display()))?;
+    validate_image(&bytes, target)?;
+    ensure_output_directory(destination.parent().ok_or("destination has no parent")?)?;
+    check_file(destination, true)?;
+    fs::rename(pending, destination)
+        .map_err(|error| format!("cannot install {}: {error}", destination.display()))
+}
+
+fn invalid_image() -> String {
+    "unexpected mf3216 PE contract".into()
+}
+
+struct Section {
+    rva: usize,
+    raw: usize,
+    raw_size: usize,
+    virtual_size: usize,
+    flags: u32,
+}
+
+struct Image<'a> {
+    bytes: &'a [u8],
+    sections: Vec<Section>,
+}
+
+impl<'a> Image<'a> {
+    fn data(&self, rva: u32, length: usize) -> Result<&'a [u8]> {
+        for section in &self.sections {
+            if let Some(delta) = (rva as usize).checked_sub(section.rva) {
+                if delta
+                    .checked_add(length)
+                    .is_some_and(|end| end <= section.raw_size)
+                {
+                    let start = section.raw + delta;
+                    return self
+                        .bytes
+                        .get(start..start + length)
+                        .ok_or_else(invalid_image);
+                }
+            }
+        }
+        Err(invalid_image())
+    }
+
+    fn string(&self, rva: u32) -> Result<&'a str> {
+        for length in 1..=64 {
+            let bytes = self.data(rva, length)?;
+            if bytes[length - 1] == 0 {
+                return std::str::from_utf8(&bytes[..length - 1]).map_err(|_| invalid_image());
+            }
+        }
+        Err(invalid_image())
+    }
+
+    fn executable(&self, rva: u32) -> bool {
+        rva != 0
+            && self.sections.iter().any(|section| {
+                (rva as usize)
+                    .checked_sub(section.rva)
+                    .is_some_and(|delta| {
+                        delta < section.raw_size
+                            && delta < section.virtual_size
+                            && section.flags & 0x2000_0000 != 0
+                    })
+            })
+    }
+
+    // These are two source-owned fixed stubs, not a general instruction decoder.
+    // Check the exact retry code, payload pointers and imported IAT slot on both ABIs.
+    fn stub_code(&self, target: Target, functions: &[u8], raise_iat: u32) -> Result<()> {
+        let mut module = None;
+        for (function, expected) in functions.as_chunks::<4>().0.iter().zip(EXPORTS) {
+            let begin = u32_at(function, 0).ok_or_else(invalid_image)?;
+            let (module_rva, function_rva, iat_rva, length) = if target == Target::X86_64 {
+                let code = self.data(begin, 57)?;
+                if code[..7] != [0x48, 0x83, 0xec, 56, 0x48, 0x8d, 0x05]
+                    || code[11..19] != [0x48, 0x89, 0x44, 0x24, 32, 0x48, 0x8d, 0x05]
+                    || code[23..51]
+                        != [
+                            0x48, 0x89, 0x44, 0x24, 40, 0x4c, 0x8d, 0x4c, 0x24, 32, 0x41, 0xb8, 2,
+                            0, 0, 0, 0xba, 1, 0, 0, 0, 0xb9, 0, 1, 0, 0x80, 0xff, 0x15,
+                        ]
+                    || code[55..] != [0xeb, 0xe3]
+                {
+                    return Err(invalid_image());
+                }
+                (
+                    begin
+                        .wrapping_add(11)
+                        .wrapping_add(u32_at(code, 7).ok_or_else(invalid_image)?),
+                    begin
+                        .wrapping_add(23)
+                        .wrapping_add(u32_at(code, 19).ok_or_else(invalid_image)?),
+                    begin
+                        .wrapping_add(55)
+                        .wrapping_add(u32_at(code, 51).ok_or_else(invalid_image)?),
+                    57,
+                )
+            } else {
+                let code = self.data(begin, 69)?;
+                if code[..11] != [0x83, 0xe4, 0xf0, 0x83, 0xec, 16, 0xe8, 12, 0, 0, 0]
+                    || code[23..]
+                        != [
+                            0x59, 0x8b, 0x01, 0x01, 0xc8, 0x89, 0x04, 0x24, 0x8b, 0x41, 4, 0x01,
+                            0xc8, 0x89, 0x44, 0x24, 4, 0x8b, 0x41, 8, 0x01, 0xc8, 0x89, 0x44, 0x24,
+                            8, 0x8b, 0x54, 0x24, 8, 0x89, 0xe0, 0x50, 0x6a, 2, 0x6a, 1, 0x68, 0, 1,
+                            0, 0x80, 0xff, 0x12, 0xeb, 0xec,
+                        ]
+                {
+                    return Err(invalid_image());
+                }
+                let anchor = begin.checked_add(11).ok_or_else(invalid_image)?;
+                (
+                    anchor.wrapping_add(u32_at(code, 11).ok_or_else(invalid_image)?),
+                    anchor.wrapping_add(u32_at(code, 15).ok_or_else(invalid_image)?),
+                    anchor.wrapping_add(u32_at(code, 19).ok_or_else(invalid_image)?),
+                    69,
+                )
+            };
+            if !self.executable(begin.checked_add(length - 1).ok_or_else(invalid_image)?)
+                || self.string(module_rva)? != "mf3216.dll"
+                || module.is_some_and(|previous| previous != module_rva)
+                || self.string(function_rva)? != expected
+                || iat_rva != raise_iat
+            {
+                return Err(invalid_image());
+            }
+            module = Some(module_rva);
+        }
+        Ok(())
+    }
+
+    fn unwind(&self, rva: u32, size: u32, entry: u32, functions: &[u8]) -> Result<()> {
+        // Two complete naked stubs and the non-leaf default DllMain. No CRT code.
+        if !rva.is_multiple_of(4) || size != 3 * 12 {
+            return Err(invalid_image());
+        }
+        let starts = [
+            u32_at(functions, 0).ok_or_else(invalid_image)?,
+            u32_at(functions, 4).ok_or_else(invalid_image)?,
+            entry,
+        ];
+        let mut seen = [false; 3];
+        let mut previous_end = 0;
+        for record in self.data(rva, size as usize)?.as_chunks::<12>().0 {
+            let begin = u32_at(record, 0).ok_or_else(invalid_image)?;
+            let end = u32_at(record, 4).ok_or_else(invalid_image)?;
+            let unwind = u32_at(record, 8).ok_or_else(invalid_image)?;
+            let index = starts
+                .iter()
+                .position(|rva| *rva == begin)
+                .ok_or_else(invalid_image)?;
+            if seen[index]
+                || begin < previous_end
+                || end <= begin
+                || !self.executable(begin)
+                || !self.executable(end - 1)
+                || !unwind.is_multiple_of(4)
+            {
+                return Err(invalid_image());
+            }
+            self.data(begin, (end - begin) as usize)?;
+            let allocation = if index == 2 {
+                // Rust's ordinary non-leaf loader entry: 32-byte shadow space
+                // plus alignment, with no saved nonvolatile registers/handlers.
+                if self.data(begin, 4)? != [0x48, 0x83, 0xec, 40]
+                    || !(9..=128).contains(&(end - begin))
+                    || self.data(end - 5, 5)? != [0x48, 0x83, 0xc4, 40, 0xc3]
+                {
+                    return Err(invalid_image());
+                }
+                0x42
+            } else {
+                if begin.checked_add(57) != Some(end) {
+                    return Err(invalid_image());
+                }
+                0x62
+            };
+            if self.data(unwind, 8)? != [1, 4, 1, 0, 4, allocation, 0, 0] {
+                return Err(invalid_image());
+            }
+            seen[index] = true;
+            previous_end = end;
+        }
+        if seen != [true; 3] {
+            return Err(invalid_image());
+        }
+        Ok(())
+    }
+}
+
+fn validate_image(bytes: &[u8], target: Target) -> Result<()> {
+    if bytes.get(..2) != Some(b"MZ")
+        || bytes
+            .windows(b"Wine builtin DLL".len())
+            .any(|s| s == b"Wine builtin DLL")
+    {
+        return Err(invalid_image());
+    }
+    let pe = u32_at(bytes, 0x3c).ok_or_else(invalid_image)? as usize;
+    if pe < 64 || pe > bytes.len().saturating_sub(24) {
+        return Err(invalid_image());
+    }
+    let opt = pe + 24;
+    let (machine, magic, optional_size, directory_offset) = match target {
+        Target::X86_64 => (0x8664, 0x20b, 240, 112),
+        Target::I686 => (0x14c, 0x10b, 224, 96),
+    };
+    if bytes.get(pe..pe + 4) != Some(b"PE\0\0")
+        || u16_at(bytes, pe + 4) != Some(machine)
+        || u32_at(bytes, pe + 8) != Some(0)
+        || u16_at(bytes, pe + 20) != Some(optional_size)
+        || u16_at(bytes, pe + 22).is_none_or(|flags| flags & 0x2002 != 0x2002)
+        || u16_at(bytes, opt) != Some(magic)
+        || u32_at(bytes, opt + 32) != Some(4096)
+        || u32_at(bytes, opt + 36) != Some(512)
+        || u16_at(bytes, opt + 40) != Some(4)
+        || u16_at(bytes, opt + 42) != Some(0)
+        || u16_at(bytes, opt + 48) != Some(6)
+        || u16_at(bytes, opt + 50) != Some(0)
+        || u16_at(bytes, opt + 68) != Some(3)
+        || u32_at(bytes, opt + directory_offset - 4) != Some(16)
+    {
+        return Err(invalid_image());
+    }
+    let table = opt + optional_size as usize;
+    let count = u16_at(bytes, pe + 6).ok_or_else(invalid_image)? as usize;
+    let image_size = u32_at(bytes, opt + 56).ok_or_else(invalid_image)? as usize;
+    let headers_size = u32_at(bytes, opt + 60).ok_or_else(invalid_image)? as usize;
+    if !(1..=96).contains(&count)
+        || !image_size.is_multiple_of(4096)
+        || !headers_size.is_multiple_of(512)
+        || headers_size < table + count * 40
+        || headers_size > bytes.len()
+        || headers_size > image_size
+    {
+        return Err(invalid_image());
+    }
+    let mut image = Image {
+        bytes,
+        sections: Vec::new(),
+    };
+    for index in 0..count {
+        let offset = table + index * 40;
+        let section = Section {
+            virtual_size: u32_at(bytes, offset + 8).ok_or_else(invalid_image)? as usize,
+            rva: u32_at(bytes, offset + 12).ok_or_else(invalid_image)? as usize,
+            raw_size: u32_at(bytes, offset + 16).ok_or_else(invalid_image)? as usize,
+            raw: u32_at(bytes, offset + 20).ok_or_else(invalid_image)? as usize,
+            flags: u32_at(bytes, offset + 36).ok_or_else(invalid_image)?,
+        };
+        let raw_end = section
+            .raw
+            .checked_add(section.raw_size)
+            .ok_or_else(invalid_image)?;
+        let virtual_end = section
+            .rva
+            .checked_add(section.virtual_size.max(section.raw_size))
+            .ok_or_else(invalid_image)?;
+        if raw_end > bytes.len()
+            || virtual_end > image_size
+            || section.rva < headers_size
+            || !section.rva.is_multiple_of(4096)
+            || !section.raw.is_multiple_of(512)
+            || !section.raw_size.is_multiple_of(512)
+            || (section.raw_size != 0 && section.raw < headers_size)
+            || image.sections.iter().any(|other| {
+                (section.rva < other.rva + other.virtual_size.max(other.raw_size)
+                    && other.rva < virtual_end)
+                    || (section.raw_size != 0
+                        && other.raw_size != 0
+                        && section.raw < other.raw + other.raw_size
+                        && other.raw < raw_end)
+            })
+        {
+            return Err(invalid_image());
+        }
+        image.sections.push(section);
+    }
+    let entry = u32_at(bytes, opt + 16).ok_or_else(invalid_image)?;
+    if !image.executable(entry) {
+        return Err(invalid_image());
+    }
+    let directory = |index: usize| -> Result<(u32, u32)> {
+        let offset = opt + directory_offset + index * 8;
+        Ok((
+            u32_at(bytes, offset).ok_or_else(invalid_image)?,
+            u32_at(bytes, offset + 4).ok_or_else(invalid_image)?,
+        ))
+    };
+    for index in 0..16 {
+        let (rva, size) = directory(index)?;
+        if (rva, size) == (0, 0) {
+            continue;
+        }
+        if rva == 0 || size == 0 {
+            return Err(invalid_image());
+        }
+        if index == 4 {
+            // Certificates alone use file offsets instead of RVAs.
+            let end = (rva as usize)
+                .checked_add(size as usize)
+                .ok_or_else(invalid_image)?;
+            bytes.get(rva as usize..end).ok_or_else(invalid_image)?;
+        } else {
+            image.data(rva, size as usize)?;
+        }
+    }
+    for index in [2, 9, 13, 14] {
+        if directory(index)? != (0, 0) {
+            return Err(invalid_image());
+        }
+    }
+    let (exports_rva, exports_size) = directory(0)?;
+    if exports_size < 40 {
+        return Err(invalid_image());
+    }
+    let exports = image.data(exports_rva, exports_size as usize)?;
+    if image.string(u32_at(exports, 12).ok_or_else(invalid_image)?)? != "mf3216.dll"
+        || u32_at(exports, 16) != Some(1)
+        || u32_at(exports, 20) != Some(2)
+        || u32_at(exports, 24) != Some(2)
+    {
+        return Err(invalid_image());
+    }
+    let functions = image.data(u32_at(exports, 28).ok_or_else(invalid_image)?, 8)?;
+    let names = image.data(u32_at(exports, 32).ok_or_else(invalid_image)?, 8)?;
+    let ordinals = image.data(u32_at(exports, 36).ok_or_else(invalid_image)?, 4)?;
+    for (index, expected) in EXPORTS.iter().enumerate() {
+        let rva = u32_at(functions, index * 4).ok_or_else(invalid_image)?;
+        if image.string(u32_at(names, index * 4).ok_or_else(invalid_image)?)? != *expected
+            || u16_at(ordinals, index * 2) != Some(index as u16)
+            || !image.executable(rva)
+            || (rva >= exports_rva
+                && u64::from(rva) < u64::from(exports_rva) + u64::from(exports_size))
+        {
+            return Err(invalid_image());
+        }
+    }
+    let (unwind_rva, unwind_size) = directory(3)?;
+    if target == Target::X86_64 {
+        image.unwind(unwind_rva, unwind_size, entry, functions)?;
+    } else if (unwind_rva, unwind_size) != (0, 0) {
+        return Err(invalid_image());
+    }
+    let (imports_rva, imports_size) = directory(1)?;
+    if imports_size < 40 {
+        return Err(invalid_image());
+    }
+    let imports = image.data(imports_rva, 40)?;
+    if imports[20..].iter().any(|byte| *byte != 0)
+        || !image
+            .string(u32_at(imports, 12).ok_or_else(invalid_image)?)?
+            .eq_ignore_ascii_case("kernel32.dll")
+    {
+        return Err(invalid_image());
+    }
+    let lookup = u32_at(imports, 0).ok_or_else(invalid_image)?;
+    let iat_rva = u32_at(imports, 16).ok_or_else(invalid_image)?;
+    let width = if target == Target::X86_64 { 8 } else { 4 };
+    let lookup = image.data(if lookup != 0 { lookup } else { iat_rva }, width * 3)?;
+    let iat = image.data(iat_rva, width * 3)?;
+    if lookup != iat || lookup[width * 2..].iter().any(|byte| *byte != 0) {
+        return Err(invalid_image());
+    }
+    for (thunk, expected) in lookup[..width * 2].chunks_exact(width).zip(IMPORTS) {
+        if width == 8 && thunk[4..].iter().any(|byte| *byte != 0) {
+            return Err(invalid_image());
+        }
+        let hint_name = u32_at(thunk, 0).ok_or_else(invalid_image)?;
+        if image.string(hint_name.checked_add(2).ok_or_else(invalid_image)?)? != expected {
+            return Err(invalid_image());
+        }
+    }
+    image.stub_code(
+        target,
+        functions,
+        iat_rva
+            .checked_add(width as u32)
+            .ok_or_else(invalid_image)?,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(command: &Command) -> String {
+        command
+            .get_args()
+            .map(|s| s.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn options_commands_and_artifact_lanes_are_ordinary_dlls() {
+        assert_eq!(parse_options(&[]).unwrap(), BuildOptions::default());
+        for bad in [
+            vec!["--build-std"],
+            vec!["--help"],
+            vec!["--target", "aarch64-pc-windows-gnu"],
+            vec![
+                "--target",
+                "i686-pc-windows-gnu",
+                "--target",
+                "i686-pc-windows-gnu",
+            ],
+        ] {
+            assert!(parse_options(&bad).is_err());
+        }
+        let root = Path::new("/repo with spaces");
+        let stage = root.join("target/stage");
+        for target in [Target::X86_64, Target::I686] {
+            let options = BuildOptions {
+                target,
+                build_std: target == Target::I686,
+            };
+            let steps =
+                build_steps(root, "cargo", Path::new("/toolchain"), options, &stage).unwrap();
+            let rust = args(&steps[0].1);
+            assert!(rust.contains("/toolchain/bin/cargo"));
+            assert!(rust.contains("--offline"));
+            assert_eq!(rust.contains("build-std=core"), target == Target::I686);
+            let link = args(&steps[1].1);
+            for flag in [
+                "-shared",
+                "-nostdlib",
+                "--exclude-all-symbols",
+                "--no-insert-timestamp",
+                "--section-alignment,4096,--file-alignment,512",
+                "--subsystem,console:6.0",
+                "--major-os-version,4,--minor-os-version,0",
+                "target/stage/linked.dll",
+                "target/stage/libmpf_mf3216_runtime.a",
+                definition(target),
+            ] {
+                assert!(link.contains(flag), "{flag}: {link}");
+            }
+            assert_eq!(
+                link.contains("_mpf_mf3216_entry@12"),
+                target == Target::I686
+            );
+            assert_eq!(
+                link.contains("--disable-stdcall-fixup"),
+                target == Target::I686
+            );
+            assert!(link.ends_with("-lkernel32"));
+            for forbidden in [
+                "native:",
+                "-lucrtbase",
+                "-lntdll",
+                "-lntoskrnl",
+                "wine-builtin",
+                "DllMain",
+                "windres",
+                "release/libmpf_mf3216_runtime.a",
+            ] {
+                assert!(!link.contains(forbidden));
+            }
+            let lane = RUNTIME.artifacts(root, target);
+            assert_eq!(
+                lane,
+                root.join(if target == Target::I686 {
+                    "target/mf3216-runtime/i686"
+                } else {
+                    "target/mf3216-runtime"
+                })
+            );
+            for (_, command) in &steps {
+                assert_eq!(command.get_program(), "/usr/bin/timeout");
+                assert_eq!(command.get_current_dir(), Some(root));
+                for key in ["HOME", "CARGO_HOME", "TMPDIR", "XDG_CACHE_HOME"] {
+                    let value = command
+                        .get_envs()
+                        .find(|(k, _)| *k == key)
+                        .unwrap()
+                        .1
+                        .unwrap();
+                    assert!(Path::new(value).starts_with(&lane));
+                }
+            }
+        }
+        assert!(build_with_options(
+            root,
+            "cargo",
+            BuildOptions {
+                target: Target::X86_64,
+                build_std: true,
+            }
+        )
+        .is_err());
+    }
+
+    fn put16(b: &mut [u8], off: usize, value: u16) {
+        b[off..off + 2].copy_from_slice(&value.to_le_bytes());
+    }
+    fn put32(b: &mut [u8], off: usize, value: u32) {
+        b[off..off + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    fn string(b: &mut [u8], off: usize, value: &str) {
+        b[off..off + value.len()].copy_from_slice(value.as_bytes());
+        b[off + value.len()] = 0;
+    }
+    fn dd(target: Target) -> usize {
+        0x98 + if target == Target::X86_64 { 112 } else { 96 }
+    }
+
+    // Independent, narrow PE fixtures with page-spaced RVAs != file offsets.
+    fn fixture(target: Target) -> Vec<u8> {
+        let mut b = vec![0; 0xe00];
+        b[..2].copy_from_slice(b"MZ");
+        put32(&mut b, 0x3c, 0x80);
+        b[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let (machine, magic, size) = if target == Target::X86_64 {
+            (0x8664, 0x20b, 240)
+        } else {
+            (0x14c, 0x10b, 224)
+        };
+        put16(&mut b, 0x84, machine);
+        put16(&mut b, 0x86, 2);
+        put16(&mut b, 0x94, size);
+        put16(&mut b, 0x96, 0x2002);
+        let o = 0x98;
+        put16(&mut b, o, magic);
+        for (offset, value) in [
+            (16, 0x1100),
+            (32, 4096),
+            (36, 512),
+            (56, 0x3000),
+            (60, 0x400),
+        ] {
+            put32(&mut b, o + offset, value);
+        }
+        put16(&mut b, o + 40, 4);
+        put16(&mut b, o + 48, 6);
+        put16(&mut b, o + 68, 3);
+        let d = dd(target);
+        put32(&mut b, d - 4, 16);
+        for (offset, value) in [(0, 0x2000), (4, 0x100), (8, 0x2200), (12, 40)] {
+            put32(&mut b, d + offset, value);
+        }
+        for (i, rva, raw, size, flags) in [
+            (0, 0x1000, 0x400, 0x200, 0x6000_0020),
+            (1, 0x2000, 0x600, 0x800, 0x4000_0040),
+        ] {
+            let q = o + size_of_optional(target) + i * 40;
+            for (offset, value) in [(8, size), (12, rva), (16, size), (20, raw), (36, flags)] {
+                put32(&mut b, q + offset, value);
+            }
+        }
+        for (offset, value) in [
+            (12, 0x2050),
+            (16, 1),
+            (20, 2),
+            (24, 2),
+            (28, 0x2028),
+            (32, 0x2030),
+            (36, 0x2038),
+        ] {
+            put32(&mut b, 0x600 + offset, value);
+        }
+        string(&mut b, 0x650, "mf3216.dll");
+        let mut cursor = 0x680;
+        for (i, name) in EXPORTS.iter().enumerate() {
+            let stub = 0x400 + i * if target == Target::X86_64 { 0x40 } else { 0x50 };
+            let begin = stub as u32 + 0xc00;
+            let function = cursor as u32 + 0x1a00;
+            put32(&mut b, 0x628 + i * 4, begin);
+            put32(&mut b, 0x630 + i * 4, function);
+            put16(&mut b, 0x638 + i * 2, i as u16);
+            string(&mut b, cursor, name);
+            cursor += name.len() + 1;
+            if target == Target::X86_64 {
+                b[stub..stub + 7].copy_from_slice(&[0x48, 0x83, 0xec, 56, 0x48, 0x8d, 0x05]);
+                put32(&mut b, stub + 7, 0x2050u32.wrapping_sub(begin + 11));
+                b[stub + 11..stub + 19]
+                    .copy_from_slice(&[0x48, 0x89, 0x44, 0x24, 32, 0x48, 0x8d, 0x05]);
+                put32(&mut b, stub + 19, function.wrapping_sub(begin + 23));
+                b[stub + 23..stub + 51].copy_from_slice(&[
+                    0x48, 0x89, 0x44, 0x24, 40, 0x4c, 0x8d, 0x4c, 0x24, 32, 0x41, 0xb8, 2, 0, 0, 0,
+                    0xba, 1, 0, 0, 0, 0xb9, 0, 1, 0, 0x80, 0xff, 0x15,
+                ]);
+                put32(&mut b, stub + 51, 0x2268u32.wrapping_sub(begin + 55));
+                b[stub + 55..stub + 57].copy_from_slice(&[0xeb, 0xe3]);
+                put32(&mut b, 0xa00 + i * 12, begin);
+                put32(&mut b, 0xa04 + i * 12, begin + 57);
+                put32(&mut b, 0xa08 + i * 12, 0x2440 + i as u32 * 8);
+                b[0xa40 + i * 8..0xa48 + i * 8].copy_from_slice(&[1, 4, 1, 0, 4, 0x62, 0, 0]);
+            } else {
+                b[stub..stub + 11]
+                    .copy_from_slice(&[0x83, 0xe4, 0xf0, 0x83, 0xec, 16, 0xe8, 12, 0, 0, 0]);
+                for (offset, rva) in [(11, 0x2050u32), (15, function), (19, 0x2264)] {
+                    put32(&mut b, stub + offset, rva.wrapping_sub(begin + 11));
+                }
+                b[stub + 23..stub + 69].copy_from_slice(&[
+                    0x59, 0x8b, 0x01, 0x01, 0xc8, 0x89, 0x04, 0x24, 0x8b, 0x41, 4, 0x01, 0xc8,
+                    0x89, 0x44, 0x24, 4, 0x8b, 0x41, 8, 0x01, 0xc8, 0x89, 0x44, 0x24, 8, 0x8b,
+                    0x54, 0x24, 8, 0x89, 0xe0, 0x50, 0x6a, 2, 0x6a, 1, 0x68, 0, 1, 0, 0x80, 0xff,
+                    0x12, 0xeb, 0xec,
+                ]);
+            }
+        }
+        if target == Target::X86_64 {
+            put32(&mut b, d + 3 * 8, 0x2400);
+            put32(&mut b, d + 3 * 8 + 4, 36);
+            for (offset, value) in [(0xa18, 0x1100), (0xa1c, 0x1109), (0xa20, 0x2460)] {
+                put32(&mut b, offset, value);
+            }
+            b[0xa60..0xa68].copy_from_slice(&[1, 4, 1, 0, 4, 0x42, 0, 0]);
+            b[0x500..0x509].copy_from_slice(&[0x48, 0x83, 0xec, 40, 0x48, 0x83, 0xc4, 40, 0xc3]);
+        }
+        for (offset, value) in [
+            (0x800, 0x2240),
+            (0x80c, 0x2280),
+            (0x810, 0x2260),
+            (0x840, 0x22a0),
+            (0x860, 0x22a0),
+        ] {
+            put32(&mut b, offset, value);
+        }
+        let width = if target == Target::X86_64 { 8 } else { 4 };
+        put32(&mut b, 0x840 + width, 0x22d0);
+        put32(&mut b, 0x860 + width, 0x22d0);
+        string(&mut b, 0x880, "kernel32.dll");
+        string(&mut b, 0x8a2, "DisableThreadLibraryCalls");
+        string(&mut b, 0x8d2, "RaiseException");
+        b
+    }
+
+    fn size_of_optional(target: Target) -> usize {
+        if target == Target::X86_64 {
+            240
+        } else {
+            224
+        }
+    }
+
+    #[test]
+    fn validates_exact_headers_exports_imports_and_no_builtin_marker() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            validate_image(&good, target).unwrap();
+            let other = if target == Target::X86_64 {
+                Target::I686
+            } else {
+                Target::X86_64
+            };
+            assert!(validate_image(&good, other).is_err());
+            let d = dd(target);
+            for (offset, value) in [
+                (0x3c, u32::MAX),
+                (0x88, 1),
+                (0x98 + 16, 0),
+                (0x98 + 32, 512),
+                (0x98 + 36, 4096),
+                (0x98 + 40, 1),
+                (0x98 + 48, 4),
+                (0x98 + 68, 1),
+                (d - 4, 15),
+                (0x610, 2),
+                (0x614, 3),
+                (0x618, 1),
+                (0x628, 0),
+                (0x628, 0x2050),
+                (0x630, u32::MAX),
+                (0x638, 1),
+                (0x814, 1),
+                (0x840, 0x8000_0001),
+                (0x860, 0),
+            ] {
+                let mut bad = good.clone();
+                put32(&mut bad, offset, value);
+                assert!(
+                    validate_image(&bad, target).is_err(),
+                    "{target:?}: {offset:x}={value:x}"
+                );
+            }
+            for index in [2, 9, 13, 14] {
+                let mut bad = good.clone();
+                put32(&mut bad, d + index * 8, 0x2000);
+                put32(&mut bad, d + index * 8 + 4, 8);
+                assert!(validate_image(&bad, target).is_err());
+            }
+            for (offset, name) in [
+                (0x650, "other.dll"),
+                (0x680, "convertEmfToWmf"),
+                (0x880, "ntdll.dll"),
+                (0x8a2, "OtherThreadLibraryCalls"),
+                (0x8d2, "OtherException"),
+            ] {
+                let mut bad = good.clone();
+                string(&mut bad, offset, name);
+                assert!(validate_image(&bad, target).is_err());
+            }
+            let width = if target == Target::X86_64 { 8 } else { 4 };
+            for offset in [0x840 + 2 * width, 0x860 + 2 * width] {
+                let mut extra = good.clone();
+                put32(&mut extra, offset, 0x22d0);
+                assert!(validate_image(&extra, target).is_err());
+            }
+            if width == 8 {
+                let mut ordinal = good.clone();
+                put32(&mut ordinal, 0x844, 0x8000_0000);
+                put32(&mut ordinal, 0x864, 0x8000_0000);
+                assert!(validate_image(&ordinal, target).is_err());
+            }
+            let mut marked = good.clone();
+            string(&mut marked, 0x40, "Wine builtin DLL");
+            assert!(validate_image(&marked, target).is_err());
+            for end in [0, 1, 63, 0x80, 0x98, 0x400, good.len() - 1] {
+                assert!(validate_image(&good[..end], target).is_err());
+            }
+            // The loader may use the IAT as lookup when OriginalFirstThunk is zero.
+            let mut no_lookup = good.clone();
+            put32(&mut no_lookup, 0x800, 0);
+            validate_image(&no_lookup, target).unwrap();
+        }
+    }
+
+    #[test]
+    fn page_geometry_rejects_overlapping_or_unbacked_mappings() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            let table = 0x98 + size_of_optional(target);
+            for (offset, value) in [
+                (0x98 + 56, 0),
+                (0x98 + 56, 0x2000),
+                (0x98 + 56, 0x3001),
+                (0x98 + 60, 0),
+                (0x98 + 60, 0x100),
+                (0x98 + 60, 0x401),
+                (0x98 + 60, 0x1000),
+                (table + 8, 0x1001),
+                (table + 48, u32::MAX),
+                (table + 12, 0xffff_f000),
+                (table + 16, 0x400),
+                (table + 20, 0x200),
+                (table + 40 + 12, 0x1000),
+                (table + 40 + 16, 0xa00),
+                (table + 40 + 20, 0x400),
+                (dd(target) + 8 + 4, 0x1000),
+            ] {
+                let mut bad = good.clone();
+                put32(&mut bad, offset, value);
+                assert!(
+                    validate_image(&bad, target).is_err(),
+                    "{target:?}: {offset:x}={value:x}"
+                );
+            }
+            // The two-section header table fits in 512 bytes; a gap before
+            // the first raw section is valid for an ordinary page-aligned DLL.
+            let mut compact_headers = good.clone();
+            put32(&mut compact_headers, 0x98 + 60, 0x200);
+            validate_image(&compact_headers, target).unwrap();
+            let mut tail = good.clone();
+            put32(&mut tail, table + 8, 0x120);
+            put32(&mut tail, table + 48, 0x801);
+            validate_image(&tail, target).unwrap();
+            put32(&mut tail, dd(target) + 10 * 8, 0x2800);
+            put32(&mut tail, dd(target) + 10 * 8 + 4, 1);
+            assert!(validate_image(&tail, target).is_err());
+        }
+    }
+
+    #[test]
+    fn stub_code_requires_exact_payload_stable_retry_and_volatile_registers() {
+        for target in [Target::X86_64, Target::I686] {
+            let good = fixture(target);
+            for index in 0..2 {
+                let stub = 0x400 + index * if target == Target::X86_64 { 0x40 } else { 0x50 };
+                let offsets: &[usize] = if target == Target::X86_64 {
+                    &[0, 3, 4, 7, 15, 19, 27, 32, 35, 40, 45, 49, 51, 55, 56]
+                } else {
+                    &[0, 6, 7, 11, 15, 19, 23, 25, 50, 57, 59, 61, 65, 66, 67, 68]
+                };
+                for offset in offsets {
+                    let mut bad = good.clone();
+                    bad[stub + offset] ^= 1;
+                    assert!(
+                        validate_image(&bad, target).is_err(),
+                        "{target:?} stub {index} byte {offset}"
+                    );
+                }
+            }
+            // Equal string contents at different addresses do not satisfy the
+            // shared module-pointer contract across the exported stubs.
+            let mut duplicate = good.clone();
+            string(&mut duplicate, 0xb00, "mf3216.dll");
+            if target == Target::X86_64 {
+                put32(&mut duplicate, 0x407, 0x2500 - 0x100b);
+            } else {
+                put32(&mut duplicate, 0x40b, 0x2500 - 0x100b);
+            }
+            assert!(validate_image(&duplicate, target).is_err());
+        }
+    }
+
+    #[test]
+    fn x64_unwind_covers_whole_stubs_and_the_nonleaf_entry_exactly_once() {
+        let good = fixture(Target::X86_64);
+        let d = dd(Target::X86_64) + 3 * 8;
+        for (offset, value) in [
+            (d, 0),
+            (d, 0x2401),
+            (d + 4, 24),
+            (d + 4, 35),
+            (d + 4, 48),
+            (0xa00, 0x1001),
+            (0xa04, 0x1004),
+            (0xa04, 0x1038),
+            (0xa04, 0x103a),
+            (0xa08, 0x2441),
+            (0xa08, 0x27fc),
+            (0xa0c, 0x1000),
+            (0xa18, 0x1040),
+            (0xa1c, 0x1101),
+            (0xa1c, 0x1110), // coverage must stop after the actual entry epilogue
+            (0xa20, 0),
+        ] {
+            let mut bad = good.clone();
+            put32(&mut bad, offset, value);
+            assert!(
+                validate_image(&bad, Target::X86_64).is_err(),
+                "{offset:x}={value:x}"
+            );
+        }
+        for offset in [
+            0xa40, 0xa41, 0xa42, 0xa43, 0xa44, 0xa45, 0xa48, 0xa4d, 0xa60, 0xa65, 0x503, 0x507,
+            0x508, // entry stack allocation, restoration, return
+        ] {
+            let mut bad = good.clone();
+            bad[offset] ^= 1;
+            assert!(
+                validate_image(&bad, Target::X86_64).is_err(),
+                "unwind byte {offset:x}"
+            );
+        }
+        let mut x86 = fixture(Target::I686);
+        put32(&mut x86, dd(Target::I686) + 3 * 8, 0x2400);
+        put32(&mut x86, dd(Target::I686) + 3 * 8 + 4, 36);
+        assert!(validate_image(&x86, Target::I686).is_err());
+    }
+
+    struct TestRoot(BuildDir);
+    impl TestRoot {
+        fn new() -> Self {
+            let target = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("target");
+            ensure_output_directory(&target).unwrap();
+            let root = Self(BuildDir::new_named(&target, "mf3216-test").unwrap());
+            let runtime = root.path().join("crates/mpf-mf3216-runtime");
+            ensure_output_directory(&runtime.join("src")).unwrap();
+            for name in ["Cargo.toml", "src/lib.rs", "mf3216.def", "mf3216-i686.def"] {
+                fs::write(runtime.join(name), "fixture").unwrap();
+            }
+            root
+        }
+        fn path(&self) -> &Path {
+            &self.0.path
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_inputs_and_every_output_ancestor_before_spawning() {
+        use std::os::unix::fs::symlink;
+        for component in [
+            "crates",
+            "crates/mpf-mf3216-runtime",
+            "crates/mpf-mf3216-runtime/src",
+            "crates/mpf-mf3216-runtime/src/lib.rs",
+            "crates/mpf-mf3216-runtime/Cargo.toml",
+            "crates/mpf-mf3216-runtime/mf3216.def",
+            "crates/mpf-mf3216-runtime/mf3216-i686.def",
+            "target",
+            "target/mf3216-runtime",
+            "target/mf3216-runtime/i686",
+            "target/mf3216-runtime/i686/package",
+            "target/mf3216-runtime/i686/build",
+            "target/mf3216-runtime/i686/cargo-home",
+            "target/mf3216-runtime/i686/tmp",
+            "target/mf3216-runtime/i686/home",
+            "target/mf3216-runtime/i686/xdg",
+        ] {
+            let root = TestRoot::new();
+            let outside = root.path().join("outside");
+            ensure_directory(&outside).unwrap();
+            let link = root.path().join(component);
+            if link.is_dir() {
+                fs::remove_dir_all(&link).unwrap();
+            } else if link.exists() {
+                fs::remove_file(&link).unwrap();
+            }
+            ensure_output_directory(link.parent().unwrap()).unwrap();
+            symlink(&outside, &link).unwrap();
+            let error = build_with_options(
+                root.path(),
+                "cargo",
+                BuildOptions {
+                    target: Target::I686,
+                    build_std: false,
+                },
+            )
+            .unwrap_err();
+            assert!(
+                error.contains("symlinks are forbidden"),
+                "{component}: {error}"
+            );
+            assert!(fs::read_dir(&outside).unwrap().next().is_none());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_nested_symlinks_hardlinked_inputs_and_unsafe_install_destinations() {
+        use std::os::unix::fs::symlink;
+        for directory in ["build/nested", "cargo-home/registry", "package"] {
+            let root = TestRoot::new();
+            let parent = root.path().join("target/mf3216-runtime").join(directory);
+            ensure_output_directory(&parent).unwrap();
+            let victim = root.path().join("victim");
+            fs::write(&victim, b"unchanged").unwrap();
+            symlink(&victim, parent.join("alias")).unwrap();
+            assert!(
+                build_with_options(root.path(), "cargo", BuildOptions::default())
+                    .unwrap_err()
+                    .contains("symlinks are forbidden")
+            );
+            assert_eq!(fs::read(victim).unwrap(), b"unchanged");
+        }
+        let input_root = TestRoot::new();
+        let source = input_root
+            .path()
+            .join("crates/mpf-mf3216-runtime/src/lib.rs");
+        fs::hard_link(&source, input_root.path().join("input-alias")).unwrap();
+        assert!(
+            build_with_options(input_root.path(), "cargo", BuildOptions::default())
+                .unwrap_err()
+                .contains("hard-linked")
+        );
+        for hard_link in [false, true] {
+            let root = TestRoot::new();
+            let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+            let victim = root.path().join("victim");
+            fs::write(&victim, b"unchanged").unwrap();
+            let destination = lane.join("mf3216.dll");
+            if hard_link {
+                fs::hard_link(&victim, &destination).unwrap();
+            } else {
+                symlink(&victim, &destination).unwrap();
+            }
+            assert!(build_with_options(root.path(), "cargo", BuildOptions::default()).is_err());
+            let pending = lane.join("pending.dll");
+            fs::write(&pending, fixture(Target::X86_64)).unwrap();
+            assert!(install_image(&pending, &destination, Target::X86_64).is_err());
+            assert_eq!(fs::read(victim).unwrap(), b"unchanged");
+            assert!(pending.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cargo_paired_archives_stage_and_detach_on_repeated_builds() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let release = lane.join("build/x86_64-pc-windows-gnu/release");
+        ensure_output_directory(&release.join("deps")).unwrap();
+        let archive = release.join("libmpf_mf3216_runtime.a");
+        let deps = release.join("deps/libmpf_mf3216_runtime-fixture.a");
+        let contents = b"!<arch>\nfixture";
+        fs::write(&deps, contents).unwrap();
+        let modified = fs::metadata(&deps).unwrap().modified().unwrap();
+        for _ in 0..2 {
+            if archive.exists() {
+                fs::remove_file(&archive).unwrap();
+            }
+            fs::hard_link(&deps, &archive).unwrap();
+            assert!(check_input(&archive).is_err());
+            let stage = BuildDir::new_named(&lane, "mf3216-test-stage").unwrap();
+            let copy = stage.path.join("archive.a");
+            copy_regular_output(&archive, &copy).unwrap();
+            check_input(&copy).unwrap();
+            assert_eq!(fs::read(&copy).unwrap(), contents);
+            assert_ne!(
+                fs::metadata(&copy).unwrap().ino(),
+                fs::metadata(&archive).unwrap().ino()
+            );
+            prepare_lane(root.path(), Target::X86_64).unwrap();
+            for path in [&archive, &deps, &copy] {
+                check_input(path).unwrap();
+                assert_eq!(fs::read(path).unwrap(), contents);
+                assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), modified);
+            }
+            assert_ne!(
+                fs::metadata(&archive).unwrap().ino(),
+                fs::metadata(&deps).unwrap().ino()
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_detachment_never_writes_external_hardlink_inodes() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let sentinel = root.path().join("external-sentinel");
+        fs::write(&sentinel, b"untouched sentinel").unwrap();
+        let original = fs::metadata(&sentinel).unwrap();
+        for directory in [
+            "build/nested",
+            "cargo-home/registry",
+            "package",
+            "tmp",
+            "home",
+            "xdg",
+        ] {
+            let parent = lane.join(directory);
+            ensure_output_directory(&parent).unwrap();
+            let alias = parent.join("external-alias");
+            fs::hard_link(&sentinel, &alias).unwrap();
+            prepare_lane(root.path(), Target::X86_64).unwrap();
+            check_input(&alias).unwrap();
+            assert_ne!(fs::metadata(&alias).unwrap().ino(), original.ino());
+            fs::write(&alias, b"Cargo may overwrite its output").unwrap();
+            assert_eq!(fs::read(&sentinel).unwrap(), b"untouched sentinel");
+            let current = fs::metadata(&sentinel).unwrap();
+            assert_eq!(
+                (current.dev(), current.ino()),
+                (original.dev(), original.ino())
+            );
+            assert_eq!(current.modified().unwrap(), original.modified().unwrap());
+            assert_eq!(current.mode(), original.mode());
+        }
+        let stage = BuildDir::new_named(&lane, "mf3216-test-stage").unwrap();
+        let copy = stage.path.join("archive.a");
+        let symlink = stage.path.join("symlink.a");
+        std::os::unix::fs::symlink(&sentinel, &symlink).unwrap();
+        assert!(copy_regular_output(&symlink, &copy).is_err());
+        assert!(!copy.exists());
+        fs::hard_link(&sentinel, &copy).unwrap();
+        assert!(copy_regular_output(&sentinel, &copy).is_err());
+        assert_eq!(fs::read(sentinel).unwrap(), b"untouched sentinel");
+    }
+
+    #[test]
+    fn validates_before_atomic_install_preserving_old_image_on_failure() {
+        let root = TestRoot::new();
+        let lane = prepare_lane(root.path(), Target::X86_64).unwrap();
+        let pending = lane.join("pending.dll");
+        let destination = lane.join("mf3216.dll");
+        fs::write(&destination, b"old image").unwrap();
+        fs::write(&pending, b"not PE").unwrap();
+        assert!(install_image(&pending, &destination, Target::X86_64).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"old image");
+        let image = fixture(Target::X86_64);
+        fs::write(&pending, &image).unwrap();
+        install_image(&pending, &destination, Target::X86_64).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), image);
+        assert!(!pending.exists());
+    }
+}

@@ -1,0 +1,4 @@
+LIBRARY mf3216.dll
+EXPORTS
+    ConvertEmfToWmf=mpf_ConvertEmfToWmf @1
+    Mf3216DllInitialize=mpf_Mf3216DllInitialize @2

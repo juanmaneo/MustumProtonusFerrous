@@ -8,7 +8,7 @@ A Rust port of Wine (Proton flavour), built incrementally, one component at a ti
 
 All **747 total components** in `coverage/mapping.txt` have port crates: **744 DLL
 directories + `loader` + `programs/wineboot` + `include`**. The full mapping has
-**693 partial + 54 marked `ported`**; DLL-only totals are **692 partial + 52 marked
+**692 partial + 55 marked `ported`**; DLL-only totals are **691 partial + 53 marked
 `ported`**. No mapping entries are `native` or unported; these labels are not proof
 of complete API coverage or live Wine conformance.
 
@@ -53,6 +53,11 @@ The native x86/x64 [`stdole32.tlb`](crates/mpf-stdole32-runtime/PORTING.md)
 contains Wine's complete Win32 SLTG typelib and registration/version resources.
 Its six-type COM inventory and full resource behavior match Wine 11.22;
 `cargo xtask stdole32-tlb` builds it without Windows Rust libraries.
+
+The native x86/x64 [`mf3216.dll`](crates/mpf-mf3216-runtime/PORTING.md)
+provides Wine's two exception-only exports and default DLL entry, with paired
+caller-SEH, retry and loader checks; `cargo xtask mf3216-dll` builds it.
+It does not implement metafile conversion.
 
 The `mpf-ntdll::rbtree` module provides a safe arena-backed port of Wine's caller-positioned `RtlRbInsertNodeEx` and `RtlRbRemoveNode` operations. It preserves node handles while replacing intrusive raw-pointer links with tree-bound IDs. The `mpf-ntdll::splay` module provides the corresponding safe arena API for `RtlSubtreePredecessor`, `RtlSubtreeSuccessor`, `RtlRealPredecessor`, `RtlRealSuccessor`, `RtlSplay`, `RtlDeleteNoSplay`, and `RtlDelete`. The `mpf-ntdll::acl` module provides safe Rust models of `RtlAddAce`, `RtlAddAccessAllowedAce`, `RtlAddAccessAllowedAceEx`, `RtlAddAccessDeniedAce`, `RtlAddAccessDeniedAceEx`, `RtlAddAuditAccessAce`, `RtlAddAuditAccessAceEx`, `RtlAddMandatoryAce`, `RtlAddProcessTrustLabelAce`, `RtlQueryInformationAcl`, `RtlCreateAcl`, `RtlDefaultNpAcl`, `RtlDeleteAce`, `RtlGetAce`, `RtlValidAcl`, and `RtlFirstFreeAce`, preserving Wine's status/result behavior and avoiding out-of-bounds reads and writes in slice-based APIs. It also preserves Wine's unconditional `STATUS_NOT_IMPLEMENTED` stubs for `RtlAddAccessAllowedObjectAce`, `RtlAddAccessDeniedObjectAce`, `RtlAddAuditAccessObjectAce`, and `RtlSetInformationAcl`. The `mpf-ntdll::sid` module provides safe SID byte helpers and an owned-output model of `RtlAllocateAndInitializeSid`.
 

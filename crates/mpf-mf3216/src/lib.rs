@@ -1,4 +1,9 @@
-//! Port of the portable logic in Wine's `dlls/mf3216`.
+//! Portable model of Wine 11.22 `dlls/mf3216` and `libs/winecrt0/{dll_main.c,stub.c}`.
+//!
+//! The separate [native runtime](../../mpf-mf3216-runtime/PORTING.md) implements
+//! the x86/x64 entry and raising stubs; its [live oracle](../../mpf-mf3216-runtime/tests/README.md)
+//! provides native ABI evidence. This model does not execute those ABI/SEH paths
+//! and neither implementation is an EMF-to-WMF converter.
 //!
 //! `dlls/mf3216` has two inputs. `Makefile.in` sets `MODULE = mf3216.dll` and lists no object
 //! files. `mf3216.spec` declares two `stub` exports without explicit ordinals or prototypes. The
@@ -23,7 +28,8 @@
 //!   modelled.
 //! - `DisableThreadLibraryCalls` and `RaiseException`/SEH themselves: they are OS/runtime calls;
 //!   the port models their observable decision or exception record without making those calls.
-//!   The `inst` and `reserved` arguments of `DllMain` are unused.
+//!   This model omits `inst` and `reserved`: Wine ignores `reserved` but passes
+//!   `inst` unchanged to `DisableThreadLibraryCalls` on process attach.
 
 /// `EXCEPTION_WINE_STUB` from `include/winternl.h`.
 pub const EXCEPTION_WINE_STUB: u32 = 0x8000_0100;
@@ -78,8 +84,9 @@ pub struct StubException<'a> {
     pub control_flow: StubControlFlow,
 }
 
-/// `__wine_spec_unimplemented_stub`. The C version loops on `RaiseException` and
-/// never returns, so this returns the exception it raises.
+/// Models `__wine_spec_unimplemented_stub` from `libs/winecrt0/stub.c`.
+/// The C version loops on `RaiseException` and never returns; this returns its
+/// exception description instead.
 pub fn unimplemented_stub<'a>(module: &'a str, function: &'a str) -> StubException<'a> {
     StubException {
         code: EXCEPTION_WINE_STUB,

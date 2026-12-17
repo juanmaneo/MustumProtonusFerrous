@@ -644,7 +644,7 @@ dlls/imm.dll16        mpf-imm_dll16       partial
 dlls/keyboard.drv16   mpf-keyboard_drv16 partial
 dlls/krnl386.exe16    mpf-krnl386_exe16  partial
 dlls/lzexpand.dll16   mpf-lzexpand_dll16 partial
-dlls/mf3216            mpf-mf3216          partial
+dlls/mf3216            mpf-mf3216          ported
 dlls/mmdevldr.vxd     mpf-mmdevldr_vxd   partial
 dlls/mmsystem.dll16   mpf-mmsystem_dll16 partial
 dlls/monodebg.vxd     mpf-monodebg_vxd   partial
