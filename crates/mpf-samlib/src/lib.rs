@@ -1,19 +1,24 @@
-//! Port of the portable logic in Wine's `dlls/samlib/samlib.spec` and `dlls/samlib/Makefile.in`.
+//! Portable model of Wine 11.22's `dlls/samlib/samlib.spec` and `dlls/samlib/Makefile.in`.
 //!
 //! `dlls/samlib` has no C, `.idl`, `.rc` or `.tlb` sources. Its `samlib.spec` lists 65 exports,
 //! and every one is `@ stub`, so this crate ports the export table and models each stub.
+//!
+//! The separate [native runtime and builder](../../mpf-samlib-runtime/PORTING.md) implement
+//! the Windows entry/ABI, persistent payloads and exception retry loop. This model's constants
+//! and returned records are not native ABI, SEH or loader proof; omissions below apply only here.
 //!
 //! Ported:
 //! - `samlib.spec` export table: [`EXPORTS`], [`ExportKind`], [`export_kind`]
 //! - `__wine_spec_unimplemented_stub` and the record it raises: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
-//! - One helper per `@ stub` export, which raises the record with the export's name, for example
+//! - One helper per `@ stub` export, which returns the modeled record with the export's name, e.g.
 //!   [`sam_add_member_to_alias`]
 //!
 //! Skipped:
 //! - The SAM function bodies. The reference defines none: each export is `@ stub`, so winebuild
 //!   points it at `__wine_spec_unimplemented_stub`.
-//! - The `for (;;)` loop around `RtlRaiseException`. The port returns the record instead.
+//! - Actual exception dispatch and the `for (;;)` loop around imported `RaiseException` in
+//!   the pinned shared `libs/winecrt0/stub.c`. This model returns the record instead.
 //! - The `__cdecl` calling convention, and the ordinal form of the function argument, since every
 //!   export in the spec is named.
 

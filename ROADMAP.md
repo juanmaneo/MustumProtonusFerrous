@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      681 partial + 66 marked `ported`; DLL-only: 680 partial + 64 marked `ported`.
+      680 partial + 67 marked `ported`; DLL-only: 679 partial + 65 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -350,6 +350,17 @@ backported to the seven preceding DLL oracles; all 306 retained negative and
 The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
 contract, not packet capture. See
 [porting notes](crates/mpf-npptools-runtime/PORTING.md).
+
+`samlib.dll` now has a source-owned x86/x64 native DLL with all 65 Wine-spec
+exception stubs, preserving source ordinals, default BOOL entry and prefer-native
+behavior. Count-sized coverage replaces 64-bit export masks, with boundary
+checks for ordinals 63/64/65. Paired Wine 11.22 runs matched repeated 3,359-line
+API traces and complete 392-line x64 / 783-line WoW64 diagnostics. Each probe
+covers 2,880 entry calls, 390 stub catches, one caller-SEH control and 130 retry
+cases. Both 24-case policy matrices and all strict mutation/no-fallback controls
+passed per architecture on the first attempt. The mapping moves from `partial`
+to `ported` for this stub/entry/loader-policy contract, not account-management
+functionality. See [porting notes](crates/mpf-samlib-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
