@@ -768,4 +768,4 @@ dlls/wminet_utils mpf-wminet_utils partial
 dlls/wow32 mpf-wow32 partial
 dlls/wuaueng mpf-wuaueng partial
 dlls/xpsprint mpf-xpsprint partial
-dlls/xpssvcs mpf-xpssvcs partial
+dlls/xpssvcs mpf-xpssvcs ported

@@ -3383,6 +3383,10 @@ name = "mpf-xpssvcs"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-xpssvcs-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-xtajit64"
 version = "0.1.0"
 

@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      689 partial + 58 marked `ported`; DLL-only: 688 partial + 56 marked `ported`.
+      688 partial + 59 marked `ported`; DLL-only: 687 partial + 57 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -249,6 +249,18 @@ candidate's, controls default preference. Mutation and no-fallback controls
 passed. The mapping moves from `partial` to `ported` for this stub/header/
 loader-policy contract, not WLAN UI functionality. See
 [porting notes](crates/mpf-wlanui-runtime/PORTING.md).
+
+`xpssvcs.dll` now has a source-owned x86/x64 native DLL with all nine Wine-spec
+exception stubs, default BOOL entry and source-required prefer-native bit.
+Paired Wine 11.22 runs matched repeated 2,967-line API traces and complete
+56-line x64 / 111-line WoW64 diagnostics. Each probe covers 2,880 guarded
+entry calls, 54 stub catches, a positive caller-SEH control and 18 retry cases.
+All 24 system-directory competition cases passed per lane, checking both
+preference bits, explicit/default/disabled orders, mapped markers and distinct
+fingerprints. Mutation and missing-native rejection controls passed. The
+mapping moves from `partial` to `ported` for this stub/entry/loader-policy
+contract, not XPS functionality. See
+[porting notes](crates/mpf-xpssvcs-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

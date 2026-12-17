@@ -1,0 +1,11 @@
+LIBRARY xpssvcs.dll
+EXPORTS
+    CreateContainerConsumer=mpf_CreateContainerConsumer @1
+    CreateContainerProducer=mpf_CreateContainerProducer @2
+    CreateReachPackageReceiver=mpf_CreateReachPackageReceiver @3
+    CreateReachPackageSender=mpf_CreateReachPackageSender @4
+    CreateSeekableBuffer=mpf_CreateSeekableBuffer @5
+    CreateStreamReceiverOnFileHandle=mpf_CreateStreamReceiverOnFileHandle @6
+    CreateStreamSenderOnFileHandle=mpf_CreateStreamSenderOnFileHandle @7
+    CreateStreamSenderOnIStream=mpf_CreateStreamSenderOnIStream @8
+    DDLogHelper=mpf_DDLogHelper @9

@@ -1,17 +1,25 @@
-//! Port of the export contract of Wine `dlls/xpssvcs` (`xpssvcs.spec` and `Makefile.in`).
+//! Portable export/exception model of Wine 11.22 `dlls/xpssvcs` (`xpssvcs.spec` and `Makefile.in`).
 //!
-//! Wine's `dlls/xpssvcs` has no C sources: every export in `xpssvcs.spec` is `@ stub`, so
-//! winebuild routes each one to `__wine_spec_unimplemented_stub`. Ported:
+//! Wine's `dlls/xpssvcs` has no C sources: every export is `@ stub`, routed by winebuild to
+//! `__wine_spec_unimplemented_stub` in `libs/winecrt0/stub.c`. That pinned helper loops on
+//! imported `RaiseException` and has no `FIXME` logger; Wine's exception dispatcher may emit
+//! diagnostics instead.
+//!
+//! The separate [native runtime](../../mpf-xpssvcs-runtime/PORTING.md) implements x86/x64 entry,
+//! raising stubs and image flags. This model does not execute native ABI/SEH or loader policy;
+//! paired native proof remains pending until main confirms the integrated live runs.
+//!
+//! Ported:
 //! - the module name and the export table: [`MODULE`], [`STUB_EXPORTS`]
 //! - the stub exception record raised by each export: [`unimplemented_stub`],
 //!   [`StubException`], [`EXCEPTION_WINE_STUB`], [`EXCEPTION_NONCONTINUABLE`]
 //! - name-based dispatch of an export to that record: [`invoke_export`]
 //!
 //! Skipped:
-//! - `FIXME` tracing in the stub path: debug-channel output, no state.
-//! - The raise loop and `RtlRaiseException`: OS exception delivery.
-//! - The record's `ExceptionRecord` (always NULL) and `ExceptionAddress` (address of the stub
-//!   function) are not modelled.
+//! - The imported `RaiseException` call/retry loop, native calling convention and SEH delivery.
+//! - OS-created exception-record fields beyond this model's code, flags and string payload.
+//! - The default entry from `libs/winecrt0/dll_main.c`: attach-only
+//!   `DisableThreadLibraryCalls`, ignored backend result/reserved pointer, unconditional TRUE.
 
 mod stub;
 

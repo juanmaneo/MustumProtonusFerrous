@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   xpssvcs-dll [--target TARGET] [--build-std]
+//!                                   build native Windows xpssvcs.dll
 
 mod acledit_dll;
 mod apisetschema_dll;
@@ -76,6 +78,7 @@ mod version_dll;
 mod vga_dll;
 mod wlanui_dll;
 mod wmilib_sys;
+mod xpssvcs_dll;
 
 use std::env;
 use std::ffi::OsString;
@@ -229,6 +232,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  xpssvcs-dll [--target TARGET] [--build-std]
+                                  build native Windows xpssvcs.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/xpssvcs-runtime/xpssvcs.dll
+                                  i686: target/xpssvcs-runtime/i686/xpssvcs.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
 /// Test helpers shared by the unit tests of every module.
@@ -294,6 +305,7 @@ enum Action {
     D3d12coreDll(d3d12core_dll::BuildOptions),
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
+    XpssvcsDll(xpssvcs_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -399,6 +411,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["xpssvcs-dll", options @ ..] => match xpssvcs_dll::parse_options(options) {
+            Ok(options) => Action::XpssvcsDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -509,6 +525,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::XpssvcsDll(options) => report_dll(xpssvcs_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -789,6 +810,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn xpssvcs_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["xpssvcs-dll"])),
+            Action::XpssvcsDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "xpssvcs-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::XpssvcsDll(xpssvcs_dll::BuildOptions {
+                target: xpssvcs_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["xpssvcs-dll", "--build-std"],
+            vec!["xpssvcs-dll", "--target", "bad"],
+            vec!["xpssvcs-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "xpssvcs-dll",
+            "target/xpssvcs-runtime/xpssvcs.dll",
+            "target/xpssvcs-runtime/i686/xpssvcs.dll",
         ] {
             assert!(USAGE.contains(text));
         }
