@@ -4,6 +4,10 @@
 //! `dlls/ntdll/unix/loader.c`, `include/winternl.h`). The DLL has no C sources, so its behaviour comes from
 //! those files.
 //!
+//! Native x86/x64 DLL packaging and Wine-checked startup-map behavior are documented in
+//! [`mpf-apisetschema-runtime/PORTING.md`](../../mpf-apisetschema-runtime/PORTING.md).
+//! The limitations below apply to this portable API, not the source-defined DLL data.
+//!
 //! Ported:
 //! - `apiset_hash` and `apiset_hash_len`: [`apiset_hash`]
 //! - `GetToken` on one spec line: separators, comments, whitespace and backslash escapes

@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      696 partial + 51 marked `ported`; DLL-only: 695 partial + 49 marked `ported`.
+      695 partial + 52 marked `ported`; DLL-only: 694 partial + 50 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -168,6 +168,16 @@ normal and datafile lifecycles, language fallbacks, `LoadStringW`, and
 native-reference, altered-text and missing-file controls. The mapping entry
 moves from `partial` to `ported` for this x86/x64 contract. See
 [porting notes](crates/mpf-tzres-runtime/PORTING.md).
+
+`apisetschema.dll` now has a source-owned x86/x64 data-only native image.
+Its complete 672-entry version-6 namespace is generated from the pinned spec
+and byte-identical to Wine's `.apiset` section. Paired Wine 11.22 runs matched
+loader/datafile/image-resource lifecycles, the startup `PEB::ApiSetMap`, all
+entry values and presence results, edge-name queries and loader resolutions.
+Controls verify altered-map consumption, invalid-version rejection and missing
+native-file rejection. The mapping moves from `partial` to `ported` for this
+x86/x64 image contract, not replacement ntdll code or native-Windows proof. See
+[porting notes](crates/mpf-apisetschema-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

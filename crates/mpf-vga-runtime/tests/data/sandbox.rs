@@ -1,6 +1,7 @@
 use super::*;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 
 pub fn write_new(path: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
@@ -59,12 +60,23 @@ pub fn prepare(work: &Path) -> Result<()> {
 }
 // All commands, including Wine version, init, kill and wait, share this confinement.
 pub fn bounded(root: &Path, work: &Path, program: &OsStr, duration: &str) -> Command {
-    confined(root, work, program, duration, false)
+    confined(root, work, program, duration, false, &[])
+}
+// Same confinement plus read-only binds of in-target files over host paths
+// (e.g. a candidate over an installed Wine file). Never writable.
+pub fn bounded_with(
+    root: &Path,
+    work: &Path,
+    program: &OsStr,
+    duration: &str,
+    overlays: &[(PathBuf, PathBuf)],
+) -> Command {
+    confined(root, work, program, duration, false, overlays)
 }
 // Only the builder may create its own nested user namespace. This is an explicit
 // call-site capability, never an environment-controlled weakening of Wine runs.
 pub fn bounded_build(root: &Path, work: &Path, program: &OsStr, duration: &str) -> Command {
-    confined(root, work, program, duration, true)
+    confined(root, work, program, duration, true, &[])
 }
 fn confined(
     root: &Path,
@@ -72,14 +84,19 @@ fn confined(
     program: &OsStr,
     duration: &str,
     nested_build: bool,
+    overlays: &[(PathBuf, PathBuf)],
 ) -> Command {
-    assert!(
-        root.is_absolute()
-            && work.starts_with(root.join("target"))
-            && !work
-                .components()
-                .any(|c| c == std::path::Component::ParentDir)
-    );
+    let no_parent = |p: &Path| !p.components().any(|c| c == std::path::Component::ParentDir);
+    assert!(root.is_absolute() && work.starts_with(root.join("target")) && no_parent(work));
+    for (source, destination) in overlays {
+        assert!(
+            source.starts_with(root.join("target"))
+                && no_parent(source)
+                && destination.is_absolute()
+                && no_parent(destination)
+                && !destination.starts_with(root.join("target"))
+        );
+    }
     let mut c = Command::new("/usr/bin/timeout");
     c.args([
         "--kill-after=3s",
@@ -119,6 +136,9 @@ fn confined(
     .args(["--dev-bind", "/dev/null", "/dev/null", "--bind"])
     .arg(work.join("dev/shm"))
     .arg("/dev/shm");
+    for (source, destination) in overlays {
+        c.arg("--ro-bind").arg(source).arg(destination);
+    }
     // Mount after the read-only host bind; reversing the order hides procfs.
     if nested_build {
         c.args(["--proc", "/proc"]);
@@ -226,7 +246,10 @@ pub struct Session<'a> {
     pub active: bool,
     pub native: bool,
     pub server: &'a str,
+    /// Read-only in-target files bound over host paths for every command.
+    pub overlays: Vec<(PathBuf, PathBuf)>,
     module: &'a str,
+    shutdowns: usize,
 }
 impl<'a> Session<'a> {
     pub fn new(root: &'a Path, work: PathBuf) -> Self {
@@ -245,11 +268,19 @@ impl<'a> Session<'a> {
             active: true,
             native: true,
             server: "/usr/bin/wineserver",
+            overlays: Vec::new(),
             module,
+            shutdowns: 0,
         }
     }
     pub fn command(&self, program: &str, duration: &str) -> Command {
-        let mut c = bounded(self.root, &self.work, OsStr::new(program), duration);
+        let mut c = bounded_with(
+            self.root,
+            &self.work,
+            OsStr::new(program),
+            duration,
+            &self.overlays,
+        );
         c.env("WINESERVER", self.server)
             .env("WINEPREFIX", self.work.join("prefix"))
             .env("WINEARCH", "win64")
@@ -264,10 +295,20 @@ impl<'a> Session<'a> {
     }
     pub fn finish(&mut self) -> Result<()> {
         let mut errors = Vec::new();
+        let prefix = if self.shutdowns == 0 {
+            "shutdown".to_owned()
+        } else {
+            format!("shutdown-{}", self.shutdowns)
+        };
+        self.shutdowns += 1;
         // Never short-circuit: WAIT is mandatory even when KILL fails.
-        for (arg, label) in [("-k", "shutdown-kill"), ("-w", "shutdown-wait")] {
-            let (status, logging_errors) =
-                cleanup_logged(self.command(self.server, "20s").arg(arg), &self.work, label);
+        for (arg, suffix) in [("-k", "kill"), ("-w", "wait")] {
+            let label = format!("{prefix}-{suffix}");
+            let (status, logging_errors) = cleanup_logged(
+                self.command(self.server, "20s").arg(arg),
+                &self.work,
+                &label,
+            );
             errors.extend(logging_errors);
             match status {
                 Ok(s) if s.success() || (arg == "-k" && s.code() == Some(1)) => (),

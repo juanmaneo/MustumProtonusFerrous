@@ -485,7 +485,7 @@ dlls/wimgapi            mpf-wimgapi          partial
 dlls/activeds.tlb        mpf-activeds_tlb         partial
 dlls/adsldpc             mpf-adsldpc              partial
 dlls/aero.msstyles       mpf-aero_msstyles        partial
-dlls/apisetschema        mpf-apisetschema         partial
+dlls/apisetschema        mpf-apisetschema         ported
 dlls/bthprops.cpl        mpf-bthprops_cpl         partial
 dlls/comcat              mpf-comcat               partial
 dlls/cryptdll            mpf-cryptdll             partial

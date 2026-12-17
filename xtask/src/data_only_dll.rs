@@ -95,7 +95,13 @@ pub fn build_with_options(root: &Path, options: BuildOptions, spec: &Spec) -> Re
     let stage = BuildDir::new_named(&artifacts, name)?;
     prepare_stage(&stage.path)?;
     write_new(&stage.path.join(format!("{name}.res")), &res)?;
-    let mut link = link_command(&root, options.target, &stage.path, name);
+    let mut link = link_command(
+        &root,
+        options.target,
+        &stage.path,
+        name,
+        &format!("{name}.res"),
+    );
     let step = format!("link {name} data-only resource DLL");
     println!("== {step}");
     run_step(&step, &mut link)?;
@@ -112,7 +118,15 @@ pub fn build_with_options(root: &Path, options: BuildOptions, spec: &Spec) -> Re
     Ok(dll)
 }
 
-fn link_command(root: &Path, target: Target, stage: &Path, name: &str) -> Command {
+/// lld-link of one input in `stage` (a `.res` or a COFF object) into
+/// `linked.dll`, with Wine's data-only header versions.
+pub(crate) fn link_command(
+    root: &Path,
+    target: Target,
+    stage: &Path,
+    name: &str,
+    input: &str,
+) -> Command {
     let mut link = bounded(root, stage, "lld-link");
     link.args([
         "/dll",
@@ -134,17 +148,19 @@ fn link_command(root: &Path, target: Target, stage: &Path, name: &str) -> Comman
     }
     link.arg(option_path("/out:", &stage.join("linked.dll")))
         .arg(option_path("/implib:", &stage.join(format!("{name}.lib"))))
-        .arg(stage.join(format!("{name}.res")));
+        .arg(stage.join(input));
     link
 }
 
-fn image_error(what: &str) -> String {
+pub(crate) fn image_error(what: &str) -> String {
     format!("unexpected data-only image: {what}")
 }
 
-struct Layout {
-    opt: usize,
-    sections: Vec<(u32, u32, u32, u32)>, // rva, virtual size, raw offset, characteristics
+pub(crate) struct Layout {
+    pub(crate) opt: usize,
+    /// Section table offset.
+    pub(crate) table: usize,
+    pub(crate) sections: Vec<(u32, u32, u32, u32)>, // rva, virtual size, raw offset, characteristics
 }
 
 fn layout(bytes: &[u8], target: Target) -> Result<Layout> {
@@ -170,7 +186,70 @@ fn layout(bytes: &[u8], target: Target) -> Result<Layout> {
         let field = |o| u32_at(bytes, s + o).ok_or_else(|| image_error("section header"));
         sections.push((field(12)?, field(8)?, field(20)?, field(36)?));
     }
-    Ok(Layout { opt, sections })
+    Ok(Layout {
+        opt,
+        table,
+        sections,
+    })
+}
+
+fn validate_geometry(bytes: &[u8], l: &Layout) -> Result<()> {
+    let field = |offset| u32_at(bytes, l.opt + offset).ok_or_else(|| image_error("image geometry"));
+    let section_align = field(32)?;
+    let file_align = field(36)?;
+    if !section_align.is_power_of_two()
+        || !file_align.is_power_of_two()
+        || section_align < file_align
+        || if section_align < 0x1000 {
+            section_align != file_align
+        } else {
+            !(0x200..=0x10000).contains(&file_align)
+        }
+    {
+        return Err(image_error("image alignment"));
+    }
+    let image_size = field(56)?;
+    let headers_size = field(60)?;
+    let table_end = l.table + 40 * l.sections.len();
+    if image_size == 0
+        || image_size % section_align != 0
+        || headers_size == 0
+        || headers_size % file_align != 0
+        || (headers_size as usize) < table_end
+        || headers_size as usize > bytes.len()
+    {
+        return Err(image_error("header geometry"));
+    }
+    let mut mapped_end = headers_size
+        .checked_next_multiple_of(section_align)
+        .filter(|&end| end <= image_size)
+        .ok_or_else(|| image_error("header image extent"))?;
+    for (i, &(rva, vsize, raw, _)) in l.sections.iter().enumerate() {
+        let raw_size =
+            u32_at(bytes, l.table + 40 * i + 16).ok_or_else(|| image_error("section header"))?;
+        let end = rva
+            .checked_add(vsize.max(raw_size))
+            .and_then(|end| end.checked_next_multiple_of(section_align))
+            .ok_or_else(|| image_error("section image extent"))?;
+        if rva % section_align != 0 || rva < mapped_end || end > image_size {
+            return Err(image_error("section image geometry"));
+        }
+        mapped_end = end;
+        if raw_size != 0 {
+            let raw_end = raw
+                .checked_add(raw_size)
+                .ok_or_else(|| image_error("section file extent"))?;
+            if raw < headers_size
+                || raw % file_align != 0
+                || raw_size % file_align != 0
+                || raw_end as usize > bytes.len()
+                || (section_align < 0x1000 && raw != rva)
+            {
+                return Err(image_error("section file geometry"));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn rva_slice<'a>(bytes: &'a [u8], l: &Layout, rva: u32, size: u32) -> Result<&'a [u8]> {
@@ -250,15 +329,16 @@ fn tree(bytes: &[u8], l: &Layout, rsrc: &[u8]) -> Result<Vec<Resource>> {
     Ok(out)
 }
 
-/// Header contract (Wine's installed images) plus the complete resource tree:
-/// exactly the expected leaves, in PE order, with the expected bytes.
-fn validate_image(
+/// Header contract of Wine's installed data-only images: flags, versions,
+/// subsystem, valid image/file geometry, no entry point, no executable or
+/// writable section. Returns the layout and the data directory offset.
+pub(crate) fn validate_header(
     bytes: &[u8],
     target: Target,
-    expected: &[Resource],
     linked: bool,
-) -> Result<usize> {
+) -> Result<(Layout, usize)> {
     let l = layout(bytes, target)?;
+    validate_geometry(bytes, &l)?;
     let opt = l.opt;
     let (flags, dll_flags, dirs) = match target {
         Target::X86_64 => (0x202e, 0x0160, opt + 112),
@@ -284,6 +364,41 @@ fn validate_image(
             return Err(image_error("executable or writable section"));
         }
     }
+    Ok((l, dirs))
+}
+
+/// The linked image has no checksum; the normalized one has Wine's.
+pub(crate) fn validate_checksum(bytes: &[u8], opt: usize, linked: bool) -> Result<()> {
+    let checksum = if linked {
+        0
+    } else {
+        pe_checksum(bytes, opt + 64)
+    };
+    if u32_at(bytes, opt + 64) != Some(checksum) {
+        return Err(image_error("checksum"));
+    }
+    Ok(())
+}
+
+/// Sets binutils' stripped flags and the PE checksum of a validated image.
+pub(crate) fn apply_wine_flags(bytes: &mut [u8], opt: usize) -> Result<()> {
+    let flags = u16_at(bytes, opt - 2).ok_or_else(|| image_error("flags"))? | STRIPPED;
+    bytes[opt - 2..opt].copy_from_slice(&flags.to_le_bytes());
+    let checksum = pe_checksum(bytes, opt + 64);
+    bytes[opt + 64..opt + 68].copy_from_slice(&checksum.to_le_bytes());
+    Ok(())
+}
+
+/// Header contract (Wine's installed images) plus the complete resource tree:
+/// exactly the expected leaves, in PE order, with the expected bytes.
+fn validate_image(
+    bytes: &[u8],
+    target: Target,
+    expected: &[Resource],
+    linked: bool,
+) -> Result<usize> {
+    let (l, dirs) = validate_header(bytes, target, linked)?;
+    let opt = l.opt;
     let dir = |i: usize| -> Result<(u32, u32)> {
         Ok((
             u32_at(bytes, dirs + 8 * i).ok_or_else(|| image_error("directory"))?,
@@ -309,23 +424,13 @@ fn validate_image(
             return Err(image_error("resource bytes"));
         }
     }
-    let checksum = if linked {
-        0
-    } else {
-        pe_checksum(bytes, opt + 64)
-    };
-    if u32_at(bytes, opt + 64) != Some(checksum) {
-        return Err(image_error("checksum"));
-    }
+    validate_checksum(bytes, opt, linked)?;
     Ok(opt)
 }
 
 fn normalize_image(bytes: &mut [u8], target: Target, expected: &[Resource]) -> Result<()> {
     let opt = validate_image(bytes, target, expected, true)?;
-    let flags = u16_at(bytes, opt - 2).ok_or_else(|| image_error("flags"))? | STRIPPED;
-    bytes[opt - 2..opt].copy_from_slice(&flags.to_le_bytes());
-    let checksum = pe_checksum(bytes, opt + 64);
-    bytes[opt + 64..opt + 68].copy_from_slice(&checksum.to_le_bytes());
+    apply_wine_flags(bytes, opt)?;
     validate_image(bytes, target, expected, false)?;
     Ok(())
 }
@@ -359,7 +464,13 @@ mod tests {
             (Target::X86_64, vec!["/machine:x64"]),
             (Target::I686, vec!["/machine:x86", "/safeseh:no"]),
         ] {
-            let c = link_command(root, target, Path::new("/r/target/s"), "shdoclc");
+            let c = link_command(
+                root,
+                target,
+                Path::new("/r/target/s"),
+                "shdoclc",
+                "shdoclc.res",
+            );
             let args: Vec<String> = c
                 .get_args()
                 .map(|a| a.to_string_lossy().into_owned())
@@ -400,6 +511,9 @@ mod tests {
         w16(&mut b, 0x56, if linked { flags & !STRIPPED } else { flags });
         let opt = 0x58;
         w16(&mut b, opt, magic);
+        w32(&mut b, opt + 32, 0x1000);
+        w32(&mut b, opt + 36, 0x200);
+        w32(&mut b, opt + 60, 0x200);
         w16(&mut b, opt + 40, 1);
         w16(&mut b, opt + 48, 6);
         w16(&mut b, opt + 68, 3);
@@ -475,17 +589,77 @@ mod tests {
             r.resize(r.len().next_multiple_of(4), 0);
         }
         let size = r.len() as u32;
+        let raw_size = r.len().next_multiple_of(0x200);
+        w32(
+            &mut b,
+            opt + 56,
+            (0x1000 + raw_size).next_multiple_of(0x1000) as u32,
+        );
         w32(&mut b, opt + dirs + 16, 0x1000);
         w32(&mut b, opt + dirs + 20, size);
         let s = opt + opt_size;
         b[s..s + 6].copy_from_slice(b".rsrc\0");
         w32(&mut b, s + 8, size);
         w32(&mut b, s + 12, 0x1000);
-        w32(&mut b, s + 16, size);
+        w32(&mut b, s + 16, raw_size as u32);
         w32(&mut b, s + 20, 0x200);
         w32(&mut b, s + 36, 0x4000_0040);
         b.extend_from_slice(&r);
+        b.resize(0x200 + raw_size, 0);
         b
+    }
+
+    #[test]
+    fn invalid_image_and_file_geometry_fails_closed_on_both_targets() {
+        let leaves = shdoclc();
+        for target in [Target::X86_64, Target::I686] {
+            for linked in [true, false] {
+                let good = image(target, &leaves, linked);
+                let (l, _) = validate_header(&good, target, linked).unwrap();
+                let opt = l.opt;
+                let s = l.table;
+                let image_size = u32_at(&good, opt + 56).unwrap();
+                let raw_size = u32_at(&good, s + 16).unwrap();
+                for (offset, value) in [
+                    (opt + 32, 0),
+                    (opt + 32, 0x1800),
+                    (opt + 32, 0x100),
+                    (opt + 36, 0),
+                    (opt + 36, 0x300),
+                    (opt + 36, 0x100),
+                    (opt + 36, 0x20000),
+                    (opt + 56, 0),
+                    (opt + 56, image_size - 1),
+                    (opt + 56, image_size - 0x1000),
+                    (opt + 60, 0),
+                    (opt + 60, 0x100),
+                    (opt + 60, 0x400),
+                    (
+                        opt + 60,
+                        (good.len() as u32).next_multiple_of(0x200) + 0x200,
+                    ),
+                    (s + 8, u32::MAX),
+                    (s + 12, 0),
+                    (s + 12, 0x1001),
+                    (s + 12, 0x2000),
+                    (s + 12, 0xffff_f000),
+                    (s + 16, raw_size - 1),
+                    (s + 16, raw_size + 0x200),
+                    (s + 16, 0xffff_fe00),
+                    (s + 20, 0),
+                    (s + 20, 0x201),
+                    (s + 20, 0xffff_fe00),
+                ] {
+                    let mut bad = good.clone();
+                    bad[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+                    assert!(
+                        validate_header(&bad, target, linked).is_err(),
+                        "{target:?} linked={linked} offset={offset:#x} value={value:#x}"
+                    );
+                }
+                assert!(validate_header(&good[..good.len() - 1], target, linked).is_err());
+            }
+        }
     }
 
     #[test]
@@ -535,7 +709,7 @@ mod tests {
             );
         }
         let mut bad = good.clone();
-        let last = bad.len() - 8;
+        let last = 0x200 + u32_at(&bad, opt + 240 + 8).unwrap() as usize - 8;
         bad[last] ^= 1;
         assert!(validate_image(&bad, target, &leaves, true).is_err());
         let fewer = &leaves[1..];

@@ -36,8 +36,11 @@
 //!   mferror-dll [--target TARGET]   build message-table-only Windows mferror.dll
 //!   shdoclc-dll [--target TARGET]   build data-only resource Windows shdoclc.dll
 //!   tzres-dll [--target TARGET]     build data-only resource Windows tzres.dll
+//!   apisetschema-dll [--target TARGET]
+//!                                   build data-only .apiset Windows apisetschema.dll
 
 mod acledit_dll;
+mod apisetschema_dll;
 mod bcryptprimitives_dll;
 mod compare_all;
 mod coverage;
@@ -157,6 +160,12 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   x64: target/tzres-runtime/tzres.dll
                                   i686: target/tzres-runtime/i686/tzres.dll
                                   no Rust DLL code; --build-std is not applicable
+  apisetschema-dll [--target TARGET]
+                                  build data-only .apiset Windows apisetschema.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/apisetschema-runtime/apisetschema.dll
+                                  i686: target/apisetschema-runtime/i686/apisetschema.dll
+                                  no Rust DLL code; --build-std is not applicable
 
 env: MPF_REFS overrides the reference root (default: <project>/../repos)";
 
@@ -216,6 +225,7 @@ enum Action {
     MferrorDll(mferror_dll::BuildOptions),
     ShdoclcDll(shdoclc_dll::BuildOptions),
     TzresDll(tzres_dll::BuildOptions),
+    ApisetschemaDll(apisetschema_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -293,6 +303,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["tzres-dll", options @ ..] => match tzres_dll::parse_options(options) {
             Ok(options) => Action::TzresDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["apisetschema-dll", options @ ..] => match apisetschema_dll::parse_options(options) {
+            Ok(options) => Action::ApisetschemaDll(options),
             Err(_) => Action::Usage,
         },
         ["-h" | "--help"] | [] => Action::Help,
@@ -375,6 +389,10 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
         Action::TzresDll(options) => {
             report_dll(tzres_dll::build_with_options(&project_root(), options))
         }
+        Action::ApisetschemaDll(options) => report_dll(apisetschema_dll::build_with_options(
+            &project_root(),
+            options,
+        )),
         Action::Help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -651,6 +669,32 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn apisetschema_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let command = "apisetschema-dll";
+        assert_eq!(
+            parse(&args(&[command])),
+            Action::ApisetschemaDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[command, "--target", "i686-pc-windows-gnu"])),
+            Action::ApisetschemaDll(apisetschema_dll::BuildOptions {
+                target: apisetschema_dll::Target::I686,
+                build_std: false
+            })
+        );
+        assert_eq!(parse(&args(&[command, "--build-std"])), Action::Usage);
+        assert_eq!(parse(&args(&[command, "--target", "bad"])), Action::Usage);
+        for text in [
+            command,
+            "target/apisetschema-runtime/apisetschema.dll",
+            "target/apisetschema-runtime/i686/apisetschema.dll",
         ] {
             assert!(USAGE.contains(text));
         }

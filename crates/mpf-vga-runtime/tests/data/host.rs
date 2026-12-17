@@ -331,6 +331,64 @@ fn sandbox_commands_clear_environment_and_confine_all_writes() {
     }
 }
 #[test]
+fn sandbox_overlays_are_read_only_and_follow_the_base_mounts() {
+    let root = Path::new("/repo");
+    let mut s = Session::new(root, root.join("target/work"));
+    s.active = false;
+    s.overlays.push((
+        root.join("target/work/candidate.dll"),
+        PathBuf::from("/usr/lib/wine/apisetschema.dll"),
+    ));
+    let c = s.command("/usr/bin/wine", "45s");
+    let args = c.get_args().collect::<Vec<_>>();
+    let overlay = args
+        .windows(3)
+        .position(|a| {
+            a == [
+                "--ro-bind",
+                "/repo/target/work/candidate.dll",
+                "/usr/lib/wine/apisetschema.dll",
+            ]
+        })
+        .unwrap();
+    let base = args
+        .windows(3)
+        .position(|a| a == ["--bind", "/repo/target/work/dev/shm", "/dev/shm"])
+        .unwrap();
+    assert!(overlay > base);
+    for (source, destination) in [
+        ("/outside.dll", "/usr/lib/wine/apisetschema.dll"),
+        (
+            "/repo/target/../outside.dll",
+            "/usr/lib/wine/apisetschema.dll",
+        ),
+        ("/repo/target/in.dll", "relative.dll"),
+        ("/repo/target/in.dll", "/repo/target/out.dll"),
+        ("/repo/target/in.dll", "/usr/lib/../outside.dll"),
+    ] {
+        s.overlays = vec![(source.into(), destination.into())];
+        assert!(std::panic::catch_unwind(|| s.command("/usr/bin/wine", "45s")).is_err());
+    }
+}
+#[test]
+fn repeated_cleanup_keeps_distinct_kill_and_wait_logs() -> Result<()> {
+    let root = root()?;
+    let work = fresh(&root, "repeated-cleanup")?;
+    let mut s = Session::new(&root, work.clone());
+    s.server = "/bin/true";
+    for prefix in ["shutdown", "shutdown-1", "shutdown-2"] {
+        s.active = true;
+        s.finish()?;
+        assert!(!s.active);
+        for (suffix, arg) in [("kill", "-k"), ("wait", "-w")] {
+            let label = format!("{prefix}-{suffix}");
+            assert!(text(&work.join(format!("{label}.invocation.txt")))?.contains(arg));
+            assert!(text(&work.join(format!("{label}.status")))?.contains("exit status: 0"));
+        }
+    }
+    Ok(())
+}
+#[test]
 fn cleanup_attempts_kill_and_wait_after_failures_and_on_drop() -> Result<()> {
     let root = root()?;
     for drop_path in [false, true] {
