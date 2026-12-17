@@ -2424,6 +2424,10 @@ name = "mpf-svrapi"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-svrapi-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-sxs"
 version = "0.1.0"
 

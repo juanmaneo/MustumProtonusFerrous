@@ -687,7 +687,7 @@ dlls/stdole32.tlb     mpf-stdole32_tlb   ported
 dlls/storage.dll16    mpf-storage_dll16  partial
 dlls/stress.dll16     mpf-stress_dll16   partial
 dlls/strmdll          mpf-strmdll        partial
-dlls/svrapi           mpf-svrapi         partial
+dlls/svrapi           mpf-svrapi         ported
 dlls/system.drv16     mpf-system_drv16   partial
 dlls/toolhelp.dll16   mpf-toolhelp_dll16 partial
 dlls/twain.dll16      mpf-twain_dll16    partial

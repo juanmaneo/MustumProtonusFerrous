@@ -1,0 +1,22 @@
+LIBRARY svrapi.dll
+EXPORTS
+    NetAccessAdd=mpf_NetAccessAdd @1
+    NetAccessCheck=mpf_NetAccessCheck @2
+    NetAccessDel=mpf_NetAccessDel @3
+    NetAccessEnum=mpf_NetAccessEnum @4
+    NetAccessGetInfo=mpf_NetAccessGetInfo @5
+    NetAccessGetUserPerms=mpf_NetAccessGetUserPerms @6
+    NetAccessSetInfo=mpf_NetAccessSetInfo @7
+    NetConnectionEnum=mpf_NetConnectionEnum @8
+    NetFileClose=mpf_NetFileClose @9
+    NetFileEnum=mpf_NetFileEnum @10
+    NetSecurityGetInfo=mpf_NetSecurityGetInfo @11
+    NetServerGetInfo=mpf_NetServerGetInfo @12
+    NetSessionDel=mpf_NetSessionDel @13
+    NetSessionEnum=mpf_NetSessionEnum @14
+    NetSessionGetInfo=mpf_NetSessionGetInfo @15
+    NetShareAdd=mpf_NetShareAdd @16
+    NetShareDel=mpf_NetShareDel @17
+    NetShareEnum=mpf_NetShareEnum @18
+    NetShareGetInfo=mpf_NetShareGetInfo @19
+    NetShareSetInfo=mpf_NetShareSetInfo @20

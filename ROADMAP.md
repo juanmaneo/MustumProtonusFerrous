@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      687 partial + 60 marked `ported`; DLL-only: 686 partial + 58 marked `ported`.
+      686 partial + 61 marked `ported`; DLL-only: 685 partial + 59 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -274,6 +274,19 @@ unchanged focused paired confirmation passed separately, without suppression.
 The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
 contract, not delta-compression functionality. See
 [porting notes](crates/mpf-msdelta-runtime/PORTING.md).
+
+`svrapi.dll` now has a source-owned x86/x64 native DLL with all 20 Wine-spec
+exception stubs and the default BOOL entry. Unlike the preceding prefer-native
+modules, its source requires bit 0x10 clear; the builder and oracle reject an
+accidentally added bit. Paired Wine 11.22 runs matched repeated 3,044-line API
+traces and complete 122-line x64 / 243-line WoW64 diagnostics. Each probe covers
+2,880 entry calls, 120 stub catches, one caller-SEH control and 40 retry cases.
+The full 24-case policy matrices prove the ordinary source-default winner is
+builtin. All mutation/no-fallback controls passed. An x64 aggregate rejected an
+extra reference-side `safe_close()` diagnostic; unchanged focused pairing passed.
+The mapping moves from `partial` to `ported` for this stub/entry/loader-policy
+contract, not network-management functionality. See
+[porting notes](crates/mpf-svrapi-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

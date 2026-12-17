@@ -49,6 +49,8 @@
 //!                                   build native Windows ksuser.dll
 //!   wlanui-dll [--target TARGET] [--build-std]
 //!                                   build native Windows wlanui.dll
+//!   svrapi-dll [--target TARGET] [--build-std]
+//!                                   build native Windows svrapi.dll
 //!   msdelta-dll [--target TARGET] [--build-std]
 //!                                   build native Windows msdelta.dll
 //!   xpssvcs-dll [--target TARGET] [--build-std]
@@ -76,6 +78,7 @@ mod msimsg_dll;
 mod msvcp140_codecvt_ids_dll;
 mod shdoclc_dll;
 mod stdole32_tlb;
+mod svrapi_dll;
 mod tzres_dll;
 mod version_dll;
 mod vga_dll;
@@ -235,6 +238,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
+  svrapi-dll [--target TARGET] [--build-std]
+                                  build native Windows svrapi.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/svrapi-runtime/svrapi.dll
+                                  i686: target/svrapi-runtime/i686/svrapi.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
   msdelta-dll [--target TARGET] [--build-std]
                                   build native Windows msdelta.dll (default x64)
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
@@ -318,6 +329,7 @@ enum Action {
     WlanuiDll(wlanui_dll::BuildOptions),
     XpssvcsDll(xpssvcs_dll::BuildOptions),
     MsdeltaDll(msdelta_dll::BuildOptions),
+    SvrapiDll(svrapi_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -423,6 +435,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["wlanui-dll", options @ ..] => match wlanui_dll::parse_options(options) {
             Ok(options) => Action::WlanuiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["svrapi-dll", options @ ..] => match svrapi_dll::parse_options(options) {
+            Ok(options) => Action::SvrapiDll(options),
             Err(_) => Action::Usage,
         },
         ["msdelta-dll", options @ ..] => match msdelta_dll::parse_options(options) {
@@ -541,6 +557,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::WlanuiDll(options) => report_dll(wlanui_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::SvrapiDll(options) => report_dll(svrapi_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -831,6 +852,41 @@ mod tests {
             command,
             "target/tzres-runtime/tzres.dll",
             "target/tzres-runtime/i686/tzres.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn svrapi_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["svrapi-dll"])),
+            Action::SvrapiDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "svrapi-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::SvrapiDll(svrapi_dll::BuildOptions {
+                target: svrapi_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["svrapi-dll", "--build-std"],
+            vec!["svrapi-dll", "--target", "bad"],
+            vec!["svrapi-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "svrapi-dll",
+            "target/svrapi-runtime/svrapi.dll",
+            "target/svrapi-runtime/i686/svrapi.dll",
         ] {
             assert!(USAGE.contains(text));
         }
