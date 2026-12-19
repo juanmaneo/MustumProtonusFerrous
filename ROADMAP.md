@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      674 partial + 73 marked `ported`; DLL-only: 673 partial + 71 marked `ported`.
+      673 partial + 74 marked `ported`; DLL-only: 672 partial + 72 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -441,6 +441,24 @@ unchanged full confirmations passed without filtering, and every failed attempt
 remains recorded. The mapping moves from `partial` to `ported` for this
 stub/entry/resource/loader-policy contract, not functional XPS printing. See
 [porting notes](crates/mpf-xpsprint-runtime/PORTING.md).
+
+`d3d8thk.dll` now has a source-owned x86/x64 native DLL with 56 named Wine-spec
+exception stubs in literal source ordinal order, a distinct default BOOL entry,
+ordinary bit-clear DLL policy and complete 884-byte version resource.
+Source-derived version 5.3.2600.5512 bytes match Wine exactly; resource
+normalization changes only three valueless-container types. Paired Wine 11.22
+runs matched repeated 3,299-line API traces, complete 338-line x64 / 675-line
+WoW64 normalized diagnostics and 31-line resource lifecycle traces. Each trace
+covers 2,880 guarded entry cases, 336 stub calls, 337 catches including one
+local control, and 112 retries. All resource/version queries, strict negative
+controls and both 24-case policy matrices passed per architecture. The first
+x86 attempt strictly rejected an extra reference-side `safe_close()` diagnostic;
+the unchanged full confirmation passed without filtering, and the failed attempt
+remains recorded. Independent retained-artifact audit passed 22,449 checks.
+The mapping moves from `partial` to `ported` for this
+stub/entry/resource/loader-policy contract, not functional Direct3D or
+DirectDraw thunks. See
+[porting notes](crates/mpf-d3d8thk-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue
