@@ -24,7 +24,10 @@ const VERSION_STRINGS: [(&str, &str); 8] = [
     ("FileDescription", "Wine vga"),
     ("FileVersion", "6.1.7600.16385"),
     ("InternalName", "vga.dll"),
-    ("LegalCopyright", "Copyright (c) 1993-2026 the Wine project authors (see the file AUTHORS for a complete list)"),
+    (
+        "LegalCopyright",
+        "Copyright (c) 1993-2026 the Wine project authors (see the file AUTHORS for a complete list)",
+    ),
     ("OriginalFilename", "vga.dll"),
     ("ProductName", "Wine 11.22"),
     ("ProductVersion", "6.1.7600.16385"),

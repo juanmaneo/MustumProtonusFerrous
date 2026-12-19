@@ -84,7 +84,7 @@ pub fn parse_mapping(text: &str) -> Result<Vec<Row>, String> {
             _ => {
                 return Err(at(
                     "expected 3 fields: <wine-subdir> <crate> <status>".to_string()
-                ))
+                ));
             }
         };
         let status = Status::parse(status).map_err(at)?;

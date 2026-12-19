@@ -614,11 +614,9 @@ mod tests {
             target: Target::X86_64,
             build_std: true,
         };
-        assert!(
-            build_with_options(Path::new("/unused"), "cargo", invalid)
-                .unwrap_err()
-                .contains("only supported")
-        );
+        assert!(build_with_options(Path::new("/unused"), "cargo", invalid)
+            .unwrap_err()
+            .contains("only supported"));
     }
 
     #[test]
@@ -649,17 +647,13 @@ mod tests {
             Some(OsStr::new("/installed rust/bin/rustc"))
         );
         assert_eq!(env_value(&steps[0].1, "RUSTC_BOOTSTRAP"), None);
-        assert!(
-            steps[0]
-                .1
-                .get_envs()
-                .any(|(name, value)| name == "RUSTC_BOOTSTRAP" && value.is_none())
-        );
-        assert!(
-            !args(&steps[0].1)
-                .iter()
-                .any(|arg| arg.contains("build-std") || arg == "--config")
-        );
+        assert!(steps[0]
+            .1
+            .get_envs()
+            .any(|(name, value)| name == "RUSTC_BOOTSTRAP" && value.is_none()));
+        assert!(!args(&steps[0].1)
+            .iter()
+            .any(|arg| arg.contains("build-std") || arg == "--config"));
     }
 
     #[test]
@@ -697,11 +691,9 @@ mod tests {
         );
         for (_, command) in &steps[1..] {
             assert_eq!(env_value(command, "RUSTC_BOOTSTRAP"), None);
-            assert!(
-                !args(command)
-                    .iter()
-                    .any(|arg| arg.contains("installed-rust-vendor"))
-            );
+            assert!(!args(command)
+                .iter()
+                .any(|arg| arg.contains("installed-rust-vendor")));
         }
         assert_eq!(
             toml_string("a\\b\"c\nd\re\tf"),

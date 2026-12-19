@@ -319,7 +319,10 @@ mod tests {
     fn compare_all_diffs_every_mapped_row_and_counts() {
         let f = fixture(
             "dlls/a mpf-a ported\ndlls/b mpf-b ported\ndlls/ghost mpf-ghost ported\ndlls/noport - todo\n",
-            &[("dlls/a", &["lib.rs"]), ("dlls/b", &["lib.rs", "sub/mod.rs"])],
+            &[
+                ("dlls/a", &["lib.rs"]),
+                ("dlls/b", &["lib.rs", "sub/mod.rs"]),
+            ],
             &[("mpf-a", &["lib.rs"]), ("mpf-b", &["lib.rs"])],
         );
         let (outcomes, had_error) = compare_all(

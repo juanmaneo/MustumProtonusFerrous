@@ -356,37 +356,82 @@ mod tests {
     fn resource_and_native_link_commands_use_the_correct_target_inputs() {
         let root = Path::new("/workspace with spaces");
         for (target, suffix, compiler, flags, def, triple) in [
-            (Target::X86_64, "", "x86_64-w64-mingw32-gcc",
-             "-Wl,--entry,mpf_dmusic32_entry,--exclude-all-symbols,--no-insert-timestamp",
-             "dmusic32.def", "x86_64-pc-windows-gnu"),
-            (Target::I686, "/i686", "i686-w64-mingw32-gcc",
-             "-Wl,--entry,_mpf_dmusic32_entry@12,--exclude-all-symbols,--disable-stdcall-fixup,--no-insert-timestamp",
-             "dmusic32-i686.def", "i686-pc-windows-gnu"),
+            (
+                Target::X86_64,
+                "",
+                "x86_64-w64-mingw32-gcc",
+                "-Wl,--entry,mpf_dmusic32_entry,--exclude-all-symbols,--no-insert-timestamp",
+                "dmusic32.def",
+                "x86_64-pc-windows-gnu",
+            ),
+            (
+                Target::I686,
+                "/i686",
+                "i686-w64-mingw32-gcc",
+                "-Wl,--entry,_mpf_dmusic32_entry@12,--exclude-all-symbols,--disable-stdcall-fixup,--no-insert-timestamp",
+                "dmusic32-i686.def",
+                "i686-pc-windows-gnu",
+            ),
         ] {
-            let steps = build_steps(root, "cargo", Path::new("/rust"), BuildOptions { target, build_std: false }).unwrap();
+            let steps = build_steps(
+                root,
+                "cargo",
+                Path::new("/rust"),
+                BuildOptions {
+                    target,
+                    build_std: false,
+                },
+            )
+            .unwrap();
             let artifacts = format!("/workspace with spaces/target/dmusic32-runtime{suffix}");
             let windres = match target {
                 Target::X86_64 => "x86_64-w64-mingw32-windres",
                 Target::I686 => "i686-w64-mingw32-windres",
             };
-            assert_eq!(args(&steps[1].1), [
-                "--kill-after=5s".to_owned(), "60s".into(), windres.into(),
-                "--input-format=rc".into(), "--output-format=coff".into(), "-i".into(),
-                "/workspace with spaces/crates/mpf-dmusic32-runtime/dmusic32.rc".into(),
-                "-o".into(), format!("{artifacts}/dmusic32-resource.o"),
-            ]);
-            assert_eq!(env_value(&steps[1].1, "PATH"), Some(OsStr::new("/usr/bin:/bin")));
-            assert_eq!(args(&steps[2].1), [
-                "--kill-after=5s".into(), "60s".into(), compiler.into(),
-                "-shared".into(), "-nostdlib".into(), flags.into(), "-o".into(),
-                format!("{artifacts}/dmusic32.dll"),
-                format!("/workspace with spaces/crates/mpf-dmusic32-runtime/{def}"),
-                format!("{artifacts}/dmusic32-resource.o"),
-                format!("{artifacts}/build/{triple}/release/libmpf_dmusic32_runtime.a"),
-                "-lkernel32".into(), "-lucrtbase".into(),
-            ]);
-            assert!(!steps.iter().flat_map(|(_, command)| args(command))
-                .any(|arg| arg.contains("kernelbase") || arg.contains("lz") || arg.contains("dlltool")));
+            assert_eq!(
+                args(&steps[1].1),
+                [
+                    "--kill-after=5s".to_owned(),
+                    "60s".into(),
+                    windres.into(),
+                    "--input-format=rc".into(),
+                    "--output-format=coff".into(),
+                    "-i".into(),
+                    "/workspace with spaces/crates/mpf-dmusic32-runtime/dmusic32.rc".into(),
+                    "-o".into(),
+                    format!("{artifacts}/dmusic32-resource.o"),
+                ]
+            );
+            assert_eq!(
+                env_value(&steps[1].1, "PATH"),
+                Some(OsStr::new("/usr/bin:/bin"))
+            );
+            assert_eq!(
+                args(&steps[2].1),
+                [
+                    "--kill-after=5s".into(),
+                    "60s".into(),
+                    compiler.into(),
+                    "-shared".into(),
+                    "-nostdlib".into(),
+                    flags.into(),
+                    "-o".into(),
+                    format!("{artifacts}/dmusic32.dll"),
+                    format!("/workspace with spaces/crates/mpf-dmusic32-runtime/{def}"),
+                    format!("{artifacts}/dmusic32-resource.o"),
+                    format!("{artifacts}/build/{triple}/release/libmpf_dmusic32_runtime.a"),
+                    "-lkernel32".into(),
+                    "-lucrtbase".into(),
+                ]
+            );
+            assert!(
+                !steps
+                    .iter()
+                    .flat_map(|(_, command)| args(command))
+                    .any(|arg| arg.contains("kernelbase")
+                        || arg.contains("lz")
+                        || arg.contains("dlltool"))
+            );
         }
     }
 

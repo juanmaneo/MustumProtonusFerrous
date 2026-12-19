@@ -8,10 +8,10 @@ use std::process::{Command, Stdio};
 
 pub use crate::version_dll::Target;
 use crate::version_dll::{
-    BuildOptions as SharedBuildOptions, Runtime, check_i686_toolchain, installed_sysroot, run_step,
+    check_i686_toolchain, installed_sysroot, run_step, BuildOptions as SharedBuildOptions, Runtime,
 };
 use crate::vga_dll::{
-    BuildDir, check_file, ensure_directory, prepare_stage, u16_at, u32_at, write_new,
+    check_file, ensure_directory, prepare_stage, u16_at, u32_at, write_new, BuildDir,
 };
 
 type Result<T> = std::result::Result<T, String>;
@@ -874,11 +874,9 @@ mod tests {
         let payload = version_payload(false);
         assert_eq!(payload.len(), 892);
         let description = wide("Wine d3dim700");
-        assert!(
-            payload
-                .windows(description.len())
-                .any(|part| part == description.as_slice())
-        );
+        assert!(payload
+            .windows(description.len())
+            .any(|part| part == description.as_slice()));
         let tree = resource_tree(0x8000, &payload).unwrap();
         assert_eq!(tree.len(), 980);
         assert_eq!(u32_at(&tree, 72), Some(0x8058));
