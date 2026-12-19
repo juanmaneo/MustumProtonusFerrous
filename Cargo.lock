@@ -468,6 +468,10 @@ name = "mpf-d3d8thk"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-d3d8thk-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "mpf-d3d9"
 version = "0.1.0"
 

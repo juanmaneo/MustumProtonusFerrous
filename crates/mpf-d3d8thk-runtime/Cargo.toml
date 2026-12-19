@@ -1,0 +1,10 @@
+[package]
+name = "mpf-d3d8thk-runtime"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Native Windows ABI runtime for Wine d3d8thk.dll stubs"
+
+[lib]
+name = "mpf_d3d8thk_runtime"
+crate-type = ["staticlib"]
