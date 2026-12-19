@@ -491,7 +491,7 @@ dlls/comcat              mpf-comcat               partial
 dlls/cryptdll            mpf-cryptdll             partial
 dlls/d3d12core           mpf-d3d12core            ported
 dlls/d3d8thk             mpf-d3d8thk              ported
-dlls/d3dim               mpf-d3dim                partial
+dlls/d3dim               mpf-d3dim                ported
 dlls/d3dim700            mpf-d3dim700             partial
 dlls/dhcpcsvc6           mpf-dhcpcsvc6            ported
 dlls/dplay               mpf-dplay                partial

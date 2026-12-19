@@ -13,8 +13,9 @@
 //! Skipped:
 //! - Export behaviour beyond the stub. There is no C body in `dlls/d3dim` to port, so there is no
 //!   return value to model. A stub never returns.
-//! - `ENABLE_ARCHS = i386` in `Makefile.in`, and the `__cdecl` and `__stdcall` decorations. The
-//!   port builds on every target.
+//! - Native Windows packaging and ABI decorations. This portable model builds on every target;
+//!   the native `mpf-d3dim-runtime` crate implements Wine's i386-only `ENABLE_ARCHS = i386`
+//!   contract and its `__cdecl`/`__stdcall` decorations for `i686-pc-windows-gnu`.
 
 mod exports;
 mod stub;

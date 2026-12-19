@@ -1,0 +1,15 @@
+LIBRARY d3dim.dll
+EXPORTS
+    D3DFree=mpf_D3DFree @1
+    D3DMalloc=mpf_D3DMalloc @2
+    D3DRealloc=mpf_D3DRealloc @3
+    Direct3DCreate=mpf_Direct3DCreate @4
+    Direct3DCreateDevice=mpf_Direct3DCreateDevice @5
+    Direct3DCreateTexture=mpf_Direct3DCreateTexture @6
+    Direct3DGetSWRastZPixFmts=mpf_Direct3DGetSWRastZPixFmts @7
+    Direct3D_HALCleanUp=mpf_Direct3D_HALCleanUp @8
+    FlushD3DDevices2=mpf_FlushD3DDevices2 @9
+    FlushD3DDevices=mpf_FlushD3DDevices @10
+    PaletteAssociateNotify=mpf_PaletteAssociateNotify @11
+    PaletteUpdateNotify=mpf_PaletteUpdateNotify @12
+    SurfaceFlipNotify=mpf_SurfaceFlipNotify @13

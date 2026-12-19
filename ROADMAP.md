@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      673 partial + 74 marked `ported`; DLL-only: 672 partial + 72 marked `ported`.
+      672 partial + 75 marked `ported`; DLL-only: 671 partial + 73 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -459,6 +459,17 @@ The mapping moves from `partial` to `ported` for this
 stub/entry/resource/loader-policy contract, not functional Direct3D or
 DirectDraw thunks. See
 [porting notes](crates/mpf-d3d8thk-runtime/PORTING.md).
+
+`d3dim.dll` now has a source-owned i686 native DLL with 13 named Wine-spec
+exception stubs in literal source ordinal order, verified default-entry behavior,
+ordinary bit-clear DLL policy and a complete 936-byte version resource. Paired
+Wine 11.22 runs matched repeated 2,998-line API traces, 159-line normalized x86
+diagnostics and 31-line resource traces. Each trace covers 78 stub calls, 79
+catches and 26 retries. All strict controls and both 24-case policy matrices
+passed; the final independent audit found no unexplained diagnostics. The mapping
+moves from `partial` to `ported` for this stub/entry/resource/loader-policy
+contract, not a functional Direct3D backend. See
+[porting notes](crates/mpf-d3dim-runtime/PORTING.md).
 
 Current ntdll work remains **partial**: the shared blocking in-process
 `mpf_ntdll::runtime::Runtime` shares a handle table, object store and wait queue

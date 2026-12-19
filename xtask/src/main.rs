@@ -45,6 +45,8 @@
 //!                                   build native Windows mf3216.dll
 //!   d3d8thk-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3d8thk.dll
+//!   d3dim-dll [--target TARGET] [--build-std]
+//!                                   build native Windows d3dim.dll (i686 only)
 //!   d3d12core-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3d12core.dll
 //!   ksuser-dll [--target TARGET] [--build-std]
@@ -89,6 +91,7 @@ mod compare_all;
 mod coverage;
 mod d3d12core_dll;
 mod d3d8thk_dll;
+mod d3dim_dll;
 mod data_only_dll;
 mod dhcpcsvc6_dll;
 mod dlls;
@@ -260,6 +263,13 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   i686: target/d3d8thk-runtime/i686/d3d8thk.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
+
+  d3dim-dll [--target TARGET] [--build-std]
+                                  build native Windows d3dim.dll (default i686)
+                                  TARGET: i686-pc-windows-gnu only
+                                  output: target/d3dim-runtime/i686/d3dim.dll
+                                  --build-std: rebuild core offline from installed
+                                  Rust sources (explicit opt-in)
 
   d3d12core-dll [--target TARGET] [--build-std]
                                   build native Windows d3d12core.dll (default x64)
@@ -469,6 +479,7 @@ enum Action {
     Mf3216Dll(mf3216_dll::BuildOptions),
     D3d12coreDll(d3d12core_dll::BuildOptions),
     D3d8thkDll(d3d8thk_dll::BuildOptions),
+    D3dimDll(d3dim_dll::BuildOptions),
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
     XpssvcsDll(xpssvcs_dll::BuildOptions),
@@ -587,6 +598,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["d3d8thk-dll", options @ ..] => match d3d8thk_dll::parse_options(options) {
             Ok(options) => Action::D3d8thkDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["d3dim-dll", options @ ..] => match d3dim_dll::parse_options(options) {
+            Ok(options) => Action::D3dimDll(options),
             Err(_) => Action::Usage,
         },
         ["ksuser-dll", options @ ..] => match ksuser_dll::parse_options(options) {
@@ -760,6 +775,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::D3d8thkDll(options) => report_dll(d3d8thk_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::D3dimDll(options) => report_dll(d3dim_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1160,6 +1180,47 @@ mod tests {
             "d3d8thk-dll",
             "target/d3d8thk-runtime/d3d8thk.dll",
             "target/d3d8thk-runtime/i686/d3d8thk.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn d3dim_command_is_i686_only_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["d3dim-dll"])),
+            Action::D3dimDll(Default::default())
+        );
+        for options in [
+            vec!["d3dim-dll", "--target", "i686-pc-windows-gnu"],
+            vec!["d3dim-dll", "--build-std"],
+            vec![
+                "d3dim-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std",
+            ],
+        ] {
+            let expected = d3dim_dll::BuildOptions {
+                target: d3dim_dll::Target::I686,
+                build_std: options.contains(&"--build-std"),
+            };
+            assert_eq!(parse(&args(&options)), Action::D3dimDll(expected));
+        }
+        for options in [
+            vec!["d3dim-dll", "--target", "x86_64-pc-windows-gnu"],
+            vec!["d3dim-dll", "--target", "bad"],
+            vec!["d3dim-dll", "--target"],
+            vec!["d3dim-dll", "--build-std", "--build-std"],
+            vec!["d3dim-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "d3dim-dll",
+            "i686-pc-windows-gnu only",
+            "target/d3dim-runtime/i686/d3dim.dll",
         ] {
             assert!(USAGE.contains(text));
         }
