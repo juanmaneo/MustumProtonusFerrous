@@ -1,0 +1,15 @@
+LIBRARY srclient.dll
+EXPORTS
+    SysprepCleanup=mpf_SysprepCleanup @1 PRIVATE
+    SysprepGeneralize=mpf_SysprepGeneralize @2 PRIVATE
+    DisableSR=mpf_DisableSR @3 PRIVATE
+    DisableSRInternal=mpf_DisableSRInternal @4 PRIVATE
+    EnableSR=mpf_EnableSR @5 PRIVATE
+    EnableSREx=mpf_EnableSREx @6 PRIVATE
+    EnableSRInternal=mpf_EnableSRInternal @7 PRIVATE
+    SRNewSystemId=mpf_SRNewSystemId @8 PRIVATE
+    SRRemoveRestorePoint=mpf_SRRemoveRestorePoint @9 PRIVATE
+    SRSetRestorePointA=sfc_os.SRSetRestorePointA @10 PRIVATE
+    SRSetRestorePointInternal=mpf_SRSetRestorePointInternal @11 PRIVATE
+    SRSetRestorePointW=sfc_os.SRSetRestorePointW @12 PRIVATE
+    SetSRStateAfterSetup=mpf_SetSRStateAfterSetup @13 PRIVATE

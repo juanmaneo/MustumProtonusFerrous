@@ -555,7 +555,7 @@ dlls/shdoclc             mpf-shdoclc              ported
 dlls/shfolder            mpf-shfolder             ported
 dlls/slbcsp              mpf-slbcsp               ported
 dlls/softpub             mpf-softpub              ported
-dlls/srclient            mpf-srclient             partial
+dlls/srclient            mpf-srclient             ported
 dlls/srvcli              mpf-srvcli               partial
 dlls/actxprxy            mpf-actxprxy             partial
 dlls/atl80               mpf-atl80                partial

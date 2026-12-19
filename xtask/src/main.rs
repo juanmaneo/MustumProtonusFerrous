@@ -122,6 +122,7 @@ mod regapi_dll;
 mod resutils_dll;
 mod samlib_dll;
 mod shdoclc_dll;
+mod srclient_dll;
 mod stdole32_tlb;
 mod strmdll_dll;
 mod svrapi_dll;
@@ -292,6 +293,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/initpki-runtime/initpki.dll
                                   i686: target/initpki-runtime/i686/initpki.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
+  srclient-dll [--target TARGET] [--build-std]
+                                  build native Windows srclient.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/srclient-runtime/srclient.dll
+                                  i686: target/srclient-runtime/i686/srclient.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -511,6 +520,7 @@ enum Action {
     D3dimDll(d3dim_dll::BuildOptions),
     D3dim700Dll(d3dim700_dll::BuildOptions),
     InitpkiDll(initpki_dll::BuildOptions),
+    SrclientDll(srclient_dll::BuildOptions),
     Twain32Dll(data_only_dll::BuildOptions),
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
@@ -642,6 +652,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["initpki-dll", options @ ..] => match initpki_dll::parse_options(options) {
             Ok(options) => Action::InitpkiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["srclient-dll", options @ ..] => match srclient_dll::parse_options(options) {
+            Ok(options) => Action::SrclientDll(options),
             Err(_) => Action::Usage,
         },
         ["twain_32-dll", options @ ..] => match twain_32_dll::parse_options(options) {
@@ -834,6 +848,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::InitpkiDll(options) => report_dll(initpki_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::SrclientDll(options) => report_dll(srclient_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1410,6 +1429,58 @@ mod tests {
             "initpki-dll",
             "x86_64-pc-windows-gnu or i686-pc-windows-gnu",
             "target/initpki-runtime/i686/initpki.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn srclient_command_parses_targets_and_is_in_help() {
+        let args = |values: &[&str]| -> Vec<String> {
+            values.iter().map(|value| value.to_string()).collect()
+        };
+        assert_eq!(
+            parse(&args(&["srclient-dll"])),
+            Action::SrclientDll(Default::default())
+        );
+        for options in [
+            vec!["srclient-dll", "--target", "x86_64-pc-windows-gnu"],
+            vec!["srclient-dll", "--target", "i686-pc-windows-gnu"],
+            vec![
+                "srclient-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std",
+            ],
+        ] {
+            let expected = srclient_dll::BuildOptions {
+                target: if options.contains(&"i686-pc-windows-gnu") {
+                    srclient_dll::Target::I686
+                } else {
+                    srclient_dll::Target::X86_64
+                },
+                build_std: options.contains(&"--build-std"),
+            };
+            assert_eq!(parse(&args(&options)), Action::SrclientDll(expected));
+        }
+        for options in [
+            vec!["srclient-dll", "--target", "bad"],
+            vec!["srclient-dll", "--target"],
+            vec![
+                "srclient-dll",
+                "--target",
+                "x86_64-pc-windows-gnu",
+                "--build-std",
+            ],
+            vec!["srclient-dll", "--build-std", "--build-std"],
+            vec!["srclient-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "srclient-dll",
+            "x86_64-pc-windows-gnu or i686-pc-windows-gnu",
+            "target/srclient-runtime/i686/srclient.dll",
         ] {
             assert!(USAGE.contains(text));
         }

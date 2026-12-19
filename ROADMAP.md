@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      669 partial + 78 marked `ported`; DLL-only: 668 partial + 76 marked `ported`.
+      669 partial + 78 marked `ported`; DLL-only: 667 partial + 77 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -97,6 +97,14 @@ Wine-defined `DSM_Entry` forwarder to `twaindsm.DSM_Entry`. Its runtime probe
 compares builtin and native name/ordinal resolution and confirms the native
 candidate path; no Source Manager code is added to this forwarding DLL. See
 [porting notes](crates/mpf-twain_32-runtime/PORTING.md).
+
+`srclient.dll` now has a native x86/x64 implementation of Wine's complete
+13-export contract: eleven repeated stub exceptions, two `sfc_os` forwarders,
+and the shared default `DllMain`. Source snapshots are checked against
+`target/wine`; the live Wine 11.22 oracle compares every export and behavior.
+This intentionally adds no System Restore functionality beyond Wine's stubs
+and forwarded implementations. See
+[porting notes](crates/mpf-srclient-runtime/PORTING.md).
 
 `acledit.dll` has a partial x86/x64 native port: 113 observations per DLL
 matched Wine 11.22 on each architecture, including caller SEH unwinding. Its

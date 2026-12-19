@@ -1,0 +1,15 @@
+[package]
+name = "mpf-srclient-runtime"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+license.workspace = true
+description = "Native Windows i686/x86_64 ABI runtime for Wine srclient.dll"
+
+[lib]
+name = "mpf_srclient_runtime"
+crate-type = ["staticlib"]
+
+[[test]]
+name = "live_runtime_oracle"
+path = "tests/live_runtime_oracle.rs"
