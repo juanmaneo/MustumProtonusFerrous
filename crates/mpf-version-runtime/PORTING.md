@@ -84,7 +84,7 @@ Wine source order:
 The 12 thunks in `src/thunks.rs` are real local executable exports, **not PE
 forwarders**: each jumps through its kernelbase IAT slot, preserving Windows
 arguments and last-error state. The i686 lane uses stdcall-decorated internal
-symbols and disables linker stdcall fixups; public export names remain undecorated. Only the two language exports are PE forwarders.
+symbols and disables linker stdcall fixups; public export names remain undecorated. Only the two language exports are PE forwarders. Unit tests parse the pinned Wine `version.spec` snapshot in `tests/data/` to check source order, imports, and forwarders; its Wine 11.22 Git blob SHA-1 is `a3a9955e02c566a6c30ba9fb2700668fbc806d45`.
 Explicit imports avoid resolving through this DLL's own export aliases; no
 `version.dll` import library is linked. Rust installation still depends on native
 heap, ACP conversion, filesystem, version-query and kernel32 LZ/helper APIs.

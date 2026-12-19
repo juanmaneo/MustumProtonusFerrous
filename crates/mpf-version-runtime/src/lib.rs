@@ -64,52 +64,65 @@ fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
 
 #[cfg(test)]
 mod export_tests {
+    fn wine_exports() -> Vec<(&'static str, bool, Option<&'static str>)> {
+        include_str!("../tests/data/version.spec")
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .map(|line| {
+                let fields: Vec<_> = line.split_whitespace().collect();
+                assert_eq!(fields.first().copied(), Some("@"));
+                assert_eq!(fields.get(1).copied(), Some("stdcall"));
+                let imported = fields.get(2).copied() == Some("-import");
+                let declaration = fields[if imported { 3 } else { 2 }];
+                let name = declaration.split('(').next().unwrap();
+                let forwarder = fields
+                    .iter()
+                    .copied()
+                    .find(|field| field.starts_with("kernel32."));
+                (name, imported, forwarder)
+            })
+            .collect()
+    }
+
     #[test]
-    fn definition_has_exact_names_ordinals_and_only_two_forwarders() {
+    fn definition_matches_wine_spec_names_ordinals_and_implementation_kinds() {
         let rows: Vec<_> = include_str!("../version.def")
             .lines()
             .skip(2)
             .map(str::trim)
             .filter(|line| !line.is_empty())
             .collect();
-        let names = [
-            "GetFileVersionInfoA",
-            "GetFileVersionInfoExA",
-            "GetFileVersionInfoExW",
-            "GetFileVersionInfoSizeA",
-            "GetFileVersionInfoSizeExA",
-            "GetFileVersionInfoSizeExW",
-            "GetFileVersionInfoSizeW",
-            "GetFileVersionInfoW",
-            "VerFindFileA",
-            "VerFindFileW",
-            "VerInstallFileA",
-            "VerInstallFileW",
-            "VerLanguageNameA",
-            "VerLanguageNameW",
-            "VerQueryValueA",
-            "VerQueryValueW",
-        ];
-        assert_eq!(rows.len(), names.len());
-        for (index, (row, name)) in rows.iter().zip(names).enumerate() {
-            let target = if matches!(index, 12 | 13) {
-                "kernel32."
-            } else {
-                "mpf_"
+        let exports = wine_exports();
+        assert_eq!(rows.len(), exports.len());
+        let mut forwarders = 0;
+        for (index, (row, (name, _imported, forwarder))) in rows.iter().zip(&exports).enumerate() {
+            let target = match forwarder {
+                Some(target) => {
+                    forwarders += 1;
+                    (*target).to_owned()
+                }
+                None => format!("mpf_{name}"),
             };
-            assert_eq!(*row, format!("{name}={target}{name} @{}", index + 1));
+            assert_eq!(*row, format!("{name}={target} @{}", index + 1));
         }
+        assert_eq!(forwarders, 2);
+
         let native: Vec<_> = include_str!("../kernelbase-imports.def")
             .lines()
             .skip(2)
             .map(str::trim)
             .collect();
-        for name in names {
-            if !name.starts_with("VerInstall") && !name.starts_with("VerLanguage") {
-                assert!(native.contains(&name), "missing kernelbase import {name}");
-            }
-        }
-        assert!(!native.iter().any(|name| name.starts_with("VerInstall")));
+        let source_imports: Vec<_> = exports
+            .iter()
+            .filter_map(|(name, imported, _)| if *imported { Some(*name) } else { None })
+            .collect();
+        let native_exports: Vec<_> = native
+            .iter()
+            .copied()
+            .filter(|name| source_imports.contains(name))
+            .collect();
+        assert_eq!(native_exports, source_imports);
+        assert_eq!(source_imports.len(), 12);
     }
 
     #[test]
@@ -124,15 +137,18 @@ mod export_tests {
             .skip(2)
             .map(str::trim)
             .collect();
+        let exports = wine_exports();
         let sizes = [16, 20, 20, 8, 12, 12, 8, 16, 32, 32, 32, 32, 12, 12, 16, 16];
         assert_eq!(x86.len(), sizes.len());
         assert_eq!(x64.len(), sizes.len());
-        for (index, ((row, old), size)) in x86.iter().zip(&x64).zip(sizes).enumerate() {
+        assert_eq!(exports.len(), sizes.len());
+        for (index, ((row, old), (_, _, forwarder))) in
+            x86.iter().zip(&x64).zip(&exports).enumerate()
+        {
             let (name, _) = old.split_once('=').unwrap();
-            let target = if matches!(index, 12 | 13) {
-                format!("kernel32.{name}")
-            } else {
-                format!("mpf_{name}@{size}")
+            let target = match forwarder {
+                Some(target) => (*target).to_owned(),
+                None => format!("mpf_{name}@{}", sizes[index]),
             };
             assert_eq!(*row, format!("{name}={target} @{}", index + 1));
         }
