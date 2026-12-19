@@ -77,10 +77,15 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      672 partial + 75 marked `ported`; DLL-only: 671 partial + 73 marked `ported`.
+      671 partial + 76 marked `ported`; DLL-only: 670 partial + 74 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
+
+`d3dim700.dll` now has a native i386 implementation of Wine's complete
+18-export exception-stub, DLL-entry and version-resource contract. The fresh
+candidate's paired Wine 11.22 runtime trace matches the builtin. This is not a
+Direct3D implementation; see [porting notes](crates/mpf-d3dim700-runtime/PORTING.md).
 
 `acledit.dll` has a partial x86/x64 native port: 113 observations per DLL
 matched Wine 11.22 on each architecture, including caller SEH unwinding. Its

@@ -8,7 +8,7 @@ A Rust port of Wine (Proton flavour), built incrementally, one component at a ti
 
 All **747 total components** in `coverage/mapping.txt` have port crates: **744 DLL
 directories + `loader` + `programs/wineboot` + `include`**. The full mapping has
-**672 partial + 75 marked `ported`**; DLL-only totals are **671 partial + 73 marked
+**671 partial + 76 marked `ported`**; DLL-only totals are **670 partial + 74 marked
 `ported`**. No mapping entries are `native` or unported; these labels are not proof
 of complete API coverage or live Wine conformance.
 
@@ -17,6 +17,11 @@ The native x86/x64 [`vga.dll` image](crates/mpf-vga-runtime/PORTING.md) and
 and full resource behavior. Both have no executable module code; they are not
 a VGA driver or installer implementation. Build them with `cargo xtask vga-dll`
 and `cargo xtask msimsg-dll`, without Windows Rust libraries.
+
+The native i386 [`d3dim700.dll`](crates/mpf-d3dim700-runtime/PORTING.md)
+implements Wine's 18 unknown-signature exception stubs, entry, and version
+resource; paired Wine 11.22 runtime traces match. It is not a Direct3D 7
+implementation; `cargo xtask d3dim700-dll --build-std` builds it.
 
 The native x86/x64 [`msvcp140_codecvt_ids.dll`](crates/mpf-msvcp140_codecvt_ids-runtime/PORTING.md)
 exports Wine's four writable codecvt `locale_id` data objects with the default

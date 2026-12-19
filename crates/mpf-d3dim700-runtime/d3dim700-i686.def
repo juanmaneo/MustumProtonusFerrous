@@ -1,0 +1,20 @@
+LIBRARY d3dim700.dll
+EXPORTS
+    D3DFree=mpf_D3DFree @1
+    D3DMalloc=mpf_D3DMalloc @2
+    D3DRealloc=mpf_D3DRealloc @3
+    Direct3DCreateDevice=mpf_Direct3DCreateDevice @4
+    CreateTexture=mpf_CreateTexture @5
+    D3DBreakVBLock=mpf_D3DBreakVBLock @6
+    D3DTextureUpdate=mpf_D3DTextureUpdate @7
+    DestroyTexture=mpf_DestroyTexture @8
+    Direct3DCreate=mpf_Direct3DCreate @9
+    Direct3D_HALCleanUp=mpf_Direct3D_HALCleanUp @10
+    FlushD3DDevices=mpf_FlushD3DDevices @11
+    GetLOD=mpf_GetLOD @12
+    GetPriority=mpf_GetPriority @13
+    PaletteAssociateNotify=mpf_PaletteAssociateNotify @14
+    PaletteUpdateNotify=mpf_PaletteUpdateNotify @15
+    SetLOD=mpf_SetLOD @16
+    SetPriority=mpf_SetPriority @17
+    SurfaceFlipNotify=mpf_SurfaceFlipNotify @18
