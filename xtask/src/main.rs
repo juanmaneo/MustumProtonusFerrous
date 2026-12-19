@@ -51,6 +51,8 @@
 //!                                   build native Windows wlanui.dll
 //!   pwrshplugin-dll [--target TARGET] [--build-std]
 //!                                   build native Windows pwrshplugin.dll
+//!   xpsprint-dll [--target TARGET] [--build-std]
+//!                                   build native Windows xpsprint.dll
 //!   strmdll-dll [--target TARGET] [--build-std]
 //!                                   build native Windows strmdll.dll
 //!   winbio-dll [--target TARGET] [--build-std]
@@ -117,6 +119,7 @@ mod winbio_dll;
 mod wlanui_dll;
 mod wmasf_dll;
 mod wmilib_sys;
+mod xpsprint_dll;
 mod xpssvcs_dll;
 
 use std::env;
@@ -276,6 +279,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
                                   x64: target/pwrshplugin-runtime/pwrshplugin.dll
                                   i686: target/pwrshplugin-runtime/i686/pwrshplugin.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
+
+  xpsprint-dll [--target TARGET] [--build-std]
+                                  build native Windows xpsprint.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/xpsprint-runtime/xpsprint.dll
+                                  i686: target/xpsprint-runtime/i686/xpsprint.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
 
@@ -462,6 +473,7 @@ enum Action {
     WinbioDll(winbio_dll::BuildOptions),
     StrmdllDll(strmdll_dll::BuildOptions),
     PwrshpluginDll(pwrshplugin_dll::BuildOptions),
+    XpsprintDll(xpsprint_dll::BuildOptions),
     Help,
     Usage,
 }
@@ -571,6 +583,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["pwrshplugin-dll", options @ ..] => match pwrshplugin_dll::parse_options(options) {
             Ok(options) => Action::PwrshpluginDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["xpsprint-dll", options @ ..] => match xpsprint_dll::parse_options(options) {
+            Ok(options) => Action::XpsprintDll(options),
             Err(_) => Action::Usage,
         },
         ["strmdll-dll", options @ ..] => match strmdll_dll::parse_options(options) {
@@ -738,6 +754,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::PwrshpluginDll(options) => report_dll(pwrshplugin_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::XpsprintDll(options) => report_dll(xpsprint_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1118,6 +1139,41 @@ mod tests {
             "pwrshplugin-dll",
             "target/pwrshplugin-runtime/pwrshplugin.dll",
             "target/pwrshplugin-runtime/i686/pwrshplugin.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn xpsprint_command_parses_targets_and_is_in_help() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(
+            parse(&args(&["xpsprint-dll"])),
+            Action::XpsprintDll(Default::default())
+        );
+        assert_eq!(
+            parse(&args(&[
+                "xpsprint-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std"
+            ])),
+            Action::XpsprintDll(xpsprint_dll::BuildOptions {
+                target: xpsprint_dll::Target::I686,
+                build_std: true,
+            })
+        );
+        for options in [
+            vec!["xpsprint-dll", "--build-std"],
+            vec!["xpsprint-dll", "--target", "bad"],
+            vec!["xpsprint-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "xpsprint-dll",
+            "target/xpsprint-runtime/xpsprint.dll",
+            "target/xpsprint-runtime/i686/xpsprint.dll",
         ] {
             assert!(USAGE.contains(text));
         }

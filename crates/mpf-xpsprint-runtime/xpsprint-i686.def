@@ -1,0 +1,7 @@
+LIBRARY xpsprint.dll
+EXPORTS
+    ordinal_3=mpf_ordinal_3 @3 NONAME
+    DllMain=mpf_DllMain @4
+    ordinal_5=mpf_ordinal_5 @5 NONAME
+    StartXpsPrintJob1=mpf_StartXpsPrintJob1 @6
+    StartXpsPrintJob=mpf_StartXpsPrintJob @7

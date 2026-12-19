@@ -1,22 +1,30 @@
-//! Port of the portable logic in Wine's `dlls/xpsprint/xpsprint.spec` and `dlls/xpsprint/Makefile.in`.
+//! Portable model of Wine 11.22's `dlls/xpsprint/{xpsprint.spec,Makefile.in}`,
+//! pinned at `9f8c4ae4d35c7ff4153267aba9618c026f5f5583`.
 //!
-//! `dlls/xpsprint` has no `.c` source, and every export in `xpsprint.spec` is `stub`. This crate
-//! completely models that spec-level contract: the five exports, their Winebuild ordinals, and the
-//! exception record raised by every stub, along with the DLL build settings. It does not model XPS
-//! print job behavior, because Wine does not implement any.
+//! There is no module C implementation, logger or XPS print backend. Although there is
+//! no module `.rc`, the Makefile/common.ver generate a version resource. The default BOOL
+//! entry comes from `libs/winecrt0/dll_main.c`; the shared raising helper comes from
+//! `libs/winecrt0/stub.c`, which retries imported `RaiseException` if it returns.
+//! This model returns records rather than raising native exceptions; its constants/records
+//! are not native ABI, entry, resource, SEH or loader proof. See the
+//! [native runtime and builder contract](../../mpf-xpsprint-runtime/PORTING.md).
 //!
 //! Ported:
 //! - `xpsprint.spec` export table with the ordinals `winebuild` assigns: [`EXPORTS`], [`SpecExport`]
 //! - lookups by name and by ordinal: [`resolve_export`], [`resolve_ordinal`]
-//! - the record that `__wine_spec_unimplemented_stub` raises: [`wine_spec_unimplemented_stub`],
+//! - a model of the `__wine_spec_unimplemented_stub` payload: [`wine_spec_unimplemented_stub`],
 //!   [`StubException`], [`StubFunction`]
 //! - `MODULE`, `FILE_DESCRIPTION`, `PRODUCT_VERSION` and `EXTRA_DLL_FLAGS` from `Makefile.in`
 //!
-//! Portable-model boundaries:
-//! - The `for (;;)` loop in `__wine_spec_unimplemented_stub`: the port returns the record instead
-//!   of raising a non-continuable exception and looping forever.
-//! - The architecture-specific assembly `winebuild` generates for each stub and actual DLL loading.
-//!   The supplied live oracle verifies the x86-64 PE32+ build; other architectures are not covered.
+//! Not implemented by the pinned source:
+//! - Functional XPS print jobs, including both `StartXpsPrintJob` exports and exported `DllMain`:
+//!   all five exports are stubs.
+//!
+//! Portable-model omissions (not native-runtime omissions):
+//! - Native ABI/SEH and the `ExceptionAddress` field, whose address belongs to the loaded binary.
+//! - The distinct default DLL entry and generated version resource; see the native contract above.
+//! - The `ExceptionInformation` entries past the first two, which the C body never sets.
+//! - The `for (;;)` RaiseException retry loop: this model returns the record instead.
 
 mod exports;
 mod stub;
