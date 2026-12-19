@@ -7,9 +7,10 @@
 //! printed rows were accepted: ASan and UBSan reported nothing, so no vector is excluded.
 //!
 //! Rows 01 and 02 are the two `@ stub` exports of `initpki.spec`, called with the names winebuild
-//! emits. `DllRegisterServer` and `DllUnregisterServer` have no reference body, so they have no
-//! row. Rows 03 to 16 probe the same wrapper with other inputs, to check that the record depends
-//! only on the two names.
+//! emits. `DllRegisterServer` and `DllUnregisterServer` are implemented by shared `winecrt0`
+//! registration wrappers, not by the generic unimplemented-stub helper. Rows 03 to 16 probe that
+//! generic helper with other inputs; the registration names in rows 03 and 04 are synthetic probes,
+//! not claims about those exports' behavior.
 
 use super::*;
 

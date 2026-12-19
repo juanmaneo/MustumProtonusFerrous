@@ -1,0 +1,6 @@
+LIBRARY initpki.dll
+EXPORTS
+    DllInstall=mpf_DllInstall @1 PRIVATE
+    DllRegisterServer=mpf_DllRegisterServer @2 PRIVATE
+    DllUnregisterServer=mpf_DllUnregisterServer @3 PRIVATE
+    InitializePKI=mpf_InitializePKI @4 PRIVATE

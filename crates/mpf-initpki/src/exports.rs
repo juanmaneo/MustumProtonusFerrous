@@ -3,7 +3,7 @@
 pub enum ExportKind {
     /// `@ stub`: raises `EXCEPTION_WINE_STUB` through [`crate::wine_spec_unimplemented_stub`].
     Stub,
-    /// `@ stdcall -private`: declared in the spec, with no C definition in the reference.
+    /// `@ stdcall -private`: Wine's shared `winecrt0` registration wrapper; no DLL-local body.
     StdcallPrivate,
 }
 

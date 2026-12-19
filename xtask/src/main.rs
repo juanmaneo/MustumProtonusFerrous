@@ -49,6 +49,8 @@
 //!                                   build native Windows d3dim.dll (i686 only)
 //!   d3dim700-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3dim700.dll (i686 only)
+//!   initpki-dll [--target TARGET] [--build-std]
+//!                                   build native Windows initpki.dll (x86/x64)
 //!   d3d12core-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3d12core.dll
 //!   ksuser-dll [--target TARGET] [--build-std]
@@ -104,6 +106,7 @@ mod dsrole_dll;
 mod feclient_dll;
 mod fontsub_dll;
 mod gameinput_dll;
+mod initpki_dll;
 mod json;
 mod ksuser_dll;
 mod mf3216_dll;
@@ -280,6 +283,14 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   output: target/d3dim700-runtime/i686/d3dim700.dll
                                   --build-std: rebuild core offline from installed
                                   Rust sources (explicit opt-in)
+
+  initpki-dll [--target TARGET] [--build-std]
+                                  build native Windows initpki.dll (default x64)
+                                  TARGET: x86_64-pc-windows-gnu or i686-pc-windows-gnu
+                                  x64: target/initpki-runtime/initpki.dll
+                                  i686: target/initpki-runtime/i686/initpki.dll
+                                  --build-std: i686 only; rebuild core offline
+                                  from installed Rust sources (explicit opt-in)
 
   d3d12core-dll [--target TARGET] [--build-std]
                                   build native Windows d3d12core.dll (default x64)
@@ -491,6 +502,7 @@ enum Action {
     D3d8thkDll(d3d8thk_dll::BuildOptions),
     D3dimDll(d3dim_dll::BuildOptions),
     D3dim700Dll(d3dim700_dll::BuildOptions),
+    InitpkiDll(initpki_dll::BuildOptions),
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
     XpssvcsDll(xpssvcs_dll::BuildOptions),
@@ -617,6 +629,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["d3dim700-dll", options @ ..] => match d3dim700_dll::parse_options(options) {
             Ok(options) => Action::D3dim700Dll(options),
+            Err(_) => Action::Usage,
+        },
+        ["initpki-dll", options @ ..] => match initpki_dll::parse_options(options) {
+            Ok(options) => Action::InitpkiDll(options),
             Err(_) => Action::Usage,
         },
         ["ksuser-dll", options @ ..] => match ksuser_dll::parse_options(options) {
@@ -800,6 +816,11 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             options,
         )),
         Action::D3dim700Dll(options) => report_dll(d3dim700_dll::build_with_options(
+            &project_root(),
+            cargo,
+            options,
+        )),
+        Action::InitpkiDll(options) => report_dll(initpki_dll::build_with_options(
             &project_root(),
             cargo,
             options,
@@ -1284,6 +1305,58 @@ mod tests {
             "d3dim700-dll",
             "i686-pc-windows-gnu only",
             "target/d3dim700-runtime/i686/d3dim700.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn initpki_command_parses_targets_and_is_in_help() {
+        let args = |values: &[&str]| -> Vec<String> {
+            values.iter().map(|value| value.to_string()).collect()
+        };
+        assert_eq!(
+            parse(&args(&["initpki-dll"])),
+            Action::InitpkiDll(Default::default())
+        );
+        for options in [
+            vec!["initpki-dll", "--target", "x86_64-pc-windows-gnu"],
+            vec!["initpki-dll", "--target", "i686-pc-windows-gnu"],
+            vec![
+                "initpki-dll",
+                "--target",
+                "i686-pc-windows-gnu",
+                "--build-std",
+            ],
+        ] {
+            let expected = initpki_dll::BuildOptions {
+                target: if options.contains(&"i686-pc-windows-gnu") {
+                    initpki_dll::Target::I686
+                } else {
+                    initpki_dll::Target::X86_64
+                },
+                build_std: options.contains(&"--build-std"),
+            };
+            assert_eq!(parse(&args(&options)), Action::InitpkiDll(expected));
+        }
+        for options in [
+            vec!["initpki-dll", "--target", "bad"],
+            vec!["initpki-dll", "--target"],
+            vec![
+                "initpki-dll",
+                "--target",
+                "x86_64-pc-windows-gnu",
+                "--build-std",
+            ],
+            vec!["initpki-dll", "--build-std", "--build-std"],
+            vec!["initpki-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "initpki-dll",
+            "x86_64-pc-windows-gnu or i686-pc-windows-gnu",
+            "target/initpki-runtime/i686/initpki.dll",
         ] {
             assert!(USAGE.contains(text));
         }

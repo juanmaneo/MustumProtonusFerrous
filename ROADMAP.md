@@ -77,7 +77,7 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
       crate at 100% of regions, lines and functions (not a claim of a passing run)
 - [x] all 747 total mapped components have port crates: 744 DLL directories
       plus `loader`, `programs/wineboot` and `include`. Full mapping:
-      671 partial + 76 marked `ported`; DLL-only: 670 partial + 74 marked `ported`.
+      670 partial + 77 marked `ported`; DLL-only: 669 partial + 75 marked `ported`.
       None are marked `native` or remain unported; labels are not conformance proof
 - [ ] finish all 747 mapped components, including all 744 DLL directories,
       with source-seeded conformance cases and live Wine proof
@@ -86,6 +86,11 @@ is described in [SOURCES.md](SOURCES.md#disk-light-source-comparison).
 18-export exception-stub, DLL-entry and version-resource contract. The fresh
 candidate's paired Wine 11.22 runtime trace matches the builtin. This is not a
 Direct3D implementation; see [porting notes](crates/mpf-d3dim700-runtime/PORTING.md).
+
+`initpki.dll` now has an x86/x64 native port of its full Wine-defined export,
+stub, registration-wrapper, DLL-entry and prefer-native contract. Fresh paired
+Wine 11.22 runs match the builtin on both architectures; this does not add PKI
+functionality. See [porting notes](crates/mpf-initpki-runtime/PORTING.md).
 
 `acledit.dll` has a partial x86/x64 native port: 113 observations per DLL
 matched Wine 11.22 on each architecture, including caller SEH unwinding. Its

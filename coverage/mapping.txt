@@ -507,7 +507,7 @@ dlls/icu                 mpf-icu                  partial
 dlls/icuin               mpf-icuin                partial
 dlls/icuuc               mpf-icuuc                partial
 dlls/ieproxy             mpf-ieproxy              partial
-dlls/initpki             mpf-initpki              partial
+dlls/initpki             mpf-initpki              ported
 dlls/iprop               mpf-iprop                partial
 dlls/irprops.cpl         mpf-irprops_cpl          partial
 dlls/itircl              mpf-itircl               partial
