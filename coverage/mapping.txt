@@ -691,7 +691,7 @@ dlls/svrapi           mpf-svrapi         ported
 dlls/system.drv16     mpf-system_drv16   partial
 dlls/toolhelp.dll16   mpf-toolhelp_dll16 partial
 dlls/twain.dll16      mpf-twain_dll16    partial
-dlls/twain_32         mpf-twain_32       partial
+dlls/twain_32         mpf-twain_32       ported
 dlls/typelib.dll16    mpf-typelib_dll16  partial
 dlls/tzres            mpf-tzres           ported
 dlls/unicows          mpf-unicows         partial

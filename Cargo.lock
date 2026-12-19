@@ -2532,6 +2532,13 @@ name = "mpf-twain_32"
 version = "0.1.0"
 
 [[package]]
+name = "mpf-twain_32-runtime"
+version = "0.1.0"
+dependencies = [
+ "mpf-twain_32",
+]
+
+[[package]]
 name = "mpf-twain_dll16"
 version = "0.1.0"
 

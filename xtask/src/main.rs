@@ -51,6 +51,8 @@
 //!                                   build native Windows d3dim700.dll (i686 only)
 //!   initpki-dll [--target TARGET] [--build-std]
 //!                                   build native Windows initpki.dll (x86/x64)
+//!   twain_32-dll [--target TARGET]
+//!                                   build native i386 data-only twain_32.dll forwarder
 //!   d3d12core-dll [--target TARGET] [--build-std]
 //!                                   build native Windows d3d12core.dll
 //!   ksuser-dll [--target TARGET] [--build-std]
@@ -123,6 +125,7 @@ mod shdoclc_dll;
 mod stdole32_tlb;
 mod strmdll_dll;
 mod svrapi_dll;
+mod twain_32_dll;
 mod tzres_dll;
 mod utildll_dll;
 mod version_dll;
@@ -291,6 +294,11 @@ const USAGE: &str = "usage: cargo xtask <command>
                                   i686: target/initpki-runtime/i686/initpki.dll
                                   --build-std: i686 only; rebuild core offline
                                   from installed Rust sources (explicit opt-in)
+
+  twain_32-dll [--target TARGET]   build native i386 data-only forwarder
+                                  TARGET: i686-pc-windows-gnu only
+                                  output: target/twain_32-runtime/i686/twain_32.dll
+                                  no Rust DLL code; --build-std is not applicable
 
   d3d12core-dll [--target TARGET] [--build-std]
                                   build native Windows d3d12core.dll (default x64)
@@ -503,6 +511,7 @@ enum Action {
     D3dimDll(d3dim_dll::BuildOptions),
     D3dim700Dll(d3dim700_dll::BuildOptions),
     InitpkiDll(initpki_dll::BuildOptions),
+    Twain32Dll(data_only_dll::BuildOptions),
     KsuserDll(ksuser_dll::BuildOptions),
     WlanuiDll(wlanui_dll::BuildOptions),
     XpssvcsDll(xpssvcs_dll::BuildOptions),
@@ -633,6 +642,10 @@ fn parse(args: &[String]) -> Action {
         },
         ["initpki-dll", options @ ..] => match initpki_dll::parse_options(options) {
             Ok(options) => Action::InitpkiDll(options),
+            Err(_) => Action::Usage,
+        },
+        ["twain_32-dll", options @ ..] => match twain_32_dll::parse_options(options) {
+            Ok(options) => Action::Twain32Dll(options),
             Err(_) => Action::Usage,
         },
         ["ksuser-dll", options @ ..] => match ksuser_dll::parse_options(options) {
@@ -825,6 +838,9 @@ fn execute_with_refs(action: Action, cargo: &str, refs: Option<OsString>) -> Exi
             cargo,
             options,
         )),
+        Action::Twain32Dll(options) => {
+            report_dll(twain_32_dll::build_with_options(&project_root(), options))
+        }
         Action::KsuserDll(options) => report_dll(ksuser_dll::build_with_options(
             &project_root(),
             cargo,
@@ -1305,6 +1321,43 @@ mod tests {
             "d3dim700-dll",
             "i686-pc-windows-gnu only",
             "target/d3dim700-runtime/i686/d3dim700.dll",
+        ] {
+            assert!(USAGE.contains(text));
+        }
+    }
+
+    #[test]
+    fn twain_32_command_is_i686_only_and_in_help() {
+        let args = |values: &[&str]| -> Vec<String> {
+            values.iter().map(|value| value.to_string()).collect()
+        };
+        assert_eq!(
+            parse(&args(&["twain_32-dll"])),
+            Action::Twain32Dll(data_only_dll::BuildOptions {
+                target: data_only_dll::Target::I686,
+                build_std: false,
+            })
+        );
+        assert_eq!(
+            parse(&args(&["twain_32-dll", "--target", "i686-pc-windows-gnu"])),
+            Action::Twain32Dll(data_only_dll::BuildOptions {
+                target: data_only_dll::Target::I686,
+                build_std: false,
+            })
+        );
+        for options in [
+            vec!["twain_32-dll", "--target", "x86_64-pc-windows-gnu"],
+            vec!["twain_32-dll", "--target", "bad"],
+            vec!["twain_32-dll", "--target"],
+            vec!["twain_32-dll", "--build-std"],
+            vec!["twain_32-dll", "--unknown"],
+        ] {
+            assert_eq!(parse(&args(&options)), Action::Usage);
+        }
+        for text in [
+            "twain_32-dll",
+            "i686-pc-windows-gnu only",
+            "target/twain_32-runtime/i686/twain_32.dll",
         ] {
             assert!(USAGE.contains(text));
         }
